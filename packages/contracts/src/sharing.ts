@@ -114,7 +114,7 @@ export function parseExport(text: string): ParsedExport {
   if (new TextEncoder().encode(text).length > EXPORT_MAX_BYTES) return { ok: false, error: `This file is larger than ${EXPORT_MAX_BYTES / 1024 / 1024} MB.` };
   let raw: unknown;
   try {
-    raw = JSON.parse(text.replace(/^﻿/, ''));
+    raw = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
   } catch {
     return { ok: false, error: 'This file is not valid JSON.' };
   }
