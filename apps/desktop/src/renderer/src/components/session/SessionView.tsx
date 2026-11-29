@@ -19,6 +19,7 @@ import { boardPrompt } from '../../lib/prompt-board.ts';
 import { PromptBoard } from './PromptBoard.tsx';
 import { ReasoningPicker } from './ReasoningPicker.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
+import { FenceChip } from './FenceChip.tsx';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -78,6 +79,7 @@ export function SessionHeader({ session }: { session: Session }) {
         {SANDBOX_LABELS[session.sandboxState]}
         {session.containment === 'wsl' ? ' in WSL' : ''}
       </Badge>
+      <FenceChip session={session} />
       {session.inPlace ? (
         <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
           In your checkout

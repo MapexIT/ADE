@@ -72,6 +72,16 @@ export type TimelineItem =
     }
   /** RV-16: a turn receipt, placed at the end of its turn even when the next turn has started. */
   | ({ kind: 'receipt'; key: string } & ReceiptState)
+  /** CN-10: files a turn changed outside the session's fence, from both detectors, and those put back. */
+  | {
+      kind: 'fence';
+      key: string;
+      turnId: string;
+      turnIndex: number;
+      paths: { path: string; source: 'reported' | 'git' }[];
+      more: number;
+      restored: string[];
+    }
   /** TM-04: a command the agent runs through ADE; `output` grows live until it exits. */
   | {
       kind: 'command';
@@ -423,6 +433,25 @@ export function applyEvent(view: SessionView, event: SessionEvent): SessionView 
     case 'receipt.acknowledged':
       v.items = v.items.map((i) => (i.kind === 'receipt' && i.turnId === event.turnId ? { ...i, acknowledged: true } : i));
       return v;
+    case 'fence.crossed': {
+      const fresh = (have: { path: string }[]) => event.paths.filter((p) => !have.some((h) => h.path === p)).map((path) => ({ path, source: event.source }));
+      const existing = v.items.some((i) => i.kind === 'fence' && i.turnId === event.turnId);
+      v.items = existing
+        ? replaceWhere(
+            v.items,
+            (i) => i.kind === 'fence' && i.turnId === event.turnId,
+            (i) => {
+              const f = i as Extract<TimelineItem, { kind: 'fence' }>;
+              return { ...f, paths: [...f.paths, ...fresh(f.paths)], more: f.more + event.more };
+            },
+          ) ?? v.items
+        : [...v.items, { kind: 'fence', key: `fence:${event.turnId}`, turnId: event.turnId, turnIndex: event.turnIndex, paths: fresh([]), more: event.more, restored: [] }];
+      return v;
+    }
+    case 'fence.restored':
+      v.items = v.items.map((i) => (i.kind === 'fence' && i.turnId === event.turnId ? { ...i, restored: [...i.restored, ...event.paths.filter((p) => !i.restored.includes(p))] } : i));
+      return v;
+    case 'fence.set':
     case 'checkpoint.created':
     case 'session.state_changed':
     case 'session.landed':

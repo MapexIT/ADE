@@ -21,6 +21,7 @@ import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, ToolKind }
 import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from './lessons.ts';
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
+import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1035,6 +1036,11 @@ export const hostApi = defineApi({
   'integrate.resolve': method(IntegrateInputs.resolve, Ok),
   'integrate.landPreview': method(IntegrateInputs.landPreview, z.array(IntegrateLandItem)),
   'integrate.land': method(IntegrateInputs.land, IntegrateLandResult),
+  /** CN-10: the session's fence, a suggestion, saving it and putting crossed files back in the worktree. */
+  'fence.get': method(FenceInputs.get, FenceView),
+  'fence.suggest': method(FenceInputs.suggest, z.object({ globs: FenceGlobs })),
+  'fence.set': method(FenceInputs.set, FenceView),
+  'fence.restore': method(FenceInputs.restore, FenceView),
 });
 export type HostApi = typeof hostApi;
 

@@ -1,6 +1,6 @@
 # Features
 
-174 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
+175 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
 nothing from `v1` or `Later` until the MVP gate in `docs/PLAN.md` has passed. MVP platforms are Windows and
 Linux.
 
@@ -67,6 +67,7 @@ Linux.
 | CN-07 | Host sandbox | v1 | Linux: OS sandbox around the whole agent process. Windows: sessions run inside WSL2. |
 | CN-08 | Run in place | v1 | One session at a time may use the real checkout after a snapshot. Off by default. |
 | CN-09 | Port and cache isolation | Later | Per-worktree ports and caches. |
+| CN-10 | Fence | v1 | A session can be given a fence: the paths it may change, as up to 20 patterns relative to the repository (`*`, `**`, `?`, `/` between folders), set from a chip in the session header ("No fence", "Fence: 2 paths"). Suggest proposes the folders named in the first prompt and of the files changed so far; the popover says how many changed files the fence matches and where it overlaps another live session's fence or changes. A fence does not stop an agent and is never shown as a sandbox: ADE reports what crosses it. A crossing is seen live in a reported edit, and when a turn ends in Git between the turn's checkpoints (so files written by commands count); it appears as a card in the timeline with the files and how it was seen, in the chip, and as one notification per turn. The card offers Put back (restores exactly those files in the session's worktree to the start of that turn, after confirmation, only when the session is not working and not in place), Widen fence, and Tell the agent (queues a message naming the files and the fence). Setting, crossing and putting back are session events and audit entries. Matching ignores case on Windows and not on Linux. |
 
 ## Approve (AP)
 
