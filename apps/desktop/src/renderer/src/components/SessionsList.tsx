@@ -1,4 +1,5 @@
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
+import { CatchUpButton, NewsDot, useNewsIds } from './CatchUp.tsx';
 import { ChevronRight, History, MessagesSquare, Plus, Search } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, cx, EmptyState, SectionLabel } from '@ade/ui';
@@ -30,6 +31,8 @@ export function SessionsList() {
   const attention = useTerminals((t) => t.attention);
   const [showDone, setShowDone] = useState(false);
   const workspaceId = useStore((s) => s.workspaceId);
+  // PL-07: sessions that moved since the user last had them on screen.
+  const news = useNewsIds();
   /** HI-13: deletes ended sessions (one, or every ended one) with their stored history. */
   const deleteEnded = async (sessionIds?: string[]) => {
     if (!workspaceId) return;
@@ -113,6 +116,8 @@ export function SessionsList() {
       >
         Continue from a CLI
       </Button>
+      {/* PL-07: shown whenever there are sessions to catch up on later, with or without news. */}
+      {Object.keys(sessions).length ? <CatchUpButton /> : null}
       {Object.keys(sessions).length === 0 ? (
         // Bottom padding equals the three buttons above (3 × 44 px + 2 × 12 px gaps) plus the gap below them, so the empty state
         // sits at the same height as the Inspector's on the other side.
@@ -172,7 +177,10 @@ export function SessionsList() {
                           : 'bg-accent-tint/45 hover:border-accent/70 hover:bg-accent-tint',
                       )}
                     >
-                      <span className={cx('font-semibold', isSel && 'pr-6')}>{s.title}</span>
+                      <span className={cx('font-semibold', isSel && 'pr-6')}>
+                        {news.has(s.id) ? <NewsDot /> : null}
+                        {s.title}
+                      </span>
                       {isSel ? (
                         // Points at the Session panel, which shows this session.
                         <ChevronRight className={cx('absolute right-2 size-5', g.id === 'done' ? 'bottom-3' : 'top-1/2 -translate-y-1/2', d.attention ? 'text-attention' : 'text-accent-soft')} aria-hidden="true" />

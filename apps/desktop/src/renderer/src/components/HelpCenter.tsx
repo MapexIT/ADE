@@ -79,6 +79,10 @@ const START_STEPS = [
     title: 'Learn from your history',
     body: 'Ctrl Shift S opens the Scorecard: how each agent has done in this repository, from your own sessions.',
   },
+  {
+    title: 'Catch up after a break',
+    body: 'Catch up at the top of the Sessions list (Ctrl Shift J) lists what moved in each session since you last looked.',
+  },
 ];
 
 type Section = 'start' | 'shortcuts' | string;

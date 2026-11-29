@@ -8,6 +8,7 @@ import { reviewActions } from './review.ts';
 import { attempt, useStore } from './store.ts';
 import { fixNewProblems, latestProblems, problemKey, useProblems } from './problems.ts';
 import { useTerminals } from './terminals.ts';
+import { CATCH_UP_KEYS, useCatchUp } from './catch-up.ts';
 import { runTerminalShortcut, TERMINAL_SHORTCUTS, type TerminalShortcut } from './terminal-shortcuts.ts';
 
 /** One action the user can take (Command pattern). Every action is reachable from the palette (UI rule). */
@@ -38,6 +39,18 @@ export function buildCommands(): Command[] {
     })),
     { id: 'session.new', title: 'New session', group: 'Session', shortcut: 'Ctrl N', run: () => s.set({ newSession: {} }) },
     { id: 'inbox.open', title: 'Open the Needs-you inbox', group: 'Navigate', shortcut: 'Ctrl I', run: () => s.set({ inboxOpen: true }) },
+    // PL-07: what moved in each session since you last looked.
+    {
+      id: 'catch-up.open',
+      title: 'Catch up on sessions',
+      group: 'Navigate',
+      shortcut: CATCH_UP_KEYS,
+      // The palette closes first, so the dialog opens once it has gone.
+      run: () => {
+        void useCatchUp.getState().refresh();
+        setTimeout(() => useCatchUp.getState().set({ open: true }), 50);
+      },
+    },
     ...PAGES.map((t) => ({ id: `nav.${t.tab}`, title: `Go to ${t.title}`, group: 'Navigate' as const, shortcut: pageShortcut(t.tab), run: () => s.setTab(t.tab) })),
     ...PANELS.map((p) => ({
       id: `panel.${p.id}`,

@@ -247,7 +247,13 @@ textarea,
   animation: ade-ring 1.6s var(--ease) infinite;
 }
 
+/* PL-07: the "new since you last looked" dot fades in. */
+.ade-dot {
+  animation: ade-fade-in var(--motion-fast) var(--ease);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ade-dot,
   .attention-ring,
   .ade-overlay,
   .ade-dialog,

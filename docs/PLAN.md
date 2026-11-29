@@ -330,3 +330,13 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
 - [x] **M14-T03** HI-14 page: top-bar entry, Ctrl Shift S, agents table, area matrix, compare runs, steering list,
       evidence panel, Copy as Markdown, help centre entry. Done when `apps/desktop/test/scorecard-lib.test.ts` and
       `e2e/scorecard.spec.ts` pass.
+
+## Catch up (PL-07)
+
+- [x] **PL07-T01** Pure digest, rank and copy (`packages/session-core/src/catch-up.ts`). Done when
+      `packages/session-core/test/catch-up.test.ts` passes.
+- [x] **PL07-T02** `session_seen` migration, `CatchUpService` and the `catchUp.*` methods. Done when
+      `apps/desktop/test/catch-up.test.ts` passes.
+- [x] **PL07-T03** Renderer: the "Catch up" button, the violet dot, the dialog, the seen rule and Ctrl+Shift+J.
+- [ ] **PL07-T04** `e2e/catch-up.spec.ts` against the production build and the development renderer (passing on
+      Windows 11), and CI green on Ubuntu.

@@ -56,6 +56,7 @@ import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
 import { restorePaths, snapshot } from '@ade/git';
 import { ScorecardService } from './scorecard.ts';
+import { CatchUpService } from './catch-up.ts';
 
 export interface HostConfig {
   userData: string;
@@ -322,6 +323,8 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'integrate-tmp'),
   });
   void integrate.recover();
+  // PL-07: reading positions per session and the digest of what moved since.
+  const catchUp = new CatchUpService(db);
   // GN-01: a session created with a reasoning method reasons about its first prompt once it is ready.
   sessions.firstReasoned = (sessionId, content, settings) => reasoning.prompt(sessionId, content, settings).catch((err: Error) => sessions.record(sessionId, { type: 'notice', level: 'error', text: `Reasoning could not start: ${err.message}` }));
   const telegram = new TelegramNotifier({
@@ -907,6 +910,15 @@ export function createHost(config: HostConfig) {
     'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
     'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
     'scorecard.get': ({ workspaceId, days }) => scorecard.get(workspaceId, days),
+    'catchUp.list': ({ workspaceId }) => catchUp.list(workspaceId),
+    'catchUp.seen': ({ sessionId, seq }) => {
+      catchUp.seen(sessionId, seq);
+      return { ok: true };
+    },
+    'catchUp.seenAll': ({ workspaceId }) => {
+      catchUp.seenAll(workspaceId);
+      return { ok: true };
+    },
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -972,6 +984,7 @@ export function createHost(config: HostConfig) {
     skills,
     integrate,
     fences,
+    catchUp,
     paths,
     /** Main hands over decrypted connector tokens; they stay in memory only. */
     setCredentials(values: Partial<Record<ConnectorSecret, string>>) {

@@ -58,6 +58,7 @@ ade/
 | `workflow_runs`, `workflow_node_runs` | v1: run state, node state, session_id per node, budgets used |
 | `skills_index` | v1: name, description, location (`repo`, `library`), path |
 | `review_marks` | v1: session_id, path, fingerprint, marked_at (one row per reviewed file, RV-15) |
+| `session_seen` | v1: session_id, seq, seen_at (the last event the user had on screen, PL-07; deleted with the session) |
 | `problem_snapshots` | v1: id, workspace_id, session_id, command_key, exit_code, turn_count, cut, problems_json, created_at (SM-18, newest 3 per workspace, scope and command) |
 | `audit_log` | id, ts, workspace_id, session_id, actor, action, detail_json (append-only) |
 | `settings` | key, value_json |
