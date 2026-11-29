@@ -51,6 +51,8 @@ import { rulesKey } from './workspace-rules.ts';
 import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
+import { SharingService } from './sharing.ts';
+import { loadWorkflowSource } from './workflows.ts';
 
 export interface HostConfig {
   userData: string;
@@ -353,6 +355,18 @@ export function createHost(config: HostConfig) {
     now: () => Date.now(),
   });
   sessions.lessonNotes = (workspaceId, ids) => lessons.notesFor(workspaceId, ids);
+
+  const sharing = new SharingService({
+    settings: repos.settings,
+    runs: repos.runs,
+    workspaceRoot: (id) => workspaceRoot(id),
+    listWorkflows: (root) => listWorkflows(root),
+    loadWorkflowSource,
+    saveWorkflow: (id, file, definition) => workflows.save(id, file, definition),
+    audit: (e) => repos.audit.append(e),
+    userData: config.userData,
+    ...(config.homeDir ? { home: config.homeDir } : {}),
+  });
 
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
@@ -859,6 +873,11 @@ export function createHost(config: HostConfig) {
     },
     'integrate.landPreview': ({ trialId }) => integrate.landPreview(trialId),
     'integrate.land': ({ trialId }) => integrate.land(trialId),
+    // SH-01: sharing by export and import.
+    'sharing.counts': ({ workspaceId }) => sharing.counts(workspaceId),
+    'sharing.export': ({ workspaceId, kinds, workflowIds }) => sharing.export(workspaceId, kinds, workflowIds),
+    'sharing.preview': ({ workspaceId, content }) => sharing.preview(workspaceId, content),
+    'sharing.import': ({ workspaceId, content, decisions }) => sharing.import(workspaceId, content, decisions),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
