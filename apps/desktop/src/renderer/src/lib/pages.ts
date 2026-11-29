@@ -1,7 +1,10 @@
 import type { Tab } from './store.ts';
 
-/** The app's pages in top-bar order. Ctrl 1 to 9 follow this order everywhere (palette, tooltips, keys). */
-export const PAGES: readonly { tab: Tab; title: string; description: string }[] = [
+/**
+ * The app's pages in top-bar order. Ctrl 1 to 9 and 0 follow this order everywhere (palette, tooltips, keys). Pages
+ * after the tenth have their own Ctrl Shift letter (`shiftKey`), because every digit is taken.
+ */
+export const PAGES: readonly { tab: Tab; title: string; description: string; shiftKey?: string }[] = [
   { tab: 'sessions', title: 'Sessions', description: 'Agents at work, each in its own worktree' },
   { tab: 'work-items', title: 'Work items', description: 'Shortcut stories and GitHub issues assigned to you' },
   { tab: 'workflows', title: 'Workflows', description: 'Multi-step agent workflows with gates' },
@@ -12,10 +15,21 @@ export const PAGES: readonly { tab: Tab; title: string; description: string }[] 
   { tab: 'observe', title: 'Observe', description: 'Watch every agent work, live, and see what it did' },
   { tab: 'git', title: 'Git', description: 'Branches and commits as a graph, with each commit in full' },
   { tab: 'integrate', title: 'Integrate', description: 'See how finished sessions fit together and land them in order' },
+  { tab: 'scorecard', title: 'Scorecard', description: 'How each agent has done in this repository, from your own history', shiftKey: 's' },
 ];
 
 /** Ctrl 1 to 9 for the first nine pages; the tenth (Integrate) is Ctrl 0, the key after 9. */
 export const pageKey = (index: number) => (index === 9 ? '0' : String(index + 1));
-export const pageShortcut = (tab: Tab) => `Ctrl ${pageKey(PAGES.findIndex((p) => p.tab === tab))}`;
+export function pageShortcut(tab: Tab): string {
+  const index = PAGES.findIndex((p) => p.tab === tab);
+  const own = PAGES[index]?.shiftKey;
+  return own ? `Ctrl Shift ${own.toUpperCase()}` : `Ctrl ${pageKey(index)}`;
+}
 /** The page a Ctrl digit opens, if any. */
-export const pageForKey = (key: string) => PAGES.find((_, i) => pageKey(i) === key);
+export const pageForKey = (key: string) => PAGES.find((p, i) => !p.shiftKey && i < 10 && pageKey(i) === key);
+/** The page a Ctrl Shift letter opens, if any (HI-14: Ctrl Shift S is the Scorecard). */
+export function pageForShiftKey(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'key'>) {
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return undefined;
+  const key = e.key.toLowerCase();
+  return PAGES.find((p) => p.shiftKey === key);
+}

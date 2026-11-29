@@ -22,6 +22,7 @@ import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from 
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
+import { Scorecard, ScorecardInput } from './scorecard.ts';
 import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
 
 const Id = z.string().min(1).max(200);
@@ -1042,6 +1043,8 @@ export const hostApi = defineApi({
   'fence.suggest': method(FenceInputs.suggest, z.object({ globs: FenceGlobs })),
   'fence.set': method(FenceInputs.set, FenceView),
   'fence.restore': method(FenceInputs.restore, FenceView),
+  /** HI-14: how each agent has done in this repository, from stored events. Read-only. */
+  'scorecard.get': method(ScorecardInput, Scorecard),
   /** PL-07: what moved in each session since the user last had it on screen, and the reading positions. */
   'catchUp.list': method(CatchUpInputs.list, z.array(CatchUpItem).max(200)),
   'catchUp.seen': method(CatchUpInputs.seen, Ok),

@@ -9,4 +9,5 @@ export * from './rule-advice.ts';
 export * from './lessons.ts';
 export * from './trace.ts';
 export * from './fence.ts';
+export * from './scorecard.ts';
 export * from './catch-up.ts';

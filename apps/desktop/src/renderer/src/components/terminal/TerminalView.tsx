@@ -10,6 +10,7 @@ import { useStore } from '../../lib/store.ts';
 import { destructiveReason, isMultiLinePaste } from '../../lib/terminal-intel.ts';
 import { scrollback, subscribeData } from '../../lib/terminals.ts';
 import { terminalShortcut } from '../../lib/terminal-shortcuts.ts';
+import { pageForShiftKey } from '../../lib/pages.ts';
 
 // Terminal output stays inside black, white and violet: every ANSI hue maps onto them.
 const THEME = {
@@ -71,7 +72,8 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
     let confirmed = false;
     term.attachCustomKeyEventHandler((e) => {
       // SM-19 to SM-21: the app handles these (the event still bubbles to the window); the shell never sees them.
-      if (terminalShortcut(e)) return false;
+      // HI-14: Ctrl Shift S opens the Scorecard; the shell would read it as Ctrl S (XOFF) and stop output.
+      if (terminalShortcut(e) || pageForShiftKey(e)) return false;
       if (e.type === 'keydown' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
         setSearch('');
         return false;

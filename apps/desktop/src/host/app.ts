@@ -53,6 +53,7 @@ import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
 import { restorePaths, snapshot } from '@ade/git';
+import { ScorecardService } from './scorecard.ts';
 import { CatchUpService } from './catch-up.ts';
 
 export interface HostConfig {
@@ -377,6 +378,9 @@ export function createHost(config: HostConfig) {
     now: () => Date.now(),
   });
   sessions.lessonNotes = (workspaceId, ids) => lessons.notesFor(workspaceId, ids);
+
+  // HI-14: how each agent has done in this repository, read-only over stored events.
+  const scorecard = new ScorecardService(db, (id) => repos.workspaces.get(id)?.rootPath ?? null);
 
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
@@ -887,6 +891,7 @@ export function createHost(config: HostConfig) {
     'fence.suggest': ({ sessionId }) => fences.suggest(sessionId),
     'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
     'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
+    'scorecard.get': ({ workspaceId, days }) => scorecard.get(workspaceId, days),
     'catchUp.list': ({ workspaceId }) => catchUp.list(workspaceId),
     'catchUp.seen': ({ sessionId, seq }) => {
       catchUp.seen(sessionId, seq);

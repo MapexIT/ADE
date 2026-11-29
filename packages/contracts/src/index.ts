@@ -6,4 +6,5 @@ export * from './secrets.ts';
 export * from './lessons.ts';
 export * from './integrate.ts';
 export * from './fence.ts';
+export * from './scorecard.ts';
 export * from './catch-up.ts';

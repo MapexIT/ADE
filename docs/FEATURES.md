@@ -1,6 +1,6 @@
 # Features
 
-176 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
+177 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
 nothing from `v1` or `Later` until the MVP gate in `docs/PLAN.md` has passed. MVP platforms are Windows and
 Linux.
 
@@ -242,6 +242,7 @@ Node types: agent, command, gate, loop, branch, fan-out, connector, land.
 | HI-05 | Settings | MVP | Agents, workspace setup, notifications, retention, external editor. No telemetry setting exists because there is no telemetry. |
 | HI-06 | History search | v1 | Full-text search across sessions. |
 | HI-13 | Delete history | v1 | Wherever ADE keeps history, it can be deleted: ended (landed or discarded) sessions in the Sessions list, one at a time or Delete all, with their events, turns and ADE's own Git refs; finished workflow runs; Run history (CR-15); commands typed in terminals, in Command history; and a smart terminal's finished blocks. Deleting everything asks for a second press within 4 seconds. Live sessions and running workflow runs cannot be deleted. The audit log stays append-only (HI-02) and records that sessions were deleted. |
+| HI-14 | Scorecard | v1 | A Scorecard page (top bar, Ctrl Shift S) shows how each agent has done in this repository, built only from ADE's own stored events on this machine. Per agent: sessions, landed out of ended ("9 of 12 (75%)"), median turns of landed sessions, corrections per session (ED-05), undone turns, permission requests the user had to answer per turn (not those a profile or rule answered), receipt claims without proof (RV-16), loop warnings (WA-10), median time working, and mean cost or "not reported". A matrix shows landed out of ended per agent and part of the repository (top folder; two levels under `apps/` and `packages/`; the eight busiest, the rest as Other), compare runs (PL-03) show whose result was landed, and the five sessions that needed the most steering are listed. Every number opens the sessions behind it, each opening read-only. Fewer than five ended sessions shows "Few sessions" and no bar or shading; agents are never ranked and there is no status colour. Period is 30 days, 90 days or all history, remembered per workspace. "Copy as Markdown" copies the tables to the clipboard; nothing else leaves the page. Deleting history (HI-13) removes those sessions from the scorecard. |
 | HI-07 | Audit export | v1 | JSON export with secrets and local paths redacted. |
 | HI-08 | Preview pane | v1 | A built-in browser the agent can drive, with screenshots in the timeline. |
 | HI-09 | Built-in agent | Later | A fourth runtime that ADE supplies itself. |

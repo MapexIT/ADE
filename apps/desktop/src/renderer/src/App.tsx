@@ -1,5 +1,6 @@
 import { GitScreen } from './components/GitScreen.tsx';
 import { IntegrateScreen } from './components/IntegrateScreen.tsx';
+import { ScorecardScreen } from './components/ScorecardScreen.tsx';
 import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
 import { useEffect } from 'react';
@@ -33,7 +34,7 @@ import { WorkItemsScreen } from './components/WorkItemsScreen.tsx';
 import { host, onMain, pty } from './lib/bridge.ts';
 import { buildCommands } from './lib/commands.ts';
 import { runTerminalShortcut, terminalShortcut } from './lib/terminal-shortcuts.ts';
-import { pageForKey } from './lib/pages.ts';
+import { pageForKey, pageForShiftKey } from './lib/pages.ts';
 import { TooltipProvider } from './components/Tooltip.tsx';
 import { useStore } from './lib/store.ts';
 import { onBlockFinished, wireTerminals } from './lib/terminals.ts';
@@ -109,8 +110,15 @@ function useShortcuts() {
         if (runTerminalShortcut(terminalAction)) e.preventDefault();
         return;
       }
-      const key = e.key.toLowerCase();
       const s = useStore.getState();
+      // HI-14: Ctrl Shift S (the Scorecard). Before the letters below, which do not look at Shift.
+      const shiftPage = pageForShiftKey(e);
+      if (shiftPage) {
+        e.preventDefault();
+        s.setTab(shiftPage.tab);
+        return;
+      }
+      const key = e.key.toLowerCase();
       if (key === 'k') s.set({ paletteOpen: true });
       else if (key === 'n') s.set({ newSession: {} });
       else if (key === 'i') s.set({ inboxOpen: true });
@@ -162,6 +170,7 @@ export function App() {
             {tab === 'observe' ? <ObserveScreen /> : null}
               {tab === 'git' ? <GitScreen /> : null}
               {tab === 'integrate' ? <IntegrateScreen /> : null}
+              {tab === 'scorecard' ? <ScorecardScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}
