@@ -55,6 +55,7 @@ const TAB_LABELS: Record<Tab, string> = {
   observe: 'Observe',
   git: 'Git',
   integrate: 'Integrate',
+  scorecard: 'Scorecard',
 };
 
 const START_STEPS = [
@@ -73,6 +74,10 @@ const START_STEPS = [
   {
     title: 'Review and land',
     body: 'The Review tab shows the diff against the base. Nothing lands until you choose to.',
+  },
+  {
+    title: 'Learn from your history',
+    body: 'Ctrl Shift S opens the Scorecard: how each agent has done in this repository, from your own sessions.',
   },
 ];
 

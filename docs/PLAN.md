@@ -319,3 +319,14 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
 - [x] **CN10-T04** Renderer: the fence chip and popover in the session header and the crossing card in the timeline.
 - [x] **CN10-T05** `e2e/fence.spec.ts` against the production build and the development renderer, and CI green on
       Windows and Ubuntu.
+
+## M14 - Scorecard
+
+- [x] **M14-T01** HI-14: feature row and count in `docs/FEATURES.md`; decisions, verified facts and open questions
+      in `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **M14-T02** HI-14 contract (`packages/contracts/src/scorecard.ts`, `scorecard.get`), the pure fold
+      (`packages/session-core/src/scorecard.ts`) and `ScorecardService`. Done when
+      `packages/session-core/test/scorecard.test.ts` and `apps/desktop/test/scorecard.test.ts` pass.
+- [x] **M14-T03** HI-14 page: top-bar entry, Ctrl Shift S, agents table, area matrix, compare runs, steering list,
+      evidence panel, Copy as Markdown, help centre entry. Done when `apps/desktop/test/scorecard-lib.test.ts` and
+      `e2e/scorecard.spec.ts` pass.
