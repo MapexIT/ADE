@@ -317,5 +317,5 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       `packages/session-core/test/fence.test.ts` and the `restorePaths` cases in `packages/git/test/repo.test.ts` pass.
 - [x] **CN10-T03** `FenceService` and its handlers. Done when `apps/desktop/test/fences.test.ts` passes.
 - [x] **CN10-T04** Renderer: the fence chip and popover in the session header and the crossing card in the timeline.
-- [ ] **CN10-T05** `e2e/fence.spec.ts` against the production build and the development renderer, and CI green on
+- [x] **CN10-T05** `e2e/fence.spec.ts` against the production build and the development renderer, and CI green on
       Windows and Ubuntu.
