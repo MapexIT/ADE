@@ -1,4 +1,4 @@
-import { FenceGlob, FenceInputs, type NewSessionEvent, type SessionEvent } from '@ade/contracts';
+import { FenceGlob, FenceInputs, type DistributiveOmit, type NewSessionEvent, type SessionEvent } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   fenceFrom,
@@ -16,7 +16,7 @@ import {
 import { projectSession } from '../src/projection.ts';
 
 let seq = 0;
-const ev = (e: Omit<NewSessionEvent, 'sessionId'>): SessionEvent => ({ ...e, sessionId: 's1', seq: seq++, ts: '2026-11-29T10:00:00Z' }) as SessionEvent;
+const ev = (e: DistributiveOmit<NewSessionEvent, 'sessionId'>): SessionEvent => ({ ...e, sessionId: 's1', seq: seq++, ts: '2026-11-29T10:00:00Z' }) as SessionEvent;
 
 describe('CN-10 fence patterns', () => {
   it('keeps * and ? inside one folder and lets ** cross folders', () => {
