@@ -21,6 +21,7 @@ import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, ToolKind }
 import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from './lessons.ts';
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
+import { Scorecard, ScorecardInput } from './scorecard.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1035,6 +1036,8 @@ export const hostApi = defineApi({
   'integrate.resolve': method(IntegrateInputs.resolve, Ok),
   'integrate.landPreview': method(IntegrateInputs.landPreview, z.array(IntegrateLandItem)),
   'integrate.land': method(IntegrateInputs.land, IntegrateLandResult),
+  /** HI-14: how each agent has done in this repository, from stored events. Read-only. */
+  'scorecard.get': method(ScorecardInput, Scorecard),
 });
 export type HostApi = typeof hostApi;
 
