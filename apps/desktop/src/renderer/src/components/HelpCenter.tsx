@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import featuresDoc from '../../../../../../docs/FEATURES.md?raw';
-import { buildCommands } from '../lib/commands.ts';
+import { shortcutGroups } from '../lib/shortcuts.ts';
 import { parseFeatures, searchFeatures, shippedAreas, tabFor, type HelpFeature } from '../lib/help.ts';
 import { useStore, type Tab } from '../lib/store.ts';
 import { inputClass, Modal } from './Modal.tsx';
@@ -229,17 +229,26 @@ function FeatureCard({ feature: f, onGo }: { feature: HelpFeature; onGo: (tab: T
   );
 }
 
+/** Every shortcut ADE has (lib/shortcuts.ts), with the visible control that does the same thing. */
 function Shortcuts() {
-  const rows = buildCommands()
-    .filter((c) => c.shortcut)
-    .map((c) => ({ title: c.title, keys: c.shortcut! }));
   return (
-    <div className="flex flex-col divide-y divide-line rounded-[var(--radius)] border border-line">
-      {rows.map((r) => (
-        <div key={r.title} className="flex min-h-11 items-center justify-between gap-3 px-4">
-          <span>{r.title}</span>
-          <Kbd>{r.keys}</Kbd>
-        </div>
+    <div className="flex flex-col gap-4">
+      <p className="m-0 text-ink-muted">Every shortcut has a button or menu item that does the same thing; the keys only make it quicker.</p>
+      {shortcutGroups().map((g) => (
+        <section key={g.scope} aria-label={g.scope} className="flex flex-col gap-2">
+          <h3 className="m-0 text-[12px] font-semibold tracking-[0.06em] text-ink-muted uppercase">{g.scope}</h3>
+          <div className="flex flex-col divide-y divide-line rounded-[var(--radius)] border border-line">
+            {g.items.map((r) => (
+              <div key={r.id} className="flex min-h-11 items-center justify-between gap-3 px-4 py-1.5">
+                <span className="flex min-w-0 flex-col">
+                  <span>{r.action}</span>
+                  <span className="text-[12px] text-ink-muted">{r.control}</span>
+                </span>
+                <Kbd>{r.label}</Kbd>
+              </div>
+            ))}
+          </div>
+        </section>
       ))}
     </div>
   );

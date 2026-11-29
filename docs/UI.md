@@ -74,6 +74,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 - Every destructive action (discard session, undo turn, remove worktree) asks for confirmation and says
   what will be lost.
 - Keyboard: every action is reachable from the command palette; the Needs-you inbox is fully keyboard-driven.
+- Every shortcut has a visible control; the shortcut is an accelerator, never the only way in.
 - Motion: 120 to 200 ms ease-out for panels, cards and rings; none for streaming text. Respect
   `prefers-reduced-motion`.
 - Waiting (WA-11): `Button busy` swaps the icon for `Spinner` (an arc in the text colour, 0.9 s a turn);
@@ -83,3 +84,59 @@ Default to three visible regions at most. Everything else opens on demand and re
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.
 - Problem states are words (New, Still there, Fixed), never colour alone; New uses the attention tokens.
+
+## Keyboard shortcuts
+
+Every shortcut lives in one registry, `apps/desktop/src/renderer/src/lib/shortcuts.ts`. Each entry names its action,
+where it works and the visible control that does the same thing. That control reads its keys from the registry
+(`shortcut(id)`) for its tooltip and `aria-keyshortcuts`; the command palette and the help centre's list read the same
+entries, and `apps/desktop/test/shortcuts.test.ts` fails when a shortcut has no declared control. Keys are written
+as shown in the UI (`Ctrl Shift J`), and `aria-keyshortcuts` gets the ARIA form (`Control+Shift+J`).
+
+Not listed: arrow keys, Home, End and Tab in lists, trees and grids; Esc on a dialog or popover with a visible
+close button; Shift and arrow keys to move or resize prompt-board boxes (the same as dragging their handles); `*` in
+the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The main process has no menu accelerators.
+
+| Shortcut | Action | Where | Visible control | File (under `apps/desktop/src/renderer/src`) |
+| --- | --- | --- | --- | --- |
+| Ctrl K | Open search and commands | Anywhere | Search button in the top bar | `components/TopBar.tsx` |
+| Ctrl N | New session | Anywhere | New session button in the Sessions list | `components/SessionsList.tsx` |
+| Ctrl I | Open the Needs-you inbox | Anywhere | Needs you button in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift J | Catch up on sessions | Anywhere | Catch up button in the Sessions list | `components/CatchUp.tsx` |
+| Ctrl O | Open repository | Anywhere | Open repository in the workspace switcher | `components/TopBar.tsx` |
+| F1 | Open the help centre | Anywhere | Help button in the top bar | `components/TopBar.tsx` |
+| Ctrl , | Settings | Anywhere | Settings button in the top bar | `components/TopBar.tsx` |
+| Ctrl 1 | Go to Sessions | Anywhere | Sessions tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 2 | Go to Work items | Anywhere | Work items tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 3 | Go to Workflows | Anywhere | Workflows tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 4 | Go to Skills | Anywhere | Skills tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 5 | Go to Terminals | Anywhere | Terminals tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 6 | Go to Run | Anywhere | Run tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 7 | Go to Review | Anywhere | Review tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 8 | Go to Observe | Anywhere | Observe tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 9 | Go to Git | Anywhere | Git tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 0 | Go to Integrate | Anywhere | Integrate tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift S | Go to Scorecard | Anywhere | Scorecard tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
+| Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
+| Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |
+| Ctrl F | Search the terminal | Terminal | Search button in the corner of the terminal | `components/terminal/TerminalView.tsx` |
+| Enter | Next match | Terminal | Next match button in the terminal search | `components/terminal/TerminalView.tsx` |
+| Shift Enter | Previous match | Terminal | Previous match button in the terminal search | `components/terminal/TerminalView.tsx` |
+| Ctrl S | Save the file | Editor | Save button in the editor header | `components/EditorPanel.tsx` |
+| Ctrl P | Go to file | Editor | Go to file button in the editor | `components/EditorPanel.tsx` |
+| T | Trace the line at the cursor | Review | Trace line button above the diff, and Trace this line in its context menu | `components/ReviewScreen.tsx` |
+| Enter | Send the message | Session | Send (or Queue message) button under the composer | `components/session/SessionView.tsx` |
+| Ctrl Enter | Send the selected boxes | Session | Send button under the board | `components/session/SessionView.tsx` |
+| Esc | Cancel the running turn | Session | Cancel turn button under the composer | `components/session/SessionView.tsx` |
+| Ctrl Enter | Save the fence | Session | Save fence button | `components/session/FenceChip.tsx` |
+| J / K | Next or previous session | Catch up | Each session card (Tab or click) | `components/CatchUp.tsx` |
+| Enter | Open the session | Catch up | Open button on the card | `components/CatchUp.tsx` |
+| R | Open the session in Review | Catch up | Review button on the card | `components/CatchUp.tsx` |
+| M | Mark the session as seen | Catch up | Mark as seen button on the card | `components/CatchUp.tsx` |
+| Shift M | Mark all as seen | Catch up | Mark all as seen button | `components/CatchUp.tsx` |
+| Enter | Open the item | Needs you | The item itself | `components/Dialogs.tsx` |
+| A | Allow once | Needs you | Allow once button on an approval | `components/Dialogs.tsx` |
+| R | Reject | Needs you | Reject button on an approval | `components/Dialogs.tsx` |
+| Delete / Backspace | Delete the selected step | Workflow canvas | Delete step button in the step settings | `components/workflows/NodeSettings.tsx` |
+| Delete / Backspace | Delete the selected connection | Workflow canvas | Delete connection button in the connection settings | `components/workflows/EdgeSettings.tsx` |

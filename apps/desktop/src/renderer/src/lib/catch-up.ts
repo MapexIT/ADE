@@ -96,4 +96,3 @@ export function isCatchUpShortcut(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' |
   return (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'j';
 }
 
-export const CATCH_UP_KEYS = 'Ctrl Shift J';

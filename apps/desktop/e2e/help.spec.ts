@@ -11,7 +11,10 @@ test('help centre lists every shipped feature, searches them and jumps to the ri
   await expect(help.getByText(/features in \d+ areas/)).toBeVisible();
 
   await help.getByRole('button', { name: /Keyboard shortcuts/ }).click();
-  await expect(help.getByText('New session')).toBeVisible();
+  await expect(help.getByText('New session', { exact: true })).toBeVisible();
+  // Every shortcut names the visible control that does the same thing.
+  await expect(help.getByText('New session button in the Sessions list')).toBeVisible();
+  await expect(help.getByText('Search button in the corner of the terminal')).toBeVisible();
 
   await help.getByLabel('Search features').fill('SM-01');
   await expect(help.getByRole('article')).toHaveCount(1);

@@ -3,6 +3,7 @@ import { Button, SectionLabel } from '@ade/ui';
 import type { WorkflowNode } from '@ade/workflow-engine';
 import { useEffect, useState, type ReactNode } from 'react';
 import { inputClass } from '../Modal.tsx';
+import { shortcut } from '../../lib/shortcuts.ts';
 import { TYPE_LABELS } from './graph.tsx';
 
 const AGENTS = [
@@ -295,7 +296,14 @@ export function NodeSettings({
           </Button>
         ) : null}
         {!readOnly ? (
-          <Button icon={<Trash2 className="size-4" aria-hidden="true" />} size="dense" variant="danger" onClick={onDelete}>
+          <Button
+            icon={<Trash2 className="size-4" aria-hidden="true" />}
+            size="dense"
+            variant="danger"
+            aria-keyshortcuts={shortcut('workflow.delete-step').aria}
+            title={`Delete step (${shortcut('workflow.delete-step').label} on the canvas)`}
+            onClick={onDelete}
+          >
             Delete step
           </Button>
         ) : null}

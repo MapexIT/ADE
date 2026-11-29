@@ -65,3 +65,30 @@ test('M2 gate: tool call, approval, message, follow-up, history intact after res
   writeFileSync(join(data, 'gate-passed'), 'ok');
   await app.close();
 });
+
+test('AP-04: an approval in the Needs-you inbox has Allow once and Reject buttons as well as A and R', async () => {
+  const repo = makeRepo();
+  const { app, page } = await launch(userDataDir());
+  await page.getByRole('button', { name: 'Done' }).click();
+  await stubDirectoryPicker(app, repo);
+  await page.getByRole('button', { name: 'Switch workspace' }).click();
+  await page.getByRole('menuitem', { name: /Open repository/ }).click();
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+
+  await page.getByRole('button', { name: 'New session' }).first().click();
+  await page.getByLabel('What should the agent do?').fill('ask npm test\nsay Inbox done.');
+  await page.getByRole('radio', { name: /Fake agent/ }).check();
+  await page.getByRole('button', { name: 'Start session' }).click();
+
+  await page.getByRole('button', { name: 'Needs you: 1' }).click();
+  const inbox = page.getByRole('dialog', { name: 'Needs you' });
+  await expect(inbox.getByRole('button', { name: /^Reject: / })).toHaveAttribute('aria-keyshortcuts', 'R');
+  const allow = inbox.getByRole('button', { name: /^Allow once: / });
+  await expect(allow).toHaveAttribute('aria-keyshortcuts', 'A');
+  await allow.click();
+  await expect(inbox.getByText('Nothing is waiting on you.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Needs you: 0' })).toBeVisible();
+  await expect(page.getByText('Inbox done.', { exact: true })).toBeVisible();
+  await app.close();
+});

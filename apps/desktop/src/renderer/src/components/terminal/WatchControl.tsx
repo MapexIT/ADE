@@ -5,6 +5,7 @@ import type { TerminalInfo, WatchRule } from '@ade/contracts';
 import { useId, useState } from 'react';
 import { pty } from '../../lib/bridge.ts';
 import { attempt } from '../../lib/store.ts';
+import { shortcut } from '../../lib/shortcuts.ts';
 
 const END_OPTIONS: { id: WatchRule['end']; label: string }[] = [
   { id: 'any', label: 'Finishes' },
@@ -71,7 +72,8 @@ export function WatchControl({ terminal, running }: { terminal: TerminalInfo & {
           variant="secondary"
           data-watch-for={id}
           aria-pressed={watching}
-          title={watching ? 'Watching this command (Ctrl+Shift+M)' : running ? 'Tell me when this command finishes (Ctrl+Shift+M)' : 'Tell me when the next command finishes (Ctrl+Shift+M)'}
+          aria-keyshortcuts={shortcut('terminal.watch').aria}
+          title={`${watching ? 'Watching this command' : running ? 'Tell me when this command finishes' : 'Tell me when the next command finishes'} (${shortcut('terminal.watch').label})`}
           className={cx(watching && 'border-accent text-ink outline outline-1 outline-accent')}
           icon={watching ? <BellRing className="size-4 text-accent-soft" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
         >

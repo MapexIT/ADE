@@ -7,6 +7,7 @@ import { FENCE_NOTE, fenceLabel, isTerminal } from '@ade/session-core';
 import { host } from '../../lib/bridge.ts';
 import { matchLine, parseFence, useFenceView, useFences } from '../../lib/fence.ts';
 import { attempt } from '../../lib/store.ts';
+import { shortcut } from '../../lib/shortcuts.ts';
 import { inputClass } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 
@@ -164,8 +165,8 @@ function FenceForm({ session, view, onDone }: { session: Session; view: FenceVie
             Remove fence
           </Button>
         ) : null}
-        <Tooltip label="Save fence" shortcut="Ctrl+Enter">
-          <Button size="dense" variant="primary" onClick={() => void save(globs)} disabled={busy || errors.length > 0 || !globs.length} busy={busy}>
+        <Tooltip label="Save fence" shortcut={shortcut('fence.save').label}>
+          <Button size="dense" variant="primary" aria-keyshortcuts={shortcut('fence.save').aria} onClick={() => void save(globs)} disabled={busy || errors.length > 0 || !globs.length} busy={busy}>
             Save fence
           </Button>
         </Tooltip>

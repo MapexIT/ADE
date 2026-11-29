@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { host, pty } from '../../lib/bridge.ts';
 import { attachmentText, clock, duration } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
+import { shortcut } from '../../lib/shortcuts.ts';
 import { clearBlocks, useTerminals } from '../../lib/terminals.ts';
 import { runInTerminal, sendChecked } from '../../lib/guards.ts';
 import { InlineViewer } from './InlineViewer.tsx';
@@ -170,7 +171,8 @@ export function SmartBlocks({ terminalId }: { terminalId: string }) {
                     size="dense"
                     data-action="filter"
                     aria-pressed={filtered}
-                    title="Filter this block's output (Ctrl+Shift+L)"
+                    aria-keyshortcuts={shortcut('terminal.filter').aria}
+                    title={`Filter this block's output (${shortcut('terminal.filter').label})`}
                     onClick={() => {
                       if (isCollapsed) setCollapsed((c) => { const n = new Set(c); n.delete(b.id); return n; });
                       openFilter(terminalId, b);
@@ -179,7 +181,7 @@ export function SmartBlocks({ terminalId }: { terminalId: string }) {
                     Filter
                   </Button>
                   {canFanOut && b.command.trim() ? (
-                    <Button icon={<GitCompareArrows className="size-4" aria-hidden="true" />} size="dense" data-action="compare" title="Run this command in other worktrees (Ctrl+Shift+E)" onClick={() => openFanOut(terminalId, b.id)}>
+                    <Button icon={<GitCompareArrows className="size-4" aria-hidden="true" />} size="dense" data-action="compare" aria-keyshortcuts={shortcut('terminal.compare').aria} title={`Run this command in other worktrees (${shortcut('terminal.compare').label})`} onClick={() => openFanOut(terminalId, b.id)}>
                       Run in other worktrees…
                     </Button>
                   ) : null}

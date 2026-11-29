@@ -5,7 +5,8 @@ import { pickAndOpenWorkspace } from '../lib/commands.ts';
 import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
 import { Tooltip } from './Tooltip.tsx';
-import { PAGES, pageShortcut } from '../lib/pages.ts';
+import { PAGES } from '../lib/pages.ts';
+import { shortcut } from '../lib/shortcuts.ts';
 import { followTelegram, telegramSummary, useTelegram } from '../lib/telegram.ts';
 import { useEffect } from 'react';
 import { AgentPulse } from './observe/Teams.tsx';
@@ -67,8 +68,13 @@ export function TopBar() {
               </Menu.Item>
             ))}
             {workspaces.length ? <Menu.Separator className="my-1 h-px bg-line" /> : null}
-            <Menu.Item onSelect={() => void pickAndOpenWorkspace()} className="flex min-h-9 cursor-pointer items-center rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+            <Menu.Item
+              onSelect={() => void pickAndOpenWorkspace()}
+              aria-keyshortcuts={shortcut('workspace.open').aria}
+              className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
+            >
               Open repository…
+              <Kbd>{shortcut('workspace.open').label}</Kbd>
             </Menu.Item>
           </Menu.Content>
         </Menu.Portal>
@@ -76,9 +82,10 @@ export function TopBar() {
 
       <nav aria-label="Main" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (
-          <Tooltip key={t.tab} label={t.label} description={t.description} shortcut={pageShortcut(t.tab)}>
+          <Tooltip key={t.tab} label={t.label} description={t.description} shortcut={shortcut(`nav.${t.tab}`).label}>
           <button
             type="button"
+            aria-keyshortcuts={shortcut(`nav.${t.tab}`).aria}
             aria-current={tab === t.tab ? 'page' : undefined}
             aria-label={t.label}
             onClick={() => setTab(t.tab)}
@@ -99,9 +106,18 @@ export function TopBar() {
       <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
         <AgentPulse />
         {tab === 'sessions' ? <PanelsMenu /> : null}
-        <Button size="dense" variant={inboxCount ? 'attention' : 'secondary'} onClick={() => set({ inboxOpen: true })} aria-label={`Needs you: ${inboxCount}`} icon={<Bell className="size-4" aria-hidden="true" />}>
-          <span className="hidden xl:inline">Needs you:</span> {inboxCount}
-        </Button>
+        <Tooltip label="Needs you" description="Approvals, questions and anything else waiting on you" shortcut={shortcut('inbox.open').label}>
+          <Button
+            size="dense"
+            variant={inboxCount ? 'attention' : 'secondary'}
+            onClick={() => set({ inboxOpen: true })}
+            aria-label={`Needs you: ${inboxCount}`}
+            aria-keyshortcuts={shortcut('inbox.open').aria}
+            icon={<Bell className="size-4" aria-hidden="true" />}
+          >
+            <span className="hidden xl:inline">Needs you:</span> {inboxCount}
+          </Button>
+        </Tooltip>
         {telegram?.tokenStored ? (
           <Tooltip label="Telegram notifications" description={`${telegramText}. Click to change it in Settings.`}>
             <Button
@@ -119,23 +135,25 @@ export function TopBar() {
             </Button>
           </Tooltip>
         ) : null}
-        <Tooltip label="Help centre" description="Every feature, with search and shortcuts" shortcut="F1">
-          <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label="Help centre" icon={<CircleHelp className="size-5" aria-hidden="true" />}>
+        <Tooltip label="Help centre" description="Every feature, with search and shortcuts" shortcut={shortcut('app.help').label}>
+          <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label="Help centre" aria-keyshortcuts={shortcut('app.help').aria} icon={<CircleHelp className="size-5" aria-hidden="true" />}>
             <span className="hidden lg:inline">Help</span>
           </Button>
         </Tooltip>
-        <Tooltip label="Settings" description="Agents, connectors, notifications and more" shortcut="Ctrl ,">
-          <Button size="dense" variant="ghost" onClick={() => set({ settingsOpen: true })} aria-label="Settings" icon={<Settings className="size-5" aria-hidden="true" />}>
+        <Tooltip label="Settings" description="Agents, connectors, notifications and more" shortcut={shortcut('app.settings').label}>
+          <Button size="dense" variant="ghost" onClick={() => set({ settingsOpen: true })} aria-label="Settings" aria-keyshortcuts={shortcut('app.settings').aria} icon={<Settings className="size-5" aria-hidden="true" />}>
             <span className="hidden lg:inline">Settings</span>
           </Button>
         </Tooltip>
-        <Button size="dense" variant="secondary" className="text-ink-muted" onClick={() => set({ paletteOpen: true })} title="Search and commands (Ctrl K)" icon={<Search className="size-4" aria-hidden="true" />}>
-          <span className="sr-only lg:not-sr-only">Search</span>
-          <span className="sr-only"> and commands</span>
-          <span className="hidden xl:inline">
-            <Kbd>Ctrl K</Kbd>
-          </span>
-        </Button>
+        <Tooltip label="Search and commands" description="Every action, by name" shortcut={shortcut('palette').label}>
+          <Button size="dense" variant="secondary" className="text-ink-muted" onClick={() => set({ paletteOpen: true })} aria-keyshortcuts={shortcut('palette').aria} icon={<Search className="size-4" aria-hidden="true" />}>
+            <span className="sr-only lg:not-sr-only">Search</span>
+            <span className="sr-only"> and commands</span>
+            <span className="hidden xl:inline">
+              <Kbd>{shortcut('palette').label}</Kbd>
+            </span>
+          </Button>
+        </Tooltip>
         <CliStatus />
       </div>
     </header>

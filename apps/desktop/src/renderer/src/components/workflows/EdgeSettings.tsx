@@ -2,6 +2,7 @@ import { ArrowRight, Repeat, Trash2 } from 'lucide-react';
 import { Badge, Button, SectionLabel } from '@ade/ui';
 import type { Edge } from '@ade/workflow-engine';
 import { Field, inputClass } from '../Modal.tsx';
+import { shortcut } from '../../lib/shortcuts.ts';
 import { edgeInfo, fanOf, type Draft } from '../../lib/workflow-draft.ts';
 
 /**
@@ -82,7 +83,14 @@ export function EdgeSettings({
         </div>
       ) : null}
       {!readOnly ? (
-        <Button variant="danger" className="self-start" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={onDelete}>
+        <Button
+          variant="danger"
+          className="self-start"
+          icon={<Trash2 className="size-4" aria-hidden="true" />}
+          aria-keyshortcuts={shortcut('workflow.delete-connection').aria}
+          title={`Delete connection (${shortcut('workflow.delete-connection').label} on the canvas)`}
+          onClick={onDelete}
+        >
           Delete connection
         </Button>
       ) : null}

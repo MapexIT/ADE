@@ -5,7 +5,8 @@ import { Bell, BellDot, Check, CheckCheck, GitCompareArrows, MessageSquare } fro
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { host } from '../lib/bridge.ts';
-import { CATCH_UP_KEYS, isCatchUpShortcut, REFRESH_MS, SEEN_AFTER_MS, throttle, useCatchUp, visibleItems } from '../lib/catch-up.ts';
+import { isCatchUpShortcut, REFRESH_MS, SEEN_AFTER_MS, throttle, useCatchUp, visibleItems } from '../lib/catch-up.ts';
+import { shortcut } from '../lib/shortcuts.ts';
 import { agentLabel } from '../lib/format.ts';
 import { useStore } from '../lib/store.ts';
 import { Modal } from './Modal.tsx';
@@ -128,7 +129,7 @@ function useCatchUpShortcut() {
 export function CatchUpButton() {
   const count = useCatchUp((s) => visibleItems(s).length);
   return (
-    <Tooltip label="Catch up" description="What moved in each session since you last looked" shortcut={CATCH_UP_KEYS}>
+    <Tooltip label="Catch up" description="What moved in each session since you last looked" shortcut={shortcut('catch-up.open').label}>
       <Button
         variant="ghost"
         onClick={() => {
@@ -136,7 +137,7 @@ export function CatchUpButton() {
           useCatchUp.getState().set({ open: true });
         }}
         icon={count ? <BellDot className="size-4 text-accent" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
-        aria-keyshortcuts="Control+Shift+J"
+        aria-keyshortcuts={shortcut('catch-up.open').aria}
       >
         Catch up{count ? <span className="font-semibold text-accent">{` ${count}`}</span> : null}
       </Button>
@@ -234,7 +235,7 @@ function CatchUpDialog() {
       wide
       footer={
         items.length ? (
-          <Button onClick={() => void useCatchUp.getState().seenAll()} icon={<CheckCheck className="size-4" aria-hidden="true" />}>
+          <Button onClick={() => void useCatchUp.getState().seenAll()} aria-keyshortcuts={shortcut('catch-up.seen-all').aria} icon={<CheckCheck className="size-4" aria-hidden="true" />}>
             Mark all as seen
           </Button>
         ) : null
@@ -249,6 +250,7 @@ function CatchUpDialog() {
               key={item.sessionId}
               data-catch-up={item.sessionId}
               tabIndex={0}
+              aria-keyshortcuts={shortcut('catch-up.move').aria}
               aria-label={`${item.title}, ${agentName(item.agentId)}, ${STATE_LABELS[item.state]}`}
               className={cx(
                 'flex flex-col gap-2 rounded-[var(--radius)] border border-l-[3px] border-line border-l-accent bg-surface-raised/40 p-4',
@@ -280,13 +282,13 @@ function CatchUpDialog() {
                 </p>
               ) : null}
               <div className="flex flex-wrap gap-2">
-                <Button size="dense" variant="primary" onClick={() => go(item, 'sessions')} aria-label={`Open ${item.title}`}>
+                <Button size="dense" variant="primary" onClick={() => go(item, 'sessions')} aria-label={`Open ${item.title}`} aria-keyshortcuts={shortcut('catch-up.go').aria}>
                   Open
                 </Button>
-                <Button size="dense" onClick={() => go(item, 'review')} icon={<GitCompareArrows className="size-4" aria-hidden="true" />} aria-label={`Review ${item.title}`}>
+                <Button size="dense" onClick={() => go(item, 'review')} icon={<GitCompareArrows className="size-4" aria-hidden="true" />} aria-label={`Review ${item.title}`} aria-keyshortcuts={shortcut('catch-up.review').aria}>
                   Review
                 </Button>
-                <Button size="dense" variant="ghost" onClick={() => markSeen(index)} icon={<Check className="size-4" aria-hidden="true" />} aria-label={`Mark ${item.title} as seen`}>
+                <Button size="dense" variant="ghost" onClick={() => markSeen(index)} icon={<Check className="size-4" aria-hidden="true" />} aria-label={`Mark ${item.title} as seen`} aria-keyshortcuts={shortcut('catch-up.seen').aria}>
                   Mark as seen
                 </Button>
               </div>
