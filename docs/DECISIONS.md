@@ -18,6 +18,7 @@
 | Purpose | A personal tool first. Nothing in the design may block selling it later. |
 | Page shortcuts past nine (PL-06) | Ctrl 1 to 9 open the first nine pages in top-bar order; the tenth page, Integrate, is Ctrl 0 (the key after 9 on the number row). The palette and tooltips show the same keys. A later eleventh page gets no digit shortcut and is reached from the palette. |
 | Integrate lands by applying (PL-06) | Land in order applies each session to the checkout as uncommitted changes (RV-07 "apply"), in order, so the checkout's HEAD does not move and every session ends as landed. Committing in order is left to the user. Resolve reuses RV-11's move: the adapting session's branch is reset to the trial commit before it and its files become the merge result, so its later diff is only its own part. |
+| Catch up (PL-07) | One reading position per session in `session_seen` (migration 12, the next free number on main; sessions that exist when it runs start as seen). Pure digest in `packages/session-core/src/catch-up.ts`, read by `CatchUpService` (`host/catch-up.ts`) from the news event types after the position plus turn starts and receipt events; no model call. News is `turn.ended`, `session.state_changed` to interrupted, a non-zero `command.exited`, `permission.decided` by a workspace rule (`decidedBy` starting `rule:`; profile answers and ADE's own `system` cancellations are not news, so an autonomous session is not flagged for every edit), `receipt.issued` with open items, `loop.detected` and `notice` of level warning or error. Seen rule in the renderer: selected on the Sessions page, `document.hasFocus()` and visible, for 1.5 s; afterwards new events are marked as they arrive (at least 300 ms apart). The session on screen is never listed. Shortcut Ctrl+Shift+J from any page (not Ctrl+Shift+U, which is GTK/IBus Unicode entry on Linux); ignored inside a terminal so the shell keeps Ctrl+J. Mounted with the Sessions workspace (always mounted), not the list panel, so it works with the list closed. The list refreshes on `session.event` and `session.changed`, at most every 2 s (a small zustand store, no TanStack Query, matching the rest of the renderer). |
 
 ## Release gates (not code tasks; a human must clear them)
 
@@ -248,6 +249,16 @@ Standing notes from the user:
   `notify` returns without error when `Notification.isSupported()` is false or the window is focused, so the ring,
   the inbox entry and the toast still appear. Not checked on a Linux desktop without a notification daemon.
 
+- ~~`session_seen` cascade and the migration (PL-07).~~ Read in `repositories.ts`: `SessionRepo.deleteEnded` deletes
+  `review_marks`, `queued_messages`, `permission_requests`, `events` and `turns` first and the `sessions` row last, and
+  `openDatabase` sets `PRAGMA foreign_keys = ON`, so the `ON DELETE CASCADE` removes the reading position with no change
+  to the delete code (`apps/desktop/test/catch-up.test.ts`). `migrate` runs each migration with `exec`, so the
+  `INSERT ... SELECT` that starts existing sessions as seen runs in the same transaction; `migrations.test.ts` does
+  not pin the count. Ctrl+Shift+J: ADE sets no application menu, and Electron's default menu has no accelerator on
+  it (developer tools are Ctrl+Shift+I); no renderer handler used J. Checked on Windows 11 by `e2e/catch-up.spec.ts`
+  against the production build and the development renderer. Still `VERIFY`: Ctrl+Shift+J and window focus
+  (`document.hasFocus()`) on a Linux desktop, including Wayland.
+
 ## Open questions
 
 - **Trace in the per-turn view (RV-17).** Trace covers all turns (base to now); with a single turn selected or
@@ -358,6 +369,12 @@ Standing notes from the user:
 - **"Run again in all" (SM-21)** runs the other worktrees again and leaves the origin row as the block the user ran.
   Default: keep; re-running the origin starts a new block and so a new comparison.
 - **Comparisons and filters are not persisted (SM-20, SM-21).** Both live for the app session only, as designed.
+
+- **Catch up and profile answers (PL-07).** Requests answered by the auto-edit or autonomous profile are not news;
+  only workspace-rule answers are. Default: keep, or every edit of an autonomous session would be flagged.
+- **Catch up from Telegram (PL-07, CO-12).** The digest is not sent to Telegram. Default: not in this cut; nothing
+  new leaves the machine.
+- **Catch up for landed and discarded sessions (PL-07).** Ended sessions are never listed. Default: keep.
 
 ## References
 
