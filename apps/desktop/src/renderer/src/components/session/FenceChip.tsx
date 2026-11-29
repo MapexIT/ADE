@@ -154,17 +154,21 @@ function FenceForm({ session, view, onDone }: { session: Session; view: FenceVie
         Tell the agent about the fence
       </label>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button size="dense" variant="ghost" onClick={onDone}>
-          Cancel
-        </Button>
+        <Tooltip label="Cancel" shortcut="Esc">
+          <Button size="dense" variant="ghost" onClick={onDone}>
+            Cancel
+          </Button>
+        </Tooltip>
         {view?.globs.length ? (
           <Button size="dense" onClick={() => void save([])} disabled={busy}>
             Remove fence
           </Button>
         ) : null}
-        <Button size="dense" variant="primary" onClick={() => void save(globs)} disabled={busy || errors.length > 0 || !globs.length} busy={busy}>
-          Save fence
-        </Button>
+        <Tooltip label="Save fence" shortcut="Ctrl+Enter">
+          <Button size="dense" variant="primary" onClick={() => void save(globs)} disabled={busy || errors.length > 0 || !globs.length} busy={busy}>
+            Save fence
+          </Button>
+        </Tooltip>
       </div>
       <p className="m-0 text-[12px] text-ink-muted">{FENCE_NOTE}</p>
     </div>
