@@ -894,7 +894,7 @@ export function createHost(config: HostConfig) {
     },
     'integrate.landPreview': ({ trialId }) => integrate.landPreview(trialId),
     'integrate.land': ({ trialId }) => integrate.land(trialId),
-    // SH-01: sharing by export and import.
+    // HI-14: sharing by export and import.
     'sharing.counts': ({ workspaceId }) => sharing.counts(workspaceId),
     'sharing.export': ({ workspaceId, kinds, workflowIds }) => sharing.export(workspaceId, kinds, workflowIds),
     'sharing.preview': ({ workspaceId, content }) => sharing.preview(workspaceId, content),

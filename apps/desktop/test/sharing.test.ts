@@ -81,7 +81,7 @@ afterEach(async () => {
   removeTemp(root);
 });
 
-describe('sharing by export and import (SH-01)', () => {
+describe('sharing by export and import (HI-14)', () => {
   it('exports every kind without secrets, tokens, transcripts or local paths', async () => {
     const { host, ws, repo } = await workspace('a');
     await seed(host, ws.id, repo);

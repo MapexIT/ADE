@@ -378,6 +378,11 @@ Standing notes from the user:
 - **Fence: setting or narrowing a fence records no crossing for files already outside (CN-10).** They show in the
   chip and the popover at once, but there is no timeline card or notification, because no turn crossed. Default: accept.
 
+- **Sharing scope (HI-14).** Import writes workflows into the open repository's `.ade/workflows/`, like the
+  editor's Save, and settings into the open workspace; there is no "import into another workspace" picker.
+  Exported strings that look like secrets are replaced with `[redacted]`, which can change a workflow prompt or a
+  command that only resembled a secret. Default: keep redaction on; revisit if users report false positives.
+
 ## References
 
 - Agent Client Protocol: https://agentclientprotocol.com/protocol/overview.md ,

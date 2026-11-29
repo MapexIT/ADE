@@ -20,7 +20,7 @@ async function stubSave(app: ElectronApplication, path: string) {
   }, path);
 }
 
-test('SH-01: export a workflow and import it into a fresh profile and repository', async () => {
+test('HI-14: export a workflow and import it into a fresh profile and repository', async () => {
   const outDir = mkdtempSync(join(tmpdir(), 'ade-e2e-share-'));
   const file = join(outDir, 'shared.json');
   const repoA = makeRepo();
