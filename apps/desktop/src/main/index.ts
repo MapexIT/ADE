@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, session, shell, Tray, type NativeImage } from 'electron';
 import { backgroundMessage, hideOnClose, type BackgroundState } from './background.ts';
 import { isLocalPreviewUrl } from './preview.ts';
 import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
-import { mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
+import { EXPORT_MAX_BYTES, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
 import { CredentialStore } from './credentials.ts';
 import { ProcessSupervisor, type ProcessName } from './supervisor.ts';
 
@@ -213,6 +213,14 @@ const handlers: Handlers<MainApi> = {
     if (res.canceled || !res.filePath) return { path: null };
     await writeFile(res.filePath, content, 'utf8');
     return { path: res.filePath };
+  },
+  // HI-15: reads a chosen .json file for import, refusing large files before reading them.
+  'main.openText': async ({ title }) => {
+    const res = await dialog.showOpenDialog(window!, { title, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
+    const path = res.canceled ? null : (res.filePaths[0] ?? null);
+    if (!path) return { path: null, content: null };
+    if ((await stat(path)).size > EXPORT_MAX_BYTES) throw new RpcError('too_large', `This file is larger than ${EXPORT_MAX_BYTES / 1024 / 1024} MB.`);
+    return { path, content: await readFile(path, 'utf8') };
   },
   'main.openPreview': ({ url }) => {
     if (!isLocalPreviewUrl(url)) throw new RpcError('not_local', 'Only local web apps (localhost) open in the preview.');

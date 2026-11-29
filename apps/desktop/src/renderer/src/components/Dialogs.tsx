@@ -14,6 +14,7 @@ import { TelegramSettings } from './TelegramSettings.tsx';
 import { SANDBOX_SCOPE } from './NewSessionDialog.tsx';
 import { WorkspaceRules } from './WorkspaceRules.tsx';
 import { LessonsSettings } from './Lessons.tsx';
+import { SharingSettings } from './Sharing.tsx';
 import { PersonalMcpSettings, WorkItemSyncSettings } from './ConnectorSettings.tsx';
 import { ExportAuditButton, InstructionFiles } from './HistoryTools.tsx';
 
@@ -234,6 +235,8 @@ export function SettingsDialog() {
   const [sandboxByDefault, setSandboxByDefault] = useState(true);
   const [runInPlace, setRunInPlace] = useState(false);
   const [keepRunning, setKeepRunning] = useState(true);
+  /** HI-15: remounts the sections an import can change. */
+  const [imported, setImported] = useState(0);
   const [loops, setLoops] = useState<LoopSettings>({ enabled: true, stopTurn: false });
   const [receipts, setReceipts] = useState<ReceiptSettings>({ enabled: true, notify: true });
   const [ruleAdvice, setRuleAdvice] = useState<RuleAdviceSettings>({ enabled: true, threshold: 3 });
@@ -448,8 +451,8 @@ export function SettingsDialog() {
             </span>
           </label>
         </section>
-        {workspaceId ? <WorkspaceRules workspaceId={workspaceId} /> : null}
-        {workspaceId ? <LessonsSettings workspaceId={workspaceId} /> : null}
+        {workspaceId ? <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} /> : null}
+        {workspaceId ? <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} /> : null}
         {workspaceId ? <WorkItemSyncSettings workspaceId={workspaceId} /> : null}
         {workspaceId ? <InstructionFiles workspaceId={workspaceId} /> : null}
         {workspaceId ? (
@@ -458,6 +461,7 @@ export function SettingsDialog() {
             <ExportAuditButton workspaceId={workspaceId} />
           </section>
         ) : null}
+        {workspaceId ? <SharingSettings workspaceId={workspaceId} onImported={() => setImported((n) => n + 1)} /> : null}
         <PersonalMcpSettings />
       </div>
     </Modal>

@@ -406,6 +406,10 @@ Standing notes from the user:
 - **Feature count (HI-14, CN-10, PL-07).** Built in parallel; each branch sets its own count, whoever merges last
   fixes the number (177 with all three).
 
+- **Sharing scope (HI-15).** Import writes workflows into the open repository's `.ade/workflows/`, like the
+  editor's Save, and settings into the open workspace; there is no "import into another workspace" picker.
+  Exported strings that look like secrets are replaced with `[redacted]`, which can change a workflow prompt or a
+  command that only resembled a secret. Default: keep redaction on; revisit if users report false positives.
 - **Catch up and profile answers (PL-07).** Requests answered by the auto-edit or autonomous profile are not news;
   only workspace-rule answers are. Default: keep, or every edit of an autonomous session would be flagged.
 - **Catch up from Telegram (PL-07, CO-12).** The digest is not sent to Telegram. Default: not in this cut; nothing
