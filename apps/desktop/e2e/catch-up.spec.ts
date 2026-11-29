@@ -33,7 +33,9 @@ test('PL-07: a session that moved while another was on screen shows a dot and ap
     await startSession(page, 'Session B', 'edit b.txt two');
     const list = page.getByRole('complementary', { name: 'Sessions' });
     const dotA = list.getByRole('button', { name: /Session A/ }).getByRole('img', { name: 'New since you last looked' });
-    const catchUp = list.getByRole('button', { name: /^Catch up/ });
+    // Always shown, so Catch up is reachable without the shortcut; the count appears only with news.
+    const catchUp = list.getByRole('button', { name: 'Catch up', exact: true });
+    await expect(list.getByRole('button', { name: /^Catch up/ })).toBeVisible();
 
     // Session A gets a second turn that ends only after Session B is on screen again.
     await list.getByText('Session A', { exact: true }).click();
@@ -60,19 +62,22 @@ test('PL-07: a session that moved while another was on screen shows a dot and ap
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(dotA).toHaveCount(0);
-    await expect(catchUp).toHaveCount(0);
+    await expect(catchUp).toBeVisible();
 
     // A session on screen never shows news: Session B's own new turn does not raise the count.
     await page.getByLabel('Message Fake agent').fill('say third');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('Turn 2 · finished')).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(3000);
-    await expect(catchUp).toHaveCount(0);
+    await expect(catchUp).toBeVisible();
     // And it was marked as seen, so it stays quiet after switching away.
     await list.getByText('Session A', { exact: true }).click();
     await page.waitForTimeout(2500);
-    await expect(catchUp).toHaveCount(0);
+    await expect(catchUp).toBeVisible();
     await expect(list.getByRole('img', { name: 'New since you last looked' })).toHaveCount(0);
+    // The button opens the same dialog.
+    await catchUp.click();
+    await expect(dialog.getByText('You are up to date.')).toBeVisible();
   } finally {
     await app.close();
     removeTemp(data);

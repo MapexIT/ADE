@@ -116,7 +116,8 @@ export function SessionsList() {
       >
         Continue from a CLI
       </Button>
-      <CatchUpButton />
+      {/* PL-07: shown whenever there are sessions to catch up on later, with or without news. */}
+      {Object.keys(sessions).length ? <CatchUpButton /> : null}
       {Object.keys(sessions).length === 0 ? (
         // Bottom padding equals the three buttons above (3 × 44 px + 2 × 12 px gaps) plus the gap below them, so the empty state
         // sits at the same height as the Inspector's on the other side.

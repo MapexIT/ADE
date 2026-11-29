@@ -1,14 +1,15 @@
 import type { AgentId, CatchUpItem } from '@ade/contracts';
 import { newsCountText, sinceText, STATE_LABELS } from '@ade/session-core';
 import { Button, cx } from '@ade/ui';
-import { BellDot, Check, CheckCheck, GitCompareArrows, MessageSquare } from 'lucide-react';
+import { Bell, BellDot, Check, CheckCheck, GitCompareArrows, MessageSquare } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { host } from '../lib/bridge.ts';
-import { isCatchUpShortcut, REFRESH_MS, SEEN_AFTER_MS, throttle, useCatchUp, visibleItems } from '../lib/catch-up.ts';
+import { CATCH_UP_KEYS, isCatchUpShortcut, REFRESH_MS, SEEN_AFTER_MS, throttle, useCatchUp, visibleItems } from '../lib/catch-up.ts';
 import { agentLabel } from '../lib/format.ts';
 import { useStore } from '../lib/store.ts';
 import { Modal } from './Modal.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const agentName = (id: string) => agentLabel(id as AgentId) ?? id;
 
@@ -120,22 +121,26 @@ function useCatchUpShortcut() {
   }, []);
 }
 
-/** "Catch up 3" in the Sessions list header; hidden when nothing has moved. */
+/**
+ * "Catch up" in the Sessions list header, always shown so the feature is reachable without the shortcut; the count
+ * of sessions with news follows the label when there is any.
+ */
 export function CatchUpButton() {
   const count = useCatchUp((s) => visibleItems(s).length);
-  if (!count) return null;
   return (
-    <Button
-      variant="ghost"
-      onClick={() => {
-        void useCatchUp.getState().refresh();
-        useCatchUp.getState().set({ open: true });
-      }}
-      icon={<BellDot className="size-4 text-accent" aria-hidden="true" />}
-      title="What moved since you last looked (Ctrl+Shift+J)"
-    >
-      Catch up <span className="font-semibold text-accent">{count}</span>
-    </Button>
+    <Tooltip label="Catch up" description="What moved in each session since you last looked" shortcut={CATCH_UP_KEYS}>
+      <Button
+        variant="ghost"
+        onClick={() => {
+          void useCatchUp.getState().refresh();
+          useCatchUp.getState().set({ open: true });
+        }}
+        icon={count ? <BellDot className="size-4 text-accent" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
+        aria-keyshortcuts="Control+Shift+J"
+      >
+        Catch up{count ? <span className="font-semibold text-accent">{` ${count}`}</span> : null}
+      </Button>
+    </Tooltip>
   );
 }
 
