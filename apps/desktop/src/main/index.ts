@@ -214,7 +214,7 @@ const handlers: Handlers<MainApi> = {
     await writeFile(res.filePath, content, 'utf8');
     return { path: res.filePath };
   },
-  // HI-14: reads a chosen .json file for import, refusing large files before reading them.
+  // HI-15: reads a chosen .json file for import, refusing large files before reading them.
   'main.openText': async ({ title }) => {
     const res = await dialog.showOpenDialog(window!, { title, properties: ['openFile'], filters: [{ name: 'JSON', extensions: ['json'] }] });
     const path = res.canceled ? null : (res.filePaths[0] ?? null);

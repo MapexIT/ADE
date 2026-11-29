@@ -55,6 +55,7 @@ import { SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
 import { restorePaths, snapshot } from '@ade/git';
+import { ScorecardService } from './scorecard.ts';
 
 export interface HostConfig {
   userData: string;
@@ -388,6 +389,8 @@ export function createHost(config: HostConfig) {
     userData: config.userData,
     ...(config.homeDir ? { home: config.homeDir } : {}),
   });
+  // HI-14: how each agent has done in this repository, read-only over stored events.
+  const scorecard = new ScorecardService(db, (id) => repos.workspaces.get(id)?.rootPath ?? null);
 
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
@@ -894,7 +897,7 @@ export function createHost(config: HostConfig) {
     },
     'integrate.landPreview': ({ trialId }) => integrate.landPreview(trialId),
     'integrate.land': ({ trialId }) => integrate.land(trialId),
-    // HI-14: sharing by export and import.
+    // HI-15: sharing by export and import.
     'sharing.counts': ({ workspaceId }) => sharing.counts(workspaceId),
     'sharing.export': ({ workspaceId, kinds, workflowIds }) => sharing.export(workspaceId, kinds, workflowIds),
     'sharing.preview': ({ workspaceId, content }) => sharing.preview(workspaceId, content),
@@ -903,6 +906,7 @@ export function createHost(config: HostConfig) {
     'fence.suggest': ({ sessionId }) => fences.suggest(sessionId),
     'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
     'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
+    'scorecard.get': ({ workspaceId, days }) => scorecard.get(workspaceId, days),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then

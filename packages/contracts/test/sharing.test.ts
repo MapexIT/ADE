@@ -12,7 +12,7 @@ const items: ExportItem[] = [
 
 const envelope = (over: Record<string, unknown>) => JSON.stringify({ format: 'ade-export', version: 1, exportedAt: '2026-11-30T10:00:00.000Z', items: [], ...over });
 
-describe('export envelope (HI-14)', () => {
+describe('export envelope (HI-15)', () => {
   it('round-trips every kind through the file text', () => {
     const text = serialiseExport(items, new Date('2026-11-30T10:00:00.000Z'));
     expect(text.endsWith('}\n')).toBe(true);

@@ -4,7 +4,7 @@ import { LESSON_LIMITS, LessonRoute } from './lessons.ts';
 import { defineApi, method } from './rpc.ts';
 
 /**
- * HI-14: sharing by export and import. An export is a plain `.json` file: an envelope with a format marker, a
+ * HI-15: sharing by export and import. An export is a plain `.json` file: an envelope with a format marker, a
  * version and a list of items, each tagged with its kind. It never carries secrets, connector tokens, session
  * transcripts or absolute paths of the machine it came from.
  */
@@ -178,7 +178,7 @@ export type ImportResult = z.infer<typeof ImportResult>;
 const WsId = z.string().min(1).max(200);
 const Content = z.string().max(EXPORT_MAX_BYTES);
 
-/** Host requests for HI-14; spread into `hostApi`. */
+/** Host requests for HI-15; spread into `hostApi`. */
 export const sharingApi = defineApi({
   /** How many items of each kind this workspace has to export. */
   'sharing.counts': method(z.object({ workspaceId: WsId }), z.record(ShareKind, z.number().int())),
@@ -193,7 +193,7 @@ export const sharingApi = defineApi({
   'sharing.import': method(z.object({ workspaceId: WsId, content: Content, decisions: z.array(ImportDecision).max(2000) }), ImportResult),
 });
 
-/** Main request for HI-14; spread into `mainApi`. */
+/** Main request for HI-15; spread into `mainApi`. */
 export const sharingMainApi = defineApi({
   /** Asks for a `.json` file and reads it (UTF-8, at most `EXPORT_MAX_BYTES`). */
   'main.openText': method(z.object({ title: z.string().max(200) }), z.object({ path: z.string().nullable(), content: z.string().nullable() })),

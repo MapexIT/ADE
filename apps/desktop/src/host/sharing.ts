@@ -67,7 +67,7 @@ interface Change<K extends ShareKind> {
 }
 
 /**
- * Strategy per kind (HI-14). Each knows how to collect its items for an export, list what exists for the conflict
+ * Strategy per kind (HI-15). Each knows how to collect its items for an export, list what exists for the conflict
  * check, rename an item for Keep both, and apply a batch of changes. The registry below does the rest once.
  */
 interface ShareStrategy<K extends ShareKind> {

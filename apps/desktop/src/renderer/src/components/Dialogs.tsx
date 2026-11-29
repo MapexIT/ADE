@@ -235,7 +235,7 @@ export function SettingsDialog() {
   const [sandboxByDefault, setSandboxByDefault] = useState(true);
   const [runInPlace, setRunInPlace] = useState(false);
   const [keepRunning, setKeepRunning] = useState(true);
-  /** HI-14: remounts the sections an import can change. */
+  /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
   const [loops, setLoops] = useState<LoopSettings>({ enabled: true, stopTurn: false });
   const [receipts, setReceipts] = useState<ReceiptSettings>({ enabled: true, notify: true });

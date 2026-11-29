@@ -234,7 +234,7 @@ behaviour for AppImage and plan a "new version available" notice for `.deb` inst
 CI runs on Windows and Ubuntu: typecheck, lint, tests, end-to-end tests and `pnpm dist`, followed by an
 install on a clean machine image that starts one fake-agent session.
 
-## 12. Sharing by export and import (HI-14)
+## 12. Sharing by export and import (HI-15)
 
 An export is a plain JSON file with the `.json` extension; there is no ADE file type. The zod schemas live in
 `packages/contracts/src/sharing.ts` and are checked strictly (unknown fields are refused):

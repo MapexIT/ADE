@@ -6,7 +6,7 @@ import { host, main } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { inputClass, Modal } from './Modal.tsx';
 
-/** HI-14: builds an export in the host and asks main where to save it. */
+/** HI-15: builds an export in the host and asks main where to save it. */
 export async function exportToFile(workspaceId: string, kinds: ShareKind[], workflowIds?: string[]): Promise<boolean> {
   const out = await attempt(() => host.call('sharing.export', { workspaceId, kinds, ...(workflowIds ? { workflowIds } : {}) }));
   if (!out) return false;
@@ -34,7 +34,7 @@ const SINGULAR: Record<ShareKind, string> = {
 const RESOLUTION_LABEL: Record<ImportResolution, string> = { add: 'Add', 'keep-both': 'Keep both', replace: 'Replace', skip: 'Skip' };
 
 /**
- * HI-14: Import button. Picks a `.json` file, shows what it adds and what clashes by name, and changes nothing
+ * HI-15: Import button. Picks a `.json` file, shows what it adds and what clashes by name, and changes nothing
  * until the user confirms. Imported workflows and commands are saved, never run.
  */
 export function ImportButton({ workspaceId, onImported, label = 'Import' }: { workspaceId: string; onImported?: () => void; label?: string }) {
@@ -131,7 +131,7 @@ export function ImportButton({ workspaceId, onImported, label = 'Import' }: { wo
   );
 }
 
-/** HI-14: the Workflows screen's Export: pick one or several workflows (templates too) for one file. */
+/** HI-15: the Workflows screen's Export: pick one or several workflows (templates too) for one file. */
 export function ExportWorkflowsButton({ workspaceId, workflows, current }: { workspaceId: string; workflows: WorkflowSummary[]; current: string | null }) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -186,7 +186,7 @@ export function ExportWorkflowsButton({ workspaceId, workflows, current }: { wor
   );
 }
 
-/** HI-14: Settings section: export several kinds in one file, and import one. */
+/** HI-15: Settings section: export several kinds in one file, and import one. */
 export function SharingSettings({ workspaceId, onImported }: { workspaceId: string; onImported?: () => void }) {
   const [counts, setCounts] = useState<Record<ShareKind, number> | null>(null);
   const [kinds, setKinds] = useState<ShareKind[]>([...ShareKind.options]);
