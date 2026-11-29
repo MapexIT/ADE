@@ -254,6 +254,17 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS integration_trials_workspace ON integration_trials(workspace_id, created_at);
   `,
+  // PL-07: the last event of each session the user had on screen. Sessions that exist when the feature arrives
+  // start as seen, so the first run shows no backlog. Deleting a session (HI-13) removes its row by the cascade.
+  `
+  CREATE TABLE IF NOT EXISTS session_seen (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    seen_at TEXT NOT NULL
+  );
+  INSERT OR IGNORE INTO session_seen (session_id, seq, seen_at)
+    SELECT session_id, MAX(seq), strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM events GROUP BY session_id;
+  `,
 ];
 
 export function migrate(db: Database): number {
