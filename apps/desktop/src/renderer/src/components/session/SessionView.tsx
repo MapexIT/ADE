@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, attachmentText, elapsed, joinPath, PROFILE_LABELS, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, selectedSession, useStore, EMPTY } from '../../lib/store.ts';
+import { shortcut } from '../../lib/shortcuts.ts';
 import { agentUiCommand } from '../../lib/agent-ui.ts';
 import { useTerminals } from '../../lib/terminals.ts';
 import { useReceipts } from '../../lib/receipts.ts';
@@ -424,13 +425,27 @@ export function Composer({ session }: { session: Session }) {
           ) : null}
           {busy ? (
             <>
-              <Button size="dense" variant="ghost" onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))} icon={<CircleStop className="size-4" aria-hidden="true" />}>
+              <Button
+                size="dense"
+                variant="ghost"
+                onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))}
+                aria-keyshortcuts={shortcut('session.cancel').aria}
+                title={`Cancel turn (${shortcut('session.cancel').label})`}
+                icon={<CircleStop className="size-4" aria-hidden="true" />}
+              >
                 Cancel turn
               </Button>
               <Button size="dense" onClick={() => void send('interrupt')} disabled={empty} title={method !== 'io' ? 'Sends your words as written, without reasoning first' : undefined} icon={<Zap className="size-4" aria-hidden="true" />}>
                 Interrupt and send
               </Button>
-              <Button size="dense" variant="primary" onClick={() => void send('send')} disabled={empty || waitForReasoning} icon={<ListPlus className="size-4" aria-hidden="true" />}>
+              <Button
+                size="dense"
+                variant="primary"
+                onClick={() => void send('send')}
+                disabled={empty || waitForReasoning}
+                aria-keyshortcuts={shortcut(board ? 'composer.send-board' : 'composer.send').aria}
+                icon={<ListPlus className="size-4" aria-hidden="true" />}
+              >
                 Queue message
               </Button>
             </>
@@ -440,7 +455,14 @@ export function Composer({ session }: { session: Session }) {
               variant="primary"
               onClick={() => void send('send')}
               disabled={empty || waitForReasoning}
-              title={waitForReasoning ? 'Wait for reasoning to finish, or cancel it' : board ? 'Send the selected boxes (Ctrl Enter)' : undefined}
+              aria-keyshortcuts={shortcut(board ? 'composer.send-board' : 'composer.send').aria}
+              title={
+                waitForReasoning
+                  ? 'Wait for reasoning to finish, or cancel it'
+                  : board
+                    ? `Send the selected boxes (${shortcut('composer.send-board').label})`
+                    : `Send (${shortcut('composer.send').label})`
+              }
               icon={<SendHorizontal className="size-4" aria-hidden="true" />}
             >
               Send

@@ -2,13 +2,14 @@ import { isLive, openItems } from '@ade/session-core';
 import { redirectLoop } from './loops.ts';
 import { askForProof, receiptsOf } from './receipts.ts';
 import { host, main } from './bridge.ts';
-import { PAGES, pageShortcut } from './pages.ts';
+import { PAGES } from './pages.ts';
+import { shortcut as keysOf } from './shortcuts.ts';
 import { defaultLayout, PANELS, showPanel, workspaceLayout } from './layout.ts';
 import { reviewActions } from './review.ts';
 import { attempt, useStore } from './store.ts';
 import { fixNewProblems, latestProblems, problemKey, useProblems } from './problems.ts';
 import { useTerminals } from './terminals.ts';
-import { CATCH_UP_KEYS, useCatchUp } from './catch-up.ts';
+import { useCatchUp } from './catch-up.ts';
 import { runTerminalShortcut, TERMINAL_SHORTCUTS, type TerminalShortcut } from './terminal-shortcuts.ts';
 
 /** One action the user can take (Command pattern). Every action is reachable from the palette (UI rule). */
@@ -30,28 +31,28 @@ export function buildCommands(): Command[] {
   const s = useStore.getState();
   const session = s.selectedSessionId ? s.sessions[s.selectedSessionId] : null;
   const cmds: Command[] = [
-    { id: 'workspace.open', title: 'Open repository', group: 'Workspace', shortcut: 'Ctrl O', run: pickAndOpenWorkspace },
+    { id: 'workspace.open', title: 'Open repository', group: 'Workspace', shortcut: keysOf('workspace.open').label, run: pickAndOpenWorkspace },
     ...s.workspaces.filter((w) => w.id !== s.workspaceId).map((w) => ({
       id: `workspace.switch.${w.id}`,
       title: `Switch to ${w.name}`,
       group: 'Workspace' as const,
       run: () => s.selectWorkspace(w.id),
     })),
-    { id: 'session.new', title: 'New session', group: 'Session', shortcut: 'Ctrl N', run: () => s.set({ newSession: {} }) },
-    { id: 'inbox.open', title: 'Open the Needs-you inbox', group: 'Navigate', shortcut: 'Ctrl I', run: () => s.set({ inboxOpen: true }) },
+    { id: 'session.new', title: 'New session', group: 'Session', shortcut: keysOf('session.new').label, run: () => s.set({ newSession: {} }) },
+    { id: 'inbox.open', title: 'Open the Needs-you inbox', group: 'Navigate', shortcut: keysOf('inbox.open').label, run: () => s.set({ inboxOpen: true }) },
     // PL-07: what moved in each session since you last looked.
     {
       id: 'catch-up.open',
       title: 'Catch up on sessions',
       group: 'Navigate',
-      shortcut: CATCH_UP_KEYS,
+      shortcut: keysOf('catch-up.open').label,
       // The palette closes first, so the dialog opens once it has gone.
       run: () => {
         void useCatchUp.getState().refresh();
         setTimeout(() => useCatchUp.getState().set({ open: true }), 50);
       },
     },
-    ...PAGES.map((t) => ({ id: `nav.${t.tab}`, title: `Go to ${t.title}`, group: 'Navigate' as const, shortcut: pageShortcut(t.tab), run: () => s.setTab(t.tab) })),
+    ...PAGES.map((t) => ({ id: `nav.${t.tab}`, title: `Go to ${t.title}`, group: 'Navigate' as const, shortcut: keysOf(`nav.${t.tab}`).label, run: () => s.setTab(t.tab) })),
     ...PANELS.map((p) => ({
       id: `panel.${p.id}`,
       title: `Show the ${p.title.toLowerCase()} panel`,
@@ -70,8 +71,8 @@ export function buildCommands(): Command[] {
         if (workspaceLayout.api) defaultLayout(workspaceLayout.api);
       },
     },
-    { id: 'app.help', title: 'Open the help centre', group: 'App', shortcut: 'F1', run: () => s.set({ helpOpen: true }) },
-    { id: 'app.settings', title: 'Settings', group: 'App', shortcut: 'Ctrl ,', run: () => s.set({ settingsOpen: true }) },
+    { id: 'app.help', title: 'Open the help centre', group: 'App', shortcut: keysOf('app.help').label, run: () => s.set({ helpOpen: true }) },
+    { id: 'app.settings', title: 'Settings', group: 'App', shortcut: keysOf('app.settings').label, run: () => s.set({ settingsOpen: true }) },
     // AP-09: only while the open workspace has rule suggestions.
     ...(s.workspaceId && s.ruleAdvice[s.workspaceId]?.suggestions.length
       ? [{ id: 'workspace.rules.suggestions', title: 'Review rule suggestions', group: 'Workspace' as const, run: () => s.set({ settingsOpen: true, settingsSection: 'suggested-rules' as const }) }]
@@ -89,7 +90,7 @@ export function buildCommands(): Command[] {
       id: `terminal.${action}`,
       title: spec.title,
       group: 'Terminal',
-      shortcut: spec.keys,
+      shortcut: keysOf(`terminal.${action}`).label,
       // The palette closes first, so the button is clicked once it has gone.
       run: () =>
         void setTimeout(() => {
@@ -115,7 +116,7 @@ export function buildCommands(): Command[] {
   }
   if (session) {
     if (isLive(session.state)) {
-      cmds.push({ id: 'session.cancel', title: 'Cancel the running turn', group: 'Session', shortcut: 'Esc', run: () => void attempt(() => host.call('sessions.cancel', { sessionId: session.id })) });
+      cmds.push({ id: 'session.cancel', title: 'Cancel the running turn', group: 'Session', shortcut: keysOf('session.cancel').label, run: () => void attempt(() => host.call('sessions.cancel', { sessionId: session.id })) });
     }
     const loop = s.activity[session.id]?.loop;
     if (loop) {

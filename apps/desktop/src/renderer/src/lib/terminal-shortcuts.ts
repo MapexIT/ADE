@@ -1,3 +1,4 @@
+import { shortcut } from './shortcuts.ts';
 import { useTerminals } from './terminals.ts';
 
 /**
@@ -7,10 +8,14 @@ import { useTerminals } from './terminals.ts';
  */
 export type TerminalShortcut = 'watch' | 'filter' | 'compare';
 
+const spec = (action: TerminalShortcut) => {
+  const s = shortcut(`terminal.${action}`);
+  return { keys: s.label, title: s.action };
+};
 export const TERMINAL_SHORTCUTS: Record<TerminalShortcut, { keys: string; title: string }> = {
-  watch: { keys: 'Ctrl Shift M', title: 'Watch the command in the active terminal' },
-  filter: { keys: 'Ctrl Shift L', title: "Filter a block's output" },
-  compare: { keys: 'Ctrl Shift E', title: 'Run a block in other worktrees' },
+  watch: spec('watch'),
+  filter: spec('filter'),
+  compare: spec('compare'),
 };
 
 const KEYS: Record<string, TerminalShortcut> = { m: 'watch', l: 'filter', e: 'compare' };

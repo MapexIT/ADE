@@ -8,7 +8,9 @@ import { groupOf, STATE_LABELS, type SessionGroup } from '@ade/session-core';
 import { useEffect, useMemo, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { agentLabel } from '../lib/format.ts';
+import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, useStore } from '../lib/store.ts';
+import { Tooltip } from './Tooltip.tsx';
 import { useTerminals } from '../lib/terminals.ts';
 
 const GROUPS: { id: SessionGroup; label: string }[] = [
@@ -95,13 +97,16 @@ export function SessionsList() {
 
   return (
     <aside aria-label="Sessions" className="flex h-full flex-col gap-3 overflow-auto bg-surface p-3">
-      <Button
-        variant="primary"
-        onClick={() => set({ newSession: {} })}
-        icon={<Plus className="size-4" aria-hidden="true" />}
-      >
-        New session
-      </Button>
+      <Tooltip label="New session" description="An agent at work in its own worktree" shortcut={shortcut('session.new').label}>
+        <Button
+          variant="primary"
+          onClick={() => set({ newSession: {} })}
+          aria-keyshortcuts={shortcut('session.new').aria}
+          icon={<Plus className="size-4" aria-hidden="true" />}
+        >
+          New session
+        </Button>
+      </Tooltip>
       <Button
         variant="ghost"
         onClick={() => set({ sessionSearchOpen: true })}

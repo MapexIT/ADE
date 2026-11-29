@@ -11,6 +11,7 @@ import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, selectedSession, useStore } from '../lib/store.ts';
 import { TurnPicker, useChanges } from './Inspector.tsx';
 import { AssistantPanel, BaseBanner, BatchReviewPanel, ChecksPanel, OpenReceipts, PullRequestButton, PullRequestPanel } from './ReviewExtras.tsx';
+import { shortcut } from '../lib/shortcuts.ts';
 import { landWarning, nextUnreviewed, receiptLandWarning, reviewActions, type ReviewComment, type ReviewStates } from '../lib/review.ts';
 import { useReceipts } from '../lib/receipts.ts';
 import { ReviewBadge, useReviewProgress } from './ReviewProgress.tsx';
@@ -398,7 +399,7 @@ export function ReviewScreen() {
                     >
                       Comment on line
                     </Button>
-                    <Button icon={<ListTree className="size-4" aria-hidden="true" />} size="dense" aria-keyshortcuts="T" title="Which turn, tool call and prompt wrote the line at the cursor (T in the diff)" disabled={diff.binary} onClick={traceAtCursor}>
+                    <Button icon={<ListTree className="size-4" aria-hidden="true" />} size="dense" aria-keyshortcuts={shortcut('review.trace').aria} title={`Which turn, tool call and prompt wrote the line at the cursor (${shortcut('review.trace').label} in the diff)`} disabled={diff.binary} onClick={traceAtCursor}>
                       Trace line
                     </Button>
                   </div>

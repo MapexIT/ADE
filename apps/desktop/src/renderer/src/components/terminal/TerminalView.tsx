@@ -4,6 +4,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { pty } from '../../lib/bridge.ts';
 import { useStore } from '../../lib/store.ts';
@@ -11,6 +12,8 @@ import { destructiveReason, isMultiLinePaste } from '../../lib/terminal-intel.ts
 import { scrollback, subscribeData } from '../../lib/terminals.ts';
 import { terminalShortcut } from '../../lib/terminal-shortcuts.ts';
 import { pageForShiftKey } from '../../lib/pages.ts';
+import { shortcut } from '../../lib/shortcuts.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 // Terminal output stays inside black, white and violet: every ANSI hue maps onto them.
 const THEME = {
@@ -36,6 +39,9 @@ const THEME = {
   white: '#e4e4e7',
   brightWhite: palette.white,
 };
+
+const ICON_BUTTON =
+  'flex min-h-8 min-w-8 items-center justify-center rounded text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 disabled:hover:text-ink-muted';
 
 /** TM-01: one xterm per pty, WebGL when available, with search and resize. */
 export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolean }) {
@@ -161,11 +167,50 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
             placeholder="Search"
             className="min-h-8 w-48 rounded border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
           />
-          <button type="button" className="min-h-8 min-w-8 rounded text-ink-muted hover:text-ink" aria-label="Close search" onClick={() => setSearch(null)}>
-            ×
-          </button>
+          <Tooltip label="Previous match" shortcut={shortcut('terminal.search.previous').label}>
+            <button
+              type="button"
+              className={ICON_BUTTON}
+              aria-label="Previous match"
+              aria-keyshortcuts={shortcut('terminal.search.previous').aria}
+              disabled={!search}
+              onClick={() => searchRef.current?.findPrevious(search)}
+            >
+              <ChevronUp className="size-4" aria-hidden="true" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Next match" shortcut={shortcut('terminal.search.next').label}>
+            <button
+              type="button"
+              className={ICON_BUTTON}
+              aria-label="Next match"
+              aria-keyshortcuts={shortcut('terminal.search.next').aria}
+              disabled={!search}
+              onClick={() => searchRef.current?.findNext(search)}
+            >
+              <ChevronDown className="size-4" aria-hidden="true" />
+            </button>
+          </Tooltip>
+          <Tooltip label="Close search" shortcut="Esc">
+            <button type="button" className={ICON_BUTTON} aria-label="Close search" onClick={() => setSearch(null)}>
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </Tooltip>
         </div>
-      ) : null}
+      ) : (
+        // TM-01: the way into search without the key; it sits in the corner, clear of the prompt line.
+        <Tooltip label="Search the terminal" shortcut={shortcut('terminal.search').label} side="left">
+          <button
+            type="button"
+            className={`absolute top-1 right-3 z-10 border border-line bg-surface ${ICON_BUTTON}`}
+            aria-label="Search the terminal"
+            aria-keyshortcuts={shortcut('terminal.search').aria}
+            onClick={() => setSearch('')}
+          >
+            <Search className="size-4" aria-hidden="true" />
+          </button>
+        </Tooltip>
+      )}
       <div ref={ref} className="min-h-0 flex-1" />
     </div>
   );

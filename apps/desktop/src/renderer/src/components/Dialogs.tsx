@@ -1,4 +1,4 @@
-import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, type LucideIcon } from 'lucide-react';
+import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel } from '@ade/ui';
 import { LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type ProtocolMessage } from '@ade/contracts';
@@ -6,6 +6,7 @@ import { Command } from 'cmdk';
 import { useEffect, useMemo, useState } from 'react';
 import { buildCommands, pickAndOpenWorkspace } from '../lib/commands.ts';
 import { host, main, pty } from '../lib/bridge.ts';
+import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { useTerminals } from '../lib/terminals.ts';
 import { AUTO_WATCH_SETTING, setAutoWatch } from '../lib/watch.ts';
@@ -197,6 +198,7 @@ export function InboxDialog() {
             <li key={it.key} role="option" aria-selected={i === index} data-kind={it.kind}>
               <button
                 type="button"
+                aria-keyshortcuts={shortcut('inbox.go').aria}
                 onClick={() => go(it.sessionId, it.runId, it.url, it.terminalId)}
                 className={cx('flex w-full items-start gap-3 rounded-[var(--radius)] border px-3 py-2 text-left', i === index ? 'border-attention-line bg-attention-tint' : 'border-line')}
               >
@@ -210,6 +212,32 @@ export function InboxDialog() {
                 </Badge>
               </button>
               {it.kind === 'reviewed' && it.url ? <ReviewedActions url={it.url} /> : null}
+              {it.kind === 'permission' && it.requestId && it.sessionId ? (
+                // A and R answer the selected approval; these buttons answer this one. Their own keys stay theirs.
+                <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
+                  <Button
+                    size="dense"
+                    icon={<Check className="size-4" aria-hidden="true" />}
+                    aria-label={`Allow once: ${it.title}`}
+                    aria-keyshortcuts={shortcut('inbox.allow').aria}
+                    title={`Allow once (${shortcut('inbox.allow').label})`}
+                    onClick={() => answer(it.sessionId!, it.requestId!, 'allow')}
+                  >
+                    Allow once
+                  </Button>
+                  <Button
+                    size="dense"
+                    variant="ghost"
+                    icon={<X className="size-4" aria-hidden="true" />}
+                    aria-label={`Reject: ${it.title}`}
+                    aria-keyshortcuts={shortcut('inbox.reject').aria}
+                    title={`Reject (${shortcut('inbox.reject').label})`}
+                    onClick={() => answer(it.sessionId!, it.requestId!, 'reject')}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              ) : null}
             </li>
           );
         })}

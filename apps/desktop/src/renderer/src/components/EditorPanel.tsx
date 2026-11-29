@@ -10,7 +10,9 @@ import { host, main } from '../lib/bridge.ts';
 import { basename, languageOf } from '../lib/format.ts';
 import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
+import { shortcut } from '../lib/shortcuts.ts';
 import { FilePicker } from './FilePicker.tsx';
+import { Tooltip } from './Tooltip.tsx';
 import { liveWorktree } from '../lib/format.ts';
 
 /** ED-01: Monaco with go to file and save; saving detects external changes. */
@@ -174,7 +176,11 @@ export function EditorPanel() {
           body="Open a file from the Files tab in the inspector, go to a file by name, or follow the agent."
           action={
             <div className="flex gap-2">
-              {root ? <Button icon={<FileSearch className="size-4" aria-hidden="true" />} onClick={() => setGoTo(true)}>Go to file (Ctrl P)</Button> : null}
+              {root ? (
+                <Button icon={<FileSearch className="size-4" aria-hidden="true" />} aria-keyshortcuts={shortcut('editor.goto').aria} onClick={() => setGoTo(true)}>
+                  Go to file ({shortcut('editor.goto').label})
+                </Button>
+              ) : null}
               {followButton}
             </div>
           }
@@ -225,12 +231,16 @@ export function EditorPanel() {
             </Button>
           </>
         ) : null}
-        <Button icon={<FileSearch className="size-4" aria-hidden="true" />} size="dense" onClick={() => setGoTo(true)}>
-          Go to file
-        </Button>
-        <Button icon={<Save className="size-4" aria-hidden="true" />} size="dense" variant="primary" disabled={!dirty} onClick={() => void save()}>
-          Save
-        </Button>
+        <Tooltip label="Go to file" description="Open a file of the worktree by name" shortcut={shortcut('editor.goto').label}>
+          <Button icon={<FileSearch className="size-4" aria-hidden="true" />} size="dense" aria-keyshortcuts={shortcut('editor.goto').aria} onClick={() => setGoTo(true)}>
+            Go to file
+          </Button>
+        </Tooltip>
+        <Tooltip label="Save" shortcut={shortcut('editor.save').label}>
+          <Button icon={<Save className="size-4" aria-hidden="true" />} size="dense" variant="primary" disabled={!dirty} aria-keyshortcuts={shortcut('editor.save').aria} onClick={() => void save()}>
+            Save
+          </Button>
+        </Tooltip>
       </div>
       <div className="min-h-0 flex-1">
         {missing ? <p className="m-3 text-ink-muted">This file does not exist yet.</p> : null}
