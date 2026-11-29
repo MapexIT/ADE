@@ -21,6 +21,7 @@ import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, ToolKind }
 import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from './lessons.ts';
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
+import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1035,6 +1036,10 @@ export const hostApi = defineApi({
   'integrate.resolve': method(IntegrateInputs.resolve, Ok),
   'integrate.landPreview': method(IntegrateInputs.landPreview, z.array(IntegrateLandItem)),
   'integrate.land': method(IntegrateInputs.land, IntegrateLandResult),
+  /** PL-07: what moved in each session since the user last had it on screen, and the reading positions. */
+  'catchUp.list': method(CatchUpInputs.list, z.array(CatchUpItem).max(200)),
+  'catchUp.seen': method(CatchUpInputs.seen, Ok),
+  'catchUp.seenAll': method(CatchUpInputs.seenAll, Ok),
 });
 export type HostApi = typeof hostApi;
 
