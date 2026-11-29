@@ -192,6 +192,7 @@ Standing notes from the user:
 | Filter a block's output (SM-20) | Renderer only (`lib/block-filter.ts`, pure; `lib/block-filters.ts`, a zustand store keyed by terminal and `commandKey`). The filter is shown on the latest finished run of its command, so a re-run opens already filtered and earlier runs show their plain output. Plain text and the two presets run on the main thread; a regular expression runs in a module worker (`block-filter.worker.ts?worker`) that is terminated after 250 ms. "Changed since last run" is a set difference on lines with digit runs collapsed, not a multiset: on Windows ConPTY repaints the last screen of the previous output at the start of the next block (seen with PowerShell 5.1, node-pty 1.1.0, 30 rows), and a multiset flagged those repeats as changes. With an empty query the block's output is shown as before. Attachments are named "Filtered output: <command>" and start with the heading "Filtered output of `<command>`: N of M lines, filter: ...". | No IPC and no new contract; a runaway pattern cannot freeze the window. |
 | Run in other worktrees (SM-21) | The renderer orchestrates (`lib/fan-out.ts` pure, `lib/comparisons.ts` store); the pty process adds `pty.runWhenReady`, which writes `command + "\r"` once the shell is at a prompt (OSC 133;B, or 200 ms after OSC 133;A because fish emits no B) and no block runs, and answers `not-smart`, `timeout` (15 s) or `gone`. Terminals open with `pty.create` directly so the active terminal does not change. Targets: the workspace's sessions with a live worktree (not in-place sessions), newest first, the first six ticked; the checkout last, unticked; the origin is listed as "Ran here". "Run again in all" runs the command again in the other worktrees (reusing their terminals); the origin row stays the block the user ran. The origin's `shell` must still be in `pty.shells`. | The renderer cannot know when a new shell is ready to read; typing through the pty is the same path as Re-run. |
 | Terminal shortcuts (SM-19 to SM-21) | Ctrl+Shift+M, Ctrl+Shift+L and Ctrl+Shift+E are taken from xterm in `attachCustomKeyEventHandler` (returning false; Ctrl+M would otherwise press Enter in the shell) and handled by the window's key handler, which clicks the visible button of the active terminal (the focused block, else the latest finished one). They are listed in the palette and the help centre's shortcuts. | One code path for button and key; works from the terminal and from its blocks. |
+| Scorecard (HI-14) | A pure fold, `packages/session-core/src/scorecard.ts` (`sessionFacts`, `buildScorecard`), over each session's events of eleven types (`SCORECARD_EVENTS`: never chunks or command output), its turns and its `turn.undone` audit rows; `ScorecardService` (`apps/desktop/src/host/scorecard.ts`) reads the newest 500 sessions created in the period with plain indexed queries and caches the result per workspace and period until the newest rowid of `events`, `turns` or `audit_log`, the workspace's session count or a session state changes. No table, no migration, nothing written. Choices made while building it: "Turns to land" is the median over landed sessions, not all ended ones (a discarded session's turns say nothing about getting to a result you keep); "Asked you" counts every `permission.requested` whose decision was not by `profile:` or `rule:`, so a request left unanswered when the user stopped the session (`decidedBy` `system`) still counts; corrections are `foldCorrections` from ED-05, so older messages without an origin count the same way as in Lessons; "Claims without proof" uses `claimVerdict` with later receipts and ADE's checks (`isOpenVerdict`: unseen, stale, contradicted, refuted), so a claim a later passing run superseded is not counted; a loop that grows from warning to severe counts once; a session's areas come from `session.landed.files` when it landed with files, else from the `locations` of `edit`, `delete` and `move` tool calls made repository-relative by `repoPath` against the worktree and the workspace root (in-place sessions use the root), and a file at the top of the repository is the area "Top level". Agents are listed in a fixed order (the `AgentId` order, then unknown ids alphabetically), never by a score. A matrix cell is shaded only from five ended sessions. The period is the settings key `scorecard.period.<workspaceId>` (`30`, `90` or `"all"`). Ctrl Shift S is handled in `useShortcuts` before the letter shortcuts (which ignore Shift); the editor's Ctrl S now ignores Ctrl Shift S, and xterm's key handler returns false for it, because the shell would receive Ctrl S (XOFF) and stop printing. The top bar has a Scorecard entry whose tooltip shows the shortcut, and the evidence panel has a visible Close button (Esc). The page follows `IntegrateScreen`'s pattern (a `host.call` reloaded when a session changes state), not TanStack Query, which the renderer does not use. | One honest view of "which agent should get the next task here", deterministic, the same for every agent (rule 6), with nothing leaving the machine (rule 8). |
 
 ## Facts to verify (`VERIFY` markers in the docs)
 
@@ -247,6 +248,16 @@ Standing notes from the user:
 - ~~`main.notify` when OS notifications are unavailable (SM-19).~~ Read in `apps/desktop/src/main/index.ts`:
   `notify` returns without error when `Notification.isSupported()` is false or the window is focused, so the ring,
   the inbox entry and the toast still appear. Not checked on a Linux desktop without a notification daemon.
+- ~~`decidedBy` values and `ReceiptClaim` field names (HI-14).~~ Read in the code on 2026-11-30: `decidedBy` is
+  `user` (`SessionService.answerPermission`), `system` (a pending request cancelled when a turn or session stops),
+  `profile:<profile>` (`permission-policy.ts`) or `rule:<ruleId>` (`workspace-rules.ts`). `ReceiptClaim` is
+  `{ category, quote, status, evidence }` with `status` one of `supported`, `stale`, `contradicted`, `unseen`
+  (`packages/contracts/src/events.ts`); ADE's checks and later receipts can turn a claim `confirmed`, `refuted` or
+  `superseded` through `claimVerdict`.
+- ~~`Gauge` in lucide-react 1.70.0 (HI-14).~~ Present in the installed type definitions.
+- ~~Ctrl Shift S free (HI-14).~~ Checked by reading every key handler in the renderer: the terminal shortcuts take
+  only M, L and E with Shift, the editor took Ctrl S without looking at Shift (fixed), and ADE sets no application
+  menu. Still `VERIFY`: a Linux desktop environment or input method binding Ctrl Shift S globally.
 
 ## Open questions
 
@@ -358,6 +369,12 @@ Standing notes from the user:
 - **"Run again in all" (SM-21)** runs the other worktrees again and leaves the origin row as the block the user ran.
   Default: keep; re-running the origin starts a new block and so a new comparison.
 - **Comparisons and filters are not persisted (SM-20, SM-21).** Both live for the app session only, as designed.
+- **Start a session from the Scorecard (HI-14).** A row could offer "Start a session with this agent"; it needs an
+  agent id in `NewSessionPrefill`. Default: not in this cut, the page stays read-only.
+- **Scorecard areas beyond `apps/` and `packages/` (HI-14).** Repositories with `libs/`, `services/` or `crates/`
+  get one area per top folder. Default: keep the two documented folders until someone asks.
+- **Feature count (HI-14, CN-10, PL-07).** Built in parallel; each branch sets its own count, whoever merges last
+  fixes the number (177 with all three).
 
 ## References
 

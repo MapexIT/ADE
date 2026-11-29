@@ -64,6 +64,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | 7 | Skill builder | Form, `SKILL.md` preview, save location, trial run |
 | 8 | Code runner | Run bar, configurations, test results, raw output, history, scratchpad |
 | 9 | Git | Branch graph in the middle (lanes, refs, branch list with sessions and ahead/behind); the selected commit's message, parents and files on the left; the file diff on the right |
+| 10 | Scorecard | Per-agent outcomes in this repository (sessions, landed out of ended with a thin violet bar, the steering each needed), agent by area matrix in violet shades, compare runs, the sessions that needed the most steering, and an evidence panel on the right listing the sessions behind a number |
 
 ## Component rules
 

@@ -21,6 +21,7 @@ import {
   summaryText,
   writePeriod,
 } from '../src/renderer/src/lib/scorecard.ts';
+import { pageForKey, pageForShiftKey, pageShortcut } from '../src/renderer/src/lib/pages.ts';
 
 function session(over: Partial<ScoreSession>): ScoreSession {
   return {
@@ -143,5 +144,18 @@ describe('Copy as Markdown', () => {
     expect(md).toContain('### Compare runs\n\n1 run. Landed: Codex 1.');
     // A pipe in a title cannot break the table or the list.
     expect(md).toContain('1. "Rework \\| the migration order" - Codex - 5 corrections, 2 undone turns');
+  });
+});
+
+describe('Scorecard page shortcut', () => {
+  it('is Ctrl Shift S, and the digits keep their pages', () => {
+    expect(pageShortcut('scorecard')).toBe('Ctrl Shift S');
+    expect(pageShortcut('integrate')).toBe('Ctrl 0');
+    expect(pageForKey('0')?.tab).toBe('integrate');
+    const key = (k: string, over: Partial<KeyboardEvent> = {}) => ({ key: k, ctrlKey: true, metaKey: false, shiftKey: true, altKey: false, ...over });
+    expect(pageForShiftKey(key('S'))?.tab).toBe('scorecard');
+    expect(pageForShiftKey(key('s', { shiftKey: false }))).toBeUndefined();
+    expect(pageForShiftKey(key('S', { altKey: true }))).toBeUndefined();
+    expect(pageForShiftKey(key('L'))).toBeUndefined();
   });
 });
