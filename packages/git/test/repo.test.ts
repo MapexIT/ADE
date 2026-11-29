@@ -16,6 +16,7 @@ import {
   git,
   ignoredPaths,
   isGitRepo,
+  restorePaths,
   restoreSnapshot,
   revParse,
   slugify,
@@ -164,6 +165,35 @@ describe('checkpoints and diffs', () => {
     expect(readFileSync(join(wt, 'crlf.txt'), 'utf8')).toBe('line one\r\nline two\r\n');
     expect(existsSync(join(wt, 'added-later.txt'))).toBe(false);
     expect(readFileSync(join(wt, 'keep.txt'), 'utf8')).toBe('keep\n');
+  });
+});
+
+describe('restorePaths (CN-10)', () => {
+  it('puts back only the named paths, deletes ones the checkpoint lacks and keeps the index', async () => {
+    await newWorktree();
+    mkdirSync(join(wt, 'a'), { recursive: true });
+    writeFileSync(join(wt, 'a', 'one.txt'), 'one\n');
+    const start = await snapshot(wt, null);
+    writeFileSync(join(wt, 'keep.txt'), 'changed\n');
+    writeFileSync(join(wt, 'a', 'one.txt'), 'changed\n');
+    mkdirSync(join(wt, 'b', 'deep'), { recursive: true });
+    writeFileSync(join(wt, 'b', 'deep', 'two.txt'), 'new\n');
+    rmSync(join(wt, 'crlf.txt'));
+
+    const out = await restorePaths(wt, start, ['keep.txt', 'b/deep/two.txt', 'crlf.txt', '../escape.txt']);
+    expect(out.restored).toEqual(['keep.txt', 'b/deep/two.txt', 'crlf.txt']);
+    expect(out.failed.map((f) => f.path)).toEqual(['../escape.txt']);
+    expect(readFileSync(join(wt, 'keep.txt'), 'utf8')).toBe('keep\n');
+    expect(readFileSync(join(wt, 'crlf.txt'), 'utf8')).toBe('line one\r\nline two\r\n');
+    expect(existsSync(join(wt, 'b'))).toBe(false);
+    expect(readFileSync(join(wt, 'a', 'one.txt'), 'utf8')).toBe('changed\n');
+    expect((await git(['diff', '--cached', '--name-only'], { cwd: wt })).trim()).toBe('');
+  });
+
+  it('refuses an unknown commit without deleting anything', async () => {
+    await newWorktree();
+    await expect(restorePaths(wt, '0000000000000000000000000000000000000000', ['keep.txt'])).rejects.toThrow();
+    expect(existsSync(join(wt, 'keep.txt'))).toBe(true);
   });
 });
 
