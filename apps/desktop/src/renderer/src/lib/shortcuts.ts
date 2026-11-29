@@ -7,7 +7,7 @@ import { PAGES, pageShortcut } from './pages.ts';
  * the help centre's list never drift apart. Arrow keys, Tab, Home and End in lists, and Esc on a dialog with a
  * visible close button, are standard navigation and not listed. Monaco's own editor keys are Monaco's.
  */
-export type ShortcutScope = 'Anywhere' | 'Terminal' | 'Editor' | 'Review' | 'Composer' | 'Catch up' | 'Needs you' | 'Workflow canvas';
+export type ShortcutScope = 'Anywhere' | 'Terminal' | 'Editor' | 'Review' | 'Session' | 'Catch up' | 'Needs you' | 'Workflow canvas';
 
 export interface Shortcut {
   id: string;
@@ -48,10 +48,10 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'editor.save', keys: ['Ctrl S'], action: 'Save the file', scope: 'Editor', control: 'Save button in the editor header', file: 'components/EditorPanel.tsx' },
   { id: 'editor.goto', keys: ['Ctrl P'], action: 'Go to file', scope: 'Editor', control: 'Go to file button in the editor', file: 'components/EditorPanel.tsx' },
   { id: 'review.trace', keys: ['T'], action: 'Trace the line at the cursor', scope: 'Review', control: 'Trace line button above the diff, and Trace this line in its context menu', file: 'components/ReviewScreen.tsx' },
-  { id: 'composer.send', keys: ['Enter'], action: 'Send the message', scope: 'Composer', control: 'Send (or Queue message) button under the composer', file: 'components/session/SessionView.tsx' },
-  { id: 'composer.send-board', keys: ['Ctrl Enter'], action: 'Send the selected boxes', scope: 'Composer', control: 'Send button under the board', file: 'components/session/SessionView.tsx' },
-  { id: 'session.cancel', keys: ['Esc'], action: 'Cancel the running turn', scope: 'Composer', control: 'Cancel turn button under the composer', file: 'components/session/SessionView.tsx' },
-  { id: 'fence.save', keys: ['Ctrl Enter'], action: 'Save the fence', scope: 'Composer', control: 'Save fence button', file: 'components/session/FenceChip.tsx' },
+  { id: 'composer.send', keys: ['Enter'], action: 'Send the message', scope: 'Session', control: 'Send (or Queue message) button under the composer', file: 'components/session/SessionView.tsx' },
+  { id: 'composer.send-board', keys: ['Ctrl Enter'], action: 'Send the selected boxes', scope: 'Session', control: 'Send button under the board', file: 'components/session/SessionView.tsx' },
+  { id: 'session.cancel', keys: ['Esc'], action: 'Cancel the running turn', scope: 'Session', control: 'Cancel turn button under the composer', file: 'components/session/SessionView.tsx' },
+  { id: 'fence.save', keys: ['Ctrl Enter'], action: 'Save the fence', scope: 'Session', control: 'Save fence button', file: 'components/session/FenceChip.tsx' },
   { id: 'catch-up.move', keys: ['J', 'K'], action: 'Next or previous session', scope: 'Catch up', control: 'Each session card (Tab or click)', file: 'components/CatchUp.tsx' },
   { id: 'catch-up.go', keys: ['Enter'], action: 'Open the session', scope: 'Catch up', control: 'Open button on the card', file: 'components/CatchUp.tsx' },
   { id: 'catch-up.review', keys: ['R'], action: 'Open the session in Review', scope: 'Catch up', control: 'Review button on the card', file: 'components/CatchUp.tsx' },

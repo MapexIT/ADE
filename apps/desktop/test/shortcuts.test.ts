@@ -45,6 +45,16 @@ describe('keyboard shortcuts (every shortcut has a visible control)', () => {
     expect(new Set(anywhere).size).toBe(anywhere.length);
   });
 
+  it('keeps the table in docs/UI.md in step with the registry', () => {
+    const doc = readFileSync(join(__dirname, '../../../docs/UI.md'), 'utf8');
+    for (const s of SHORTCUTS) {
+      const row = `| ${shortcut(s.id).label} | ${s.action} | ${s.scope} | ${s.control} | \`${s.file}\` |`;
+      expect(doc, s.id).toContain(row);
+    }
+    const rows = doc.split('## Keyboard shortcuts')[1]?.split('\n').filter((l) => /^\| .*`components\/|^\| .*`App/.test(l)) ?? [];
+    expect(rows).toHaveLength(SHORTCUTS.length);
+  });
+
   it('turns keys into aria-keyshortcuts values', () => {
     expect(shortcut('catch-up.open').aria).toBe('Control+Shift+J');
     expect(shortcut('app.settings').aria).toBe('Control+,');
