@@ -51,6 +51,7 @@ import { rulesKey } from './workspace-rules.ts';
 import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
+import { ScorecardService } from './scorecard.ts';
 
 export interface HostConfig {
   userData: string;
@@ -353,6 +354,9 @@ export function createHost(config: HostConfig) {
     now: () => Date.now(),
   });
   sessions.lessonNotes = (workspaceId, ids) => lessons.notesFor(workspaceId, ids);
+
+  // HI-14: how each agent has done in this repository, read-only over stored events.
+  const scorecard = new ScorecardService(db, (id) => repos.workspaces.get(id)?.rootPath ?? null);
 
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
@@ -859,6 +863,7 @@ export function createHost(config: HostConfig) {
     },
     'integrate.landPreview': ({ trialId }) => integrate.landPreview(trialId),
     'integrate.land': ({ trialId }) => integrate.land(trialId),
+    'scorecard.get': ({ workspaceId, days }) => scorecard.get(workspaceId, days),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
