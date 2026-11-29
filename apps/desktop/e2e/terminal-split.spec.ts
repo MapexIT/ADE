@@ -52,3 +52,27 @@ test('the terminal and its command blocks are resized with a divider, by mouse a
   await expect(page.getByRole('separator', { name: 'Resize the terminal and its command blocks' }).last()).toHaveAttribute('aria-valuenow', String(narrowest));
   await app.close();
 });
+
+test('terminal search opens from its visible button as well as Ctrl F, with next and previous match buttons', async () => {
+  const repo = makeRepo();
+  const { app, page } = await launch(userDataDir());
+  await page.getByRole('button', { name: 'Done' }).click();
+  await stubDirectoryPicker(app, repo);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+  await openSmartTerminal(page);
+
+  const open = page.getByRole('button', { name: 'Search the terminal' }).last();
+  await expect(open).toHaveAttribute('aria-keyshortcuts', 'Control+F');
+  await open.click();
+  const input = page.getByRole('textbox', { name: 'Search the terminal' });
+  await expect(input).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Next match' })).toBeDisabled();
+  await input.fill('demo');
+  await expect(page.getByRole('button', { name: 'Next match' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Previous match' })).toHaveAttribute('aria-keyshortcuts', 'Shift+Enter');
+  await page.getByRole('button', { name: 'Close search' }).click();
+  await expect(input).toBeHidden();
+  await expect(open).toBeVisible();
+  await app.close();
+});
