@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { host } from '../lib/bridge.ts';
 import { defaultLayout, PANELS, showPanel, workspaceLayout } from '../lib/layout.ts';
 import { selectedSession, useStore } from '../lib/store.ts';
+import { CatchUpRoot } from './CatchUp.tsx';
 import { EditorPanel } from './EditorPanel.tsx';
 import { Inspector } from './Inspector.tsx';
 import { SessionsList } from './SessionsList.tsx';
@@ -112,5 +113,11 @@ export function SessionsWorkspace() {
     if (api && editor) showPanel(api, 'editor');
   }, [editor]);
 
-  return <DockviewReact className="h-full" components={components} onReady={onReady} theme={theme} watermarkComponent={EmptyDock} />;
+  return (
+    <>
+      <DockviewReact className="h-full" components={components} onReady={onReady} theme={theme} watermarkComponent={EmptyDock} />
+      {/* PL-07: mounted here, not in the list panel, so the seen rule and Ctrl+Shift+J work with the list closed. */}
+      <CatchUpRoot />
+    </>
+  );
 }
