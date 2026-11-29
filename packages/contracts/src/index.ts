@@ -5,5 +5,6 @@ export * from './ipc.ts';
 export * from './secrets.ts';
 export * from './lessons.ts';
 export * from './integrate.ts';
+export * from './sharing.ts';
 export * from './fence.ts';
 export * from './scorecard.ts';

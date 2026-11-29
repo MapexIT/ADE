@@ -20,6 +20,7 @@ import {
 import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, ToolKind } from './events.ts';
 import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from './lessons.ts';
 import { defineApi, defineTopics, method } from './rpc.ts';
+import { sharingApi, sharingMainApi } from './sharing.ts';
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
@@ -1037,6 +1038,7 @@ export const hostApi = defineApi({
   'integrate.resolve': method(IntegrateInputs.resolve, Ok),
   'integrate.landPreview': method(IntegrateInputs.landPreview, z.array(IntegrateLandItem)),
   'integrate.land': method(IntegrateInputs.land, IntegrateLandResult),
+  ...sharingApi,
   /** CN-10: the session's fence, a suggestion, saving it and putting crossed files back in the worktree. */
   'fence.get': method(FenceInputs.get, FenceView),
   'fence.suggest': method(FenceInputs.suggest, z.object({ globs: FenceGlobs })),
@@ -1210,6 +1212,7 @@ export const mainApi = defineApi({
   'main.openPreview': method(z.object({ url: z.url({ protocol: /^https?$/ }) }), Ok),
   /** HI-07: asks where to save a text file, then writes it. */
   'main.saveText': method(z.object({ title: z.string().max(200), defaultName: z.string().max(200), content: z.string() }), z.object({ path: z.string().nullable() })),
+  ...sharingMainApi,
 });
 export type MainApi = typeof mainApi;
 

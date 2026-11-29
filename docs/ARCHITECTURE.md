@@ -233,3 +233,50 @@ behaviour for AppImage and plan a "new version available" notice for `.deb` inst
 
 CI runs on Windows and Ubuntu: typecheck, lint, tests, end-to-end tests and `pnpm dist`, followed by an
 install on a clean machine image that starts one fake-agent session.
+
+## 12. Sharing by export and import (HI-15)
+
+An export is a plain JSON file with the `.json` extension; there is no ADE file type. The zod schemas live in
+`packages/contracts/src/sharing.ts` and are checked strictly (unknown fields are refused):
+
+```json
+{
+  "format": "ade-export",
+  "version": 1,
+  "exportedAt": "2026-11-30T10:00:00.000Z",
+  "items": [
+    { "kind": "workflow", "name": "Review", "file": "review.yaml", "definition": { "name": "Review", "nodes": [] } },
+    { "kind": "runConfig", "name": "Web tests", "command": ["pnpm", "test"], "cwd": "apps/web" },
+    { "kind": "command", "name": "Lint", "command": "pnpm lint" },
+    { "kind": "lesson", "text": "Use pnpm.", "route": "first-prompt", "pattern": "npm *", "enabled": true },
+    { "kind": "rule", "decision": "allow", "toolKind": "read", "pattern": "*" },
+    { "kind": "promptBox", "title": "Context", "text": "We use React.", "w": 320, "h": 200 }
+  ]
+}
+```
+
+Files are UTF-8, LF, two-space indented, with a final newline; a byte order mark is tolerated on import. A file
+with a higher `version` is refused ("Version 2 is newer than this ADE supports"); older versions will be
+migrated here when version 2 exists.
+
+- **Host** (`src/host/sharing.ts`): one strategy per kind (collect for export, list existing items, rename for
+  Keep both, apply a batch) in a registry; `SharingService` does the envelope, the conflict check and the
+  scrubbing once for all kinds. Every exported string passes the scrubber: the repository folder becomes `.`,
+  ADE's data folder `<ade-data>` and the home folder `~` (both slash styles), then `redactSecrets`. Run folders are
+  stored relative to the repository; a folder outside it becomes `.`.
+- **Conflicts** are by name, ignoring case (rules by tool kind and pattern). Keep both renames to
+  `<name> (imported)`, `(imported 2)`, ...; it is not offered for lessons and rules, whose name is their content.
+  Workflows are written with `workflows.save` (so the workflow schema validates them and the audit log records
+  them) under their own file name or the next free `-2.yaml`. Imported prompt boxes are unselected, so they do not
+  change the next prompt.
+- **Requests**: `sharing.counts`, `sharing.export` (returns the file text), `sharing.preview` (changes nothing)
+  and `sharing.import` (re-validates the same text, applies one decision per item, skips undecided items) in the
+  host; `main.saveText` and `main.openText` (an open dialog filtered to JSON, refusing files over 5 MB before
+  reading) in main. The audit log records `sharing.exported` and `sharing.imported`.
+
+Left out on purpose: environment sets (values are often credentials or machine-specific even when not marked
+secret), terminal layouts (absolute working folders, per machine), check selections (they point at run
+configuration ids that differ per machine), detected run configurations (detected again on the other machine),
+skills (already files in the repository or the agent's skills folder), sessions, transcripts, history, receipts,
+fences (session data), connector settings and tokens, and personal preferences in Settings.
+

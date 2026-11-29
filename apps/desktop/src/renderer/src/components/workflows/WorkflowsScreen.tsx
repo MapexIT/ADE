@@ -33,6 +33,7 @@ import { EdgeSettings } from './EdgeSettings.tsx';
 import { NewWorkflowDialog } from './NewWorkflowDialog.tsx';
 import { RUN_STATUS, RunView } from './RunView.tsx';
 import { StartRunDialog, type StartRequest } from './StartRunDialog.tsx';
+import { ExportWorkflowsButton, ImportButton } from '../Sharing.tsx';
 
 /** React Flow 13 reads a bare number as pixels, so the margin round a fitted graph is a percentage. */
 const FIT_PADDING = '10%';
@@ -280,6 +281,12 @@ export function WorkflowsScreen() {
           >
             New workflow
           </Button>
+          {workspaceId ? (
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Share workflows">
+              <ImportButton workspaceId={workspaceId} onImported={() => void reloadList()} />
+              <ExportWorkflowsButton workspaceId={workspaceId} workflows={list} current={summary?.id ?? null} />
+            </div>
+          ) : null}
           {(['repository', 'template'] as const).map((source) => {
             const items = list.filter((w) => w.source === source);
             return (

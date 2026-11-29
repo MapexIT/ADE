@@ -395,6 +395,11 @@ Standing notes from the user:
 - **Feature count (HI-14, CN-10, PL-07).** Built in parallel; each branch sets its own count, whoever merges last
   fixes the number (177 with all three).
 
+- **Sharing scope (HI-15).** Import writes workflows into the open repository's `.ade/workflows/`, like the
+  editor's Save, and settings into the open workspace; there is no "import into another workspace" picker.
+  Exported strings that look like secrets are replaced with `[redacted]`, which can change a workflow prompt or a
+  command that only resembled a secret. Default: keep redaction on; revisit if users report false positives.
+
 ## References
 
 - Agent Client Protocol: https://agentclientprotocol.com/protocol/overview.md ,
