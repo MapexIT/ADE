@@ -220,6 +220,10 @@ textarea,
 .ade-toast {
   animation: ade-toast-in var(--motion-slow) var(--ease);
 }
+/* CN-10: a fence crossing card fades in (140 ms, inside the 120 to 200 ms band). */
+.ade-fence {
+  animation: ade-fade-in 140ms var(--ease);
+}
 .ade-tip[data-state='delayed-open'],
 .ade-tip[data-state='instant-open'] {
   animation: ade-pop-in var(--motion-fast) var(--ease);
@@ -255,7 +259,8 @@ textarea,
   .ade-dialog,
   .ade-pop,
   .ade-tip,
-  .ade-toast {
+  .ade-toast,
+  .ade-fence {
     animation: none !important;
   }
 }

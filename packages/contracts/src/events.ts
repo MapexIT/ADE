@@ -126,8 +126,9 @@ export const ReasoningStepStatus = z.enum(['running', 'done', 'failed']);
 /**
  * ED-05: where a user message came from. Set by the host when the message is sent; older events have none.
  * `reject-note` is the note sent after "Reject with a note"; `after-undo` the first prompt after an undone turn.
+ * `fence` is a message about the session's fence (CN-10), sent from the fence chip or a crossing card.
  */
-export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo']);
+export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence']);
 export type MessageOrigin = z.infer<typeof MessageOrigin>;
 
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative(), ts: z.string() };
@@ -272,6 +273,21 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('receipt.checked'), turnId: z.string(), turnIndex: z.number().int(), checks: z.array(ReceiptCheck).max(20) }),
   /** RV-16: the user marked that turn's receipt as checked. */
   z.object({ ...base, type: z.literal('receipt.acknowledged'), turnId: z.string() }),
+  /** CN-10: the session's fence was set; an empty list removes it. A fence does not stop the agent. */
+  z.object({ ...base, type: z.literal('fence.set'), globs: z.array(z.string().min(1).max(200)).max(20) }),
+  /** CN-10: files changed outside the fence, seen in a reported edit or in Git when the turn ended. */
+  z.object({
+    ...base,
+    type: z.literal('fence.crossed'),
+    turnId: z.string(),
+    turnIndex: z.number().int(),
+    source: z.enum(['reported', 'git']),
+    paths: z.array(z.string()).max(50),
+    /** Paths beyond the 50 listed. */
+    more: z.number().int().nonnegative(),
+  }),
+  /** CN-10: "Put back": these files were restored in the session's worktree to how they were when the turn started. */
+  z.object({ ...base, type: z.literal('fence.restored'), turnId: z.string(), paths: z.array(z.string()).max(50) }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
