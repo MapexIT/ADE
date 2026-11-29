@@ -51,12 +51,9 @@ import { rulesKey } from './workspace-rules.ts';
 import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
-<<<<<<< HEAD
-import { CatchUpService } from './catch-up.ts';
-=======
 import { FENCE_EVENTS, FenceService } from './fences.ts';
 import { restorePaths, snapshot } from '@ade/git';
->>>>>>> origin/main
+import { CatchUpService } from './catch-up.ts';
 
 export interface HostConfig {
   userData: string;
@@ -886,7 +883,10 @@ export function createHost(config: HostConfig) {
     },
     'integrate.landPreview': ({ trialId }) => integrate.landPreview(trialId),
     'integrate.land': ({ trialId }) => integrate.land(trialId),
-<<<<<<< HEAD
+    'fence.get': ({ sessionId, draft }) => fences.get(sessionId, draft),
+    'fence.suggest': ({ sessionId }) => fences.suggest(sessionId),
+    'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
+    'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
     'catchUp.list': ({ workspaceId }) => catchUp.list(workspaceId),
     'catchUp.seen': ({ sessionId, seq }) => {
       catchUp.seen(sessionId, seq);
@@ -896,12 +896,6 @@ export function createHost(config: HostConfig) {
       catchUp.seenAll(workspaceId);
       return { ok: true };
     },
-=======
-    'fence.get': ({ sessionId, draft }) => fences.get(sessionId, draft),
-    'fence.suggest': ({ sessionId }) => fences.suggest(sessionId),
-    'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
-    'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
->>>>>>> origin/main
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -966,11 +960,8 @@ export function createHost(config: HostConfig) {
     workflows,
     skills,
     integrate,
-<<<<<<< HEAD
-    catchUp,
-=======
     fences,
->>>>>>> origin/main
+    catchUp,
     paths,
     /** Main hands over decrypted connector tokens; they stay in memory only. */
     setCredentials(values: Partial<Record<ConnectorSecret, string>>) {
