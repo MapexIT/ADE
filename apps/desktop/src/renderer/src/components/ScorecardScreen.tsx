@@ -370,8 +370,8 @@ function AreaMatrix({ card, onOpen, openKey }: { card: Scorecard; onOpen: (t: Ev
   }
   return (
     <Section title="By area" hint="Landed out of ended, per part of the repository.">
-      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line bg-surface-sunken/40">
-        <table className="w-full border-collapse text-[13px]" onKeyDown={grid.onKeyDown}>
+      <div className="w-fit max-w-full overflow-x-auto rounded-[var(--radius-card)] border border-line bg-surface-sunken/40">
+        <table className="border-collapse text-[13px]" onKeyDown={grid.onKeyDown}>
           <thead>
             <tr className="border-b border-line text-left">
               <th scope="col" className="px-3 py-2 font-semibold text-ink-muted">
@@ -514,7 +514,7 @@ function EvidencePanel({ evidence, onClose, onOpenSession }: { evidence: Evidenc
   return (
     <motion.aside
       aria-labelledby={id}
-      className="absolute inset-y-0 right-0 z-20 flex w-[360px] max-w-full flex-col border-l border-line bg-[var(--surface-glass)] shadow-[var(--shadow-pop)] backdrop-blur-xl"
+      className="flex h-full w-[360px] max-w-[50%] shrink-0 flex-col border-l border-line bg-surface-raised/40 shadow-[var(--shadow-pop)]"
       initial={reduce ? false : { x: 24, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { x: 24, opacity: 0 }}
