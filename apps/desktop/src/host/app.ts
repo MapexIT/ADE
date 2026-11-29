@@ -51,6 +51,8 @@ import { rulesKey } from './workspace-rules.ts';
 import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
+import { FENCE_EVENTS, FenceService } from './fences.ts';
+import { restorePaths, snapshot } from '@ade/git';
 import { ScorecardService } from './scorecard.ts';
 
 export interface HostConfig {
@@ -179,6 +181,25 @@ export function createHost(config: HostConfig) {
     receiptEvents: (sessionId) => repos.events.listOfTypes(sessionId, RECEIPT_EVENTS),
     git: { changedFiles, diffPatch, ignoredPaths },
     audit: (entry) => repos.audit.append(entry),
+  });
+  // CN-10: fences report what crosses them as session events; they never stop an agent.
+  const fences = new FenceService({
+    bus,
+    record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
+    session: (sessionId) => repos.sessions.get(sessionId),
+    sessions: (workspaceId) => repos.sessions.list(workspaceId),
+    turns: (sessionId) => repos.turns.list(sessionId),
+    fenceEvents: (sessionId) => repos.events.listOfTypes(sessionId, FENCE_EVENTS),
+    firstPrompt: (sessionId) => {
+      const first = repos.events.listOfTypes(sessionId, ['user.message'])[0];
+      return first?.type === 'user.message' ? first.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n') : '';
+    },
+    hasActiveTurn: (sessionId) => sessions.hasActiveTurn(sessionId),
+    prompt: (sessionId, content, origin) => sessions.prompt(sessionId, content, origin),
+    touched: (sessionId) => sessions.touchedFiles(sessionId),
+    git: { changedFiles, snapshot, restorePaths },
+    audit: (entry) => repos.audit.append(entry),
+    caseInsensitive: process.platform === 'win32',
   });
   const resolveCommand = commandResolver(config.node, config.nodeEnv);
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
@@ -863,6 +884,10 @@ export function createHost(config: HostConfig) {
     },
     'integrate.landPreview': ({ trialId }) => integrate.landPreview(trialId),
     'integrate.land': ({ trialId }) => integrate.land(trialId),
+    'fence.get': ({ sessionId, draft }) => fences.get(sessionId, draft),
+    'fence.suggest': ({ sessionId }) => fences.suggest(sessionId),
+    'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
+    'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
     'scorecard.get': ({ workspaceId, days }) => scorecard.get(workspaceId, days),
   };
 
@@ -928,6 +953,7 @@ export function createHost(config: HostConfig) {
     workflows,
     skills,
     integrate,
+    fences,
     paths,
     /** Main hands over decrypted connector tokens; they stay in memory only. */
     setCredentials(values: Partial<Record<ConnectorSecret, string>>) {
@@ -946,6 +972,7 @@ export function createHost(config: HostConfig) {
       loops.dispose();
       lessons.dispose();
       receipts.dispose();
+      fences.dispose();
       telegram.dispose();
       await lsp.dispose();
       await preview.dispose();

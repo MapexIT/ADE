@@ -308,6 +308,18 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       renderer, and CI green on Ubuntu. Verified on Windows 11 with PowerShell 5.1 and the fake agent; Linux shells
       (bash, zsh, fish) are covered by CI's Ubuntu run only.
 
+## CN-10 - Fence
+
+- [x] **CN10-T01** Feature row CN-10 and the count in `docs/FEATURES.md`; decisions, verified facts and open
+      questions in `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **CN10-T02** Contracts (`packages/contracts/src/fence.ts`, three events, four methods), the pure matcher and
+      fold (`packages/session-core/src/fence.ts`), the timeline item, and `restorePaths` in `packages/git`. Done when
+      `packages/session-core/test/fence.test.ts` and the `restorePaths` cases in `packages/git/test/repo.test.ts` pass.
+- [x] **CN10-T03** `FenceService` and its handlers. Done when `apps/desktop/test/fences.test.ts` passes.
+- [x] **CN10-T04** Renderer: the fence chip and popover in the session header and the crossing card in the timeline.
+- [x] **CN10-T05** `e2e/fence.spec.ts` against the production build and the development renderer, and CI green on
+      Windows and Ubuntu.
+
 ## M14 - Scorecard
 
 - [x] **M14-T01** HI-14: feature row and count in `docs/FEATURES.md`; decisions, verified facts and open questions

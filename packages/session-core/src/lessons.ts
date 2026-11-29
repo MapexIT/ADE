@@ -387,6 +387,7 @@ export const ORIGIN_WORDS: Record<MessageOrigin, string> = {
   'reject-note': 'Reject note',
   'loop-redirect': 'Loop redirect',
   'after-undo': 'After an undo',
+  fence: 'Fence message',
 };
 
 export const ROUTE_WORDS = {

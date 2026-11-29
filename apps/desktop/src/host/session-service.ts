@@ -810,6 +810,12 @@ export class SessionService {
     }
   }
 
+  /** CN-10: the files a session had changed at its last checkpoint, when known (for fence overlaps). */
+  touchedFiles(sessionId: string): readonly string[] | undefined {
+    const files = this.touched.get(sessionId);
+    return files ? [...files] : undefined;
+  }
+
   /** PL-04: current overlaps in a workspace, for the sessions list. */
   overlaps(workspaceId: string): { sessionId: string; otherSessionId: string; files: string[] }[] {
     const live = this.repos.sessions.list(workspaceId).filter((s) => !isTerminal(s.state) && this.touched.has(s.id));
