@@ -1,6 +1,6 @@
-import { copyFile, mkdir, mkdtemp, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import type { FileChange } from '@ade/contracts';
 import { CHECKPOINT_IDENTITY, git, GitError } from './runner.ts';
 
@@ -78,6 +78,47 @@ export async function restoreFiles(cwd: string, commit: string, files: string[])
       await writeFile(full, content);
     }
   }
+}
+
+/**
+ * CN-10 "Put back": restores each path to how it was in `commit`, one at a time so one locked file does not stop
+ * the rest. Content goes through the worktree's own filters and line-ending rules (`cat-file --filters`), like a
+ * checkout, and a path the commit lacks is deleted (with folders it leaves empty). Never touches the index. Paths
+ * are relative to `cwd` with `/`; one that would leave `cwd` is refused.
+ */
+export async function restorePaths(cwd: string, commit: string, paths: string[]): Promise<{ restored: string[]; failed: { path: string; message: string }[] }> {
+  const root = resolve(cwd);
+  const restored: string[] = [];
+  const failed: { path: string; message: string }[] = [];
+  // Throws when Git or the commit is missing, so a failed lookup below can only mean "not in the commit".
+  await git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { cwd: root });
+  for (const path of paths) {
+    const full = resolve(root, path);
+    if (!full.startsWith(root + sep) || path.includes('\0')) {
+      failed.push({ path, message: 'The path is not inside the worktree.' });
+      continue;
+    }
+    try {
+      const spec = `${commit}:${path.replace(/\\/g, '/')}`;
+      const type = await git(['cat-file', '-t', spec], { cwd: root })
+        .then((t) => t.trim())
+        .catch(() => null);
+      if (type === 'blob') {
+        const content = await git(['cat-file', '--filters', spec], { cwd: root, binary: true });
+        await mkdir(dirname(full), { recursive: true });
+        await writeFile(full, content);
+      } else if (type === null) {
+        await rm(full, { force: true });
+        for (let dir = dirname(full); dir.startsWith(root + sep); dir = dirname(dir)) {
+          if (!(await rmdir(dir).then(() => true, () => false))) break;
+        }
+      } else throw new Error(`It is a ${type} at that checkpoint, not a file.`);
+      restored.push(path);
+    } catch (err) {
+      failed.push({ path, message: err instanceof GitError ? err.stderr.trim() || err.message : (err as Error).message });
+    }
+  }
+  return { restored, failed };
 }
 
 export async function removeWorktree(repo: string, path: string, branch: string | null): Promise<void> {
