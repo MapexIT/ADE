@@ -16,4 +16,5 @@ export * from './background.ts';
 export * from './sensitive/index.ts';
 export * from './plan.ts';
 export * from './context.ts';
+export * from './quota.ts';
 export * from './baseline.ts';

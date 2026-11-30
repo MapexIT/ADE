@@ -16,6 +16,7 @@ import { ReceiptItem } from './ReceiptItem.tsx';
 import { FenceItem } from './FenceItem.tsx';
 import { ReasoningItem } from './ReasoningItem.tsx';
 import { CompactionItem, FreshStartDivider } from './ContextItem.tsx';
+import { ErrorNotice, QuotaItem } from './QuotaItem.tsx';
 
 export const TOOL_KIND_LABELS: Record<string, string> = {
   read: 'Read',
@@ -262,10 +263,14 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId }: { item
       return <CompactionItem item={item} sessionId={sessionId} />;
     case 'fresh-start':
       return <FreshStartDivider item={item} />;
+    case 'quota':
+      return <QuotaItem item={item} sessionId={sessionId} />;
     case 'notice':
+      // SR-11: an error notice offers "Mark as usage limit…" for a limit ADE did not recognise.
+      if (item.level === 'error') return <ErrorNotice text={`Error: ${item.text}`} sessionId={sessionId} />;
       return (
-        <div className={cx('rounded-[var(--radius)] border px-3 py-2 whitespace-pre-wrap', item.level === 'error' ? 'border-danger-line bg-danger-tint text-danger' : item.level === 'warning' ? 'border-attention-line text-attention' : 'border-line text-ink-muted')}>
-          {item.level === 'error' ? 'Error: ' : item.level === 'warning' ? 'Warning: ' : ''}
+        <div className={cx('rounded-[var(--radius)] border px-3 py-2 whitespace-pre-wrap', item.level === 'warning' ? 'border-attention-line text-attention' : 'border-line text-ink-muted')}>
+          {item.level === 'warning' ? 'Warning: ' : ''}
           {item.text}
         </div>
       );

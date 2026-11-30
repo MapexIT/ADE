@@ -132,7 +132,8 @@ sensitive-change findings the user marked as seen; findings themselves are compu
 `baseline.checked` (RV-20, one run of a check at the session's base commit: status, exit code, run id and up to 200
 recognised problems),
 and `context.measured`, `context.compacted`, `context.compaction_dismissed`, `context.warned` and
-`context.fresh_start` (WA-13, recorded by the host's context watch and the session service). Persist every event except raw chunks, which are coalesced into the completed
+`context.fresh_start` (WA-13, recorded by the host's context watch and the session service), and `quota.reached`, `quota.resume_armed`, `quota.resume_cancelled` and `quota.resumed`
+(SR-11, recorded by the host's quota watch). Persist every event except raw chunks, which are coalesced into the completed
 message before storage.
 
 Context gauge (WA-13): `AgentSession.onUsage` hands every ACP `usage_update` to the session service, which publishes
@@ -141,6 +142,20 @@ the ones with a window size on the host-internal bus topic `context.usage`; `tur
 `applyReport` from `packages/session-core/src/context.ts` and records what it finds; the renderer folds the same
 events into `SessionView.context`. `SessionService.freshStart` restarts the agent like Hand-off but with the same
 agent, then sends the brief the user confirmed as a `user.message` with the origin `fresh-start`.
+
+Usage limit (SR-11): when a prompt fails, `SessionService` stores the error's message and, since the ACP SDK keeps a
+JSON-RPC error's `data` only on `.data`, a "Details:" line with that data (secrets masked). `apps/desktop/src/host/quota-watch.ts`
+(shaped like the loop and context watches) reads, on each `turn.ended`, the turn's error notice, or for a normal end the
+agent's only top-level message when it is under 400 characters, and runs the pure `detectQuota` and `parseReset` from
+`packages/session-core/src/quota.ts` (wording patterns in the constant `QUOTA_PATTERNS` plus up to 10 from the `quota`
+setting). A finding is recorded as `quota.reached` on the next microtask. The watch keeps one timer per armed session on an
+injected clock, re-checked at least every 15 minutes; when it fires it compares the wall clock and sends nothing more than
+60 minutes late. At start-up it rebuilds limits and armed resumes from the newest events (`events_type` index, no table, no
+migration) and marks every armed time already past as `missed`. A resume is `SessionService.prompt` with the message
+origin `quota-resume`, which is not a correction (ED-05). Continue with another agent is `sessions.handOff` with a brief from
+WA-13's `briefParts` and `cutOffSection` (the cut-off turn's files from its start and end checkpoints); the agent-wide state
+(`quota.agents`) is the newest limit per agent whose reset lies ahead. The renderer folds the same events into
+`SessionView.quota`, and the card replaces the turn's error notice in the timeline.
 
 Agent process environment: an allow-list of variables (PATH, HOME or USERPROFILE, locale, proxy settings and
 the variables each agent documents), not the user's full environment.

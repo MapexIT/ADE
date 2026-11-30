@@ -23,6 +23,7 @@ describe('help centre content', () => {
 
   it('searches every word across ID, name and description', () => {
     expect(searchFeatures(areas, 'reject note').map((f) => f.id)).toEqual(['AP-03']);
+    expect(searchFeatures(areas, 'usage limit switch').map((f) => f.id)).toEqual(['SR-11']);
     expect(searchFeatures(areas, 'tm-01').map((f) => f.id)).toEqual(['TM-01']);
     expect(searchFeatures(areas, 'baseline').map((f) => f.id)).toEqual(['RV-20']);
     expect(searchFeatures(areas, '')).toHaveLength(areas.flatMap((a) => a.features).length);
@@ -39,5 +40,6 @@ describe('help centre content', () => {
     expect(tabFor('PL-06')).toBe('integrate');
     expect(tabFor('PL-01')).toBe('sessions');
     expect(tabFor('HI-14')).toBe('scorecard');
+    expect(tabFor('SR-11')).toBe('sessions');
   });
 });

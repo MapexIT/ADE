@@ -7,6 +7,9 @@ import type {
   PermissionOption,
   PlanEntry,
   PromptBlock,
+  QuotaConfidence,
+  QuotaKind,
+  QuotaSessionView,
   ReasoningMethod,
   SessionEvent,
   SessionMode,
@@ -19,6 +22,7 @@ import { checkedTarget, receiptFromEvent, type ReceiptState } from './receipt.ts
 import { applySubagentEvent, emptySubagents, type SubagentState } from './subagents.ts';
 import { applyBackgroundEvent, emptyBackground, type BackgroundState } from './background.ts';
 import { applyContextEvent, emptyContextFold, nearlyFullText, percentOf, type ContextFold } from './context.ts';
+import { applyQuotaEvent, emptyQuota } from './quota.ts';
 
 export type TimelineItem =
   | { kind: 'user'; key: string; content: PromptBlock[] }
@@ -89,6 +93,24 @@ export type TimelineItem =
   | { kind: 'context-compacted'; key: string; seq: number; turnId: string | null; before: number; after: number; size: number; dismissed: boolean }
   /** WA-13: a fresh start's divider, with the fill before it and the first fill after it once reported. */
   | { kind: 'fresh-start'; key: string; before: number | null; after: number | null }
+  /**
+   * SR-11: a turn ended on a usage limit (or the user marked it so). It takes the place of the turn's error notice,
+   * whose text it keeps in `errorText`; "Not a limit" turns it back into that notice. `seq` is the event's.
+   */
+  | {
+      kind: 'quota';
+      key: string;
+      seq: number;
+      turnId: string | null;
+      agentId: string;
+      quotaKind: QuotaKind;
+      resetAt: string | null;
+      localAssumed: boolean;
+      quote: string;
+      confidence: QuotaConfidence;
+      errorText: string | null;
+      outcome: 'open' | 'not-a-limit' | 'handed-off';
+    }
   /** TM-04: a command the agent runs through ADE; `output` grows live until it exits. */
   | {
       kind: 'command';
@@ -135,6 +157,8 @@ export interface SessionView {
   background: BackgroundState;
   /** WA-13: how full the agent's context is, its turn-end fills and compactions. */
   context: ContextFold;
+  /** SR-11: the usage limit the session stopped on and the resume armed for it. */
+  quota: QuotaSessionView;
   lastSeq: number;
 }
 
@@ -152,6 +176,7 @@ export const emptyView = (): SessionView => ({
   subagents: emptySubagents(),
   background: emptyBackground(),
   context: emptyContextFold(),
+  quota: emptyQuota(),
   lastSeq: -1,
 });
 
@@ -212,8 +237,9 @@ export function applyEvent(view: SessionView, event: SessionEvent): SessionView 
   const subagents = applySubagentEvent(view.subagents, event);
   const background = applyBackgroundEvent(view.background, event);
   const context = applyContextEvent(view.context, event);
-  if (subagents === next.subagents && background === next.background && context === next.context) return next;
-  return { ...next, subagents, background, context };
+  const quota = applyQuotaEvent(view.quota, event);
+  if (subagents === next.subagents && background === next.background && context === next.context && quota === next.quota) return next;
+  return { ...next, subagents, background, context, quota };
 }
 
 function applyCore(view: SessionView, event: SessionEvent): SessionView {
@@ -508,6 +534,47 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       }
       return v;
     }
+    case 'quota.reached': {
+      // The card replaces the turn's error notice: the last one after the turn's separator.
+      const turnAt = event.turnId ? v.items.findIndex((i) => i.kind === 'turn' && i.turnId === event.turnId) : -1;
+      let noticeAt = -1;
+      if (event.confidence === 'error' && turnAt !== -1) {
+        for (let n = v.items.length - 1; n > turnAt; n--) {
+          const i = v.items[n]!;
+          if (i.kind === 'turn') break;
+          if (i.kind === 'notice' && i.level === 'error') {
+            noticeAt = n;
+            break;
+          }
+        }
+      }
+      const notice = noticeAt === -1 ? null : (v.items[noticeAt] as Extract<TimelineItem, { kind: 'notice' }>);
+      const items = noticeAt === -1 ? v.items.slice() : v.items.filter((_, n) => n !== noticeAt);
+      items.push({
+        kind: 'quota',
+        key: `quota:${event.seq}`,
+        seq: event.seq,
+        turnId: event.turnId,
+        agentId: event.agentId,
+        quotaKind: event.kind,
+        resetAt: event.resetAt,
+        localAssumed: event.localAssumed,
+        quote: event.quote,
+        confidence: event.confidence,
+        errorText: notice?.text ?? null,
+        outcome: 'open',
+      });
+      v.items = items;
+      return v;
+    }
+    case 'quota.resume_cancelled':
+      if (event.reason === 'not-a-limit' || event.reason === 'handed-off') {
+        const outcome = event.reason;
+        v.items = v.items.map((i) => (i.kind === 'quota' && i.seq === event.reachedSeq ? { ...i, outcome } : i));
+      }
+      return v;
+    case 'quota.resume_armed':
+    case 'quota.resumed':
     case 'fence.set':
     case 'sensitive.seen':
     case 'baseline.checked':

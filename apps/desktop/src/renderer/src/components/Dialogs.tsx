@@ -1,8 +1,9 @@
-import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
+import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Hourglass, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel } from '@ade/ui';
-import { ContextSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type ProtocolMessage } from '@ade/contracts';
+import { ContextSettings, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type ProtocolMessage } from '@ade/contracts';
 import { useContextSettings } from '../lib/context.ts';
+import { useQuota } from '../lib/quota.ts';
 import { Command } from 'cmdk';
 import { useEffect, useMemo, useState } from 'react';
 import { buildCommands, pickAndOpenWorkspace } from '../lib/commands.ts';
@@ -91,6 +92,7 @@ const KINDS: Record<string, { label: string; icon: LucideIcon }> = {
   gate: { label: 'Workflow gate', icon: Hand },
   paused: { label: 'Workflow paused', icon: CirclePause },
   loop: { label: 'May be looping', icon: Repeat },
+  quota: { label: 'Usage limit', icon: Hourglass },
   review: { label: 'Review requested', icon: GitPullRequest },
   reviewed: { label: 'Reviewed', icon: GitMerge },
 };
@@ -271,6 +273,10 @@ export function SettingsDialog() {
   const [loops, setLoops] = useState<LoopSettings>({ enabled: true, stopTurn: false });
   const [contextSettings, setContextSettings] = useState<ContextSettings>(() => ContextSettings.parse({}));
   const [receipts, setReceipts] = useState<ReceiptSettings>({ enabled: true, notify: true });
+  // SR-11: the margin after a reset, extra wording patterns (one per line) and the notification.
+  const [quota, setQuota] = useState({ marginMinutes: 2, patterns: '', notify: true });
+  const quotaParsed = QuotaSettings.safeParse({ marginMinutes: quota.marginMinutes, notify: quota.notify, patterns: quota.patterns.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) });
+  const quotaError = quotaParsed.success ? null : (quotaParsed.error.issues[0]?.message ?? 'Check the usage limit settings.');
   const [ruleAdvice, setRuleAdvice] = useState<RuleAdviceSettings>({ enabled: true, threshold: 3 });
   const [lessonAdvice, setLessonAdvice] = useState(true);
   const [autoWatch, setAutoWatchState] = useState(true);
@@ -292,6 +298,7 @@ export function SettingsDialog() {
       const parsed = ContextSettings.safeParse(v.value ?? {});
       setContextSettings(parsed.success ? parsed.data : ContextSettings.parse({}));
     });
+    void host.call('quota.settings.get', {}).then((v) => setQuota({ marginMinutes: v.marginMinutes, notify: v.notify, patterns: v.patterns.join('\n') }));
     void host.call('settings.get', { key: 'receipts' }).then((v) => {
       const parsed = ReceiptSettings.safeParse(v.value ?? {});
       setReceipts(parsed.success ? parsed.data : { enabled: true, notify: true });
@@ -317,6 +324,10 @@ export function SettingsDialog() {
     await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
     const context = ContextSettings.parse({ ...contextSettings, warnAt: Math.max(60, Math.min(95, Math.round(contextSettings.warnAt) || 80)) });
     if (await attempt(() => host.call('settings.set', { key: 'context', value: context }))) useContextSettings.getState().put(context);
+    if (quotaParsed.success) {
+      const saved = await attempt(() => host.call('quota.settings.set', quotaParsed.data));
+      if (saved) useQuota.getState().putSettings(saved);
+    } else toast(`Usage limit settings were not saved: ${quotaError}`, 'danger');
     await attempt(() => host.call('settings.set', { key: 'receipts', value: receipts }));
     await attempt(() => host.call('settings.set', { key: 'ruleAdvice', value: ruleAdvice }));
     await attempt(() => host.call('settings.set', { key: 'lessonAdvice', value: { enabled: lessonAdvice } }));
@@ -377,6 +388,41 @@ export function SettingsDialog() {
             <span>
               Notify me when a session&apos;s context is nearly full
               <span className="block text-[12px] text-ink-muted">A desktop notification, once per agent conversation. Off unless you switch it on.</span>
+            </span>
+          </label>
+          <Field label="Minutes after a usage limit resets before resuming" htmlFor="set-quota-margin" hint="From 0 to 30. Resume at suggests the reset the agent gave plus this margin.">
+            <input
+              id="set-quota-margin"
+              type="number"
+              min={0}
+              max={30}
+              value={quota.marginMinutes}
+              onChange={(e) => setQuota({ ...quota, marginMinutes: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Extra usage limit wording (one regular expression per line, up to 10)" htmlFor="set-quota-patterns" hint="For an agent whose limit message ADE does not recognise. Case is ignored.">
+            <textarea
+              id="set-quota-patterns"
+              rows={3}
+              value={quota.patterns}
+              onChange={(e) => setQuota({ ...quota, patterns: e.target.value })}
+              aria-invalid={!!quotaError}
+              aria-describedby={quotaError ? 'set-quota-error' : undefined}
+              spellCheck={false}
+              className={cx(inputClass, 'py-2 font-mono text-[12px]')}
+            />
+          </Field>
+          {quotaError ? (
+            <p id="set-quota-error" role="alert" className="m-0 text-[12px] font-semibold text-ink">
+              {quotaError}
+            </p>
+          ) : null}
+          <label className="flex min-h-11 items-start gap-2">
+            <input type="checkbox" checked={quota.notify} onChange={(e) => setQuota({ ...quota, notify: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <span>
+              Notify me when an agent reports a usage limit
+              <span className="block text-[12px] text-ink-muted">One desktop notification per agent and reset time, not one per session.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">

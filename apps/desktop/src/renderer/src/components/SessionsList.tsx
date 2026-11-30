@@ -4,7 +4,7 @@ import { ChevronRight, History, MessagesSquare, Plus, Search } from 'lucide-reac
 import { useShallow } from 'zustand/react/shallow';
 import { Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { Session } from '@ade/contracts';
-import { groupOf, STATE_LABELS, type SessionGroup } from '@ade/session-core';
+import { groupOf, isTerminal, resumesText, STATE_LABELS, type SessionGroup } from '@ade/session-core';
 import { useEffect, useMemo, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { agentLabel } from '../lib/format.ts';
@@ -13,6 +13,7 @@ import { attempt, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { useTerminals } from '../lib/terminals.ts';
 import { useNearlyFull } from '../lib/context.ts';
+import { useArmedResumes, useNow } from '../lib/quota.ts';
 
 const GROUPS: { id: SessionGroup; label: string }[] = [
   { id: 'needs-you', label: 'Needs you' },
@@ -36,6 +37,9 @@ export function SessionsList() {
   const workspaceId = useStore((s) => s.workspaceId);
   // WA-13: sessions whose agent context is nearly full.
   const nearlyFull = useNearlyFull(workspaceId);
+  // SR-11: sessions waiting for a usage limit with a resume armed.
+  const armed = useArmedResumes();
+  const now = useNow();
   // PL-07: sessions that moved since the user last had them on screen.
   const news = useNewsIds();
   /** HI-13: deletes ended sessions (one, or every ended one) with their stored history. */
@@ -69,10 +73,14 @@ export function SessionsList() {
     const out: Record<SessionGroup, Session[]> = { 'needs-you': [], working: [], ready: [], done: [] };
     for (const s of Object.values(sessions).sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
       const terminalWaiting = waitingTerminals.some((t) => t.sessionId === s.id);
-      out[terminalWaiting && groupOf(s.state) !== 'done' ? 'needs-you' : groupOf(s.state)].push(s);
+      // SR-11: a session stopped on a usage limit needs the user until a resume is armed; with one armed it waits
+      // under Working, not Ready for review.
+      const stopped = !isTerminal(s.state) && inbox.some((i) => i.kind === 'quota' && i.sessionId === s.id);
+      const waiting = !isTerminal(s.state) && armed.has(s.id);
+      out[(terminalWaiting || stopped) && groupOf(s.state) !== 'done' ? 'needs-you' : waiting ? 'working' : groupOf(s.state)].push(s);
     }
     return out;
-  }, [sessions, waitingTerminals]);
+  }, [sessions, waitingTerminals, inbox, armed]);
 
   const detail = (s: Session) => {
     // WA-10: a loop warning is shown only when nothing else needs the user; the session stays under Working.
@@ -95,6 +103,9 @@ export function SessionsList() {
     if (watched) return { text: `Terminal: ${attention[watched.id]!.text}`, attention: true };
     if (waitingTerminals.some((t) => t.sessionId === s.id))
       return { text: 'Agent terminal is waiting', attention: true };
+    // SR-11: the armed resume's time.
+    const resumeAt = armed.get(s.id);
+    if (resumeAt && !isTerminal(s.state)) return { text: `Waiting for a usage limit · ${resumesText(resumeAt, now).toLowerCase()}`, attention: true };
     // WA-13: the same words as the context chip; the session stays in its group and no inbox entry is made.
     const fill = nearlyFull.get(s.id);
     if (fill !== undefined) return { text: `Context ${fill}% · nearly full`, attention: true };

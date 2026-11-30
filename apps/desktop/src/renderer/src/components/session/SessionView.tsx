@@ -22,6 +22,8 @@ import { ReasoningPicker } from './ReasoningPicker.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { FenceChip } from './FenceChip.tsx';
 import { ContextChip } from './ContextChip.tsx';
+import { QuotaChip } from './QuotaChip.tsx';
+import { AgentQuotaLine } from '../NewSessionDialog.tsx';
 import { SessionSubagents, SubagentsToggle } from './SubagentPanel.tsx';
 
 function stateTone(s: Session['state']) {
@@ -82,6 +84,7 @@ export function SessionHeader({ session }: { session: Session }) {
       </Badge>
       <FenceChip session={session} />
       <ContextChip session={session} />
+      <QuotaChip session={session} />
       {session.inPlace ? (
         <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
           In your checkout
@@ -430,6 +433,8 @@ export function Composer({ session }: { session: Session }) {
           <span className="text-[12px] text-ink-muted">Modes: not supported</span>
         )}
         <ReasoningPicker sessionId={session.id} agent={agentLabel(session.agentId)} />
+        {/* SR-11: a limit another session of this agent reported; this session's own limit is its card. */}
+        {view?.quota.reached ? null : <AgentQuotaLine agentId={session.agentId} />}
         <div className="ml-auto flex flex-wrap gap-2">
           {reasoning ? (
             <Button size="dense" variant="ghost" onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))} icon={<CircleStop className="size-4" aria-hidden="true" />}>

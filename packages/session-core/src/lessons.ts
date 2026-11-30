@@ -389,6 +389,7 @@ export const ORIGIN_WORDS: Record<MessageOrigin, string> = {
   'after-undo': 'After an undo',
   fence: 'Fence message',
   'fresh-start': 'Fresh start brief',
+  'quota-resume': 'Resume after a usage limit',
 };
 
 export const ROUTE_WORDS = {
