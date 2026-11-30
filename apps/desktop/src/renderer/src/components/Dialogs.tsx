@@ -5,7 +5,7 @@ import { LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings
 import { Command } from 'cmdk';
 import { useEffect, useMemo, useState } from 'react';
 import { buildCommands, pickAndOpenWorkspace } from '../lib/commands.ts';
-import { host, main, pty } from '../lib/bridge.ts';
+import { host, main, platform, pty } from '../lib/bridge.ts';
 import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { useTerminals } from '../lib/terminals.ts';
@@ -262,6 +262,7 @@ export function SettingsDialog() {
   const [containment, setContainment] = useState<ContainmentStatus | null>(null);
   const [sandboxByDefault, setSandboxByDefault] = useState(true);
   const [runInPlace, setRunInPlace] = useState(false);
+  const [claudeNoConsoles, setClaudeNoConsoles] = useState(false);
   const [keepRunning, setKeepRunning] = useState(true);
   /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
@@ -276,6 +277,7 @@ export function SettingsDialog() {
     void attempt(() => host.call('containment.status', { refresh: true })).then((s) => setContainment(s ?? null));
     void host.call('settings.get', { key: 'sandbox.byDefault' }).then((v) => setSandboxByDefault(v.value !== false));
     void host.call('settings.get', { key: 'sessions.runInPlace' }).then((v) => setRunInPlace(v.value === true));
+    void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => setClaudeNoConsoles(v.value === true));
     void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => setKeepRunning(v.value !== false));
     void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(typeof v.value === 'number' ? v.value : 3));
     void host.call('settings.get', { key: 'limits' }).then((v) => v.value && setLimits(v.value as typeof limits));
@@ -313,6 +315,7 @@ export function SettingsDialog() {
     await attempt(() => host.call('settings.set', { key: 'workflows.autoTriggers', value: autoTriggers }));
     await attempt(() => host.call('settings.set', { key: 'sandbox.byDefault', value: sandboxByDefault }));
     await attempt(() => host.call('settings.set', { key: 'sessions.runInPlace', value: runInPlace }));
+    if (platform() === 'win32') await attempt(() => host.call('settings.set', { key: 'agents.claudeNoConsoleWindows', value: claudeNoConsoles }));
     await attempt(() => host.call('settings.set', { key: 'app.keepRunningInBackground', value: keepRunning }));
     if (await attempt(() => host.call('settings.set', { key: AUTO_WATCH_SETTING, value: autoWatch }))) setAutoWatch(autoWatch);
     toast('Settings saved.');
@@ -478,6 +481,17 @@ export function SettingsDialog() {
               </span>
             </span>
           </label>
+          {platform() === 'win32' ? (
+            <label className="flex min-h-11 items-start gap-2">
+              <input type="checkbox" checked={claudeNoConsoles} onChange={(e) => setClaudeNoConsoles(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+              <span>
+                Stop Claude Code opening console windows
+                <span className="block text-[12px] text-ink-muted">
+                  Claude Code on Windows opens a console window for each background task. This turns off its background tasks: Claude then runs those commands in the foreground. Applies to sessions started after you save. Off by default.
+                </span>
+              </span>
+            </label>
+          ) : null}
         </section>
         {workspaceId ? <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} /> : null}
         {workspaceId ? <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} /> : null}
