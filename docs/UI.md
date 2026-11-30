@@ -126,6 +126,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl 9 | Go to Git | Anywhere | Git tab in the top bar | `components/TopBar.tsx` |
 | Ctrl 0 | Go to Integrate | Anywhere | Integrate tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift S | Go to Scorecard | Anywhere | Scorecard tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift P | Go to Plan | Anywhere | Plan tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |
@@ -144,6 +145,8 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | R | Open the session in Review | Catch up | Review button on the card | `components/CatchUp.tsx` |
 | M | Mark the session as seen | Catch up | Mark as seen button on the card | `components/CatchUp.tsx` |
 | Shift M | Mark all as seen | Catch up | Mark all as seen button | `components/CatchUp.tsx` |
+| Enter | Start the selected task | Plan | Start task button in the task panel | `components/plan/PlanTaskPanel.tsx` |
+| Ctrl S | Save the plan | Plan | Save button above the tasks | `components/PlanScreen.tsx` |
 | Enter | Open the item | Needs you | The item itself | `components/Dialogs.tsx` |
 | A | Allow once | Needs you | Allow once button on an approval | `components/Dialogs.tsx` |
 | R | Reject | Needs you | Reject button on an approval | `components/Dialogs.tsx` |
