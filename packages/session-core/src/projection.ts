@@ -16,6 +16,7 @@ import type {
   Usage,
 } from '@ade/contracts';
 import { checkedTarget, receiptFromEvent, type ReceiptState } from './receipt.ts';
+import { applySubagentEvent, emptySubagents, type SubagentState } from './subagents.ts';
 
 export type TimelineItem =
   | { kind: 'user'; key: string; content: PromptBlock[] }
@@ -122,6 +123,8 @@ export interface SessionView {
   usage: Usage | null;
   /** GN-01: the reasoning run in progress, if any. */
   reasoningRunId: string | null;
+  /** SA-01: the sub-agents the agent started. */
+  subagents: SubagentState;
   lastSeq: number;
 }
 
@@ -136,6 +139,7 @@ export const emptyView = (): SessionView => ({
   pendingPermissions: [],
   usage: null,
   reasoningRunId: null,
+  subagents: emptySubagents(),
   lastSeq: -1,
 });
 
@@ -190,6 +194,14 @@ function receiptPosition(items: TimelineItem[], turnId: string): number {
  * live event, and on start-up folds the stored events through it to rebuild the timeline (WA-01).
  */
 export function applyEvent(view: SessionView, event: SessionEvent): SessionView {
+  const next = applyCore(view, event);
+  if (next === view) return view;
+  // SA-01: sub-agents fold alongside the timeline, from the same events.
+  const subagents = applySubagentEvent(view.subagents, event);
+  return subagents === next.subagents ? next : { ...next, subagents };
+}
+
+function applyCore(view: SessionView, event: SessionEvent): SessionView {
   const transient = TRANSIENT_EVENTS.has(event.type);
   if (!transient && event.seq <= view.lastSeq) return view; // already applied
   const v: SessionView = { ...view, lastSeq: transient ? view.lastSeq : event.seq };
@@ -219,16 +231,21 @@ export function applyEvent(view: SessionView, event: SessionEvent): SessionView 
       );
       return v;
     }
+    // SA-01: a sub-agent's words show in its own view, not as the main agent's.
     case 'agent.message.chunk':
+      if (event.parentToolCallId) return v;
       v.items = upsertText(v.items, 'agent-message', event.messageId, event.text, 'append');
       return v;
     case 'agent.thought.chunk':
+      if (event.parentToolCallId) return v;
       v.items = upsertText(v.items, 'agent-thought', event.messageId, event.text, 'append');
       return v;
     case 'agent.message':
+      if (event.parentToolCallId) return v;
       v.items = upsertText(v.items, 'agent-message', event.messageId, event.text, 'final');
       return v;
     case 'agent.thought':
+      if (event.parentToolCallId) return v;
       v.items = upsertText(v.items, 'agent-thought', event.messageId, event.text, 'final');
       return v;
     case 'tool.call': {
@@ -452,6 +469,7 @@ export function applyEvent(view: SessionView, event: SessionEvent): SessionView 
       v.items = v.items.map((i) => (i.kind === 'fence' && i.turnId === event.turnId ? { ...i, restored: [...i.restored, ...event.paths.filter((p) => !i.restored.includes(p))] } : i));
       return v;
     case 'fence.set':
+    case 'agent.features':
     case 'checkpoint.created':
     case 'session.state_changed':
     case 'session.landed':

@@ -134,6 +134,25 @@ export type MessageOrigin = z.infer<typeof MessageOrigin>;
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative(), ts: z.string() };
 
 /**
+ * SA-01: the tool call of the sub-agent that produced an event, when the agent reports one. Events without it
+ * come from the session's main agent. Older events have none.
+ */
+const parent = { parentToolCallId: z.string().max(200).optional() };
+
+/** SA-01: what a tool call that starts a sub-agent asked it to do. Anything the agent does not report is null. */
+export const SubagentLaunch = z.object({
+  /** The short task, for example "Find the auth code". */
+  description: z.string().max(500).nullable(),
+  /** The starting prompt, up to the cap. */
+  prompt: z.string().max(20_000).nullable(),
+  /** The kind of sub-agent, for example "Explore" or "general-purpose". */
+  agentType: z.string().max(200).nullable(),
+  /** Started in the background: its launch call ends before the sub-agent does. */
+  background: z.boolean(),
+});
+export type SubagentLaunch = z.infer<typeof SubagentLaunch>;
+
+/**
  * Every event in a session. Persisted append-only; UI state is derived from these (see `projectSession`).
  * Raw chunks are streamed live but coalesced into one message event before storage.
  */
@@ -147,12 +166,13 @@ export const SessionEvent = z.discriminatedUnion('type', [
     stopReason: z.string(),
     usage: Usage.nullable(),
   }),
-  z.object({ ...base, type: z.literal('agent.message.chunk'), messageId: z.string(), text: z.string() }),
-  z.object({ ...base, type: z.literal('agent.thought.chunk'), messageId: z.string(), text: z.string() }),
-  z.object({ ...base, type: z.literal('agent.message'), messageId: z.string(), text: z.string() }),
-  z.object({ ...base, type: z.literal('agent.thought'), messageId: z.string(), text: z.string() }),
+  z.object({ ...base, ...parent, type: z.literal('agent.message.chunk'), messageId: z.string(), text: z.string() }),
+  z.object({ ...base, ...parent, type: z.literal('agent.thought.chunk'), messageId: z.string(), text: z.string() }),
+  z.object({ ...base, ...parent, type: z.literal('agent.message'), messageId: z.string(), text: z.string() }),
+  z.object({ ...base, ...parent, type: z.literal('agent.thought'), messageId: z.string(), text: z.string() }),
   z.object({
     ...base,
+    ...parent,
     type: z.literal('tool.call'),
     toolCallId: z.string(),
     title: z.string(),
@@ -160,14 +180,19 @@ export const SessionEvent = z.discriminatedUnion('type', [
     status: ToolStatus,
     content: z.array(ToolContent),
     locations: z.array(z.string()),
+    /** SA-01: set when this tool call starts a sub-agent. */
+    subagent: SubagentLaunch.optional(),
   }),
   z.object({
     ...base,
+    ...parent,
     type: z.literal('tool.update'),
     toolCallId: z.string(),
     title: z.string().nullable(),
     status: ToolStatus.nullable(),
     content: z.array(ToolContent).nullable(),
+    /** SA-01: the sub-agent's task once its input is complete; the first report can come before it. */
+    subagent: SubagentLaunch.optional(),
   }),
   z.object({ ...base, type: z.literal('plan.updated'), entries: z.array(PlanEntry) }),
   /** TM-04: a command the agent asked ADE to run (ACP `terminal/create`). Its output streams live. */
@@ -288,6 +313,11 @@ export const SessionEvent = z.discriminatedUnion('type', [
   }),
   /** CN-10: "Put back": these files were restored in the session's worktree to how they were when the turn started. */
   z.object({ ...base, type: z.literal('fence.restored'), turnId: z.string(), paths: z.array(z.string()).max(50) }),
+  /**
+   * SA-01: what the agent said about itself when it started (ACP `initialize`). `subagents` is true when it reports
+   * which sub-agent each update comes from.
+   */
+  z.object({ ...base, type: z.literal('agent.features'), subagents: z.boolean() }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;

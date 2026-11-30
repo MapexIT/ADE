@@ -80,7 +80,7 @@ export class WorkItemSync {
   }
 
   private summary(session: Session) {
-    const last = this.repos.events.list(session.id).flatMap((e) => (e.type === 'agent.message' ? [e.text] : [])).at(-1) ?? '';
+    const last = this.repos.events.list(session.id).flatMap((e) => (e.type === 'agent.message' && !e.parentToolCallId ? [e.text] : [])).at(-1) ?? '';
     return last.length > 1500 ? `${last.slice(0, 1500)}…` : last;
   }
 

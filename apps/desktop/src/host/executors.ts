@@ -181,7 +181,7 @@ export function lastMessage(events: SessionEvent[]): string {
   });
   return events
     .slice(start)
-    .flatMap((e) => (e.type === 'agent.message' ? [e.text] : []))
+    .flatMap((e) => (e.type === 'agent.message' && !e.parentToolCallId ? [e.text] : []))
     .join('\n\n')
     .trim();
 }
