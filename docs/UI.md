@@ -55,7 +55,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 
 | # | Screen | Purpose |
 | --- | --- | --- |
-| 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
+| 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, compaction card and Fresh start dialog (WA-13), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
 | 3 | Review and land | Changed files, per-turn selector, side-by-side diff, comment to agent, review assistant, receipts to check, landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
@@ -89,6 +89,11 @@ Default to three visible regions at most. Everything else opens on demand and re
   exit code and who stopped it are words ("Finished · exit 0", "Stopped by the agent"). The list is a
   `role="listbox"` with arrow keys, Home and End. The pane, its header button and the terminal button are all
   called "Background work", with "· N running" in soft violet. No new shortcut.
+- Context gauge (WA-13): a chip beside the fence chip says "Context 62%" with a thin violet bar, "Context 84% · nearly
+  full" on the attention tint, or muted "Context not reported"; its popover lists the fill at each turn end with the
+  growth in words. The compaction card uses the attention tokens; the fresh-start divider is a soft violet separator
+  with words ("Fresh start · context 84% to 2%"). The header's usage line keeps only counted tokens and cost. No new
+  shortcut: Fresh start is a button in the popover and a command palette entry.
 - Empty states say what the area is for and offer the one obvious next action.
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.

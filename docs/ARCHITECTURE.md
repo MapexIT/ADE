@@ -126,8 +126,17 @@ Event mapping (ADE event types in `packages/contracts`): `user.message`, `turn.s
 `permission.requested`, `permission.decided`, `commands.available`, `mode.changed`, `checkpoint.created`,
 `session.state_changed`, `session.landed`, `session.discarded`, `run.finished`, and ADE's own `loop.detected` and
 `loop.dismissed` (WA-10, recorded by the host's loop watch), and `receipt.issued`, `receipt.checked` and
-`receipt.acknowledged` (RV-16, recorded by the host's receipt service). Persist every event except
-raw chunks, which are coalesced into the completed message before storage.
+`receipt.acknowledged` (RV-16, recorded by the host's receipt service), and `context.measured`, `context.compacted`,
+`context.compaction_dismissed`, `context.warned` and `context.fresh_start` (WA-13, recorded by the host's context
+watch and the session service). Persist every event except raw chunks, which are coalesced into the completed
+message before storage.
+
+Context gauge (WA-13): `AgentSession.onUsage` hands every ACP `usage_update` to the session service, which publishes
+the ones with a window size on the host-internal bus topic `context.usage`; `turn.ended` also stores the last one in
+`Usage.contextUsed` and `Usage.contextSize`. `apps/desktop/src/host/context-watch.ts` folds them with the pure
+`applyReport` from `packages/session-core/src/context.ts` and records what it finds; the renderer folds the same
+events into `SessionView.context`. `SessionService.freshStart` restarts the agent like Hand-off but with the same
+agent, then sends the brief the user confirmed as a `user.message` with the origin `fresh-start`.
 
 Agent process environment: an allow-list of variables (PATH, HOME or USERPROFILE, locale, proxy settings and
 the variables each agent documents), not the user's full environment.
