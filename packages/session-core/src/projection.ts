@@ -17,6 +17,7 @@ import type {
 } from '@ade/contracts';
 import { checkedTarget, receiptFromEvent, type ReceiptState } from './receipt.ts';
 import { applySubagentEvent, emptySubagents, type SubagentState } from './subagents.ts';
+import { applyBackgroundEvent, emptyBackground, type BackgroundState } from './background.ts';
 
 export type TimelineItem =
   | { kind: 'user'; key: string; content: PromptBlock[] }
@@ -125,6 +126,8 @@ export interface SessionView {
   reasoningRunId: string | null;
   /** WA-12: the sub-agents the agent started. */
   subagents: SubagentState;
+  /** WA-12: background tasks (shell commands, monitors) the agent started. */
+  background: BackgroundState;
   lastSeq: number;
 }
 
@@ -140,6 +143,7 @@ export const emptyView = (): SessionView => ({
   usage: null,
   reasoningRunId: null,
   subagents: emptySubagents(),
+  background: emptyBackground(),
   lastSeq: -1,
 });
 
@@ -198,7 +202,9 @@ export function applyEvent(view: SessionView, event: SessionEvent): SessionView 
   if (next === view) return view;
   // WA-12: sub-agents fold alongside the timeline, from the same events.
   const subagents = applySubagentEvent(view.subagents, event);
-  return subagents === next.subagents ? next : { ...next, subagents };
+  const background = applyBackgroundEvent(view.background, event);
+  if (subagents === next.subagents && background === next.background) return next;
+  return { ...next, subagents, background };
 }
 
 function applyCore(view: SessionView, event: SessionEvent): SessionView {
@@ -470,6 +476,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     case 'fence.set':
     case 'agent.features':
+    case 'background.task':
     case 'checkpoint.created':
     case 'session.state_changed':
     case 'session.landed':

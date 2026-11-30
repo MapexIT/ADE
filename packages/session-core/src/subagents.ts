@@ -160,6 +160,19 @@ function finishLaunch(state: SubagentState, e: Extract<SessionEvent, { type: 'to
   return put(state, a);
 }
 
+/** WA-12: the end of a background sub-agent, which only some sources report (Claude Code's transcript does). */
+function endBackground(state: SubagentState, e: Extract<SessionEvent, { type: 'background.task' }>): SubagentState {
+  const a = e.toolCallId ? state.byId[e.toolCallId] : undefined;
+  if (!a || e.status === 'running' || (a.status !== 'background' && a.status !== 'running')) return state;
+  let lastWords: string | null = null;
+  for (let i = a.steps.length - 1; i >= 0 && !lastWords; i--) {
+    const s = a.steps[i]!;
+    if (s.kind === 'message') lastWords = stepText(s).trim() || null;
+  }
+  const status: SubagentStatus = e.status === 'failed' ? 'failed' : e.status === 'stopped' ? 'cancelled' : 'finished';
+  return put(state, { ...a, status, endedAt: e.ts, lastAt: e.ts, result: a.result ?? lastWords ?? e.summary });
+}
+
 function stopRunning(state: SubagentState, ts: string): SubagentState {
   let next = state;
   for (const a of Object.values(state.byId)) {
@@ -217,6 +230,8 @@ export function applySubagentEvent(state: SubagentState, e: SessionEvent): Subag
       steps[at] = { ...s, title: e.title ?? s.title, status, content: e.content ?? s.content, endedAt: s.endedAt ?? (FINAL.has(status) ? e.ts : null) };
       return put(state, touch(a, e.ts, steps));
     }
+    case 'background.task':
+      return endBackground(state, e);
     case 'turn.ended':
       return e.stopReason === 'cancelled' ? stopRunning(state, e.ts) : state;
     case 'session.state_changed':

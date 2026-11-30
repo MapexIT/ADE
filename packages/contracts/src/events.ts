@@ -152,6 +152,31 @@ export const SubagentLaunch = z.object({
 });
 export type SubagentLaunch = z.infer<typeof SubagentLaunch>;
 
+/** WA-12: what kind of background work a tool call started. Sub-agents use `SubagentLaunch` instead. */
+export const BackgroundKind = z.enum(['shell', 'monitor', 'other']);
+export type BackgroundKind = z.infer<typeof BackgroundKind>;
+
+/**
+ * WA-12: set when a tool call started work that keeps running after the call returns (a background shell command,
+ * a monitor). Reports can come in pieces (the command first, the task id and output file with the result), so
+ * every field but `kind` may be null and later reports fill them in.
+ */
+export const BackgroundStart = z.object({
+  kind: BackgroundKind,
+  /** The agent's own id for the task, used by later reports about it. */
+  taskId: z.string().max(200).nullable(),
+  /** How it was started: the command line. */
+  command: z.string().max(20_000).nullable(),
+  description: z.string().max(500).nullable(),
+  /** Where the agent said the output is being written. */
+  outputPath: z.string().max(1000).nullable(),
+});
+export type BackgroundStart = z.infer<typeof BackgroundStart>;
+
+/** WA-12: how background work stands, as the agent (or its transcript) reported it. */
+export const BackgroundTaskReportStatus = z.enum(['running', 'completed', 'failed', 'stopped']);
+export type BackgroundTaskReportStatus = z.infer<typeof BackgroundTaskReportStatus>;
+
 /**
  * Every event in a session. Persisted append-only; UI state is derived from these (see `projectSession`).
  * Raw chunks are streamed live but coalesced into one message event before storage.
@@ -182,6 +207,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     locations: z.array(z.string()),
     /** WA-12: set when this tool call starts a sub-agent. */
     subagent: SubagentLaunch.optional(),
+    /** WA-12: set when this tool call starts background work. */
+    background: BackgroundStart.optional(),
   }),
   z.object({
     ...base,
@@ -193,6 +220,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     content: z.array(ToolContent).nullable(),
     /** WA-12: the sub-agent's task once its input is complete; the first report can come before it. */
     subagent: SubagentLaunch.optional(),
+    /** WA-12: the call turned out to start background work, or a later report filled in more about it. */
+    background: BackgroundStart.optional(),
   }),
   z.object({ ...base, type: z.literal('plan.updated'), entries: z.array(PlanEntry) }),
   /** TM-04: a command the agent asked ADE to run (ACP `terminal/create`). Its output streams live. */
@@ -318,6 +347,23 @@ export const SessionEvent = z.discriminatedUnion('type', [
    * which sub-agent each update comes from.
    */
   z.object({ ...base, type: z.literal('agent.features'), subagents: z.boolean() }),
+  /**
+   * WA-12: news about background work (a shell command, a monitor, or a background sub-agent): it ended, or the
+   * agent stopped it. Matched by the tool call that started it, or by the agent's task id.
+   */
+  z.object({
+    ...base,
+    type: z.literal('background.task'),
+    toolCallId: z.string().max(200).nullable(),
+    taskId: z.string().max(200).nullable(),
+    status: BackgroundTaskReportStatus,
+    exitCode: z.number().int().nullable(),
+    /** The agent's one-line summary, for example "Background command "Run the tests" completed (exit code 0)". */
+    summary: z.string().max(2000).nullable(),
+    /** Who stopped it, when it was stopped and that is known. */
+    stoppedBy: z.enum(['agent', 'user']).nullable(),
+    outputPath: z.string().max(1000).nullable(),
+  }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
