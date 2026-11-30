@@ -3,7 +3,7 @@
  * port directly (they bypass main). Notifications go to main through the parent port.
  */
 import type { MessagePortMain } from 'electron';
-import { createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret } from '@ade/contracts';
+import { AgentId, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret } from '@ade/contracts';
 import { join } from 'node:path';
 import { createHost, defaultAdapterEntry } from './app.ts';
 import { runSmokeChecks } from './smoke.ts';
@@ -18,6 +18,8 @@ const host = createHost({
   node: { command: process.execPath, args: [] },
   nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
   ...(process.env.ADE_FAKE_AGENT_ENTRY ? { fakeAgentEntry: process.env.ADE_FAKE_AGENT_ENTRY } : {}),
+  // SR-11 end-to-end: the fake agent stands in for real agents named here (only when the fake agent is enabled).
+  ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_STAND_INS ? { fakeStandIns: fakeStandIns(process.env.ADE_FAKE_STAND_INS) } : {}),
   runnerMcpEntry: join(__dirname, 'runner-mcp.js'),
   // AP-07: end-to-end runs (the fake agent) must not reach the user's real GitHub account.
   reviewRequests: !process.env.ADE_FAKE_AGENT_ENTRY,
@@ -52,6 +54,7 @@ host.bus.on('telegram.status', (e) => broadcast('telegram.status', e));
 host.bus.on('agents.install', (e) => broadcast('agents.install', e));
 host.bus.on('integrate.changed', (e) => broadcast('integrate.changed', e));
 host.bus.on('plans.changed', (e) => broadcast('plans.changed', e));
+host.bus.on('quota.changed', (e) => broadcast('quota.changed', e));
 host.bus.on('notify', (e) => {
   broadcast('notify', e);
   parent.postMessage({ type: 'notify', ...e });
@@ -116,3 +119,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
 });
 
 parent.postMessage({ type: 'ready', pid: process.pid });
+
+function fakeStandIns(list: string): AgentId[] {
+  return list.split(',').flatMap((id) => {
+    const parsed = AgentId.safeParse(id.trim());
+    return parsed.success && parsed.data !== 'fake' ? [parsed.data] : [];
+  });
+}

@@ -19,6 +19,7 @@ import {
   type PromptBlock,
   type ProtocolMessage,
   ReasoningSettings,
+  redactSecrets,
   type Session,
   type SessionState,
   type Turn,
@@ -690,7 +691,7 @@ export class SessionService {
     } catch (err) {
       stopReason = 'error';
       this.flush(sessionId, live);
-      this.append(sessionId, { type: 'notice', level: 'error', text: (err as Error).message.slice(0, 2000) }, turn.id);
+      this.append(sessionId, { type: 'notice', level: 'error', text: errorText(err) }, turn.id);
     }
     if (live.turnTimer) clearTimeout(live.turnTimer);
     live.turnTimer = null;
@@ -1028,4 +1029,25 @@ export class SessionService {
     await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
     await Promise.all([...this.pending]);
   }
+}
+
+/**
+ * The text of a failed prompt. SR-11: the ACP SDK keeps a JSON-RPC error's `data` only on `.data` (the adapters put
+ * the readable limit text or a structured reset time there, see docs/DECISIONS.md), so it is added as a "Details:"
+ * line, with secrets masked, for the usage-limit watch to read.
+ */
+export function errorText(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  const data = (err as { data?: unknown } | null)?.data;
+  const empty = data === undefined || data === null || (typeof data === 'object' && Object.keys(data).length === 0);
+  let details = '';
+  if (!empty) {
+    try {
+      details = redactSecrets(typeof data === 'string' ? data : JSON.stringify(data)).slice(0, 1000);
+    } catch {
+      details = '';
+    }
+  }
+  return (details && !message.includes(details) ? `${message}
+Details: ${details}` : message).slice(0, 2000);
 }

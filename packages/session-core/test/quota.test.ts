@@ -1,4 +1,4 @@
-import { QuotaSettings, type NewSessionEvent, type SessionEvent } from '@ade/contracts';
+import { QuotaSettings, type DistributiveOmit, type NewSessionEvent, type SessionEvent } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   agentQuota,
@@ -13,7 +13,7 @@ import {
   parseReset,
   pickerQuotaText,
   quotaHolds,
-  quotaKindOf,
+  type quotaKindOf,
   quotaNeedsYou,
   quotaSentence,
   suggestedResume,
@@ -191,7 +191,7 @@ describe('suggestedResume', () => {
 // ------------------------------------------------------------------------------------------------ folds
 
 let seq = 0;
-const ev = (e: Omit<NewSessionEvent, 'sessionId'>): SessionEvent => ({ ...e, sessionId: 's1', seq: seq++, ts: new Date(NOW.getTime() + seq * 1000).toISOString() }) as SessionEvent;
+const ev = (e: DistributiveOmit<NewSessionEvent, 'sessionId'>): SessionEvent => ({ ...e, sessionId: 's1', seq: seq++, ts: new Date(NOW.getTime() + seq * 1000).toISOString() }) as SessionEvent;
 const reached = (resetAt: string | null = '2026-11-30T14:00:00.000Z') =>
   ev({ type: 'quota.reached', turnId: 't1', agentId: 'claude-code', kind: 'usage', resetAt, localAssumed: false, quote: 'Usage limit reached', confidence: 'error' });
 

@@ -248,6 +248,11 @@ export class EventStore {
       .reverse();
   }
 
+  /** SR-11: the sessions that have at least one event of the type (the `events_type` index). */
+  sessionsWithType(type: SessionEvent['type']): string[] {
+    return this.db.all<{ session_id: string }>('SELECT DISTINCT session_id FROM events WHERE type = ?', type).map((r) => String(r.session_id));
+  }
+
   lastSeq(sessionId: string): number {
     return this.db.get<{ n: number | null }>('SELECT MAX(seq) AS n FROM events WHERE session_id = ?', sessionId)?.n ?? -1;
   }

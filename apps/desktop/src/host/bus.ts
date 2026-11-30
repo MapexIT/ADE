@@ -15,6 +15,8 @@ export interface HostEvents {
   'plans.changed': PlanChanged;
   /** WA-13: an agent's usage report with a context window size, as it arrives (during a turn too). Host-internal. */
   'context.usage': { sessionId: string; turnId: string | null; used: number; size: number };
+  /** SR-11: a session's usage limit or armed resume changed. */
+  'quota.changed': { sessionId: string };
 }
 
 type Listener<T> = (payload: T) => void;
