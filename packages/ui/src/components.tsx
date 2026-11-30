@@ -1,4 +1,4 @@
-import { forwardRef, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react';
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');
 
@@ -36,7 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       className={cx(
         'inline-flex items-center justify-center gap-2 rounded-[var(--radius)] px-3 text-[13px] whitespace-nowrap select-none',
         'transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--motion)] ease-[var(--ease)]',
-        'active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45',
+        'active:scale-[0.97] motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-45',
         size === 'dense' ? 'min-h-9' : 'min-h-11',
         VARIANTS[variant],
         busy && 'pointer-events-none',
@@ -172,8 +172,28 @@ export function Tabs<T extends string>({
   label: string;
   size?: Size;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  // One underline that slides to the selected tab (200 ms, ease-out; it jumps under reduced motion, where the
+  // duration token is 0 ms). The first placement does not slide in from the edge.
+  const [bar, setBar] = useState<{ left: number; top: number; width: number; ready: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const place = () => {
+      const tab = el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!tab) return setBar(null);
+      const next = { left: tab.offsetLeft + 8, top: tab.offsetTop + tab.offsetHeight - 1, width: Math.max(0, tab.offsetWidth - 16) };
+      setBar((cur) =>
+        cur && cur.left === next.left && cur.top === next.top && cur.width === next.width ? cur : { ...next, ready: cur !== null },
+      );
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [value, items.length]);
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1 border-b border-line">
+    <div ref={list} role="tablist" aria-label={label} className="relative flex flex-wrap gap-1 border-b border-line">
       {items.map((it) => (
         <button
           key={it.value}
@@ -183,16 +203,71 @@ export function Tabs<T extends string>({
           onClick={() => onChange(it.value)}
           className={cx(
             'relative px-3 text-[13px] transition-colors duration-[var(--motion)] ease-[var(--ease)]',
-            "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-accent after:transition-transform after:duration-[var(--motion-slow)] after:ease-[var(--ease)] after:content-['']",
             size === 'dense' ? 'min-h-9' : 'min-h-11',
-            value === it.value
-              ? 'font-semibold text-ink after:scale-x-100'
-              : 'text-ink-muted after:scale-x-0 hover:text-ink',
+            value === it.value ? 'font-semibold text-ink' : 'text-ink-muted hover:text-ink',
           )}
         >
           {it.label}
         </button>
       ))}
+      {bar ? (
+        <span
+          aria-hidden="true"
+          className={cx(
+            'pointer-events-none absolute left-0 h-0.5 rounded-full bg-accent',
+            bar.ready && 'transition-[transform,width] duration-[var(--motion-slow)] ease-[var(--ease)]',
+          )}
+          style={{ top: bar.top, width: bar.width, transform: `translateX(${bar.left}px)` }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The bar at the top of a page: one height (56 px) and one rhythm on every page. The title is the page's `h1`; the
+ * description truncates with the full text in a tooltip; actions sit on the right in one row of dense buttons.
+ */
+export function PageHeader({
+  title,
+  description,
+  meta,
+  actions,
+  icon,
+  className,
+}: {
+  title: ReactNode;
+  description?: string;
+  /** Badges and pickers right after the title. */
+  meta?: ReactNode;
+  actions?: ReactNode;
+  icon?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cx(
+        'flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2',
+        className,
+      )}
+    >
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+        {icon ? (
+          <span aria-hidden="true" className="flex shrink-0 text-accent-soft">
+            {icon}
+          </span>
+        ) : null}
+        <h1 title={typeof title === 'string' ? title : undefined} className="m-0 min-w-0 truncate text-[16px] font-semibold tracking-[-0.01em]">
+          {title}
+        </h1>
+        {description ? (
+          <span title={description} className="min-w-0 flex-1 basis-48 truncate text-ink-muted">
+            {description}
+          </span>
+        ) : null}
+        {meta}
+      </div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }

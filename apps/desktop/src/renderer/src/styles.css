@@ -51,19 +51,60 @@ body {
   overflow: hidden;
 }
 
-/* Every interactive element eases between states instead of snapping. */
-a,
-button,
-input,
-select,
-textarea,
-[role='tab'],
-[role='menuitem'],
-[role='menuitemcheckbox'],
-[role='option'] {
-  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
-  transition-duration: var(--motion);
-  transition-timing-function: var(--ease);
+/*
+ * Base rules sit in the base layer so a component's own Tailwind utilities (its transition, its scrollbar) win.
+ * Unlayered rules beat every layered utility, whatever the specificity.
+ */
+@layer base {
+  /* Every interactive element eases between states instead of snapping. */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [role='tab'],
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='option'] {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: var(--motion);
+    transition-timing-function: var(--ease);
+  }
+
+  /* A checkbox or radio beside a long label keeps its size instead of being squeezed by the flex row. */
+  input[type='checkbox'],
+  input[type='radio'] {
+    flex-shrink: 0;
+    accent-color: var(--accent);
+  }
+
+  * {
+    scrollbar-color: var(--line-strong) transparent;
+    scrollbar-width: thin;
+  }
+
+  /*
+   * Folds open and close in 160 ms instead of snapping (none under reduced motion, where --motion is 0 ms). The 4 px
+   * clip margin keeps focus rings inside a fold visible.
+   */
+  details {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition:
+      block-size var(--motion) var(--ease),
+      content-visibility var(--motion) var(--ease) allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+  }
+  summary {
+    border-radius: var(--radius-small);
+  }
 }
 
 :focus-visible {
@@ -71,15 +112,17 @@ textarea,
   outline-offset: 2px;
   border-radius: var(--radius-small);
 }
+/* Rows in scrolling lists and trees draw their ring inside, so the scroll area never clips it. */
+[role='treeitem']:focus-visible,
+[role='option']:focus-visible,
+[role='row']:focus-visible,
+[role='gridcell']:focus-visible {
+  outline-offset: -2px;
+}
 
 ::selection {
   background: rgb(139 92 246 / 0.35);
   color: var(--ink);
-}
-
-* {
-  scrollbar-color: var(--line-strong) transparent;
-  scrollbar-width: thin;
 }
 
 ::-webkit-scrollbar {
@@ -211,14 +254,45 @@ textarea,
   animation: ade-dialog-out var(--motion-fast) var(--ease);
 }
 .ade-pop[data-state='open'] {
-  transform-origin: var(--radix-dropdown-menu-content-transform-origin, top);
+  transform-origin: var(
+    --radix-dropdown-menu-content-transform-origin,
+    var(--radix-popover-content-transform-origin, var(--radix-tooltip-content-transform-origin, top))
+  );
   animation: ade-pop-in var(--motion) var(--ease);
+}
+/* A surface that opens above its trigger rises from below instead of dropping from above. */
+.ade-pop[data-state='open'][data-side='top'],
+.ade-tip[data-side='top'][data-state$='open'] {
+  animation-name: ade-pop-up;
+}
+@keyframes ade-pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
 }
 .ade-pop[data-state='closed'] {
   animation: ade-fade-out var(--motion-fast) var(--ease);
 }
 .ade-toast {
   animation: ade-toast-in var(--motion-slow) var(--ease);
+}
+/*
+ * A list item that arrives while you watch (a timeline entry, a new card) fades in and rises 4 px, once. Transform
+ * only, so nothing around it moves; never on a streaming update of the same item.
+ */
+@keyframes ade-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.ade-item-in {
+  animation: ade-item-in var(--motion) var(--ease);
+}
+/* A pane or panel content swapping in place (a new selection, a loaded list) fades in. */
+.ade-fade-in {
+  animation: ade-fade-in var(--motion) var(--ease);
 }
 /* CN-10: a fence crossing card fades in (140 ms, inside the 120 to 200 ms band). */
 .ade-fence {
@@ -261,6 +335,8 @@ textarea,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ade-item-in,
+  .ade-fade-in,
   .ade-dot,
   .ade-pane-in,
   .attention-ring,

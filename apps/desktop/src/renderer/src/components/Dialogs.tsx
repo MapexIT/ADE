@@ -1,6 +1,8 @@
 import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Hourglass, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { Badge, Button, cx, Kbd, Logo, SectionLabel } from '@ade/ui';
+import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
+import { AnimatePresence, motion } from 'motion/react';
+import { layoutTransition, listItem } from '../lib/motion.ts';
 import { ContextSettings, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type ProtocolMessage } from '@ade/contracts';
 import { useContextSettings } from '../lib/context.ts';
 import { useQuota } from '../lib/quota.ts';
@@ -195,11 +197,12 @@ export function InboxDialog() {
         }}
       >
         {items.length === 0 ? <li className="p-2 text-ink-muted">Nothing is waiting on you.</li> : null}
+        <AnimatePresence initial={false}>
         {items.map((it, i) => {
           const kind = KINDS[it.kind] ?? { label: it.kind, icon: Info };
           const Icon = kind.icon;
           return (
-            <li key={it.key} role="option" aria-selected={i === index} data-kind={it.kind}>
+            <motion.li key={it.key} role="option" aria-selected={i === index} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
               <button
                 type="button"
                 aria-keyshortcuts={shortcut('inbox.go').aria}
@@ -242,9 +245,10 @@ export function InboxDialog() {
                   </Button>
                 </div>
               ) : null}
-            </li>
+            </motion.li>
           );
         })}
+        </AnimatePresence>
       </ul>
     </Modal>
   );
@@ -706,12 +710,25 @@ export function Toasts() {
   const toasts = useStore((s) => s.toasts);
   return (
     <div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col gap-2">
-      {toasts.map((t) => (
-        <div key={t.id} role={t.tone === 'danger' ? 'alert' : 'status'} className={cx('ade-toast pointer-events-auto flex max-w-md items-center gap-2.5 rounded-[var(--radius)] border p-3 shadow-[var(--shadow-pop)] backdrop-blur-xl', t.tone === 'danger' ? 'border-danger-line bg-danger-tint text-danger' : 'border-line bg-[var(--surface-glass)] text-ink')}>
-          {t.tone === 'danger' ? <CircleAlert className="size-4 shrink-0" aria-hidden="true" /> : <Info className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}
-          {t.text}
-        </div>
-      ))}
+      {/* Toasts rise in, leave with a short fade, and the stack closes the gap smoothly. */}
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <motion.div
+            key={t.id}
+            layout="position"
+            variants={listItem}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            transition={{ layout: layoutTransition }}
+            role={t.tone === 'danger' ? 'alert' : 'status'}
+            className={cx('pointer-events-auto flex max-w-md items-center gap-2.5 rounded-[var(--radius)] border p-3 shadow-[var(--shadow-pop)] backdrop-blur-xl', t.tone === 'danger' ? 'border-danger-line bg-danger-tint text-danger' : 'border-line bg-[var(--surface-glass)] text-ink')}
+          >
+            {t.tone === 'danger' ? <CircleAlert className="size-4 shrink-0" aria-hidden="true" /> : <Info className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}
+            {t.text}
+          </motion.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }
@@ -721,8 +738,8 @@ export function ReconnectBanner() {
   const down = [!connection.host && 'host', !connection.pty && 'terminal'].filter(Boolean);
   if (!down.length) return null;
   return (
-    <div role="status" className="flex items-center gap-2 border-b border-attention-line bg-attention-tint px-4 py-1.5 text-attention">
-      <span className="inline-block size-2 animate-pulse rounded-full bg-attention" aria-hidden="true" />
+    <div role="status" className="ade-fade-in flex items-center gap-2 border-b border-attention-line bg-attention-tint px-4 py-1.5 text-attention">
+      <Spinner />
       Reconnecting to the {down.join(' and ')} process… Running sessions that were mid-turn will show as Interrupted.
     </div>
   );

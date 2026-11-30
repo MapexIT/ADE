@@ -5,6 +5,7 @@ import { PlanScreen } from './components/PlanScreen.tsx';
 import { PullRequestsScreen } from './components/PullRequestsScreen.tsx';
 import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
+import { pageIn } from './lib/motion.ts';
 import { useEffect } from 'react';
 import { ConfirmDialog } from './components/Modal.tsx';
 import { SubagentDialog } from './components/session/SubagentPanel.tsx';
@@ -152,7 +153,7 @@ export function App() {
       <ReconnectBanner />
       <div className="relative min-h-0 flex-1">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}
-        <div className="absolute inset-0" hidden={tab !== 'sessions'}>
+        <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions'}>
           <ErrorBoundary>
             <SessionsWorkspace />
           </ErrorBoundary>
@@ -161,9 +162,9 @@ export function App() {
           <motion.div
             key={tab}
             className="absolute inset-0"
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
+            variants={pageIn}
+            initial="initial"
+            animate="animate"
           >
             <ErrorBoundary>
               {tab === 'work-items' ? <WorkItemsScreen /> : null}
