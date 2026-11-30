@@ -25,6 +25,7 @@ import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResu
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
 import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
+import { SensitiveInputs, SensitiveLookupPreview, SensitiveLookupResult, SensitiveSettings, SensitiveView } from './sensitive.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1085,6 +1086,13 @@ export const hostApi = defineApi({
   'catchUp.list': method(CatchUpInputs.list, z.array(CatchUpItem).max(200)),
   'catchUp.seen': method(CatchUpInputs.seen, Ok),
   'catchUp.seenAll': method(CatchUpInputs.seenAll, Ok),
+  /** RV-18: sensitive changes in a session's diff, marking them seen, per-workspace settings and the registry look-up. */
+  'sensitive.list': method(SensitiveInputs.list, SensitiveView),
+  'sensitive.seen': method(SensitiveInputs.seen, SensitiveView),
+  'sensitive.settings.get': method(SensitiveInputs.settingsGet, SensitiveSettings),
+  'sensitive.settings.set': method(SensitiveInputs.settingsSet, SensitiveSettings),
+  'sensitive.lookupPreview': method(SensitiveInputs.lookupPreview, SensitiveLookupPreview),
+  'sensitive.lookup': method(SensitiveInputs.lookup, SensitiveLookupResult),
 });
 export type HostApi = typeof hostApi;
 

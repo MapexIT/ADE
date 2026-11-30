@@ -9,3 +9,4 @@ export * from './sharing.ts';
 export * from './fence.ts';
 export * from './scorecard.ts';
 export * from './catch-up.ts';
+export * from './sensitive.ts';

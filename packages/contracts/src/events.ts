@@ -364,6 +364,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     stoppedBy: z.enum(['agent', 'user']).nullable(),
     outputPath: z.string().max(1000).nullable(),
   }),
+  /** RV-18: the user marked these sensitive-change findings as seen. A finding whose lines change gets a new id. */
+  z.object({ ...base, type: z.literal('sensitive.seen'), ids: z.array(z.string().min(1).max(80)).min(1).max(100) }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
