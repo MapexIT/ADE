@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, session, shell, Tray, type NativeImage } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray, type NativeImage } from 'electron';
 import { backgroundMessage, hideOnClose, type BackgroundState } from './background.ts';
 import { isLocalPreviewUrl } from './preview.ts';
 import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
@@ -108,18 +108,36 @@ async function sendCredentials() {
   supervisors.host.post({ type: 'credentials', values });
 }
 
+/**
+ * End-to-end tests set ADE_E2E_QUIET=1: windows open beyond the right edge of every screen, never take focus, stay out
+ * of the taskbar, and no tray icon or desktop notification appears, so a test run does not get in the way of whoever
+ * is using the machine. The windows still render normally, so tests see the real interface.
+ */
+const quiet = process.env.ADE_E2E_QUIET === '1';
+function quietBounds(): { x: number; y: number; skipTaskbar: boolean } | Record<string, never> {
+  if (!quiet) return {};
+  const right = Math.max(...screen.getAllDisplays().map((d) => d.bounds.x + d.bounds.width));
+  return { x: right + 200, y: 0, skipTaskbar: true };
+}
+function reveal(win: BrowserWindow) {
+  if (quiet) win.showInactive();
+  else {
+    win.show();
+    win.focus();
+  }
+}
+
 function showWindow() {
   if (!window) createWindow();
   else {
     if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
+    reveal(window);
   }
 }
 
 /** PL-05: the ADE icon sits in the tray while ADE runs (also in development); it reopens the window or quits. */
 function updateTray() {
-  if (smokeFile) return;
+  if (smokeFile || quiet) return;
   if (!tray) {
     tray = new Tray(trayIcon());
     tray.on('click', showWindow);
@@ -136,7 +154,7 @@ function updateTray() {
 
 /** AP-05: a desktop notification; clicking it focuses that session. Skipped while the window has focus. */
 function notify(title: string, body: string, sessionId?: string, inbox = false) {
-  if (!Notification.isSupported() || window?.isFocused()) return;
+  if (quiet || !Notification.isSupported() || window?.isFocused()) return;
   const n = new Notification({ title, body, silent: false, icon: appIcon() });
   n.on('click', () => {
     showWindow();
@@ -259,14 +277,14 @@ function openPreview(url: string) {
   const existing = previews.get(origin);
   if (existing && !existing.isDestroyed()) {
     void existing.loadURL(url);
-    existing.show();
-    existing.focus();
+    reveal(existing);
     return;
   }
   const win = new BrowserWindow({
     width: 1100,
     height: 760,
     title: `Preview · ${origin}`,
+    ...quietBounds(),
     backgroundColor: '#0F1318',
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, partition: 'preview' },
@@ -332,6 +350,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 600,
     show: false,
+    ...quietBounds(),
     backgroundColor: '#0F1318',
     title: 'ADE',
     autoHideMenuBar: true,
@@ -354,7 +373,7 @@ function createWindow() {
   wc.on('will-navigate', (e, url) => {
     if (!isAppUrl(url)) e.preventDefault();
   });
-  window.once('ready-to-show', () => window?.show());
+  window.once('ready-to-show', () => window && (quiet ? window.showInactive() : window.show()));
   wc.on('did-finish-load', () => {
     supervisors.host.attach(wc);
     supervisors.pty.attach(wc);
