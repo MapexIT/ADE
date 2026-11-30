@@ -80,6 +80,7 @@ export function SubagentMonitor({ state, selected, onSelect }: { state: Subagent
               key={a.id}
               role="treeitem"
               aria-level={a.depth + 1}
+              aria-label={`${nameOf(a)}, ${SUBAGENT_STATUS_LABELS[a.status].toLowerCase()}${a.agentType ? `, ${a.agentType}` : ''}${activity ? `, ${activity}` : ''}`}
               aria-selected={isSel}
               tabIndex={isSel ? 0 : -1}
               data-subagent={a.id}
