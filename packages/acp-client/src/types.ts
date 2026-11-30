@@ -12,6 +12,15 @@ import type {
   ToolKind,
 } from '@ade/contracts';
 
+/** What an agent reported about its usage (HI-03) and context window (WA-13). Unknown values are null. */
+export interface AgentUsage {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  costUsd: number | null;
+  contextUsed: number | null;
+  contextSize: number | null;
+}
+
 /** Session events as the agent layer produces them; the host adds `sessionId`, `seq` and `ts`. */
 export type AgentEvent = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 
@@ -90,8 +99,10 @@ export interface AgentSession {
   readonly models: { id: string; name: string }[];
   readonly currentModelId: string | null;
   readonly pid: number | null;
-  /** Latest usage the agent reported (HI-03), or null when it reports none. */
-  readonly usage: { inputTokens: number | null; outputTokens: number | null; costUsd: number | null } | null;
+  /** Latest usage the agent reported (HI-03, WA-13), or null when it reports none. */
+  readonly usage: AgentUsage | null;
+  /** WA-13: every usage report as it arrives, during a turn too. Optional for runtimes that never report usage. */
+  onUsage?(listener: (usage: AgentUsage) => void): () => void;
   prompt(content: PromptBlock[]): Promise<StopReason>;
   cancel(): Promise<void>;
   setMode(modeId: string): Promise<void>;

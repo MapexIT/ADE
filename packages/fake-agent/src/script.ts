@@ -16,7 +16,8 @@
  *   hang                            never finish until cancelled
  *   sleep <ms>                      wait
  *   env <NAME>                      say whether an environment variable is set
- *   usage                           report token usage and cost
+ *   usage [<used> <size>]           report usage and cost: `used` tokens in a `size` context window
+ *                                   (1200 of 200000 without numbers)
  *   mode <id>                       switch to a mode
  *   whichmodel                      say which model the session uses
  *   run <command> [args...]         run a command through the client's terminal (`terminal/create`) and report it
@@ -59,7 +60,8 @@ export type Step =
   | { op: 'escape'; path: string }
   /** Replies with the names of the MCP servers the client passed (ST-05). */
   | { op: 'mcp' }
-  | { op: 'usage' }
+  /** WA-13: without numbers, 1200 of 200000. */
+  | { op: 'usage'; used?: number; size?: number }
   | { op: 'mode'; id: string }
   | { op: 'whichmodel' }
   /** TM-04: asks the client to run a command and waits for it to exit. */
@@ -183,9 +185,11 @@ export function parseScript(text: string): Step[] {
       case 'meta':
         steps.push({ op: 'meta' });
         break;
-      case 'usage':
-        steps.push({ op: 'usage' });
+      case 'usage': {
+        const [used, size] = arg ? arg.split(/\s+/).map(Number) : [];
+        steps.push(used !== undefined && size !== undefined && Number.isFinite(used) && Number.isFinite(size) ? { op: 'usage', used, size } : { op: 'usage' });
         break;
+      }
       case 'mode':
         steps.push({ op: 'mode', id: arg });
         break;
