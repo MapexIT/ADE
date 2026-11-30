@@ -1,4 +1,4 @@
-import { Activity, Bell, ChevronDown, CircleHelp, FolderGit2, Gauge, GitFork, GitMerge, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, ChevronDown, CircleHelp, FolderGit2, Gauge, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button, cx, Kbd, Logo } from '@ade/ui';
 import { pickAndOpenWorkspace } from '../lib/commands.ts';
@@ -11,6 +11,7 @@ import { followTelegram, telegramSummary, useTelegram } from '../lib/telegram.ts
 import { useEffect } from 'react';
 import { AgentPulse } from './observe/Teams.tsx';
 import { CliStatus } from './CliStatus.tsx';
+import { followPullRequests, usePullRequests, yoursCount } from '../lib/pull-requests.ts';
 
 const PAGE_ICONS: Record<Tab, LucideIcon> = {
   sessions: MessagesSquare,
@@ -25,6 +26,7 @@ const PAGE_ICONS: Record<Tab, LucideIcon> = {
   integrate: GitMerge,
   scorecard: Gauge,
   plan: ListChecks,
+  'pull-requests': GitPullRequest,
 };
 const TABS = PAGES.map((p) => ({ ...p, label: p.title, Icon: PAGE_ICONS[p.tab] }));
 
@@ -40,6 +42,14 @@ export function TopBar() {
   useEffect(() => followTelegram(), []);
   const telegramOn = !!telegram?.enabled && telegram.tokenStored && telegram.passwordSet;
   const telegramText = telegramSummary(telegram);
+  // RV-19: the count of pull requests whose next step is yours, from the last board (no GitHub call here).
+  const workspaceId = workspace?.id ?? null;
+  const prCount = usePullRequests((p) => (workspaceId ? yoursCount(p.boards[workspaceId]) : 0));
+  useEffect(() => followPullRequests(), []);
+  useEffect(() => {
+    if (workspaceId) void usePullRequests.getState().load(workspaceId, false).catch(() => undefined);
+  }, [workspaceId]);
+  const tabLabel = (t: (typeof TABS)[number]) => (t.tab === 'pull-requests' && prCount ? `${t.label} (${prCount} waiting on you)` : t.label);
 
   return (
     <header className="relative z-10 flex h-13 shrink-0 flex-nowrap items-center gap-3 border-b border-line bg-[var(--surface-glass)] px-4 backdrop-blur-xl">
@@ -88,7 +98,7 @@ export function TopBar() {
             type="button"
             aria-keyshortcuts={shortcut(`nav.${t.tab}`).aria}
             aria-current={tab === t.tab ? 'page' : undefined}
-            aria-label={t.label}
+            aria-label={tabLabel(t)}
             onClick={() => setTab(t.tab)}
             className={cx(
               'flex min-h-8 shrink-0 items-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
@@ -99,6 +109,11 @@ export function TopBar() {
           >
             <t.Icon className="size-4" aria-hidden="true" />
             <span className="hidden 2xl:inline">{t.label}</span>
+            {t.tab === 'pull-requests' && prCount ? (
+              <span aria-hidden="true" className="min-w-4 rounded-full border border-accent bg-accent-tint px-1 text-center text-[11px] leading-4 font-semibold text-ink">
+                {prCount}
+              </span>
+            ) : null}
           </button>
           </Tooltip>
         ))}
