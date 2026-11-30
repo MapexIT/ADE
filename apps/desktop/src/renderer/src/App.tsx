@@ -33,6 +33,7 @@ import { HelpCenter } from './components/HelpCenter.tsx';
 import { SessionsWorkspace } from './components/SessionsWorkspace.tsx';
 import { TerminalsScreen } from './components/terminal/TerminalsScreen.tsx';
 import { TopBar } from './components/TopBar.tsx';
+import { PeekRoot } from './components/peek/PeekRoot.tsx';
 import { WorkflowsScreen } from './components/workflows/WorkflowsScreen.tsx';
 import { SkillsScreen } from './components/SkillsScreen.tsx';
 import { WorkItemsScreen } from './components/WorkItemsScreen.tsx';
@@ -150,7 +151,7 @@ export function App() {
     <div className="flex h-full flex-col">
       <TopBar />
       <ReconnectBanner />
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}
         <div className="absolute inset-0" hidden={tab !== 'sessions'}>
           <ErrorBoundary>
@@ -201,6 +202,7 @@ export function App() {
       <FirstRunDialog />
       <ProtocolDialog />
       <SubagentDialog />
+      <PeekRoot />
       <ConfirmDialog />
       <Toasts />
     </div>

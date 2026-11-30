@@ -13,6 +13,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { agentLabel } from '../../lib/format.ts';
 import { useStore } from '../../lib/store.ts';
+import { peekTarget } from '../../lib/peek.ts';
 import { AnimatedNumber, DrawnCheck, Orb, PHASE_STYLE, PhaseBar, Sparkline, useSteadyPhase } from './visuals.tsx';
 import { AgentTeams, LoopingAgents, QuietAgents } from './Teams.tsx';
 import { useTeams } from '../../lib/teams.ts';
@@ -243,6 +244,7 @@ function AgentCard({
   return (
     <button
       type="button"
+      {...peekTarget(session.id)}
       onClick={onSelect}
       aria-pressed={selected}
       aria-label={`${session.title}, ${agentLabel(session.agentId)}, ${PHASE_STYLE[phase].label}`}

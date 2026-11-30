@@ -242,6 +242,15 @@ export function sinceText(fromMs: number, nowMs: number): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+/** How the last turn ended, in words. An error is `strong` (semibold ink), never a colour. */
+export function outcomeText(turn: number, stopReason: string | null): { text: string; strong: boolean } {
+  if (stopReason === null) return { text: turn ? `Turn ${turn} ended` : 'No turns yet', strong: false };
+  if (stopReason === 'end_turn') return { text: `Turn ${turn} finished`, strong: false };
+  if (stopReason === 'cancelled') return { text: `Turn ${turn} was cancelled`, strong: false };
+  if (/error|fail/i.test(stopReason)) return { text: 'Stopped with an error', strong: true };
+  return { text: `Turn ${turn} ended: ${stopReason.replace(/_/g, ' ')}`, strong: false };
+}
+
 interface PeekStore extends PeekState {
   dispatch(action: PeekAction): void;
 }

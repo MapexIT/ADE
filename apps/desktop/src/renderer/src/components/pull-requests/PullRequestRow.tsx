@@ -29,6 +29,7 @@ import { copyText } from '../../lib/clipboard.ts';
 import { agentLabel } from '../../lib/format.ts';
 import { attribution, STATE_WORD } from '../../lib/pull-requests.ts';
 import { attempt, useStore } from '../../lib/store.ts';
+import { peekTarget } from '../../lib/peek.ts';
 import { askAgentToMerge } from './BringInDialog.tsx';
 
 const NEXT_ICON: Record<PrNextKind, LucideIcon | null> = {
@@ -178,7 +179,7 @@ export const PullRequestRow = forwardRef<HTMLButtonElement, { row: PrRow; depth:
     );
 
   return (
-    <li className={cx('flex flex-col gap-1.5 rounded-[var(--radius-card)] border border-line bg-surface p-3', depth === 1 && 'ml-8 border-l-2 border-l-accent')} data-pr-row={row.sessionId}>
+    <li className={cx('flex flex-col gap-1.5 rounded-[var(--radius-card)] border border-line bg-surface p-3', depth === 1 && 'ml-8 border-l-2 border-l-accent')} data-pr-row={row.sessionId} {...(row.sessionId ? peekTarget(row.sessionId) : {})}>
       <div className="flex flex-wrap items-center gap-2">
         <button
           ref={ref}

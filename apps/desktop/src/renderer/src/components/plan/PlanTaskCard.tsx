@@ -3,6 +3,7 @@ import { AGENT_LABELS, type PlanTask, type PlanTaskState, type PlanTaskView } fr
 import { Button, cx, Spinner } from '@ade/ui';
 import { useState, type KeyboardEvent } from 'react';
 import { overlapText, STATE_WORD } from '../../lib/plan.ts';
+import { peekTarget } from '../../lib/peek.ts';
 
 const STATE_ICON: Record<Exclude<PlanTaskState, 'working'>, LucideIcon> = {
   blocked: Lock,
@@ -60,6 +61,7 @@ export function PlanTaskCard({ task, view, selected, tabbable, onSelect, onStart
       <button
         type="button"
         data-plan-card={task.id}
+        {...(view?.attempts.at(-1) ? peekTarget(view.attempts.at(-1)!.sessionId) : {})}
         tabIndex={tabbable ? 0 : -1}
         aria-pressed={selected}
         aria-label={`${task.id}: ${task.title}. ${view ? STATE_WORD[state] : 'Not checked yet'}`}

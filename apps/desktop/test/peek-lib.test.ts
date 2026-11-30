@@ -5,6 +5,7 @@ import {
   contextSession,
   initialPeek,
   isPeekShortcut,
+  outcomeText,
   panelWidth,
   parsePinned,
   peekOrder,
@@ -253,5 +254,13 @@ describe('PL-09 chip placement, pin storage and sizes', () => {
     expect(sinceText(0, 72_000)).toBe('1 min 12 s');
     expect(sinceText(0, 3_720_000)).toBe('1 h 2 min');
     expect(sinceText(10, 0)).toBe('0 s');
+  });
+
+  it('says how the turn ended', () => {
+    expect(outcomeText(3, 'end_turn')).toEqual({ text: 'Turn 3 finished', strong: false });
+    expect(outcomeText(2, 'cancelled').text).toBe('Turn 2 was cancelled');
+    expect(outcomeText(2, 'error')).toEqual({ text: 'Stopped with an error', strong: true });
+    expect(outcomeText(1, 'max_tokens').text).toBe('Turn 1 ended: max tokens');
+    expect(outcomeText(0, null).text).toBe('No turns yet');
   });
 });

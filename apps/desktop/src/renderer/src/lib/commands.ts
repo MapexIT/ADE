@@ -11,6 +11,8 @@ import { attempt, useStore } from './store.ts';
 import { fixNewProblems, latestProblems, problemKey, useProblems } from './problems.ts';
 import { useTerminals } from './terminals.ts';
 import { useCatchUp } from './catch-up.ts';
+import { peek, usePeek } from './peek.ts';
+import { closePeek, contextNow, openPeek } from '../components/peek/controller.ts';
 import { runTerminalShortcut, TERMINAL_SHORTCUTS, type TerminalShortcut } from './terminal-shortcuts.ts';
 
 /** One action the user can take (Command pattern). Every action is reachable from the palette (UI rule). */
@@ -31,6 +33,7 @@ export async function pickAndOpenWorkspace() {
 export function buildCommands(): Command[] {
   const s = useStore.getState();
   const session = s.selectedSessionId ? s.sessions[s.selectedSessionId] : null;
+  const peekState = usePeek.getState();
   const cmds: Command[] = [
     { id: 'workspace.open', title: 'Open repository', group: 'Workspace', shortcut: keysOf('workspace.open').label, run: pickAndOpenWorkspace },
     ...s.workspaces.filter((w) => w.id !== s.workspaceId).map((w) => ({
@@ -53,6 +56,16 @@ export function buildCommands(): Command[] {
         setTimeout(() => useCatchUp.getState().set({ open: true }), 50);
       },
     },
+    // PL-09: glance at a session and answer it without leaving the page. The palette closes first.
+    { id: 'peek.toggle', title: 'Peek at a session', group: 'Navigate', shortcut: keysOf('peek.toggle').label, run: () => void setTimeout(() => openPeek(contextNow(), null), 50) },
+    ...(peekState.open && peekState.sessionId
+      ? [
+          peekState.pinned
+            ? { id: 'peek.unpin', title: 'Unpin the peek', group: 'Navigate' as const, run: () => peek({ type: 'unpin' }) }
+            : { id: 'peek.pin', title: 'Pin the peek', group: 'Navigate' as const, run: () => peek({ type: 'pin' }) },
+        ]
+      : []),
+    ...(peekState.open ? [{ id: 'peek.close', title: 'Close the peek', group: 'Navigate' as const, run: closePeek }] : []),
     ...PAGES.map((t) => ({ id: `nav.${t.tab}`, title: `Go to ${t.title}`, group: 'Navigate' as const, shortcut: keysOf(`nav.${t.tab}`).label, run: () => s.setTab(t.tab) })),
     ...PANELS.map((p) => ({
       id: `panel.${p.id}`,
