@@ -278,6 +278,21 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS plan_links_plan ON plan_links(workspace_id, plan_path);
   `,
+  // RV-19: what ADE knows about each session's pull request: the commit it pushed, the review comments and failed
+  // checks already sent to the agent, and the last result from GitHub. Deleting a session removes its row.
+  `
+  CREATE TABLE IF NOT EXISTS pull_request_tracking (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL,
+    url TEXT NOT NULL,
+    pushed_head TEXT,
+    sent_comments_json TEXT NOT NULL DEFAULT '[]',
+    sent_checks_json TEXT NOT NULL DEFAULT '[]',
+    snapshot_json TEXT,
+    checked_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS pull_request_tracking_workspace ON pull_request_tracking(workspace_id);
+  `,
 ];
 
 export function migrate(db: Database): number {

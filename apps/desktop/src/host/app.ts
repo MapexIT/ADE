@@ -19,7 +19,9 @@ import { ConnectionStatusService } from './connection-status.ts';
 import { CredentialCache, GitHubCliProvider, runFile, ShortcutMcpProvider, type Runner } from './connectors.ts';
 import { ChecksService } from './checks.ts';
 import { BranchService } from './branches.ts';
-import { PullRequestService } from './pull-requests.ts';
+import { PULL_REQUESTS_KEY, PullRequestService, type PullRequestRecord } from './pull-requests.ts';
+import { PullRequestBoard } from './pull-request-board.ts';
+import { PlanLinkRepo } from './plan-store.ts';
 import { McpShortcutActions, type ShortcutActions } from './shortcut-actions.ts';
 import { WorkItemSync } from './work-item-sync.ts';
 import { findOnPath } from '@ade/acp-client';
@@ -283,6 +285,25 @@ export function createHost(config: HostConfig) {
   const sync = new WorkItemSync(repos, sessions, () => (config.shortcut || credentials.get('shortcut') ? shortcutActions : null), credentials, ghRun, gh);
   const pullRequests = new PullRequestService(repos, sessions, review, credentials, sync, ghRun, gh);
   workflows.openPullRequest = (sessionId, input) => pullRequests.open(sessionId, input);
+  // RV-19: the Pull requests page, with drift, base attribution and the ledger of what went to the agent.
+  const planLinks = new PlanLinkRepo(db);
+  const pullRequestBoard = new PullRequestBoard({
+    db,
+    repos,
+    sessions,
+    creds: credentials,
+    run: ghRun,
+    gh,
+    records: () => repos.settings.get<Record<string, PullRequestRecord>>(PULL_REQUESTS_KEY, {}),
+    onTopOf: (sessionId) => planLinks.get(sessionId)?.onTopOf ?? null,
+    receiptItems: (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`),
+    sensitiveWarnings: async (sessionId) => sensitive.landWarnings(sessionId, (await sensitive.list(sessionId)).findings.map((f) => f.path)),
+    landMerged: (sessionId) => pullRequests.landIfOpen(sessionId),
+    emit: (workspaceId) => {
+      if (!disposed) bus.emit('pullRequests.changed', { workspaceId });
+    },
+  });
+  pullRequests.board = pullRequestBoard;
   workflows.connectorAction = (connector, action, ref, text) => sync.runAction(connector, action, ref, text);
   sessions.onCreated = (s) => sync.onSessionCreated(s);
   review.onLanded = (s, action, detail) => sync.onLanded(s, action, detail);
@@ -761,6 +782,25 @@ export function createHost(config: HostConfig) {
     },
     'sessions.sendReviewComments': ({ sessionId }) => pullRequests.sendReviewComments(sessionId),
     'sessions.sendFailedChecks': ({ sessionId }) => pullRequests.sendFailedChecks(sessionId),
+    'pullRequests.board': ({ workspaceId, refresh }) => {
+      workspaceRoot(workspaceId);
+      return pullRequestBoard.board(workspaceId, refresh);
+    },
+    'pullRequests.checksPreview': ({ sessionId }) => pullRequestBoard.checksPreview(sessionId),
+    'pullRequests.sendChecks': ({ sessionId, head, names, prompt }) => pullRequestBoard.sendChecks(sessionId, head, names, prompt),
+    'pullRequests.commentsPreview': ({ sessionId }) => pullRequestBoard.commentsPreview(sessionId),
+    'pullRequests.sendComments': ({ sessionId, ids, prompt }) => pullRequestBoard.sendComments(sessionId, ids, prompt),
+    'pullRequests.remoteCommits': ({ sessionId }) => pullRequestBoard.remoteCommits(sessionId),
+    'pullRequests.bringIn': ({ sessionId }) => pullRequestBoard.bringIn(sessionId),
+    'pullRequests.markReady': async ({ sessionId }) => {
+      await pullRequestBoard.markReady(sessionId);
+      return { ok: true };
+    },
+    'pullRequests.mergePreview': ({ sessionId }) => pullRequestBoard.mergePreview(sessionId),
+    'pullRequests.merge': async ({ sessionId, method, head }) => {
+      await pullRequestBoard.merge(sessionId, method, head);
+      return { ok: true };
+    },
     'sync.settings': ({ workspaceId }) => {
       workspaceRoot(workspaceId);
       return sync.settings(workspaceId);
@@ -1253,6 +1293,7 @@ export function createHost(config: HostConfig) {
     containment,
     sync,
     pullRequests,
+    pullRequestBoard,
     workItems,
     workflows,
     skills,

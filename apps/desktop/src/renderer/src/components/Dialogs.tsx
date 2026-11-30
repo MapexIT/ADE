@@ -103,7 +103,7 @@ const PR_KINDS = new Set(['review', 'reviewed']);
  * AP-08: Squash and merge for one of your reviewed pull requests. Two presses, like GitHub: the first arms the
  * button for a few seconds, the second merges. Dismiss hides the item until someone reviews it again.
  */
-function ReviewedActions({ url }: { url: string }) {
+export function ReviewedActions({ url }: { url: string }) {
   const toast = useStore((s) => s.toast);
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);

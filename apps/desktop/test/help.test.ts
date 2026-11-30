@@ -40,6 +40,7 @@ describe('help centre content', () => {
     expect(tabFor('PL-06')).toBe('integrate');
     expect(tabFor('PL-01')).toBe('sessions');
     expect(tabFor('HI-14')).toBe('scorecard');
+    expect(tabFor('RV-19')).toBe('pull-requests');
     expect(tabFor('SR-11')).toBe('sessions');
   });
 });

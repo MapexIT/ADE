@@ -28,6 +28,7 @@ import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
 import { SensitiveInputs, SensitiveLookupPreview, SensitiveLookupResult, SensitiveSettings, SensitiveView } from './sensitive.ts';
 import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
 import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
+import { PrBoard, PrBringInResult, PrChanged, PrChecksPreview, PrCommentsPreview, PrInputs, PrMergePreview, PrRemoteCommits, PrSendResult } from './pull-requests.ts';
 import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 
@@ -1117,6 +1118,17 @@ export const hostApi = defineApi({
   'context.dismissCompaction': method(ContextInputs.dismissCompaction, Ok),
   'context.handoverNote': method(ContextInputs.handoverNote, z.object({ text: z.string() })),
   'context.nearlyFull': method(ContextInputs.nearlyFull, z.array(ContextFill).max(500)),
+  /** RV-19: the Pull requests page. Every outward action (send, bring in, mark ready, merge) is its own call. */
+  'pullRequests.board': method(PrInputs.board, PrBoard),
+  'pullRequests.checksPreview': method(PrInputs.checksPreview, PrChecksPreview),
+  'pullRequests.sendChecks': method(PrInputs.sendChecks, PrSendResult),
+  'pullRequests.commentsPreview': method(PrInputs.commentsPreview, PrCommentsPreview),
+  'pullRequests.sendComments': method(PrInputs.sendComments, PrSendResult),
+  'pullRequests.remoteCommits': method(PrInputs.remoteCommits, PrRemoteCommits),
+  'pullRequests.bringIn': method(PrInputs.bringIn, PrBringInResult),
+  'pullRequests.markReady': method(PrInputs.markReady, Ok),
+  'pullRequests.mergePreview': method(PrInputs.mergePreview, PrMergePreview),
+  'pullRequests.merge': method(PrInputs.merge, Ok),
   /** SR-11: usage limits the agents printed, the armed resumes, and the brief for continuing with another agent. */
   'quota.get': method(QuotaInputs.get, QuotaSessionView),
   'quota.agents': method(QuotaInputs.agents, z.array(AgentQuota).max(20)),
@@ -1154,6 +1166,7 @@ export const hostTopics = defineTopics({
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,
   'plans.changed': PlanChanged,
+  'pullRequests.changed': PrChanged,
   /** SR-11: a session's limit or armed resume changed; agent-wide state may have too. */
   'quota.changed': QuotaChanged,
   'baseline.changed': BaselineChanged,

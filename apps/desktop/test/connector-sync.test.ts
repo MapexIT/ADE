@@ -208,25 +208,50 @@ describe('CO-06, CO-07 and pushing to the pull request', () => {
   it('sends review comments and failing checks as one prompt each, and pushes new commits', async () => {
     const { session } = await start('edit feature.txt first');
     await openPr(session.id, ['feature.txt']);
+    const head = (await git(['rev-parse', 'HEAD'], { cwd: host.repos.sessions.require(session.id).worktreePath! })).trim();
+    // RV-19: comments come from one GraphQL call (with thread resolution), checks from the rollup of the current head.
+    const graphql = {
+      data: {
+        repository: {
+          pullRequest: {
+            reviews: { nodes: [{ id: 'R1', author: { login: 'ana' }, body: 'Please add tests.', state: 'CHANGES_REQUESTED', viewerDidAuthor: false }] },
+            comments: { nodes: [{ id: 'C1', author: { login: 'bo' }, body: 'Nice.', viewerDidAuthor: false }] },
+            reviewThreads: { nodes: [{ isResolved: false, isOutdated: false, path: 'feature.txt', line: 1, comments: { nodes: [{ id: 'L1', path: 'feature.txt', line: 1, body: 'Typo here.', author: { login: 'ana' } }] } }] },
+          },
+        },
+      },
+    };
     ghAnswers = (args) => {
-      if (args[1] === 'view' && args.includes('reviews,comments'))
-        return { code: 0, stdout: JSON.stringify({ reviews: [{ author: { login: 'ana' }, body: 'Please add tests.', state: 'CHANGES_REQUESTED' }], comments: [{ author: { login: 'bo' }, body: 'Nice.' }] }) };
-      if (args[0] === 'api') return { code: 0, stdout: JSON.stringify([{ path: 'feature.txt', line: 1, body: 'Typo here.', user: { login: 'ana' } }]) };
-      if (args[1] === 'checks') return { code: 1, stdout: JSON.stringify([{ name: 'test', bucket: 'fail', link: 'https://github.com/example/demo/actions/runs/1/job/99' }, { name: 'lint', bucket: 'pass', link: '' }]) };
+      if (args[0] === 'api' && args[1] === 'graphql') return { code: 0, stdout: JSON.stringify(graphql) };
+      if (args[1] === 'view' && args.includes('headRefOid,baseRefName,statusCheckRollup') || args.includes('headRefOid,statusCheckRollup'))
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            headRefOid: head,
+            baseRefName: 'main',
+            statusCheckRollup: [
+              { __typename: 'CheckRun', name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/example/demo/actions/runs/1/job/99' },
+              { __typename: 'CheckRun', name: 'lint', workflowName: 'CI', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: '' },
+            ],
+          }),
+        };
+      if (args[0] === 'run' && args[1] === 'list') return { code: 0, stdout: '[]' };
       if (args[0] === 'run') return { code: 0, stdout: 'test\tRun tests\tExpected 2, got 3' };
       return null;
     };
     expect(await host.handlers['sessions.sendReviewComments']({ sessionId: session.id })).toEqual({ count: 3 });
     await ready(session.id, 2);
     const review = prompts(session.id).at(-1)!;
-    expect(review).toContain('Review by ana (changes requested):\nPlease add tests.');
-    expect(review).toContain('feature.txt:1 (ana): Typo here.');
-    expect(gh.find((c) => c.args[0] === 'api')?.args[1]).toBe('repos/{owner}/{repo}/pulls/7/comments');
+    expect(review).toContain('Review by ana (changes requested):\n> Please add tests.');
+    expect(review).toContain('feature.txt:1, comment by ana:\n> Typo here.');
+    // The ledger: a second press has nothing new to send.
+    expect(await host.handlers['sessions.sendReviewComments']({ sessionId: session.id })).toEqual({ count: 0 });
 
     expect(await host.handlers['sessions.sendFailedChecks']({ sessionId: session.id })).toEqual({ count: 1 });
     await ready(session.id, 3);
     expect(prompts(session.id).at(-1)).toContain('Expected 2, got 3');
-    expect(gh.find((c) => c.args[0] === 'run')?.args).toEqual(['run', 'view', '--job', '99', '--log-failed']);
+    expect(gh.find((c) => c.args[0] === 'run' && c.args[1] === 'view')?.args).toEqual(['run', 'view', '--job', '99', '--log-failed']);
+    expect(await host.handlers['sessions.sendFailedChecks']({ sessionId: session.id })).toEqual({ count: 0 });
 
     await host.sessions.prompt(session.id, text('edit feature.txt second'));
     await ready(session.id, 4);

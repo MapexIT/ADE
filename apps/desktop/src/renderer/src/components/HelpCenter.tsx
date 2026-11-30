@@ -57,6 +57,7 @@ const TAB_LABELS: Record<Tab, string> = {
   integrate: 'Integrate',
   scorecard: 'Scorecard',
   plan: 'Plan',
+  'pull-requests': 'Pull requests',
 };
 
 const START_STEPS = [
@@ -83,6 +84,10 @@ const START_STEPS = [
   {
     title: 'Plan bigger work',
     body: 'Ctrl Shift P opens Plan: split a goal into tasks, see which would collide, and start each task as its own session.',
+  },
+  {
+    title: 'Follow your pull requests',
+    body: 'Ctrl Shift G opens Pull requests: every pull request from your sessions, each with its one next step in words.',
   },
   {
     title: 'Catch up after a break',

@@ -6,12 +6,18 @@ import type { MessagePortMain } from 'electron';
 import { AgentId, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret } from '@ade/contracts';
 import { join } from 'node:path';
 import { createHost, defaultAdapterEntry } from './app.ts';
+import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
 
 const parent = process.parentPort;
 const userData = process.env.ADE_USER_DATA;
 if (!userData) throw new Error('ADE_USER_DATA is not set');
+
+// RV-19: end-to-end runs replace `gh` with a scripted stand-in (e2e/fixtures/fake-gh.mjs), started with this Node.
+const fakeGh = process.env.ADE_FAKE_GH_ENTRY;
+const fakeGhRun: Runner = (file, args, env, cwd) =>
+  file === process.execPath && fakeGh ? runFile(process.execPath, [fakeGh, ...args], { ...env, ELECTRON_RUN_AS_NODE: '1' }, cwd) : runFile(file, args, env, cwd);
 
 const host = createHost({
   userData,
@@ -23,6 +29,7 @@ const host = createHost({
   runnerMcpEntry: join(__dirname, 'runner-mcp.js'),
   // AP-07: end-to-end runs (the fake agent) must not reach the user's real GitHub account.
   reviewRequests: !process.env.ADE_FAKE_AGENT_ENTRY,
+  ...(fakeGh ? { github: { gh: process.execPath, run: fakeGhRun } } : {}),
 });
 
 type Publish = ReturnType<typeof createPublisher<typeof hostTopics>>;
@@ -54,6 +61,7 @@ host.bus.on('telegram.status', (e) => broadcast('telegram.status', e));
 host.bus.on('agents.install', (e) => broadcast('agents.install', e));
 host.bus.on('integrate.changed', (e) => broadcast('integrate.changed', e));
 host.bus.on('plans.changed', (e) => broadcast('plans.changed', e));
+host.bus.on('pullRequests.changed', (e) => broadcast('pullRequests.changed', e));
 host.bus.on('quota.changed', (e) => broadcast('quota.changed', e));
 host.bus.on('baseline.changed', (e) => broadcast('baseline.changed', e));
 host.bus.on('notify', (e) => {

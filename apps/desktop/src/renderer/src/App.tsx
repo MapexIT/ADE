@@ -2,6 +2,7 @@ import { GitScreen } from './components/GitScreen.tsx';
 import { IntegrateScreen } from './components/IntegrateScreen.tsx';
 import { ScorecardScreen } from './components/ScorecardScreen.tsx';
 import { PlanScreen } from './components/PlanScreen.tsx';
+import { PullRequestsScreen } from './components/PullRequestsScreen.tsx';
 import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
 import { useEffect } from 'react';
@@ -115,7 +116,7 @@ function useShortcuts() {
         return;
       }
       const s = useStore.getState();
-      // HI-14: Ctrl Shift S (the Scorecard), PL-08: Ctrl Shift P (Plan). Before the letters below, which do not look at Shift.
+      // HI-14: Ctrl Shift S (the Scorecard), PL-08: Ctrl Shift P (Plan), RV-19: Ctrl Shift G (Pull requests). Before the letters below, which do not look at Shift.
       const shiftPage = pageForShiftKey(e);
       if (shiftPage) {
         e.preventDefault();
@@ -176,6 +177,7 @@ export function App() {
               {tab === 'integrate' ? <IntegrateScreen /> : null}
               {tab === 'scorecard' ? <ScorecardScreen /> : null}
               {tab === 'plan' ? <PlanScreen /> : null}
+              {tab === 'pull-requests' ? <PullRequestsScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}
