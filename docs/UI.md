@@ -57,7 +57,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | --- | --- | --- |
 | 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
-| 3 | Review and land | Changed files, per-turn selector, side-by-side diff, comment to agent, review assistant, receipts to check, landing actions |
+| 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
 | 5 | Work items and new session | Shortcut and GitHub items by state, new-session form with a preview of what is sent |
 | 6 | First-run setup | Git, shells, agents, connectors, sandbox state per agent |
@@ -93,6 +93,12 @@ Default to three visible regions at most. Everything else opens on demand and re
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.
 - Problem states are words (New, Still there, Fixed), never colour alone; New uses the attention tokens.
+- Sensitive changes (RV-18) have two weights, always in words: "Look closely" (a shield on a filled violet square) and
+  "Worth a look" (the same shield outlined). "Seen" is a neutral badge and "Changed since seen" uses the attention
+  tokens. The section is a disclosure (`aria-expanded`) whose list fades in over 150 ms (none under reduced motion);
+  the Changed files column widens from 288 to 320 px while it has findings. Each row's place (`path:line`) is a link
+  button that opens the diff at the line, and its actions are real buttons with words (Seen, Ask the agent why, Leave
+  out of landing, Look up in the registry). No new shortcut.
 
 ## Keyboard shortcuts
 
