@@ -369,7 +369,7 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       into the worktree, Merge and the help centre entry. Done when `apps/desktop/test/pull-requests-lib.test.ts` and
       `apps/desktop/test/shortcuts.test.ts` pass.
 - [x] **RV19-T05** The fake `gh` for end-to-end runs (`ADE_FAKE_GH_ENTRY`, `e2e/fixtures/fake-gh.mjs`).
-- [ ] **RV19-T06** `e2e/pull-requests.spec.ts` against the production build and the development renderer (passing on
+- [x] **RV19-T06** `e2e/pull-requests.spec.ts` against the production build and the development renderer (passing on
 ## Usage limit (SR-11)
 
 - [x] **SR11-T01** Feature row SR-11 and the count in `docs/FEATURES.md`; adapter findings, `VERIFY` items and open
@@ -381,7 +381,7 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       Done when `apps/desktop/test/quota.test.ts` and `apps/desktop/test/quota-watch.test.ts` pass.
 - [x] **SR11-T04** Renderer: the card, the chip, Continue with another agent, Mark as usage limit, the Sessions list,
       CLIs popover, New session and composer lines, and Settings.
-- [ ] **SR11-T05** `e2e/quota.spec.ts` against the production build and the development renderer (passing on Windows
+- [x] **SR11-T05** `e2e/quota.spec.ts` against the production build and the development renderer (passing on Windows
       11), and CI green on Ubuntu.
 ## Baseline (RV-20)
 
@@ -395,5 +395,5 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
 - [x] **RV20-T04** Renderer: the line under each failed check, Check the base for all, Send only the new failures,
       the per-workspace setting, the receipt line and the land warning term. Done when
       `apps/desktop/test/baseline-lib.test.ts` passes.
-- [ ] **RV20-T05** `e2e/baseline.spec.ts` against the production build and the development renderer (passing on
+- [x] **RV20-T05** `e2e/baseline.spec.ts` against the production build and the development renderer (passing on
       Windows 11), and CI green on Ubuntu.
