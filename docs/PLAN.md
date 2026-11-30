@@ -354,3 +354,20 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       `apps/desktop/test/shortcuts.test.ts` pass.
 - [ ] **PL08-T05** `e2e/plan.spec.ts` against the production build and the development renderer (passing on Windows
       11), and CI green on Ubuntu.
+
+## Pull requests (RV-19)
+
+- [x] **RV19-T01** Feature row RV-19 and the count in `docs/FEATURES.md`; decisions, verified facts and open questions
+      in `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **RV19-T02** Contracts (`packages/contracts/src/pull-requests.ts`, ten methods, the `pullRequests.changed` topic)
+      and the pure rules (`packages/session-core/src/pull-requests.ts`). Done when
+      `packages/session-core/test/pull-requests.test.ts` passes.
+- [x] **RV19-T03** `pull_request_tracking` (migration 13), `PullRequestBoard`, the handlers, and Review's send buttons
+      through the ledger. Done when `apps/desktop/test/pull-request-board.test.ts` and
+      `apps/desktop/test/connector-sync.test.ts` pass.
+- [x] **RV19-T04** Renderer: the Pull requests page (top bar, Ctrl Shift G, palette), rows, Send to the agent, Bring
+      into the worktree, Merge and the help centre entry. Done when `apps/desktop/test/pull-requests-lib.test.ts` and
+      `apps/desktop/test/shortcuts.test.ts` pass.
+- [x] **RV19-T05** The fake `gh` for end-to-end runs (`ADE_FAKE_GH_ENTRY`, `e2e/fixtures/fake-gh.mjs`).
+- [ ] **RV19-T06** `e2e/pull-requests.spec.ts` against the production build and the development renderer (passing on
+      Windows 11), and CI green on Ubuntu.

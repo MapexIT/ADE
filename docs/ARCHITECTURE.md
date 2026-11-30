@@ -60,6 +60,7 @@ ade/
 | `review_marks` | v1: session_id, path, fingerprint, marked_at (one row per reviewed file, RV-15) |
 | `session_seen` | v1: session_id, seq, seen_at (the last event the user had on screen, PL-07; deleted with the session) |
 | `plan_links` | v1: session_id, workspace_id, plan_path, task_id, on_top_of, created_at (the plan task a session works on, PL-08; deleted with the session) |
+| `pull_request_tracking` | v1: session_id, workspace_id, url, pushed_head, sent_comments_json, sent_checks_json, snapshot_json, checked_at (what ADE knows about a session's pull request: the commit it pushed, the ledger of what went to the agent and the last result from GitHub, RV-19, migration 13; deleted with the session) |
 | `problem_snapshots` | v1: id, workspace_id, session_id, command_key, exit_code, turn_count, cut, problems_json, created_at (SM-18, newest 3 per workspace, scope and command) |
 | `audit_log` | id, ts, workspace_id, session_id, actor, action, detail_json (append-only) |
 | `settings` | key, value_json |
@@ -361,3 +362,51 @@ Only what the user wrote is in the file (`done: true` is written by "Mark done i
 - **Renderer** (`components/PlanScreen.tsx`, `components/plan/*`, `lib/plan.ts`): the plan being edited is local
   state; waves and problems are computed in the renderer as the user types, and the host's view (states, evidence,
   forecast) is asked for 250 ms after the last edit.
+
+## 14. Pull requests (RV-19)
+
+The Pull requests page lists every pull request opened from a session of the workspace. The `pullRequests` settings
+key (RV-12) stays the record of which session has which pull request; `pull_request_tracking` (migration 13) adds the
+rest. Everything on GitHub is read through the user's own `gh` (or the stored GitHub token, as RV-12 does); nothing
+else leaves the machine.
+
+- **Pure rules** (`packages/session-core/src/pull-requests.ts`): `nextStep` (the fifteen rows of the table in
+  `docs/FEATURES.md`, first match wins, plus "Session discarded · pull request still open" and "Not checked yet"; a
+  failing check already sent for this head waits for the agent's fix instead of being a step), `checkSummary`,
+  `reviewWords`, `selectComments` (resolved threads and empty bodies out; the user's own and outdated ones unticked;
+  a comment's id is GitHub's id plus a hash of the body, so an edited comment is new), `withSent` and `selectChecks`
+  (sent marks only for the same head; checks failing on the base unticked), `addToLedger` and the two prompt builders,
+  which quote every comment and log as data.
+- **Host** (`apps/desktop/src/host/pull-request-board.ts`, `PullRequestBoard`, with the injected `Runner` and `gh`
+  that `PullRequestService` uses):
+  - One `gh pr list --state all --author @me --limit 100 --json <fields>` per refresh in the workspace root, matched to
+    records by URL; a record not in the list falls back to `gh pr view` (at most 20 per refresh, the rest keep their
+    last result as "Not checked yet").
+  - Checks come from `statusCheckRollup` (`CheckRun` with `workflowName`, or `StatusContext`), one per workflow and
+    name. A failing Actions check is compared with `gh run list --branch <base> --workflow <name> --status completed
+    --limit 1`, cached 10 minutes per repository, base and workflow; a status from another service reads "Not
+    compared".
+  - Review summaries, conversation comments and line comments with `isResolved` and `isOutdated` come from one
+    `gh api graphql` call per open pull request.
+  - Drift, in the session worktree with Git argument arrays: GitHub's head is fetched (`git fetch origin
+    +refs/heads/<branch>:refs/remotes/origin/<branch>`) only when it is not in the object database, then `git rev-list
+    --left-right --count HEAD...<head>` gives commits on GitHub the worktree lacks and whether both sides moved;
+    unpushed files are the uncommitted changes (tracked and untracked, ignored left out) plus local commits not on
+    GitHub. "Behind the base" fetches the base once per refresh in the checkout.
+  - A refresh runs once per workspace at a time with a 20 second limit; offline, signed out (exit 4 or HTTP 401) or
+    not a GitHub origin keeps the last snapshot and says why. A merged pull request lands its session (CO-05).
+  - `bringIn` takes a checkpoint (`refs/ade/pull-requests/<session>/before-bring-in`), refuses when the sides diverged
+    or uncommitted changes overlap the incoming files, then `git merge --ff-only`. `sendChecks` refuses a head that is
+    no longer GitHub's; `sendComments` keeps only ids still unsent. `merge` passes `--match-head-commit` with the head
+    the dialog showed. Each writes a timeline notice or prompt and an audit entry (`session.pull_request.brought_in`,
+    `.sent_checks`, `.sent_comments`, `.marked_ready`, `.merged`).
+  - `PullRequestService.open` and `pushUpdate` store `pushed_head`; Review's "Send review comments" and "Send failing
+    checks" go through the same ledger, so they too send only what is new.
+- **Requests**: `pullRequests.board`, `.checksPreview`, `.sendChecks`, `.commentsPreview`, `.sendComments`,
+  `.remoteCommits`, `.bringIn`, `.markReady`, `.mergePreview`, `.merge`; topic `pullRequests.changed`. No new session
+  event types.
+- **Renderer** (`components/PullRequestsScreen.tsx`, `components/pull-requests/*`, `lib/pull-requests.ts`): a small
+  Zustand store holds the last board per workspace (the top bar's count reads it); the page refreshes on opening, on
+  Check now and every 3 minutes while visible and focused.
+- **End-to-end**: when `ADE_FAKE_GH_ENTRY` is set, `host/index.ts` runs that script with Electron's Node in place of
+  `gh` (`apps/desktop/e2e/fixtures/fake-gh.mjs`, which keeps its state in a JSON file the test edits).

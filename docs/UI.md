@@ -43,7 +43,7 @@ Colour never carries meaning alone: every state also has a word (Waiting on you,
 A Dockview workspace with a fixed top bar:
 
 - Top bar: ADE wordmark, workspace switcher, primary tabs (Sessions, Work items, Workflows, Skills, Terminals, Run,
-  Review, Observe, Git, Integrate, Scorecard, Plan), Needs-you button with a count, command palette (Ctrl K).
+  Review, Observe, Git, Integrate, Scorecard, Plan, Pull requests), Needs-you button with a count, command palette (Ctrl K).
 - Left: sessions list grouped as Needs you, Working, Ready for review, Done.
 - Centre: the active surface (timeline, diff, canvas, terminal, runner).
 - Right: inspector for the selection (changes, file tree, node settings, checkpoints).
@@ -66,6 +66,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | 9 | Git | Branch graph in the middle (lanes, refs, branch list with sessions and ahead/behind); the selected commit's message, parents and files on the left; the file diff on the right |
 | 10 | Scorecard | Per-agent outcomes in this repository (sessions, landed out of ended with a thin violet bar, the steering each needed), agent by area matrix in violet shades, compare runs, the sessions that needed the most steering, and an evidence panel on the right listing the sessions behind a number |
 | 11 | Plan | Plans in `.ade/plans/` on the left (New plan, Draft with an agent); the tasks in waves or as a list in the middle, with the header line ("3 of 9 landed · 2 working · 1 needs you · 3 blocked"), Save, Start wave per wave and the collision forecast on each card ("Shares 4 files with T3", Run T3 first, Show files); the selected task on the right with Start task, its attempts, its evidence (each check as Passes, Fails, Out of date, Not run or Check not found) and its fields (PL-08) |
+| 12 | Pull requests | A header with "Checked 2 minutes ago" (or "Could not reach GitHub · last checked 14:02"), Check now and, with two or more, "Send failing checks to their sessions (3)"; "From your sessions": one row per pull request with the title and number (a button that opens the session in Review), its state, "Stacked on #12", the session and agent, `branch -> base`, "Checks: 5 pass · 1 fails · 2 running", the review ("Approved by alice", "No review yet (3 days)"), each failing check with "Fails on main too", "New in this pull request" or "Not compared" (and "Sent in turn 6"), and "Next:" with the one next step and its button, then Open session, Open in Review and Open on GitHub; a "Finished" fold; "Waiting for your review" and "Your pull requests with a review" below (RV-19) |
 
 ## Component rules
 
@@ -110,6 +111,17 @@ Default to three visible regions at most. Everything else opens on demand and re
   and running cards have the violet fill. Cards are real buttons with roving focus: arrow keys, Home and End move
   between them (standard navigation), Enter opens Start task, which is also a button in the task panel. "Land after
   T1" uses the attention text; the forecast line on a card always says "Forecast:".
+- Pull request next steps (RV-19) are an icon plus "Next:" and the words, in this priority order: Merged; Closed
+  without merging; "2 commits on GitHub that you have not seen in ADE"; "GitHub and the worktree have diverged"; "The
+  agent is working" (a violet `Spinner`); "Changes not pushed (4 files)"; "Conflicts with main"; "2 checks fail";
+  "1 check fails, and it fails on main too"; "3 new review comments"; Draft; "Checks are running (2 of 7 left)";
+  "Behind main by 6 commits"; "Ready to merge"; "Waiting for review for 3 days". Two more say why a row has no step:
+  "Session discarded · pull request still open" and "Not checked yet"; failing checks that already went to the agent
+  read "Waiting for the agent's fix (checks sent in turn 2)". Steps that are yours are in semibold ink and counted on
+  the tab (a violet-outlined number); the rest are muted. No green or red: failing checks are a crossed circle and
+  words. The one action is the primary (violet) button; Open session, Open in Review and Open on GitHub are ghost
+  buttons. Rows' title buttons take arrow keys, Home and End (standard navigation); Enter opens the session in Review.
+  No single-letter action keys.
 
 ## Keyboard shortcuts
 
@@ -144,6 +156,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl 0 | Go to Integrate | Anywhere | Integrate tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift S | Go to Scorecard | Anywhere | Scorecard tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift P | Go to Plan | Anywhere | Plan tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift G | Go to Pull requests | Anywhere | Pull requests tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |
