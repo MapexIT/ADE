@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BaselineProblem, BaselineStatus } from './baseline.ts';
 import { PermissionDecision, PermissionOption, SessionMode, SessionState, Usage } from './entities.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
@@ -367,6 +368,24 @@ export const SessionEvent = z.discriminatedUnion('type', [
   }),
   /** RV-18: the user marked these sensitive-change findings as seen. A finding whose lines change gets a new id. */
   z.object({ ...base, type: z.literal('sensitive.seen'), ids: z.array(z.string().min(1).max(80)).min(1).max(100) }),
+  /**
+   * RV-20: a check ran at the session's base commit in a temporary worktree. Append-only; the newest with the same
+   * `baseCommit` and `commandKey` in the workspace wins, for every session from that commit.
+   */
+  z.object({
+    ...base,
+    type: z.literal('baseline.checked'),
+    configId: z.string(),
+    name: z.string().max(200),
+    baseCommit: z.string().max(64),
+    commandKey: z.string().max(500),
+    status: BaselineStatus,
+    exitCode: z.number().int().nullable(),
+    runId: z.string().nullable(),
+    problems: z.array(BaselineProblem).max(200),
+    cut: z.boolean(),
+    durationMs: z.number().int().nonnegative(),
+  }),
   /**
    * WA-13: how full the agent's context window is, from its usage reports: at each turn end, and at most once per
    * 10% step within a turn. `turnId` is null for a report outside a turn.
