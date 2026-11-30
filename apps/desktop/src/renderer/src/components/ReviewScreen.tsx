@@ -321,7 +321,7 @@ export function ReviewScreen() {
         <EmptyState icon={<Archive className="size-5" />} title={`This session has ${session.state === 'landed' ? 'landed' : 'been discarded'}`} body="Its worktree is gone. The audit log records what landed and who decided." />
       ) : (
         <div className="flex min-h-0 flex-1 flex-wrap">
-          <aside aria-label="Changed files" className="flex min-h-0 w-72 flex-col gap-2 overflow-auto border-r border-line bg-surface p-3">
+          <aside aria-label="Changed files" className={cx('flex min-h-0 flex-col gap-2 overflow-auto border-r border-line bg-surface p-3', sensitive?.findings.length ? 'w-80' : 'w-72')}>
             <SensitiveSection
               session={session}
               view={sensitive}

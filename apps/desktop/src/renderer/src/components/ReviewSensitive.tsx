@@ -143,7 +143,7 @@ function FindingRow({
         <li>{mentionText(f)}</li>
         <li className="break-words">{routeText(f)}</li>
       </ul>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap gap-1 [&>button]:px-2">
         {f.seen !== 'yes' ? (
           <Button size="dense" icon={<Check className="size-4" aria-hidden="true" />} onClick={() => onSeen([f.id])} aria-label={`Seen: ${f.title}`}>
             Seen
