@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+/**
+ * RV-19: a stand-in for the GitHub CLI in end-to-end runs (`ADE_FAKE_GH_ENTRY`). It answers the few `gh` calls ADE
+ * makes from a JSON state file (`ADE_FAKE_GH_STATE`) that the test reads and edits, so no run reaches GitHub. Only the
+ * shapes ADE reads are filled in.
+ */
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+const file = process.env.ADE_FAKE_GH_STATE;
+if (!file) {
+  process.stderr.write('ADE_FAKE_GH_STATE is not set\n');
+  process.exit(1);
+}
+const load = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {});
+const save = (state) => writeFileSync(file, JSON.stringify(state, null, 2));
+const out = (value) => process.stdout.write(typeof value === 'string' ? value : JSON.stringify(value));
+const flag = (args, name) => {
+  const i = args.indexOf(name);
+  return i === -1 ? undefined : args[i + 1];
+};
+
+const args = process.argv.slice(2);
+// Read-only calls never write, so a test editing the file between refreshes is never overwritten.
+const state = { prs: [], comments: [], threads: [], logs: {}, baseRuns: {}, ...load() };
+
+const [cmd, sub] = args;
+const find = (ref) => state.prs.find((p) => p.url === ref || String(p.number) === ref);
+
+if (cmd === 'auth' && sub === 'status') {
+  out('github.com\n  Logged in to github.com account e2e (keyring)\n');
+} else if (cmd === 'pr' && sub === 'create') {
+  const branch = flag(args, '--head');
+  const number = state.prs.length + 1;
+  const url = `https://github.com/acme/demo/pull/${number}`;
+  const head = execFileSync('git', ['rev-parse', `refs/heads/${branch}`], { cwd: process.cwd(), encoding: 'utf8' }).trim();
+  state.prs.push({
+    number,
+    url,
+    title: flag(args, '--title') ?? 'Pull request',
+    state: 'OPEN',
+    isDraft: args.includes('--draft'),
+    headRefName: branch,
+    headRefOid: head,
+    baseRefName: flag(args, '--base') ?? 'main',
+    mergeable: 'MERGEABLE',
+    mergeStateStatus: 'CLEAN',
+    reviewDecision: '',
+    statusCheckRollup: [],
+    latestReviews: [],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    mergedAt: null,
+    closedAt: null,
+  });
+  save(state);
+  out(`Creating pull request for ${branch} into main in acme/demo\n\n${url}\n`);
+} else if (cmd === 'pr' && sub === 'list') {
+  out(state.prs);
+} else if (cmd === 'pr' && sub === 'view') {
+  const pr = find(args[2]);
+  if (!pr) {
+    process.stderr.write('no pull requests found\n');
+    process.exit(1);
+  }
+  out(pr);
+} else if (cmd === 'pr' && sub === 'checks') {
+  const pr = find(args[2]);
+  out(
+    (pr?.statusCheckRollup ?? []).map((c) => ({
+      name: c.name,
+      workflow: c.workflowName ?? '',
+      link: c.detailsUrl ?? '',
+      bucket: c.status !== 'COMPLETED' ? 'pending' : c.conclusion === 'SUCCESS' ? 'pass' : c.conclusion === 'FAILURE' ? 'fail' : 'skipping',
+    })),
+  );
+} else if (cmd === 'pr' && sub === 'ready') {
+  const pr = find(args[2]);
+  if (pr) pr.isDraft = false;
+  save(state);
+} else if (cmd === 'pr' && sub === 'merge') {
+  const pr = find(args[2]);
+  if (pr) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString() });
+  save(state);
+} else if (cmd === 'api' && sub === 'graphql') {
+  out({
+    data: {
+      repository: {
+        pullRequest: {
+          reviews: { nodes: [] },
+          comments: { nodes: state.comments.map((c) => ({ viewerDidAuthor: false, ...c, author: { __typename: 'User', login: c.author ?? 'ana' } })) },
+          reviewThreads: { nodes: state.threads },
+        },
+      },
+    },
+  });
+} else if (cmd === 'run' && sub === 'list') {
+  const workflow = flag(args, '--workflow');
+  out(state.baseRuns[workflow] ? [{ conclusion: state.baseRuns[workflow], headSha: '0'.repeat(40), url: 'https://github.com/acme/demo/actions/runs/1' }] : []);
+} else if (cmd === 'run' && sub === 'view') {
+  out(state.logs[flag(args, '--job')] ?? 'Error: expected 2 but got 3\n');
+} else if (cmd === 'repo' && sub === 'view') {
+  out({ squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: false, nameWithOwner: 'acme/demo' });
+} else {
+  out('{}');
+}

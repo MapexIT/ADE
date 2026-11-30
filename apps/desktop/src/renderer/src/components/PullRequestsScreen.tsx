@@ -78,7 +78,12 @@ export function PullRequestsScreen() {
     list[Math.max(0, Math.min(list.length - 1, to))]?.focus();
   };
 
-  if (!workspace) return <EmptyState title="No workspace open" body="Open a repository to see the pull requests from its sessions." icon={<GitPullRequest className="size-5" />} />;
+  if (!workspace)
+    return (
+      <main aria-label="Pull requests" className="h-full bg-bg">
+        <EmptyState title="No workspace open" body="Open a repository to see the pull requests from its sessions." icon={<GitPullRequest className="size-5" />} />
+      </main>
+    );
 
   const guide = board?.problem && board.problem !== 'offline';
   let index = 0;
@@ -101,7 +106,7 @@ export function PullRequestsScreen() {
     });
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <main aria-label="Pull requests" className="flex h-full min-h-0 flex-col bg-bg">
       <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <h1 className="m-0 text-[17px] font-semibold tracking-[-0.01em]">Pull requests</h1>
         <span className="text-ink-muted" role="status">
@@ -186,6 +191,6 @@ export function PullRequestsScreen() {
       <SendDialog key={send ? `${send.kind}:${send.kind === 'comments' ? send.row.sessionId : send.rows.map((r) => r.sessionId).join(',')}` : 'none'} request={send} onClose={() => setSend(null)} />
       {bringIn ? <BringInDialog key={bringIn.sessionId} row={bringIn} onClose={() => setBringIn(null)} /> : null}
       {merge ? <MergeDialog key={merge.sessionId} row={merge} onClose={() => setMerge(null)} /> : null}
-    </div>
+    </main>
   );
 }
