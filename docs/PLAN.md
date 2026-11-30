@@ -354,3 +354,17 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       `apps/desktop/test/shortcuts.test.ts` pass.
 - [ ] **PL08-T05** `e2e/plan.spec.ts` against the production build and the development renderer (passing on Windows
       11), and CI green on Ubuntu.
+
+## Usage limit (SR-11)
+
+- [x] **SR11-T01** Feature row SR-11 and the count in `docs/FEATURES.md`; adapter findings, `VERIFY` items and open
+      questions in `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **SR11-T02** Contracts (`packages/contracts/src/quota.ts`, four events, the `quota-resume` origin, the `quota`
+      inbox kind, the `quota.*` methods and topic) and the pure detector, reset parser and folds
+      (`packages/session-core/src/quota.ts`). Done when `packages/session-core/test/quota.test.ts` passes.
+- [x] **SR11-T03** `QuotaWatch` (`apps/desktop/src/host/quota-watch.ts`), the error's data in the notice and the handlers.
+      Done when `apps/desktop/test/quota.test.ts` and `apps/desktop/test/quota-watch.test.ts` pass.
+- [x] **SR11-T04** Renderer: the card, the chip, Continue with another agent, Mark as usage limit, the Sessions list,
+      CLIs popover, New session and composer lines, and Settings.
+- [ ] **SR11-T05** `e2e/quota.spec.ts` against the production build and the development renderer (passing on Windows
+      11), and CI green on Ubuntu.

@@ -55,7 +55,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 
 | # | Screen | Purpose |
 | --- | --- | --- |
-| 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, compaction card and Fresh start dialog (WA-13), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
+| 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, compaction card and Fresh start dialog (WA-13), usage limit card, resume chip and Continue with another agent dialog (SR-11), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
 | 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
@@ -95,6 +95,18 @@ Default to three visible regions at most. Everything else opens on demand and re
   growth in words. The compaction card uses the attention tokens; the fresh-start divider is a soft violet separator
   with words ("Fresh start · context 84% to 2%"). The header's usage line keeps only counted tokens and cost. No new
   shortcut: Fresh start is a button in the popover and a command palette entry.
+- Usage limit (SR-11): the card takes the place of the turn's error notice, on the attention tokens with an hourglass
+  icon and no status colour. Its first line says it in words ("Claude Code reached its usage limit. It says the limit
+  resets at 15:00 (in 2 h 13 min).", with ", local time assumed" when the agent named no zone, "This looks like a usage
+  limit." for a short closing message, and "Waiting will not help" for no credit); the agent's sentence is quoted below.
+  Buttons: "Resume at 15:02" (primary), "Continue with another agent…", "Not a limit"; "Resume now" first when the time
+  passed while ADE was closed; "Resume all 3 sessions of Claude Code at 15:02" when other sessions stopped the same way,
+  after a confirmation that lists them. Resume at opens a small form in the card (time, message, "If it fails again, try
+  up to 3 times", Arm). The header chip says "Resumes at 15:02" with a Cancel button, or "Stopped: usage limit"; the
+  Sessions list row says "Waiting for a usage limit · resumes at 15:02" under Working, and a stopped session sits under
+  Needs you. The CLIs popover says "Usage limit reported · resets 15:00 (according to the agent)" under the agent; the
+  New session dialog and the composer say "Claude Code reported a usage limit 20 minutes ago (resets 15:00)." under the
+  agent picker, and Start stays enabled. Error notices offer "Mark as usage limit…". No new shortcut.
 - Empty states say what the area is for and offer the one obvious next action.
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.

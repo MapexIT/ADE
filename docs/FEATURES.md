@@ -1,6 +1,6 @@
 # Features
 
-183 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
+184 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
 nothing from `v1` or `Later` until the MVP gate in `docs/PLAN.md` has passed. MVP platforms are Windows and
 Linux.
 
@@ -48,6 +48,7 @@ Linux.
 | SR-08 | Open in the agent's terminal UI | v1 | Resume the same session in the agent's own interface where possible. |
 | SR-09 | Mid-turn steering | Later | Add input to a running turn; needs a native adapter. |
 | SR-10 | Continue a conversation from the agent's CLI | v1 | Continue from a CLI, in the Sessions list, lists the conversations Claude Code, Codex and OpenCode keep for this repository (ACP `session/list`, filtered to the repository folder; ones ADE already continued are left out), newest first. Choosing one opens New session with that agent fixed; the session gets its own worktree, the agent loads the conversation (`session/load`, its history shows in the timeline), then the user's message is sent. A conversation the agent cannot load starts fresh, and the timeline says so. |
+| SR-11 | Usage limit: wait or switch | v1 | When a turn ends because the agent reports a usage limit, a rate limit, an overloaded service or no credit left, the timeline shows a card saying so in words with the agent's own sentence and, when the text gives one, the reset time ("resets at 15:00, in 2 h 13 min"). Detection reads only the error or the short closing message the agent sent, against wording patterns kept as data, so it works for every agent; "Mark as usage limit" covers a message ADE did not recognise and "Not a limit" removes a wrong card. Resume at arms one resume for that session: the time (reset plus a margin, 2 minutes by default) and the message are shown and editable, the header shows "Resumes at 15:02" with Cancel, and at that time ADE sends the message as an ordinary prompt, also with the window closed. A resume that hits the limit again stops and asks, unless up to 3 tries were chosen. A resume whose time passed while ADE was not running is never sent by itself; the card offers Resume now. Continue with another agent lists the other installed agents with their own limit state and shows an editable brief built from stored events, with the files changed in the cut-off turn, then hands the session over in the same worktree. A limit is shown for the agent everywhere: in the CLIs popover, under the agent picker of a new session (Start stays enabled) and on other sessions stopped the same way, with one action to arm them all after a confirmation that lists them. Each stopped session is in Needs you until armed, handed over or dismissed, and one notification is sent per agent and reset window. Out of credit offers no waiting. ADE never asks a usage service and never reads agent credentials; every time shown is "according to the agent". |
 
 ## Generate (GN)
 
