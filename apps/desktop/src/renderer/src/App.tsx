@@ -5,6 +5,7 @@ import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
 import { useEffect } from 'react';
 import { ConfirmDialog } from './components/Modal.tsx';
+import { SubagentDialog } from './components/session/SubagentPanel.tsx';
 import {
   CommandPalette,
   FirstRunDialog,
@@ -190,6 +191,7 @@ export function App() {
       <McpDialog />
       <FirstRunDialog />
       <ProtocolDialog />
+      <SubagentDialog />
       <ConfirmDialog />
       <Toasts />
     </div>

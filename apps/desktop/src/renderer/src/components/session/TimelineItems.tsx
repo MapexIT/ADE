@@ -1,4 +1,4 @@
-import { Ban, Check, CheckCheck, MessageSquareX, Pencil, Save, Trash2, X } from 'lucide-react';
+import { Ban, Bot, Check, CheckCheck, MessageSquareX, Pencil, Save, Trash2, X } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, ToolContent } from '@ade/contracts';
 import type { TimelineItem } from '@ade/session-core';
@@ -16,7 +16,7 @@ import { ReceiptItem } from './ReceiptItem.tsx';
 import { FenceItem } from './FenceItem.tsx';
 import { ReasoningItem } from './ReasoningItem.tsx';
 
-const TOOL_KIND_LABELS: Record<string, string> = {
+export const TOOL_KIND_LABELS: Record<string, string> = {
   read: 'Read',
   edit: 'Edit',
   delete: 'Delete',
@@ -63,10 +63,25 @@ export function InlineDiff({ oldText, newText }: { oldText: string | null; newTe
   );
 }
 
-function ToolContentView({ content }: { content: ToolContent }) {
+export function ToolContentView({ content }: { content: ToolContent }) {
   if (content.type === 'diff') return <InlineDiff oldText={content.oldText} newText={content.newText} />;
   if (content.type === 'terminal') return <div className="text-[12px] text-ink-muted">Output shows live in the command below.</div>;
   return <pre className="m-0 max-h-60 overflow-auto rounded-[var(--radius-small)] bg-surface-sunken p-2 font-mono text-[12px] whitespace-pre-wrap text-ink">{content.text}</pre>;
+}
+
+/** SA-01: a tool call that started a sub-agent opens it in the sub-agent pane. */
+function SubagentLink({ sessionId, toolCallId }: { sessionId: string; toolCallId: string }) {
+  const agent = useStore((s) => s.views[sessionId]?.subagents.byId[toolCallId]);
+  const set = useStore((s) => s.set);
+  if (!agent) return null;
+  const steps = agent.steps.length;
+  return (
+    <div>
+      <Button size="dense" variant="ghost" icon={<Bot className="size-4" aria-hidden="true" />} onClick={() => set({ subagents: { sessionId, source: 'session', cwd: null, selected: toolCallId } })}>
+        Show sub-agent · {steps} {steps === 1 ? 'step' : 'steps'}
+      </Button>
+    </div>
+  );
 }
 
 /** WA-02 / AP-02 helpers. */
@@ -201,6 +216,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId }: { item
           {item.content.map((c, i) => (
             <ToolContentView key={i} content={c} />
           ))}
+          <SubagentLink sessionId={sessionId} toolCallId={item.toolCallId} />
         </div>
       );
     case 'permission':

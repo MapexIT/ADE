@@ -249,9 +249,14 @@ export function readCliTranscript(cwd: string, configDir = claudeConfigDir()): C
   const id = newest.name.slice(0, -'.jsonl'.length);
   const read = (p: string) => (statSync(p).size <= FILE_MAX ? readFileSync(p, 'utf8') : '');
   const dir = join(folder, id, 'subagents');
-  const files: SubagentFile[] = existsSync(dir)
-    ? readdirSync(dir)
-        .filter((n) => /^agent-[\w-]+\.jsonl$/.test(n))
+  const names = existsSync(dir) ? readdirSync(dir).filter((n) => /^agent-[\w-]+\.(jsonl|meta\.json)$/.test(n)) : [];
+  // The view polls; parse again only when a file changed.
+  const key = [join(folder, newest.name), newest.mtime, ...names.map((n) => `${n}:${statSync(join(dir, n)).mtimeMs}`)].join('|');
+  const cached = cache.get(cwd);
+  if (cached?.key === key) return cached.result;
+  const files: SubagentFile[] = names.length
+    ? names
+        .filter((n) => n.endsWith('.jsonl'))
         .map((n) => {
           const name = n.slice(0, -'.jsonl'.length);
           const metaPath = join(dir, `${name}.meta.json`);
@@ -264,5 +269,10 @@ export function readCliTranscript(cwd: string, configDir = claudeConfigDir()): C
           return { name, meta, jsonl: read(join(dir, n)) };
         })
     : [];
-  return { status: 'found', sessionFile: id, updatedAt: newest.mtime, events: transcriptEvents(read(join(folder, newest.name)), files, cwd) };
+  const result: CliTranscriptResult = { status: 'found', sessionFile: id, updatedAt: newest.mtime, events: transcriptEvents(read(join(folder, newest.name)), files, cwd) };
+  cache.set(cwd, { key, result });
+  if (cache.size > 20) cache.delete(cache.keys().next().value!);
+  return result;
 }
+
+const cache = new Map<string, { key: string; result: CliTranscriptResult }>();

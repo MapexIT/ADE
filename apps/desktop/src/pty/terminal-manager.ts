@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import { findOnPath, killTree, toSpawnable } from '@ade/acp-client';
-import { RpcError, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
+import { RpcError, type AgentId, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
 import {
   BlockBuilder,
   detectShells,
@@ -141,6 +141,7 @@ export class TerminalManager {
     title?: string;
     runId?: string;
     env?: Record<string, string>;
+    agentId?: AgentId;
   }): TerminalInfo {
     const id = randomUUID();
     let file: string;
@@ -175,6 +176,7 @@ export class TerminalManager {
       pid: pty.pid,
       smart,
       agentState: opts.kind === 'agent-ui' ? 'working' : 'none',
+      agentId: opts.kind === 'agent-ui' ? (opts.agentId ?? null) : null,
       watch: null,
     };
     const term: Terminal = {

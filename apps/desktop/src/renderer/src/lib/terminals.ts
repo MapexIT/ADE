@@ -1,4 +1,4 @@
-import type { CommandBlock, ShellKind, TerminalInfo, TerminalKind, WatchFired, WatchReason } from '@ade/contracts';
+import type { AgentId, CommandBlock, ShellKind, TerminalInfo, TerminalKind, WatchFired, WatchReason } from '@ade/contracts';
 import { watchReasonText } from '@ade/shell-integration/watch';
 import { create } from 'zustand';
 import { pty } from './bridge.ts';
@@ -21,7 +21,7 @@ interface TerminalState {
   shells: { id: ShellKind; label: string; path: string }[];
   active: string | null;
   setActive(id: string | null): void;
-  create(opts: { kind: TerminalKind; cwd: string; sessionId: string | null; shell?: ShellKind; command?: string[]; title?: string }): Promise<TerminalInfo>;
+  create(opts: { kind: TerminalKind; cwd: string; sessionId: string | null; shell?: ShellKind; command?: string[]; title?: string; agentId?: AgentId }): Promise<TerminalInfo>;
   close(id: string): Promise<void>;
 }
 
