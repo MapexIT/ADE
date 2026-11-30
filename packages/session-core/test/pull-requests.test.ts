@@ -11,7 +11,6 @@ import {
   reviewWords,
   selectChecks,
   selectComments,
-  shortHash,
   withSent,
   type CommentSource,
   type NextStepInput,
@@ -172,8 +171,6 @@ describe('RV-19 comment selection', () => {
     const sent = new Set([commentId('c1', 'Please add tests.')]);
     expect(selectComments([comment('c1', { body: 'Please add tests.' })], sent)).toEqual([]);
     expect(selectComments([comment('c1', { body: 'Please add tests for the parser.' })], sent)).toHaveLength(1);
-    expect(shortHash('a')).not.toBe(shortHash('b'));
-    expect(shortHash('same')).toBe(shortHash('same'));
   });
 
   it('cuts long bodies to the limit', () => {

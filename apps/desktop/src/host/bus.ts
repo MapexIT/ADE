@@ -1,4 +1,4 @@
-import type { AgentInstallState, NeedsYouItem, PlanChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
+import type { AgentInstallState, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
   'session.event': SessionEvent;
@@ -13,6 +13,8 @@ export interface HostEvents {
   'integrate.changed': { workspaceId: string; trialId: string };
   /** PL-08: a plan file or one of its tasks' sessions changed; the page reloads it. */
   'plans.changed': PlanChanged;
+  /** RV-19: a pull request was refreshed or acted on; the page reloads its board. */
+  'pullRequests.changed': PrChanged;
   /** WA-13: an agent's usage report with a context window size, as it arrives (during a turn too). Host-internal. */
   'context.usage': { sessionId: string; turnId: string | null; used: number; size: number };
 }

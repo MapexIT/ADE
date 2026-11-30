@@ -9,6 +9,7 @@ import {
   type PrState,
   type SessionState,
 } from '@ade/contracts';
+import { shortHash } from './sensitive/model.ts';
 
 /**
  * RV-19 Pull requests: the rules behind the page, pure so they are unit tested. One next step per pull request from
@@ -118,16 +119,6 @@ export function nextStep(p: NextStepInput, now: number = Date.now()): PrNextStep
   if (p.review.decision === 'APPROVED') return step('ready-to-merge', 'Ready to merge');
   const d = daysBetween(p.review.waitingSince, now);
   return step('waiting', d === null ? 'Waiting for review' : d === 0 ? 'Waiting for review since today' : `Waiting for review for ${plural(d, 'day')}`);
-}
-
-/** FNV-1a, 32 bits, as hex: short and stable, for telling an edited comment from the one that was sent. */
-export function shortHash(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
 }
 
 /** A comment's ledger id: GitHub's id plus the hash of the body, so an edited comment counts as new. */

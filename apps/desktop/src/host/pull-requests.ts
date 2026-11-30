@@ -3,6 +3,7 @@ import { RpcError, type PullRequestStatus, type Session } from '@ade/contracts';
 import { currentBranch, git } from '@ade/git';
 import { isTerminal } from '@ade/session-core';
 import { runFile, type CredentialCache, type Runner } from './connectors.ts';
+import type { PullRequestBoard } from './pull-request-board.ts';
 import type { Repositories } from './repositories.ts';
 import type { ReviewService } from './review-service.ts';
 import type { SessionService } from './session-service.ts';
@@ -15,8 +16,8 @@ export interface PullRequestRecord {
   openedAt: string;
 }
 
-const KEY = 'pullRequests';
-const LOG_TAIL = 6000;
+export const PULL_REQUESTS_KEY = 'pullRequests';
+const KEY = PULL_REQUESTS_KEY;
 
 /** The first JSON value in gh's output, or null. Pure. */
 const json = <T>(text: string): T | null => {
@@ -42,6 +43,14 @@ export class PullRequestService {
     private readonly run: Runner = runFile,
     private readonly gh: string | null = findOnPath('gh'),
   ) {}
+
+  /** RV-19: the Pull requests page's board, which also keeps the ledger of what went to the agent. Set by the composition root. */
+  board: PullRequestBoard | null = null;
+
+  private requireBoard(): PullRequestBoard {
+    if (!this.board) throw new RpcError('unavailable', 'Pull request tracking is not available.');
+    return this.board;
+  }
 
   private all(): Record<string, PullRequestRecord> {
     return this.repos.settings.get<Record<string, PullRequestRecord>>(KEY, {});
@@ -100,6 +109,8 @@ export class PullRequestService {
     const url = out.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) ?? '';
     const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]) || null;
     this.repos.settings.set(KEY, { ...this.all(), [sessionId]: { url, number, branch: s.branch!, openedAt: new Date().toISOString() } });
+    // RV-19: the commit ADE pushed, so the page can tell commits on GitHub the user has not seen in ADE.
+    this.board?.trackPushed(sessionId, s.workspaceId, url, (await git(['rev-parse', 'HEAD'], { cwd: s.worktreePath })).trim());
     this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'user', action: 'session.pull_request.opened', detail: { url, commit, branch: s.branch, files: input.files } });
     this.sessions.record(sessionId, { type: 'notice', level: 'info', text: `Opened a pull request: ${url}. The session stays open for review comments and checks; it lands when the pull request is merged.` });
     await this.sync.onPullRequest(s, url);
@@ -134,53 +145,24 @@ export class PullRequestService {
     }
     const push = await this.run('git', ['push', 'origin', pr.branch], this.env(), s.worktreePath);
     if (push.code !== 0) throw new RpcError('push_failed', `git push failed: ${(push.stderr || push.stdout).trim().slice(0, 1000)}`);
+    this.board?.trackPushed(sessionId, s.workspaceId, pr.url, (await git(['rev-parse', 'HEAD'], { cwd: s.worktreePath })).trim());
     this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'user', action: 'session.pull_request.pushed', detail: { url: pr.url, committed: !!changed } });
     this.sessions.record(sessionId, { type: 'notice', level: 'info', text: changed ? `Pushed a new commit to ${pr.url}.` : `Pushed ${pr.branch}; there was nothing new to commit.` });
   }
 
-  /** CO-06: review summaries, conversation comments and line comments, as one prompt. */
+  /**
+   * CO-06 through the RV-19 ledger: the review comments the agent has not had yet (resolved threads and the user's own
+   * left out), as one prompt. A second press sends only what is new.
+   */
   async sendReviewComments(sessionId: string): Promise<{ count: number }> {
-    const { s, pr } = this.requirePr(sessionId);
-    const view = json<{ reviews?: { author?: { login?: string }; body?: string; state?: string }[]; comments?: { author?: { login?: string }; body?: string }[] }>(
-      await this.ghRun(['pr', 'view', pr.url, '--json', 'reviews,comments'], s.worktreePath),
-    );
-    // Line comments are not in `gh pr view`; they come from the REST endpoint for pull request review comments.
-    const inline = pr.number
-      ? (json<{ path?: string; line?: number | null; original_line?: number | null; body?: string; user?: { login?: string } }[]>(
-          await this.ghRun(['api', `repos/{owner}/{repo}/pulls/${pr.number}/comments`], s.worktreePath),
-        ) ?? [])
-      : [];
-    const parts: string[] = [];
-    for (const r of view?.reviews ?? []) if (r.body?.trim()) parts.push(`Review by ${r.author?.login ?? 'someone'} (${(r.state ?? '').toLowerCase().replace('_', ' ')}):\n${r.body.trim()}`);
-    for (const c of view?.comments ?? []) if (c.body?.trim()) parts.push(`Comment by ${c.author?.login ?? 'someone'}:\n${c.body.trim()}`);
-    for (const c of inline) if (c.body?.trim()) parts.push(`${c.path ?? 'file'}:${c.line ?? c.original_line ?? '?'} (${c.user?.login ?? 'someone'}): ${c.body.trim()}`);
-    if (!parts.length) return { count: 0 };
-    await this.sessions.prompt(sessionId, [
-      { type: 'text', text: [`The pull request ${pr.url} has review feedback. Address every point, then say what you changed.`, ...parts].join('\n\n') },
-    ]);
-    return { count: parts.length };
+    this.requirePr(sessionId);
+    return this.requireBoard().sendDefaultComments(sessionId);
   }
 
-  /** CO-07: each failing GitHub Actions job with the log of its failed steps, as one prompt. */
+  /** CO-07 through the RV-19 ledger: the failing checks of the current head not yet sent, each with its log. */
   async sendFailedChecks(sessionId: string): Promise<{ count: number }> {
-    const { s, pr } = this.requirePr(sessionId);
-    const checks = json<{ name?: string; bucket?: string; link?: string }[]>(await this.ghRun(['pr', 'checks', pr.url, '--json', 'name,bucket,link'], s.worktreePath, [0, 1, 8])) ?? [];
-    const failed = checks.filter((c) => c.bucket === 'fail');
-    if (!failed.length) return { count: 0 };
-    const parts: string[] = [];
-    for (const c of failed) {
-      const job = /\/job\/(\d+)/.exec(c.link ?? '')?.[1];
-      let log = '';
-      if (job) {
-        const res = await this.run(this.gh!, ['run', 'view', '--job', job, '--log-failed'], this.env(), s.worktreePath);
-        log = (res.code === 0 ? res.stdout : res.stderr).slice(-LOG_TAIL);
-      }
-      parts.push(`Check "${c.name ?? 'unnamed'}" failed${c.link ? ` (${c.link})` : ''}:\n${log || 'No log was available.'}`);
-    }
-    await this.sessions.prompt(sessionId, [
-      { type: 'text', text: [`These GitHub checks fail on the pull request ${pr.url}. Fix the cause in this worktree.`, ...parts].join('\n\n') },
-    ]);
-    return { count: failed.length };
+    this.requirePr(sessionId);
+    return this.requireBoard().sendDefaultChecks(sessionId);
   }
 
   /** CO-05: lands every open session whose pull request GitHub reports as merged. */
@@ -192,6 +174,13 @@ export class PullRequestService {
       const res = await this.run(this.gh, ['pr', 'view', pr.url, '--json', 'state'], this.env(), s.worktreePath).catch(() => null);
       if (res?.code === 0 && json<{ state?: string }>(res.stdout)?.state === 'MERGED') await this.landMerged(s, pr);
     }
+  }
+
+  /** CO-05: lands the session when it is still open and has a pull request (RV-19 calls this after a refresh or merge). */
+  async landIfOpen(sessionId: string): Promise<void> {
+    const s = this.repos.sessions.get(sessionId);
+    const pr = this.record(sessionId);
+    if (s && pr && !isTerminal(s.state)) await this.landMerged(s, pr);
   }
 
   private async landMerged(s: Session, pr: PullRequestRecord) {
