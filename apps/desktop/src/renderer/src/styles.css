@@ -529,7 +529,7 @@ body {
   initial-value: #71717a;
 }
 .ade-orb {
-  transition: --orb-color 600ms var(--ease);
+  transition: --orb-color var(--motion-slow) var(--ease);
   position: relative;
   display: inline-block;
   flex-shrink: 0;

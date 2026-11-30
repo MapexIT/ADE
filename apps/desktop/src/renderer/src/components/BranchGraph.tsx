@@ -1,6 +1,6 @@
 import { copyText } from '../lib/clipboard.ts';
 import { Check, Copy, GitBranch as GitBranchIcon, Maximize2, MessagesSquare, RefreshCw } from 'lucide-react';
-import { Badge, Button, cx, Waiting } from '@ade/ui';
+import { Badge, Button, cx, Spinner, Waiting } from '@ade/ui';
 import type { GitBranch, GitCommit, GitGraph } from '@ade/contracts';
 import { STATE_LABELS } from '@ade/session-core';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -163,7 +163,7 @@ export function BranchGraph({
         </label>
         <div className="ml-auto flex gap-1">
           <Button size="dense" variant="ghost" className="w-9 px-0" aria-label="Refresh branches" onClick={() => void load()}>
-            <RefreshCw className={cx('size-4', loading && 'animate-spin motion-reduce:animate-none')} aria-hidden="true" />
+            {loading ? <Spinner /> : <RefreshCw className="size-4" aria-hidden="true" />}
           </Button>
           {expandable ? (
             <Button size="dense" variant="ghost" className="w-9 px-0" aria-label="Open the branch graph in a larger view" onClick={() => setExpanded(true)}>

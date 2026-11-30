@@ -59,7 +59,7 @@ function AgentLine({ a }: { a: TeamAgent }) {
   return (
     <li className="flex min-h-7 items-center gap-2 text-[12px]">
       <span className="relative inline-flex h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
-        <span className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out" style={{ width: `${Math.round(a.intensity * 100)}%` }} />
+        <span className="h-full rounded-full bg-accent transition-[width] duration-[var(--motion-slow)] ease-[var(--ease)]" style={{ width: `${Math.round(a.intensity * 100)}%` }} />
       </span>
       <button type="button" onClick={() => (selectSession(a.sessionId), set({ tab: 'sessions' }))} className="min-w-0 flex-1 truncate text-left hover:underline" title={a.label}>
         {a.label}
@@ -225,7 +225,7 @@ export function ActivityWave({ level, active }: { level: number; active: boolean
   const m = motionFor(level);
   return (
     <div aria-hidden="true" className="h-0.5 w-full overflow-hidden bg-transparent">
-      {active ? <div className="ade-wave h-full w-full transition-opacity duration-500" style={vars({ '--wave': `${Math.max(0.6, m.flow)}s`, opacity: m.glow })} /> : null}
+      {active ? <div className="ade-wave h-full w-full transition-opacity duration-[var(--motion-slow)]" style={vars({ '--wave': `${Math.max(0.6, m.flow)}s`, opacity: m.glow })} /> : null}
     </div>
   );
 }
