@@ -279,7 +279,7 @@ const skills: ShareStrategy<'skill'> = {
         kind: 'skill',
         name: s.name,
         description: parsed.description,
-        body: parsed.body,
+        body: parsed.body.trim(),
         location: s.location as 'repository' | 'personal',
         // A skill keeps the owner it came with; one made here belongs to whoever exports it.
         owner: s.owner ?? ctx.deps.owner(),
