@@ -26,7 +26,11 @@ interface FakeSession {
   mcp: string[];
   /** The `_meta` the client passed on session/new or session/load. */
   meta: unknown;
+  /** WA-12: the tool call ids of the sub-agents running now, innermost last. */
+  agents: string[];
 }
+
+const agentMeta = { claudeCode: { toolName: 'Agent' } };
 
 const MODES = [
   { id: 'build', name: 'Build', description: 'Make changes' },
@@ -72,6 +76,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
   };
 
   const send = async (client: AgentContext, s: FakeSession, update: SessionUpdate) => {
+    // WA-12: inside a sub-agent every update names it, as claude-agent-acp's `stampParentToolUseId` does.
+    const parent = s.agents.at(-1);
+    if (parent) {
+      const meta = (update._meta ?? {}) as Record<string, unknown>;
+      update = { ...update, _meta: { ...meta, claudeCode: { ...((meta.claudeCode as object | undefined) ?? {}), parentToolUseId: parent } } };
+    }
     s.history.push(update);
     const params: SessionNotification = { sessionId: s.id, update };
     await client.notify('session/update', params);
@@ -264,6 +274,42 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
           await stream(client, s, 'agent_message_chunk', `Command exited with ${exit?.exitCode ?? exit?.signal ?? 'unknown'}; ${out ? out.output.length : 0} characters of output.`);
           break;
         }
+        case 'agent': {
+          // The launch streams in like the real adapter's: an empty input first, then the complete one.
+          const toolCallId = `toolu_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
+          await send(client, s, { sessionUpdate: 'tool_call', _meta: agentMeta, toolCallId, title: 'Task', kind: 'think', status: 'pending', rawInput: {} });
+          await send(client, s, {
+            sessionUpdate: 'tool_call_update',
+            _meta: agentMeta,
+            toolCallId,
+            title: step.description || 'Task',
+            kind: 'think',
+            rawInput: { description: step.description, prompt: step.prompt, subagent_type: step.agentType },
+            content: [{ type: 'content', content: { type: 'text', text: step.prompt } }],
+          });
+          s.agents.push(toolCallId);
+          break;
+        }
+        case 'endagent':
+        case 'failagent': {
+          const toolCallId = s.agents.pop();
+          if (!toolCallId) break;
+          const failed = step.op === 'failagent';
+          await send(client, s, {
+            sessionUpdate: 'tool_call_update',
+            _meta: agentMeta,
+            toolCallId,
+            status: failed ? 'failed' : 'completed',
+            content: [{ type: 'content', content: { type: 'text', text: step.op === 'failagent' ? step.error : step.result } }],
+          });
+          break;
+        }
+        case 'cmd': {
+          const toolCallId = randomUUID();
+          await send(client, s, { sessionUpdate: 'tool_call', toolCallId, title: step.command, kind: 'execute', status: 'in_progress', rawInput: { command: step.command } });
+          await send(client, s, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: `$ ${step.command}\nexit 1` } }] });
+          break;
+        }
         case 'mode':
           s.modeId = step.id;
           await send(client, s, { sessionUpdate: 'current_mode_update', currentModeId: step.id });
@@ -277,6 +323,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     .onRequest('initialize', ({ params }) => ({
       protocolVersion: Math.min(params.protocolVersion, 1),
       agentCapabilities: {
+        // WA-12: claude-agent-acp answers with a `claudeCode` _meta namespace; ADE reads it as "reports sub-agents".
+        _meta: { claudeCode: {} },
         loadSession: Boolean(options.stateDir),
         ...(options.stateDir ? { sessionCapabilities: { list: {} } } : {}),
         promptCapabilities: { image: false, audio: false, embeddedContext: true },
@@ -287,7 +335,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     }))
     .onRequest('authenticate', () => ({}))
     .onRequest('session/new', async ({ params, client }) => {
-      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null };
+      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [] };
       sessions.set(s.id, s);
       setTimeout(() => {
         void client.notify('session/update', {
@@ -301,7 +349,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const p = transcriptPath(params.sessionId);
       if (!p || !existsSync(p)) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
       const saved = JSON.parse(readFileSync(p, 'utf8')) as { cwd: string; modeId: string; history: SessionUpdate[] };
-      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null };
+      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [] };
       sessions.set(s.id, s);
       for (const update of saved.history) await send(client, s, update);
       return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };
@@ -338,6 +386,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const s = sessions.get(params.sessionId);
       if (!s) throw new RequestError(-32002, 'Unknown session');
       s.cancelled = false;
+      s.agents = [];
       for (const block of params.prompt) s.history.push({ sessionUpdate: 'user_message_chunk', content: block });
       try {
         const stopReason = await run(client, s, parseScript(promptText(params.prompt)));

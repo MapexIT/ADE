@@ -16,6 +16,7 @@ import { TerminalView } from './TerminalView.tsx';
 import { WatchControl } from './WatchControl.tsx';
 
 import { AGENT_COMMANDS } from '../../lib/agent-ui.ts';
+import { SubagentsButton } from './SubagentsButton.tsx';
 
 /** SM-03: each segment hides when it has no data. */
 export function StatusBar({ terminal }: { terminal: TerminalInfo }) {
@@ -84,7 +85,7 @@ export function NewTerminalMenu({ cwd, sessionId, compact }: { cwd: string | nul
                 .map((a) => (
                   <Menu.Item
                     key={a.id}
-                    onSelect={() => void attempt(() => createTerminal({ kind: 'agent-ui', cwd, sessionId, command: [AGENT_COMMANDS[a.id as Exclude<AgentId, 'fake'>]], title: `${a.label} UI` }))}
+                    onSelect={() => void attempt(() => createTerminal({ kind: 'agent-ui', cwd, sessionId, command: [AGENT_COMMANDS[a.id as Exclude<AgentId, 'fake'>]], title: `${a.label} UI`, agentId: a.id }))}
                     className="flex min-h-9 cursor-pointer items-center rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
                   >
                     Start {a.label} UI
@@ -218,6 +219,7 @@ export function TerminalsScreen() {
               <Badge>{current.smart ? 'Smart' : current.kind === 'agent-ui' ? 'Agent UI' : 'Plain · no blocks, no status bar'}</Badge>
               <span className="truncate font-mono text-[12px] text-ink-muted">{current.cwd}</span>
               <span className="ml-auto" />
+              <SubagentsButton terminal={current} />
               <IdleWatch terminal={current} />
               <SavedCommands terminalId={current.id} disabled={current.exited || current.kind === 'agent-ui'} />
               <Button size="dense" variant="ghost" onClick={() => void close(current.id)}>
@@ -277,7 +279,8 @@ export function TerminalPanel() {
         ))}
         <NewTerminalMenu cwd={cwd} sessionId={sessionId} compact />
         {current ? (
-          <span className="ml-auto">
+          <span className="ml-auto flex items-center gap-1">
+            <SubagentsButton terminal={current} />
             <IdleWatch terminal={current} />
           </span>
         ) : null}

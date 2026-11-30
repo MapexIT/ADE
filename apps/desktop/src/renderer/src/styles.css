@@ -224,6 +224,10 @@ textarea,
 .ade-fence {
   animation: ade-fade-in 140ms var(--ease);
 }
+/* WA-12: the sub-agent pane fades in beside the timeline (160 ms). */
+.ade-pane-in {
+  animation: ade-fade-in 160ms var(--ease);
+}
 .ade-tip[data-state='delayed-open'],
 .ade-tip[data-state='instant-open'] {
   animation: ade-pop-in var(--motion-fast) var(--ease);
@@ -254,6 +258,7 @@ textarea,
 
 @media (prefers-reduced-motion: reduce) {
   .ade-dot,
+  .ade-pane-in,
   .attention-ring,
   .ade-overlay,
   .ade-dialog,

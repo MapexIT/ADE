@@ -81,8 +81,8 @@ describe('ChunkCoalescer', () => {
     c.push('message', 'm', 'a');
     c.push('thought', 't', 'more');
     c.push('message', 'm', 'b');
-    expect(c.flushExcept('m')).toEqual([{ kind: 'thought', messageId: 't', text: 'think more' }]);
-    expect(c.flush()).toEqual([{ kind: 'message', messageId: 'm', text: 'ab' }]);
+    expect(c.flushExcept('m')).toEqual([{ kind: 'thought', messageId: 't', text: 'think more', parentToolCallId: null }]);
+    expect(c.flush()).toEqual([{ kind: 'message', messageId: 'm', text: 'ab', parentToolCallId: null }]);
     expect(c.size).toBe(0);
   });
 });

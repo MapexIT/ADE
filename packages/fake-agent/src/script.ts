@@ -21,6 +21,14 @@
  *   whichmodel                      say which model the session uses
  *   run <command> [args...]         run a command through the client's terminal (`terminal/create`) and report it
  *   meta                            say the `_meta` the client sent on session/new or session/load
+ *   agent <type> | <task> | <prompt>  start a sub-agent; later steps run inside it until `endagent`/`failagent`
+ *   endagent <result>               the innermost sub-agent finishes with this report
+ *   failagent <error>               the innermost sub-agent fails with this error
+ *   cmd <command>                   report an execute tool call that fails with exit 1, without running anything
+ *
+ * Sub-agents are reported the way `@agentclientprotocol/claude-agent-acp` reports them to a client without native
+ * sub-agent sessions: an Agent tool call (`_meta.claudeCode.toolName`), and every update made inside it stamped with
+ * `_meta.claudeCode.parentToolUseId`.
  */
 export type Step =
   | { op: 'say'; text: string }
@@ -49,7 +57,12 @@ export type Step =
   /** TM-04: asks the client to run a command and waits for it to exit. */
   | { op: 'run'; command: string; args: string[] }
   /** CN-04: replies with the session `_meta` as JSON. */
-  | { op: 'meta' };
+  | { op: 'meta' }
+  /** WA-12: sub-agents, nested by order. */
+  | { op: 'agent'; agentType: string; description: string; prompt: string }
+  | { op: 'endagent'; result: string }
+  | { op: 'failagent'; error: string }
+  | { op: 'cmd'; command: string };
 
 export const SCENARIOS: Record<string, string> = {
   message: 'say Hello from the fake agent.',
@@ -59,6 +72,24 @@ export const SCENARIOS: Record<string, string> = {
   question: 'question Which database should I use? | SQLite | Postgres\nsay Thanks for the answer.',
   failure: 'fail The fake agent failed on purpose.',
   hang: 'say Starting a long task.\nhang',
+  /** WA-12: two sub-agents, one of them nested, and one that fails. */
+  subagents: [
+    'say I will split this into sub-agents.',
+    'agent Explore | Map the auth module | Find every file that handles sign-in and list them with one line each.',
+    'think Looking for the sign-in handlers.',
+    'read src/auth/login.ts',
+    'say Found the login handler.',
+    'agent general-purpose | Check token refresh | Look for the code that refreshes tokens and say where it lives.',
+    'read src/auth/refresh.ts',
+    'sleep 1500',
+    'endagent Token refresh lives in src/auth/refresh.ts.',
+    'edit notes/auth.md Sign-in: src/auth/login.ts\\nRefresh: src/auth/refresh.ts',
+    'endagent The sign-in code is in src/auth/login.ts; refresh is in src/auth/refresh.ts. Notes are in notes/auth.md.',
+    'agent general-purpose | Run the auth tests | Run the auth tests and report every failure.',
+    'cmd pnpm test auth',
+    'failagent The test runner could not start: no test script.',
+    'say All sub-agents reported back.',
+  ].join('\n'),
 };
 
 const rest = (line: string) => line.slice(line.indexOf(' ') + 1).trim();
@@ -138,6 +169,20 @@ export function parseScript(text: string): Step[] {
         break;
       case 'mode':
         steps.push({ op: 'mode', id: arg });
+        break;
+      case 'agent': {
+        const [agentType = '', description = '', ...prompt] = arg.split('|').map((s) => s.trim());
+        steps.push({ op: 'agent', agentType, description, prompt: prompt.join(' | ').replace(/\\n/g, '\n') });
+        break;
+      }
+      case 'endagent':
+        steps.push({ op: 'endagent', result: arg.replace(/\\n/g, '\n') });
+        break;
+      case 'failagent':
+        steps.push({ op: 'failagent', error: arg || 'failed' });
+        break;
+      case 'cmd':
+        if (arg) steps.push({ op: 'cmd', command: arg });
         break;
       case 'run': {
         // Double quotes group an argument that contains spaces (a path such as C:\Program Files\...).

@@ -21,6 +21,7 @@ import { PromptBoard } from './PromptBoard.tsx';
 import { ReasoningPicker } from './ReasoningPicker.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { FenceChip } from './FenceChip.tsx';
+import { SessionSubagents, SubagentsToggle } from './SubagentPanel.tsx';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -99,6 +100,7 @@ export function SessionHeader({ session }: { session: Session }) {
       <Button size="dense" variant="ghost" disabled={ended || isLive(session.state)} title={isLive(session.state) ? 'Wait for the turn to finish' : undefined} onClick={() => set({ handOffSessionId: session.id })} icon={<ArrowRightLeft className="size-4" aria-hidden="true" />}>
         Hand off
       </Button>
+      <SubagentsToggle session={session} />
       <OpenInAgentUi session={session} ended={ended} />
       <Button size="dense" variant="ghost" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />}>
         Protocol
@@ -130,7 +132,7 @@ function OpenInAgentUi({ session, ended }: { session: Session; ended: boolean })
           onConfirm: () =>
             void attempt(async () => {
               await host.call('sessions.detach', { sessionId: session.id });
-              await createTerminal({ kind: 'agent-ui', cwd: session.worktreePath!, sessionId: session.id, command: ui.command, title: `${agent.label} UI` });
+              await createTerminal({ kind: 'agent-ui', cwd: session.worktreePath!, sessionId: session.id, command: ui.command, title: `${agent.label} UI`, agentId: session.agentId });
               set({ tab: 'terminals' });
               return true;
             }),
@@ -514,9 +516,15 @@ export function SessionView() {
     <main className="flex h-full min-w-0 flex-col overflow-y-auto" aria-label="Session">
       <SessionHeader session={memoSession} />
       <SessionWave session={memoSession} />
-      <PlanPanel sessionId={memoSession.id} />
-      <Timeline sessionId={memoSession.id} />
-      <Composer session={memoSession} />
+      {/* WA-12: the sub-agent pane opens beside the timeline, inside the session. */}
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <PlanPanel sessionId={memoSession.id} />
+          <Timeline sessionId={memoSession.id} />
+          <Composer session={memoSession} />
+        </div>
+        <SessionSubagents session={memoSession} />
+      </div>
     </main>
   );
 }

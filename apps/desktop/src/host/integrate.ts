@@ -499,7 +499,7 @@ export class IntegrateService {
       const s = this.deps.repos.sessions.get(id);
       const lastMessage = this.deps.repos.events
         .listOfTypes(id, ['agent.message'])
-        .flatMap((e) => (e.type === 'agent.message' ? [e.text] : []))
+        .flatMap((e) => (e.type === 'agent.message' && !e.parentToolCallId ? [e.text] : []))
         .pop();
       return { title: s?.title ?? 'A session', files: row.steps[j]!.changed, lastMessage: lastMessage ?? null };
     });

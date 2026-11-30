@@ -119,6 +119,11 @@ interface State {
   lessonsVersion: number;
   /** A section of the Settings dialog to scroll to when it opens. */
   settingsSection: 'suggested-rules' | null;
+  /**
+   * WA-12: the open sub-agent view. In the session view for `sessionId`; in a dialog when a terminal outside any
+   * session opened it. `cli` reads Claude Code's own transcripts for `cwd`.
+   */
+  subagents: { sessionId: string | null; source: 'session' | 'cli'; cwd: string | null; selected: string | null } | null;
 }
 
 interface Actions {
@@ -228,6 +233,7 @@ export const useStore = create<State & Actions>((set, get) => ({
   lessonDialog: null,
   lessonsVersion: 0,
   settingsSection: null,
+  subagents: null,
 
   async init() {
     const [workspaces, firstRunDone, lastWorkspace, inbox] = await Promise.all([

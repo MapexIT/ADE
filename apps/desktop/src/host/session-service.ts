@@ -491,6 +491,7 @@ export class SessionService {
     const live: LiveSession = { agent, coalescer: new ChunkCoalescer(), turn: null, pending: new Map(), protocol, closing: false, turnTimer: null };
     this.live.set(sessionId, live);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
+    this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false });
     if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
     agent.onEvent((e) => this.onAgentEvent(sessionId, live, e));
     agent.onPermissionRequest((info, signal) => this.onPermissionRequest(sessionId, live, info, signal));
@@ -515,15 +516,21 @@ export class SessionService {
     return live;
   }
 
-  private flush(sessionId: string, live: LiveSession) {
-    for (const m of live.coalescer.flush()) {
-      this.append(sessionId, m.kind === 'message' ? { type: 'agent.message', messageId: m.messageId, text: m.text } : { type: 'agent.thought', messageId: m.messageId, text: m.text }, live.turn?.id ?? null);
+  /** Stores buffered text: every stream's, or (WA-12) only the main agent's or one sub-agent's. */
+  private flush(sessionId: string, live: LiveSession, stream?: string | null) {
+    for (const m of stream === undefined ? live.coalescer.flush() : live.coalescer.flushStream(stream)) {
+      const parent = m.parentToolCallId ? { parentToolCallId: m.parentToolCallId } : {};
+      this.append(
+        sessionId,
+        m.kind === 'message' ? { type: 'agent.message', messageId: m.messageId, text: m.text, ...parent } : { type: 'agent.thought', messageId: m.messageId, text: m.text, ...parent },
+        live.turn?.id ?? null,
+      );
     }
   }
 
   private onAgentEvent(sessionId: string, live: LiveSession, e: AgentEvent) {
     if (e.type === 'agent.message.chunk' || e.type === 'agent.thought.chunk') {
-      live.coalescer.push(e.type === 'agent.message.chunk' ? 'message' : 'thought', e.messageId, e.text);
+      live.coalescer.push(e.type === 'agent.message.chunk' ? 'message' : 'thought', e.messageId, e.text, e.parentToolCallId ?? null);
       this.emitTransient(sessionId, e);
       return;
     }
@@ -531,8 +538,10 @@ export class SessionService {
       this.emitTransient(sessionId, e);
       return;
     }
-    // Keep stored order equal to what the user saw: finish buffered text before the next item.
-    this.flush(sessionId, live);
+    // Keep stored order equal to what the user saw: finish buffered text before the next item. Sub-agents run side
+    // by side (WA-12), so an update only ends the text of its own stream.
+    const stream = e.type === 'tool.call' || e.type === 'tool.update' ? (e.parentToolCallId ?? null) : undefined;
+    this.flush(sessionId, live, stream);
     this.append(sessionId, e, live.turn?.id ?? null);
   }
 
@@ -844,7 +853,7 @@ export class SessionService {
       const status = await this.sandbox?.status();
       if (!status?.agents.includes(agentId)) throw new RpcError('sandbox_unavailable', `${AGENT_LABELS[agentId]} cannot run in this session's sandbox.`);
     }
-    const lastMessage = this.repos.events.list(sessionId).flatMap((e) => (e.type === 'agent.message' ? [e.text] : [])).at(-1) ?? '';
+    const lastMessage = this.repos.events.list(sessionId).flatMap((e) => (e.type === 'agent.message' && !e.parentToolCallId ? [e.text] : [])).at(-1) ?? '';
     let diff = '';
     if (session.worktreePath && session.baseCommit) {
       const now = await snapshot(session.worktreePath, null, 'ADE hand-off', session.inPlace);
@@ -911,7 +920,7 @@ export class SessionService {
     });
     await this.prompt(sessionId, [{ type: 'text', text }]);
     await ended;
-    const reply = this.repos.events.list(sessionId).filter((e) => e.seq > from && e.type === 'agent.message').at(-1);
+    const reply = this.repos.events.list(sessionId).filter((e) => e.seq > from && e.type === 'agent.message' && !e.parentToolCallId).at(-1);
     return reply?.type === 'agent.message' ? reply.text : '';
   }
 

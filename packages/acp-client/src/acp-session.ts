@@ -18,7 +18,7 @@ import {
 } from '@agentclientprotocol/sdk';
 import { redactSecrets } from './env.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
-import { mapSessionUpdate, readUsage, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
+import { mapSessionUpdate, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
 import type { AgentEvent, AgentSession, McpServerSpec, PermissionHandler, StartOptions, StopReason } from './types.ts';
 
@@ -317,6 +317,7 @@ export class AcpAgentSession implements AgentSession {
       authMethods: (init.authMethods ?? []).map((m) => ({ id: m.id, name: m.name })),
       ...(init.agentInfo?.name ? { agentName: init.agentInfo.name } : {}),
       ...(init.agentInfo?.version ? { agentVersion: init.agentInfo.version } : {}),
+      subagents: reportsSubagents(caps),
     };
 
     // HTTP servers are passed only to agents that advertise HTTP MCP support (ACP session setup).

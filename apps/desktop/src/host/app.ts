@@ -57,6 +57,7 @@ import { FENCE_EVENTS, FenceService } from './fences.ts';
 import { restorePaths, snapshot } from '@ade/git';
 import { ScorecardService } from './scorecard.ts';
 import { CatchUpService } from './catch-up.ts';
+import { readCliTranscript } from './claude-transcript.ts';
 
 export interface HostConfig {
   userData: string;
@@ -560,6 +561,13 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'sessions.changes': ({ sessionId, turnIndex }) => review.changes(sessionId, turnIndex),
+    'subagents.cliTranscript': ({ cwd }) => {
+      // Only the transcripts of a folder ADE works in: an open workspace or a session's worktree.
+      const same = (p: string | null) => !!p && relPath(p, cwd) === '';
+      const known = repos.workspaces.list().some((w) => same(w.rootPath) || repos.sessions.list(w.id).some((s) => same(s.worktreePath)));
+      if (!known) throw new RpcError('invalid', 'ADE reads Claude Code transcripts only for its own workspaces and worktrees.');
+      return readCliTranscript(cwd);
+    },
     'sessions.diff': ({ sessionId, path, turnIndex }) => review.diff(sessionId, path, turnIndex),
     'sessions.undoTurn': async ({ sessionId, turnIndex }) => {
       await review.undoTurn(sessionId, turnIndex);
