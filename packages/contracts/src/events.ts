@@ -127,8 +127,9 @@ export const ReasoningStepStatus = z.enum(['running', 'done', 'failed']);
  * ED-05: where a user message came from. Set by the host when the message is sent; older events have none.
  * `reject-note` is the note sent after "Reject with a note"; `after-undo` the first prompt after an undone turn.
  * `fence` is a message about the session's fence (CN-10), sent from the fence chip or a crossing card.
+ * `fresh-start` is the brief that opens a new agent conversation after a fresh start (WA-13).
  */
-export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence']);
+export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start']);
 export type MessageOrigin = z.infer<typeof MessageOrigin>;
 
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative(), ts: z.string() };
@@ -363,6 +364,42 @@ export const SessionEvent = z.discriminatedUnion('type', [
     /** Who stopped it, when it was stopped and that is known. */
     stoppedBy: z.enum(['agent', 'user']).nullable(),
     outputPath: z.string().max(1000).nullable(),
+  }),
+  /**
+   * WA-13: how full the agent's context window is, from its usage reports: at each turn end, and at most once per
+   * 10% step within a turn. `turnId` is null for a report outside a turn.
+   */
+  z.object({ ...base, type: z.literal('context.measured'), turnId: z.string().nullable(), used: z.number().nonnegative(), size: z.number().positive() }),
+  /** WA-13: the agent shortened its memory: `used` fell by at least 30% and 20,000 tokens in one conversation. */
+  z.object({
+    ...base,
+    type: z.literal('context.compacted'),
+    turnId: z.string().nullable(),
+    before: z.number().nonnegative(),
+    after: z.number().nonnegative(),
+    size: z.number().positive(),
+  }),
+  /** WA-13: the user answered a compaction card with Not needed. */
+  z.object({ ...base, type: z.literal('context.compaction_dismissed'), compactedSeq: z.number().int().nonnegative() }),
+  /** WA-13: the context passed the "nearly full" setting; once per agent conversation. Shown as a warning notice. */
+  z.object({
+    ...base,
+    type: z.literal('context.warned'),
+    turnId: z.string().nullable(),
+    used: z.number().nonnegative(),
+    size: z.number().positive(),
+    percent: z.number().min(0).max(100),
+  }),
+  /** WA-13: a new agent conversation started in the same worktree, with a brief the user confirmed. */
+  z.object({
+    ...base,
+    type: z.literal('context.fresh_start'),
+    fromAgentSessionId: z.string().nullable(),
+    toAgentSessionId: z.string().nullable(),
+    usedBefore: z.number().nonnegative().nullable(),
+    sizeBefore: z.number().positive().nullable().default(null),
+    briefChars: z.number().int().nonnegative(),
+    sections: z.array(z.string().max(40)).max(20),
   }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
 ]);
