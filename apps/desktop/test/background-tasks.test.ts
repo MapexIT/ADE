@@ -180,7 +180,7 @@ describe('WA-12 background tasks through the fake agent', () => {
     const host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
     try {
       const ws = await host.handlers['workspace.open']({ path: repo });
-      const session = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'scenario background' }], permissionProfile: 'ask' });
+      const session = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'scenario background' }], permissionProfile: 'ask', hostSandbox: false });
       const view = () => projectSession(host.repos.events.list(session.id)).background;
       const done = await waitFor(() => {
         const v = view();
