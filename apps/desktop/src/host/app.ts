@@ -367,6 +367,12 @@ export function createHost(config: HostConfig) {
     if (!ws) throw new RpcError('not_found', 'Unknown workspace');
     return ws.rootPath;
   };
+  /** CR-16: a detected configuration is known by its name, command and folder, since its id changes on every detection. */
+  const runConfigKey = (c: { name: string; command: string[]; cwd: string }) => JSON.stringify([c.name, c.command, c.cwd]);
+  const hiddenRunConfigs = (workspaceId: string): string[] => {
+    const v = repos.settings.raw(`runs.hiddenDetected.${workspaceId}`);
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  };
 
   // ED-05: lessons from the user's corrections, delivered to every agent; the watch adds "not followed" notices.
   const lessons = new LessonService({
@@ -825,8 +831,25 @@ export function createHost(config: HostConfig) {
     'files.write': ({ path, content, expectedMtimeMs, sessionId }) =>
       files.write(path, content, expectedMtimeMs, sessionId),
     'runs.configs': async ({ workspaceId }) => {
-      repos.runs.replaceDetected(workspaceId, await detectRunConfigs(workspaceRoot(workspaceId)));
+      // CR-16: detected configurations the user deleted stay hidden; detection would otherwise bring them back.
+      const hidden = new Set(hiddenRunConfigs(workspaceId));
+      const detected = (await detectRunConfigs(workspaceRoot(workspaceId))).filter((c) => !hidden.has(runConfigKey(c)));
+      repos.runs.replaceDetected(workspaceId, detected);
       return repos.runs.configs(workspaceId);
+    },
+    'runs.deleteConfig': async ({ workspaceId, id }) => {
+      const config = repos.runs.config(workspaceId, id);
+      if (!config) throw new RpcError('not_found', 'That configuration no longer exists.');
+      repos.runs.deleteConfig(workspaceId, id);
+      if (config.source === 'user') return { removed: 'deleted' as const };
+      repos.settings.set(`runs.hiddenDetected.${workspaceId}`, [...new Set([...hiddenRunConfigs(workspaceId), runConfigKey(config)])]);
+      return { removed: 'hidden' as const };
+    },
+    'runs.hiddenConfigs': ({ workspaceId }) => ({ count: hiddenRunConfigs(workspaceId).length }),
+    'runs.restoreConfigs': ({ workspaceId }) => {
+      const restored = hiddenRunConfigs(workspaceId).length;
+      repos.settings.set(`runs.hiddenDetected.${workspaceId}`, []);
+      return { restored };
     },
     'runs.saveConfig': (c) => repos.runs.saveUser(c),
     'runs.record': ({ workspaceId, ...run }) => {

@@ -455,6 +455,15 @@ export class RunRepo {
     });
   }
 
+  config(workspaceId: string, id: string): RunConfig | null {
+    const r = this.db.get<R>('SELECT * FROM run_configs WHERE workspace_id = ? AND id = ?', workspaceId, id);
+    return r ? this.mapConfig(r) : null;
+  }
+
+  deleteConfig(workspaceId: string, id: string): void {
+    this.db.run('DELETE FROM run_configs WHERE workspace_id = ? AND id = ?', workspaceId, id);
+  }
+
   saveUser(c: Omit<RunConfig, 'id' | 'source'> & { id?: string }): RunConfig {
     const id = c.id ?? randomUUID();
     this.db.run(

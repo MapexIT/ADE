@@ -1000,6 +1000,13 @@ export const hostApi = defineApi({
   'runs.history': method(z.object({ workspaceId: Id }), z.array(Run)),
   /** CR-15: deletes the given runs from the workspace's history, or all of them when `runIds` is left out. */
   'runs.delete': method(z.object({ workspaceId: Id, runIds: z.array(Id).min(1).max(500).optional() }), z.object({ deleted: z.number().int() })),
+  /**
+   * CR-16: deletes a configuration. One you added is removed; a detected one is hidden, since detection would bring
+   * it back, until `runs.restoreConfigs`.
+   */
+  'runs.deleteConfig': method(z.object({ workspaceId: Id, id: Id }), z.object({ removed: z.enum(['deleted', 'hidden']) })),
+  'runs.hiddenConfigs': method(z.object({ workspaceId: Id }), z.object({ count: z.number().int() })),
+  'runs.restoreConfigs': method(z.object({ workspaceId: Id }), z.object({ restored: z.number().int() })),
 
   'audit.list': method(z.object({ workspaceId: Id }), z.array(AuditEntry)),
 

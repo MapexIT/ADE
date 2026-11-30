@@ -1,6 +1,6 @@
 # Features
 
-179 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
+180 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
 nothing from `v1` or `Later` until the MVP gate in `docs/PLAN.md` has passed. MVP platforms are Windows and
 Linux.
 
@@ -176,6 +176,7 @@ Linux.
 | CR-13 | Debugging | Later | Breakpoints and stepping. |
 | CR-14 | Container runs | Later | Run inside a dev container. |
 | CR-15 | Delete run history | v1 | Each run in the history has a delete button; "Clear history" deletes every run of the workspace after a second press ("Delete all runs", armed for 4 seconds). Only that workspace's runs are touched, and deleted runs stay gone after a restart. |
+| CR-16 | Delete run configurations | v1 | The Run page lists every configuration with its command and whether it is yours or detected, each with a delete button. One you added is deleted; a detected one is hidden, because detection would bring it back, and "Restore N hidden detected configurations" shows it again. Checks and Integrate trials that named a deleted configuration simply leave it out. |
 
 ## Connectors (CO)
 
