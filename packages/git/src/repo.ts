@@ -311,6 +311,80 @@ export async function changedBlobs(cwd: string, from: string, to: string): Promi
   return out;
 }
 
+/** RV-18: one changed file as `git diff --raw` reports it, with both modes and blob ids. */
+export interface RawChange {
+  path: string;
+  /** The old path of a rename or copy. */
+  oldPath: string | null;
+  /** Git's status letter: A, M, D, R, C, T (type change) and so on. */
+  status: string;
+  /** Octal modes as Git writes them, for example `100644`, `100755`, `120000` (link) or `160000` (submodule); `000000` when absent. */
+  oldMode: string;
+  newMode: string;
+  oldSha: string;
+  newSha: string;
+}
+
+/** RV-18: every changed file between two commits with its modes (`git diff --raw -z -M`), in Git's order. */
+export async function changedEntries(cwd: string, from: string, to: string): Promise<RawChange[]> {
+  const tokens = (await git(['diff', '--raw', '--no-abbrev', '-z', '-M', from, to], { cwd })).split('\0');
+  const out: RawChange[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const meta = tokens[i]!;
+    if (!meta.startsWith(':')) continue;
+    const [oldMode = '', newMode = '', oldSha = '', newSha = '', status = ''] = meta.slice(1).split(' ');
+    const renamed = status.startsWith('R') || status.startsWith('C');
+    const oldPath = renamed ? (tokens[++i] ?? null) : null;
+    const path = tokens[++i];
+    if (path) out.push({ path, oldPath, status: status.charAt(0), oldMode, newMode, oldSha, newSha });
+  }
+  return out;
+}
+
+/** RV-18: the size in bytes of each blob (one `cat-file --batch-check`); ids Git does not have are left out. */
+export async function blobSizes(cwd: string, shas: readonly string[]): Promise<Map<string, number>> {
+  const wanted = [...new Set(shas.filter((s) => !/^0+$/.test(s)))];
+  const out = new Map<string, number>();
+  if (!wanted.length) return out;
+  const res = await git(['cat-file', '--batch-check=%(objectname) %(objectsize)'], { cwd, input: `${wanted.join('\n')}\n` });
+  for (const line of res.split('\n')) {
+    const [sha, size] = line.trim().split(' ');
+    if (sha && size && /^\d+$/.test(size)) out.set(sha, Number(size));
+  }
+  return out;
+}
+
+/** RV-18: every file path in a commit's tree (`git ls-tree -r --name-only -z`). */
+export async function treePaths(cwd: string, commit: string): Promise<string[]> {
+  return (await git(['ls-tree', '-r', '--name-only', '-z', commit], { cwd })).split('\0').filter(Boolean);
+}
+
+/**
+ * RV-18: which of `needles` occur anywhere in a commit's text files (`git grep -F -i -o`, binary files skipped),
+ * lower-cased. Exit code 1 means none.
+ */
+export async function presentInCommit(cwd: string, commit: string, needles: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!needles.length) return out;
+  const args = ['grep', '-F', '-i', '-o', '-h', '-I', '--no-color', ...needles.flatMap((n) => ['-e', n]), commit, '--'];
+  const res = await git(args, { cwd, okCodes: [1] });
+  const wanted = new Map(needles.map((n) => [n.toLowerCase(), n.toLowerCase()]));
+  for (const line of res.split('\n')) {
+    const text = line.trim().toLowerCase();
+    if (!text) continue;
+    // With a tree argument Git may still prefix the commit; the match is what follows the last colon.
+    const match = wanted.get(text) ?? wanted.get(text.slice(text.lastIndexOf(':') + 1));
+    if (match) out.add(match);
+  }
+  return out;
+}
+
+/** RV-18: whether Git tracks executable bits in this worktree (`core.filemode`, true unless set to false). */
+export async function tracksFileMode(cwd: string): Promise<boolean> {
+  const value = (await git(['config', '--get', 'core.fileMode'], { cwd, okCodes: [1] })).trim().toLowerCase();
+  return value !== 'false';
+}
+
 /** RV-15: the content of a blob, or null for the all-zero id (no file on that side) or a blob Git no longer has. */
 export async function blobContent(cwd: string, sha: string): Promise<Buffer | null> {
   if (/^0+$/.test(sha)) return null;

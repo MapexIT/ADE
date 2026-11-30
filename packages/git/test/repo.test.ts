@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   applyToCheckout,
   blobContent,
+  blobSizes,
   bringChanges,
   changedBlobs,
+  changedEntries,
   changedFiles,
   checkpointRef,
   commitFiles,
@@ -16,11 +18,14 @@ import {
   git,
   ignoredPaths,
   isGitRepo,
+  presentInCommit,
   restorePaths,
   restoreSnapshot,
   revParse,
   slugify,
   snapshot,
+  tracksFileMode,
+  treePaths,
 } from '../src/index.ts';
 
 const ID = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.invalid' };
@@ -297,5 +302,49 @@ describe('landing', () => {
     expect(existsSync(wt)).toBe(false);
     expect((await git(['branch', '--list', 'agent/session-1'], { cwd: repo })).trim()).toBe('');
     expect((await git(['for-each-ref', 'refs/ade/'], { cwd: repo })).trim()).toBe('');
+  });
+});
+
+describe('sensitive-change helpers (RV-18)', () => {
+  it('lists changed files with both modes, renames with their old path', async () => {
+    const base = await newWorktree();
+    await git(['mv', 'README.md', 'DOCS.md'], { cwd: wt });
+    writeFileSync(join(wt, 'added.txt'), 'new\n');
+    rmSync(join(wt, 'crlf.txt'));
+    const now = await snapshot(wt, null);
+    const entries = await changedEntries(wt, base, now);
+    const by = new Map(entries.map((e) => [e.path, e]));
+    expect(by.get('DOCS.md')).toMatchObject({ oldPath: 'README.md', status: 'R', oldMode: '100644', newMode: '100644' });
+    expect(by.get('added.txt')).toMatchObject({ oldPath: null, status: 'A', oldMode: '000000', newMode: '100644' });
+    expect(by.get('added.txt')!.oldSha).toMatch(/^0+$/);
+    expect(by.get('crlf.txt')).toMatchObject({ status: 'D', newMode: '000000' });
+    const sizes = await blobSizes(wt, entries.map((e) => e.newSha));
+    expect(sizes.get(by.get('added.txt')!.newSha)).toBe(4);
+    expect(sizes.size).toBe(2);
+  });
+
+  it('reports an executable bit, and says whether Git tracks file modes', async () => {
+    const base = await newWorktree();
+    await git(['config', 'core.fileMode', 'true'], { cwd: wt });
+    expect(await tracksFileMode(wt)).toBe(true);
+    // Set the bit in the index the way Git records it on every platform.
+    await git(['update-index', '--chmod=+x', 'keep.txt'], { cwd: wt });
+    const tree = (await git(['write-tree'], { cwd: wt })).trim();
+    const now = (await git(['commit-tree', tree, '-p', base, '-m', 'x'], { cwd: wt, env: ID })).trim();
+    expect((await changedEntries(wt, base, now)).find((e) => e.path === 'keep.txt')).toMatchObject({ oldMode: '100644', newMode: '100755' });
+    await git(['config', 'core.fileMode', 'false'], { cwd: wt });
+    expect(await tracksFileMode(wt)).toBe(false);
+  });
+
+  it('lists a commit’s files and finds which words appear in it', async () => {
+    const base = await revParse(repo, 'HEAD');
+    expect((await treePaths(repo, base)).sort()).toEqual(['.gitignore', 'README.md', 'crlf.txt', 'image.bin', 'keep.txt']);
+    writeFileSync(join(repo, 'urls.txt'), 'see https://Docs.Known.dev/x\n');
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'urls'], { cwd: repo, env: ID });
+    const head = await revParse(repo, 'HEAD');
+    expect(await presentInCommit(repo, head, ['docs.known.dev', 'evil.example.org'])).toEqual(new Set(['docs.known.dev']));
+    expect(await presentInCommit(repo, head, ['nothing.here'])).toEqual(new Set());
+    expect(await presentInCommit(repo, head, [])).toEqual(new Set());
   });
 });
