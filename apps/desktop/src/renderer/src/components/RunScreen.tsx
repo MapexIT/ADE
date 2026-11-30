@@ -1,5 +1,5 @@
-import { ClearHistoryButton } from './ClearHistoryButton.tsx';
-import { ExternalLink, Play, Save, SendHorizontal, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
+import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs, Waiting } from '@ade/ui';
 import type { EnvSet, Run, RunConfig } from '@ade/contracts';
 import { useCallback, useEffect, useState } from 'react';
@@ -34,6 +34,7 @@ export function RunScreen() {
   const starting = useStore((s) => s.startingRun);
   const runsVersion = useStore((s) => s.runsVersion);
   const [configs, setConfigs] = useState<RunConfig[]>([]);
+  const [hiddenConfigs, setHiddenConfigs] = useState(0);
   const [configId, setConfigId] = useState('');
   const [target, setTarget] = useState<string>('checkout');
   const [history, setHistory] = useState<Run[]>([]);
@@ -47,8 +48,14 @@ export function RunScreen() {
 
   const refresh = useCallback(async () => {
     if (!workspace) return;
-    const [c, h, e] = await Promise.all([host.call('runs.configs', { workspaceId: workspace.id }), host.call('runs.history', { workspaceId: workspace.id }), host.call('envSets.list', { workspaceId: workspace.id })]);
+    const [c, h, e, hidden] = await Promise.all([
+      host.call('runs.configs', { workspaceId: workspace.id }),
+      host.call('runs.history', { workspaceId: workspace.id }),
+      host.call('envSets.list', { workspaceId: workspace.id }),
+      host.call('runs.hiddenConfigs', { workspaceId: workspace.id }),
+    ]);
     setConfigs(c);
+    setHiddenConfigs(hidden.count);
     setHistory(h);
     setEnvSets(e);
     setConfigId((id) => (id && c.some((x) => x.id === id) ? id : (c[0]?.id ?? '')));
@@ -56,6 +63,21 @@ export function RunScreen() {
     setSelectedRun((id) => (id && h.some((r) => r.id === id) ? id : null));
     setComparing((ids) => ids.filter((id) => h.some((r) => r.id === id)));
   }, [workspace]);
+
+  /** CR-16: deletes a configuration you added, or hides a detected one until it is restored. */
+  const deleteConfig = async (c: RunConfig) => {
+    if (!workspace) return;
+    const res = await attempt(() => host.call('runs.deleteConfig', { workspaceId: workspace.id, id: c.id }));
+    if (res) {
+      toast(res.removed === 'hidden' ? `Hid ${c.name}. Restore it under Configurations.` : `Deleted ${c.name}.`);
+      void refresh();
+    }
+  };
+  const restoreConfigs = async () => {
+    if (!workspace) return;
+    const res = await attempt(() => host.call('runs.restoreConfigs', { workspaceId: workspace.id }));
+    if (res) void refresh();
+  };
 
   /** CR-15: deletes one run, or the whole history of this workspace without ids. */
   const deleteRuns = async (runIds?: string[]) => {
@@ -225,6 +247,29 @@ export function RunScreen() {
               </div>
             </div>
           ))}
+          <SectionLabel className="mt-2">Configurations</SectionLabel>
+          {configs.length === 0 ? <p className="m-0 text-[13px] text-ink-muted">No configurations yet.</p> : null}
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Configurations">
+            {configs.map((c) => (
+              <li key={c.id} className="flex items-start gap-2 rounded-md border border-line bg-surface-raised px-3 py-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center gap-2 text-[13px] font-semibold">
+                    <span className="truncate">{c.name}</span>
+                    <Badge>{c.source === 'user' ? 'Yours' : 'Detected'}</Badge>
+                  </span>
+                  <code className="truncate font-mono text-[12px] text-ink-muted" title={c.command.join(' ')}>
+                    {c.command.join(' ')}
+                  </code>
+                </div>
+                <DeleteEntryButton label={c.source === 'user' ? `Delete configuration ${c.name}` : `Hide detected configuration ${c.name}`} onDelete={() => void deleteConfig(c)} />
+              </li>
+            ))}
+          </ul>
+          {hiddenConfigs > 0 ? (
+            <Button size="dense" variant="ghost" icon={<RotateCcw className="size-4" aria-hidden="true" />} onClick={() => void restoreConfigs()}>
+              {hiddenConfigs === 1 ? 'Restore 1 hidden detected configuration' : `Restore ${hiddenConfigs} hidden detected configurations`}
+            </Button>
+          ) : null}
           <SectionLabel className="mt-2">Add a configuration</SectionLabel>
           <Field label="Name" htmlFor="rc-name">
             <input id="rc-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={inputClass} />
