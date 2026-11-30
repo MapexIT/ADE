@@ -90,6 +90,9 @@ interface State {
   handOffSessionId: string | null;
   /** WA-13: the session whose Fresh start dialog is open. */
   freshStartSessionId: string | null;
+  /** SR-11: the Continue with another agent dialog and the Mark as usage limit dialog. */
+  quotaSwitchSessionId: string | null;
+  quotaMarkSessionId: string | null;
   /** WA-06: the editor follows the file the selected session's agent is working on. */
   follow: boolean;
   /** Set by the editor; follow mode never replaces a file with unsaved changes. */
@@ -212,6 +215,8 @@ export const useStore = create<State & Actions>((set, get) => ({
   compareGroup: null,
   handOffSessionId: null,
   freshStartSessionId: null,
+  quotaSwitchSessionId: null,
+  quotaMarkSessionId: null,
   suggestions: [],
   sessionSearchOpen: false,
   cliSessionsOpen: false,

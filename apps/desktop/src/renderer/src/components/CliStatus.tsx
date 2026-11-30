@@ -1,9 +1,11 @@
 import * as Popover from '@radix-ui/react-popover';
-import { CircleAlert, CircleCheck, CircleDashed, Download, RefreshCw, SquareTerminal } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleDashed, Download, Hourglass, RefreshCw, SquareTerminal } from 'lucide-react';
+import { agentQuotaText } from '@ade/session-core';
 import { useEffect, useState } from 'react';
 import type { AgentId, AgentStatus } from '@ade/contracts';
 import { Button, cx, Waiting } from '@ade/ui';
 import { followInstalls, installAgent, useInstalls } from '../lib/agent-install.ts';
+import { useAgentQuota, useNow } from '../lib/quota.ts';
 import { useStore } from '../lib/store.ts';
 
 const COMMANDS: Partial<Record<AgentId, string>> = { 'claude-code': 'claude', codex: 'codex', opencode: 'opencode' };
@@ -81,6 +83,9 @@ function CliRow({ agent: a }: { agent: AgentStatus }) {
   const Icon = a.health === 'ready' ? CircleCheck : a.health === 'needs-sign-in' ? CircleAlert : CircleDashed;
   const running = state?.state === 'running';
   const missing = a.health === 'not-installed';
+  // SR-11: a limit belongs to the account, so it is shown here for the agent, as the agent reported it.
+  const quota = useAgentQuota(a.id);
+  const now = useNow();
 
   return (
     <li className="flex flex-col gap-2 rounded-[var(--radius-small)] border border-line bg-surface/60 px-3 py-2" data-testid={`cli-${a.id}`}>
@@ -90,6 +95,12 @@ function CliRow({ agent: a }: { agent: AgentStatus }) {
         <span className="text-[12px] text-ink-muted">{healthText(a)}</span>
         {a.version ? <span className="ml-auto truncate font-mono text-[11px] text-ink-muted">{a.version}</span> : null}
       </div>
+      {quota ? (
+        <p className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-attention" data-testid={`cli-quota-${a.id}`}>
+          <Hourglass className="size-3.5 shrink-0" aria-hidden="true" />
+          {agentQuotaText(quota, now)} (according to the agent)
+        </p>
+      ) : null}
       {a.health === 'needs-sign-in' ? (
         <p className="m-0 text-[12px] text-ink-muted">
           Run <code className="font-mono">{COMMANDS[a.id]}</code> in a terminal and sign in there; ADE never handles agent credentials.

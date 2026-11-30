@@ -29,6 +29,8 @@ import { SensitiveInputs, SensitiveLookupPreview, SensitiveLookupResult, Sensiti
 import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
 import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
 import { PrBoard, PrBringInResult, PrChanged, PrChecksPreview, PrCommentsPreview, PrInputs, PrMergePreview, PrRemoteCommits, PrSendResult } from './pull-requests.ts';
+import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
+import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -188,7 +190,7 @@ export const NeedsYouItem = z.object({
   /** The session the item belongs to; for workflow items, the run's latest session or an empty string. */
   sessionId: z.string(),
   sessionTitle: z.string(),
-  kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed']),
+  kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed', 'quota']),
   /** AP-07: set for pull requests waiting on the user's review (`sessionId` is then empty). */
   url: z.string().url().optional(),
   /** AP-08: for `reviewed` items, the pull request and its latest review; a newer review brings a dismissed one back. */
@@ -1127,6 +1129,27 @@ export const hostApi = defineApi({
   'pullRequests.markReady': method(PrInputs.markReady, Ok),
   'pullRequests.mergePreview': method(PrInputs.mergePreview, PrMergePreview),
   'pullRequests.merge': method(PrInputs.merge, Ok),
+  /** SR-11: usage limits the agents printed, the armed resumes, and the brief for continuing with another agent. */
+  'quota.get': method(QuotaInputs.get, QuotaSessionView),
+  'quota.agents': method(QuotaInputs.agents, z.array(AgentQuota).max(20)),
+  'quota.armed': method(QuotaInputs.armed, z.array(ArmedResume).max(500)),
+  'quota.arm': method(QuotaInputs.arm, Ok),
+  'quota.armAll': method(QuotaInputs.armAll, z.object({ sessionIds: z.array(z.string()).max(500) })),
+  'quota.cancel': method(QuotaInputs.cancel, Ok),
+  'quota.resumeNow': method(QuotaInputs.resumeNow, Ok),
+  'quota.mark': method(QuotaInputs.mark, Ok),
+  'quota.dismiss': method(QuotaInputs.dismiss, Ok),
+  'quota.switchPreview': method(QuotaInputs.switchPreview, SwitchPreview),
+  'quota.settings.get': method(QuotaInputs.settingsGet, QuotaSettings),
+  'quota.settings.set': method(QuotaInputs.settingsSet, QuotaSettings),
+  /** RV-20: checks at the session's base commit, the new-failures prompt and the per-workspace auto setting. */
+  'baseline.get': method(BaselineInputs.get, BaselineView),
+  'baseline.run': method(BaselineInputs.run, BaselineView),
+  'baseline.cancel': method(BaselineInputs.cancel, Ok),
+  'baseline.rerunHere': method(BaselineInputs.rerunHere, BaselineView),
+  'baseline.prompt': method(BaselineInputs.prompt, z.object({ text: z.string() })),
+  'baseline.settings.get': method(BaselineInputs.settingsGet, BaselineSettings),
+  'baseline.settings.set': method(BaselineInputs.settingsSet, BaselineSettings),
 });
 export type HostApi = typeof hostApi;
 
@@ -1144,6 +1167,9 @@ export const hostTopics = defineTopics({
   'integrate.changed': IntegrateChanged,
   'plans.changed': PlanChanged,
   'pullRequests.changed': PrChanged,
+  /** SR-11: a session's limit or armed resume changed; agent-wide state may have too. */
+  'quota.changed': QuotaChanged,
+  'baseline.changed': BaselineChanged,
 });
 export type HostTopics = typeof hostTopics;
 

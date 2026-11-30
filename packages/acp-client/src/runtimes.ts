@@ -174,7 +174,7 @@ export class AcpRuntime implements AgentRuntime {
 const nodeLaunch = (locator: AdapterLocator, entry: string | null, args: string[] = []) =>
   entry ? { cmd: { command: locator.nodeCommand().command, args: [...locator.nodeCommand().args, entry, ...args] }, env: locator.nodeEnv() } : null;
 
-export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?: string } = {}): Map<AgentId, AcpRuntime> {
+export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?: string; fakeStandIns?: AgentId[] } = {}): Map<AgentId, AcpRuntime> {
   const descriptors: Descriptor[] = [
     {
       id: 'opencode',
@@ -223,6 +223,14 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       // The fake agent is plain JavaScript, so a `node` inside the distribution can run ADE's copy.
       foreignLaunch: (wrapper) => ({ command: 'node', args: [wrapper.toAgentPath(entry)] }),
     });
+  }
+  // SR-11 tests: the fake agent stands in for a real agent id, so a hand-off to another agent needs no real one.
+  if (opts.fakeAgentEntry && opts.fakeStandIns?.length) {
+    const entry = opts.fakeAgentEntry;
+    for (const [i, d] of descriptors.entries()) {
+      if (d.id === 'fake' || !opts.fakeStandIns.includes(d.id)) continue;
+      descriptors[i] = { id: d.id, binary: null, requiresBinary: false, versionArgs: [], envPolicy: { prefixes: ['ADE_FAKE_'] }, launch: () => nodeLaunch(locator, entry) };
+    }
   }
   return new Map(descriptors.map((d) => [d.id, new AcpRuntime(d, locator)]));
 }

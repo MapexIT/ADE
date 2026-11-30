@@ -370,4 +370,30 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       `apps/desktop/test/shortcuts.test.ts` pass.
 - [x] **RV19-T05** The fake `gh` for end-to-end runs (`ADE_FAKE_GH_ENTRY`, `e2e/fixtures/fake-gh.mjs`).
 - [ ] **RV19-T06** `e2e/pull-requests.spec.ts` against the production build and the development renderer (passing on
+## Usage limit (SR-11)
+
+- [x] **SR11-T01** Feature row SR-11 and the count in `docs/FEATURES.md`; adapter findings, `VERIFY` items and open
+      questions in `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **SR11-T02** Contracts (`packages/contracts/src/quota.ts`, four events, the `quota-resume` origin, the `quota`
+      inbox kind, the `quota.*` methods and topic) and the pure detector, reset parser and folds
+      (`packages/session-core/src/quota.ts`). Done when `packages/session-core/test/quota.test.ts` passes.
+- [x] **SR11-T03** `QuotaWatch` (`apps/desktop/src/host/quota-watch.ts`), the error's data in the notice and the handlers.
+      Done when `apps/desktop/test/quota.test.ts` and `apps/desktop/test/quota-watch.test.ts` pass.
+- [x] **SR11-T04** Renderer: the card, the chip, Continue with another agent, Mark as usage limit, the Sessions list,
+      CLIs popover, New session and composer lines, and Settings.
+- [ ] **SR11-T05** `e2e/quota.spec.ts` against the production build and the development renderer (passing on Windows
+      11), and CI green on Ubuntu.
+## Baseline (RV-20)
+
+- [x] **RV20-T01** Contracts (`packages/contracts/src/baseline.ts`, the `baseline.checked` event, seven methods and the
+      `baseline.changed` topic), feature row RV-20 and the count in `docs/FEATURES.md`. Done when
+      `apps/desktop/test/help.test.ts` passes.
+- [x] **RV20-T02** Pure comparison, verdict words, claim detection and the new-failures prompt
+      (`packages/session-core/src/baseline.ts`). Done when `packages/session-core/test/baseline.test.ts` passes.
+- [x] **RV20-T03** `BaselineService` (temporary worktrees of the base commit, the queue, reuse through events, cancel,
+      recover and dispose) and the handlers. Done when `apps/desktop/test/baseline.test.ts` passes.
+- [x] **RV20-T04** Renderer: the line under each failed check, Check the base for all, Send only the new failures,
+      the per-workspace setting, the receipt line and the land warning term. Done when
+      `apps/desktop/test/baseline-lib.test.ts` passes.
+- [ ] **RV20-T05** `e2e/baseline.spec.ts` against the production build and the development renderer (passing on
       Windows 11), and CI green on Ubuntu.

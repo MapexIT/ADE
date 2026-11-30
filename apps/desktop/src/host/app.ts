@@ -54,6 +54,7 @@ import { rulesKey } from './workspace-rules.ts';
 import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
+import { BaselineService } from './baseline.ts';
 import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
@@ -64,7 +65,8 @@ import { readCliTranscript } from './claude-transcript.ts';
 import { outputReadable, readTaskOutput } from './claude-background.ts';
 import { BackgroundWatcher } from './background-watch.ts';
 import { ContextWatch } from './context-watch.ts';
-import { ContextSettings } from '@ade/contracts';
+import { ContextSettings, QuotaSettings, type AgentId } from '@ade/contracts';
+import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
 import { deriveBackground } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 
@@ -92,6 +94,13 @@ export interface HostConfig {
   shortcut?: ShortcutActions;
   /** CN-07: overrides the platform and process runner the sandbox probe uses (tests only). */
   sandbox?: { platform?: NodeJS.Platform; exec?: Exec };
+  /** SR-11: the clock and timers armed resumes use (tests only). */
+  quotaClock?: QuotaClock;
+  /**
+   * SR-11: real agent ids the fake agent stands in for, so a hand-off to "another agent" can be tested without a
+   * real agent or network. Only with `fakeAgentEntry` (tests and development builds).
+   */
+  fakeStandIns?: AgentId[];
 }
 
 export const defaultAdapterEntry: AdapterLocator['adapterEntry'] = (pkg) => {
@@ -125,7 +134,7 @@ export function createHost(config: HostConfig) {
       nodeCommand: () => config.node,
       nodeEnv: () => config.nodeEnv,
     },
-    config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry } : {},
+    config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry, ...(config.fakeStandIns ? { fakeStandIns: config.fakeStandIns } : {}) } : {},
   );
   const sessions = new SessionService(repos, bus, runtimes, paths);
   // WA-12: the end of background work in ACP sessions, from Claude Code's own transcript.
@@ -218,7 +227,6 @@ export function createHost(config: HostConfig) {
   });
   const resolveCommand = commandResolver(config.node, config.nodeEnv);
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
-  checks.onResults = (sessionId, results) => void receipts.onChecks(sessionId, results).catch(() => undefined);
   review.receiptWarnings = (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`);
   // RV-18: sensitive changes, from Git and stored events; only the ids the user marks as seen are stored.
   const sensitive = new SensitiveService({
@@ -363,6 +371,24 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'integrate-tmp'),
   });
   void integrate.recover();
+  // RV-20: checks at the session's base commit in temporary worktrees; results are `baseline.checked` events.
+  mkdirSync(join(config.userData, 'baseline-tmp'), { recursive: true });
+  const baseline = new BaselineService({
+    repos,
+    bus,
+    checks,
+    changes: (sessionId) => review.changes(sessionId, null),
+    record: (sessionId, event) => sessions.record(sessionId, event),
+    resolveCommand,
+    sandbox: () => sessions.sandbox,
+    tmpRoot: join(config.userData, 'baseline-tmp'),
+  });
+  void baseline.recover();
+  // ChecksService holds one listener; the receipts and the baseline both hear every finished run of the checks.
+  checks.onResults = (sessionId, results) => {
+    void receipts.onChecks(sessionId, results).catch(() => undefined);
+    baseline.onChecks(sessionId, results);
+  };
   // PL-07: reading positions per session and the digest of what moved since.
   const catchUp = new CatchUpService(db);
   // GN-01: a session created with a reasoning method reasons about its first prompt once it is ready.
@@ -451,6 +477,38 @@ export function createHost(config: HostConfig) {
     lessons: (workspaceId) => lessons.list(workspaceId).filter((l) => l.enabled && l.route === 'first-prompt').map((l) => l.text),
   });
 
+  // SR-11: usage limits the agents report become session events; armed resumes fire with the window closed too.
+  const quotaSettings = () => {
+    const parsed = QuotaSettings.safeParse(repos.settings.raw('quota') ?? {});
+    return parsed.success ? parsed.data : QuotaSettings.parse({});
+  };
+  const quota = new QuotaWatch({
+    bus,
+    record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
+    prompt: (sessionId, content, origin) => sessions.prompt(sessionId, content, origin),
+    settings: quotaSettings,
+    session: (sessionId) => repos.sessions.get(sessionId),
+    events: (sessionId, types) => (types ? repos.events.listOfTypes(sessionId, types) : repos.events.list(sessionId)),
+    sessionsWithType: (type) => repos.events.sessionsWithType(type),
+    turnFiles: async (sessionId, turnId) => {
+      const s = repos.sessions.get(sessionId);
+      const turn = repos.turns.list(sessionId).find((t) => t.id === turnId);
+      if (!s?.worktreePath || !turn?.startCheckpoint || !turn.endCheckpoint) return [];
+      return (await changedFiles(s.worktreePath, turn.startCheckpoint, turn.endCheckpoint)).map((f) => f.path);
+    },
+    changedFiles: async (sessionId) => {
+      const s = repos.sessions.get(sessionId);
+      if (!s?.worktreePath || !s.baseCommit) return [];
+      const now = await snapshot(s.worktreePath, null, 'ADE usage limit brief', s.inPlace);
+      return (await changedFiles(s.worktreePath, s.baseCommit, now)).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions, status: f.status }));
+    },
+    agents: () => agents.status(false),
+    refreshInbox: () => sessions.refreshInbox(),
+    audit: (entry) => repos.audit.append(entry),
+    ...(config.quotaClock ? { clock: config.quotaClock } : {}),
+  });
+  sessions.inboxSources.push(() => quota.inbox());
+
   const sharing = new SharingService({
     settings: repos.settings,
     runs: repos.runs,
@@ -517,7 +575,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       repos.settings.set(key, value);
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
@@ -707,7 +765,11 @@ export function createHost(config: HostConfig) {
     'sessions.discard': async ({ sessionId }) => ({ patchPath: await review.discard(sessionId) }),
     'sessions.protocol': ({ sessionId }) => sessions.protocol(sessionId),
     'sessions.compare': (input) => sessions.compare(input),
-    'sessions.handOff': ({ sessionId, agentId, note }) => sessions.handOff(sessionId, agentId, note),
+    'sessions.handOff': async ({ sessionId, agentId, note }) => {
+      const handed = await sessions.handOff(sessionId, agentId, note);
+      quota.handedOff(sessionId);
+      return handed;
+    },
     'sessions.detach': ({ sessionId }) => sessions.detach(sessionId),
     'sessions.overlaps': ({ workspaceId }) => sessions.overlaps(workspaceId),
     'sessions.baseStatus': ({ sessionId }) => branches.baseStatus(sessionId),
@@ -1081,6 +1143,16 @@ export function createHost(config: HostConfig) {
     'fence.suggest': ({ sessionId }) => fences.suggest(sessionId),
     'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
     'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
+    'baseline.get': ({ sessionId }) => baseline.get(sessionId),
+    'baseline.run': ({ sessionId, configIds, force }) => baseline.run(sessionId, configIds, force),
+    'baseline.cancel': async ({ sessionId }) => {
+      await baseline.cancel(sessionId);
+      return { ok: true as const };
+    },
+    'baseline.rerunHere': ({ sessionId, configId }) => baseline.rerunHere(sessionId, configId),
+    'baseline.prompt': ({ sessionId }) => baseline.prompt(sessionId),
+    'baseline.settings.get': ({ workspaceId }) => baseline.settings(workspaceId),
+    'baseline.settings.set': ({ workspaceId, settings }) => baseline.saveSettings(workspaceId, settings),
     'sensitive.list': ({ sessionId }) => sensitive.list(sessionId),
     'sensitive.seen': ({ sessionId, ids }) => sensitive.seen(sessionId, ids),
     'sensitive.settings.get': ({ workspaceId }) => sensitive.settings(workspaceId),
@@ -1131,6 +1203,36 @@ export function createHost(config: HostConfig) {
     },
     'context.handoverNote': async ({ sessionId }) => ({ text: await sessions.ask(sessionId, HANDOVER_REQUEST, 10 * 60_000, 'fresh-start') }),
     'context.nearlyFull': ({ workspaceId }) => context.nearlyFull(workspaceId),
+    'quota.get': ({ sessionId }) => quota.get(sessionId),
+    'quota.agents': () => quota.agents(),
+    'quota.armed': () => quota.armed(),
+    'quota.arm': ({ sessionId, at, message, retries }) => {
+      quota.arm(sessionId, at, message, retries);
+      return { ok: true };
+    },
+    'quota.armAll': ({ agentId, at }) => ({ sessionIds: quota.armAll(agentId, at) }),
+    'quota.cancel': ({ sessionId }) => {
+      quota.cancel(sessionId);
+      return { ok: true };
+    },
+    'quota.resumeNow': async ({ sessionId, message }) => {
+      await quota.resumeNow(sessionId, message);
+      return { ok: true };
+    },
+    'quota.mark': ({ sessionId, kind, resetAt }) => {
+      quota.mark(sessionId, kind, resetAt);
+      return { ok: true };
+    },
+    'quota.dismiss': ({ sessionId }) => {
+      quota.dismiss(sessionId);
+      return { ok: true };
+    },
+    'quota.switchPreview': ({ sessionId }) => quota.switchPreview(sessionId),
+    'quota.settings.get': () => quotaSettings(),
+    'quota.settings.set': (value) => {
+      repos.settings.set('quota', value);
+      return quotaSettings();
+    },
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -1196,6 +1298,7 @@ export function createHost(config: HostConfig) {
     workflows,
     skills,
     integrate,
+    baseline,
     fences,
     catchUp,
     plans,
@@ -1218,6 +1321,7 @@ export function createHost(config: HostConfig) {
       await installer.dispose();
       loops.dispose();
       context.dispose();
+      quota.dispose();
       lessons.dispose();
       receipts.dispose();
       fences.dispose();
@@ -1227,6 +1331,7 @@ export function createHost(config: HostConfig) {
       await preview.dispose();
       await workflows.dispose();
       await integrate.dispose();
+      await baseline.dispose();
       await sessions.shutdown();
       db.close();
     },

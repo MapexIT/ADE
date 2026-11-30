@@ -45,9 +45,11 @@ codebase.
 | Connector | An MCP server plus a native panel: Shortcut, GitHub, GitHub Projects. |
 | Work item | A Shortcut story or a GitHub issue or project item. |
 | Problem | An error, warning or failed test ADE recognised in a command's output in a smart terminal (SM-18). |
+| Baseline | A run of a check at a session's base commit, used to tell new failures from old ones (RV-20). |
 | Turn receipt | ADE's comparison, made when a turn ends, of what the agent said with the commands it ran and the files Git says changed. |
 | Workspace rule | An allow or deny pattern that answers matching permission requests in a repository without asking. |
 | Rehearsal | A rule replayed over the repository's past permission requests to show what it would have answered. |
+| Usage limit | An agent's own report that its plan's allowance is used up until a reset time (SR-11). ADE reads it from what the agent printed; it never asks a usage service. |
 
 ## Session states
 
@@ -62,7 +64,7 @@ Interrupted -> Ready         (reopened at the last checkpoint)
 ```
 
 Review is not a state: the user can read the diff whenever the session is Ready. Cancelling a turn answers
-all its pending permission requests as cancelled and still takes a checkpoint.
+all its pending permission requests as cancelled and still takes a checkpoint. A usage limit is not a state either: the session is Ready, with a card that offers to wait or to switch agents (SR-11).
 
 ## Phases
 

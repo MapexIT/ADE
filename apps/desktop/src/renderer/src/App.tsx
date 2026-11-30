@@ -21,6 +21,7 @@ import { NewSessionDialog } from './components/NewSessionDialog.tsx';
 import { ContinueCliDialog } from './components/ContinueCliDialog.tsx';
 import { CompareDialog, HandOffDialog } from './components/ParallelDialogs.tsx';
 import { FreshStartDialog } from './components/session/FreshStartDialog.tsx';
+import { MarkQuotaDialog, SwitchAgentDialog } from './components/session/SwitchAgentDialog.tsx';
 import { RuleSuggestionDialog } from './components/RuleAdvice.tsx';
 import { LessonDialog } from './components/Lessons.tsx';
 import { SessionSearchDialog } from './components/HistoryTools.tsx';
@@ -187,6 +188,8 @@ export function App() {
       <SessionSearchDialog />
       <HandOffDialog />
       <FreshStartDialog />
+      <SwitchAgentDialog />
+      <MarkQuotaDialog />
       <CommandPalette />
       <HelpCenter />
       <InboxDialog />

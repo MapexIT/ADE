@@ -1,4 +1,4 @@
-import type { AgentInstallState, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
+import type { AgentInstallState, BaselineChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
   'session.event': SessionEvent;
@@ -15,8 +15,12 @@ export interface HostEvents {
   'plans.changed': PlanChanged;
   /** RV-19: a pull request was refreshed or acted on; the page reloads its board. */
   'pullRequests.changed': PrChanged;
+  /** RV-20: a base run started, moved on or finished; Review reloads the session's baseline. */
+  'baseline.changed': BaselineChanged;
   /** WA-13: an agent's usage report with a context window size, as it arrives (during a turn too). Host-internal. */
   'context.usage': { sessionId: string; turnId: string | null; used: number; size: number };
+  /** SR-11: a session's usage limit or armed resume changed. */
+  'quota.changed': { sessionId: string };
 }
 
 type Listener<T> = (payload: T) => void;

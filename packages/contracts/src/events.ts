@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { PermissionDecision, PermissionOption, SessionMode, SessionState, Usage } from './entities.ts';
+import { AgentId, PermissionDecision, PermissionOption, SessionMode, SessionState, Usage } from './entities.ts';
+import { QUOTA_LIMITS, QuotaCancelReason, QuotaConfidence, QuotaKind } from './quota.ts';
+import { BaselineProblem, BaselineStatus } from './baseline.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -128,8 +130,9 @@ export const ReasoningStepStatus = z.enum(['running', 'done', 'failed']);
  * `reject-note` is the note sent after "Reject with a note"; `after-undo` the first prompt after an undone turn.
  * `fence` is a message about the session's fence (CN-10), sent from the fence chip or a crossing card.
  * `fresh-start` is the brief that opens a new agent conversation after a fresh start (WA-13).
+ * `quota-resume` is the message an armed resume sends after a usage limit (SR-11); it is not a correction.
  */
-export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start']);
+export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start', 'quota-resume']);
 export type MessageOrigin = z.infer<typeof MessageOrigin>;
 
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative(), ts: z.string() };
@@ -368,6 +371,24 @@ export const SessionEvent = z.discriminatedUnion('type', [
   /** RV-18: the user marked these sensitive-change findings as seen. A finding whose lines change gets a new id. */
   z.object({ ...base, type: z.literal('sensitive.seen'), ids: z.array(z.string().min(1).max(80)).min(1).max(100) }),
   /**
+   * RV-20: a check ran at the session's base commit in a temporary worktree. Append-only; the newest with the same
+   * `baseCommit` and `commandKey` in the workspace wins, for every session from that commit.
+   */
+  z.object({
+    ...base,
+    type: z.literal('baseline.checked'),
+    configId: z.string(),
+    name: z.string().max(200),
+    baseCommit: z.string().max(64),
+    commandKey: z.string().max(500),
+    status: BaselineStatus,
+    exitCode: z.number().int().nullable(),
+    runId: z.string().nullable(),
+    problems: z.array(BaselineProblem).max(200),
+    cut: z.boolean(),
+    durationMs: z.number().int().nonnegative(),
+  }),
+  /**
    * WA-13: how full the agent's context window is, from its usage reports: at each turn end, and at most once per
    * 10% step within a turn. `turnId` is null for a report outside a turn.
    */
@@ -403,6 +424,34 @@ export const SessionEvent = z.discriminatedUnion('type', [
     briefChars: z.number().int().nonnegative(),
     sections: z.array(z.string().max(40)).max(20),
   }),
+  /**
+   * SR-11: a turn ended because the agent reported a usage limit, a rate limit, an overloaded service or no credit
+   * left (or the user marked it so). `quote` is the agent's sentence with secrets and email addresses masked.
+   */
+  z.object({
+    ...base,
+    type: z.literal('quota.reached'),
+    turnId: z.string().nullable(),
+    agentId: AgentId,
+    kind: QuotaKind,
+    resetAt: z.string().nullable(),
+    localAssumed: z.boolean().default(false),
+    quote: z.string().max(QUOTA_LIMITS.quote),
+    confidence: QuotaConfidence,
+  }),
+  /** SR-11: the user armed one resume for the limit `reachedSeq`; `retries` more tries if it fails again. */
+  z.object({
+    ...base,
+    type: z.literal('quota.resume_armed'),
+    reachedSeq: z.number().int().nonnegative(),
+    at: z.string(),
+    message: z.string().max(QUOTA_LIMITS.message),
+    retries: z.number().int().min(0).max(QUOTA_LIMITS.retries),
+  }),
+  /** SR-11: an armed resume went away without being sent, or the card was dismissed or handed off. */
+  z.object({ ...base, type: z.literal('quota.resume_cancelled'), reachedSeq: z.number().int().nonnegative(), reason: QuotaCancelReason }),
+  /** SR-11: the armed resume was sent as an ordinary prompt; `attempt` counts from 1. */
+  z.object({ ...base, type: z.literal('quota.resumed'), reachedSeq: z.number().int().nonnegative(), attempt: z.number().int().positive() }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;

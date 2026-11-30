@@ -130,8 +130,11 @@ Event mapping (ADE event types in `packages/contracts`): `user.message`, `turn.s
 `loop.dismissed` (WA-10, recorded by the host's loop watch), and `receipt.issued`, `receipt.checked` and
 `receipt.acknowledged` (RV-16, recorded by the host's receipt service), `sensitive.seen` (RV-18, the ids of
 sensitive-change findings the user marked as seen; findings themselves are computed on demand and never stored),
+`baseline.checked` (RV-20, one run of a check at the session's base commit: status, exit code, run id and up to 200
+recognised problems),
 and `context.measured`, `context.compacted`, `context.compaction_dismissed`, `context.warned` and
-`context.fresh_start` (WA-13, recorded by the host's context watch and the session service). Persist every event except raw chunks, which are coalesced into the completed
+`context.fresh_start` (WA-13, recorded by the host's context watch and the session service), and `quota.reached`, `quota.resume_armed`, `quota.resume_cancelled` and `quota.resumed`
+(SR-11, recorded by the host's quota watch). Persist every event except raw chunks, which are coalesced into the completed
 message before storage.
 
 Context gauge (WA-13): `AgentSession.onUsage` hands every ACP `usage_update` to the session service, which publishes
@@ -140,6 +143,20 @@ the ones with a window size on the host-internal bus topic `context.usage`; `tur
 `applyReport` from `packages/session-core/src/context.ts` and records what it finds; the renderer folds the same
 events into `SessionView.context`. `SessionService.freshStart` restarts the agent like Hand-off but with the same
 agent, then sends the brief the user confirmed as a `user.message` with the origin `fresh-start`.
+
+Usage limit (SR-11): when a prompt fails, `SessionService` stores the error's message and, since the ACP SDK keeps a
+JSON-RPC error's `data` only on `.data`, a "Details:" line with that data (secrets masked). `apps/desktop/src/host/quota-watch.ts`
+(shaped like the loop and context watches) reads, on each `turn.ended`, the turn's error notice, or for a normal end the
+agent's only top-level message when it is under 400 characters, and runs the pure `detectQuota` and `parseReset` from
+`packages/session-core/src/quota.ts` (wording patterns in the constant `QUOTA_PATTERNS` plus up to 10 from the `quota`
+setting). A finding is recorded as `quota.reached` on the next microtask. The watch keeps one timer per armed session on an
+injected clock, re-checked at least every 15 minutes; when it fires it compares the wall clock and sends nothing more than
+60 minutes late. At start-up it rebuilds limits and armed resumes from the newest events (`events_type` index, no table, no
+migration) and marks every armed time already past as `missed`. A resume is `SessionService.prompt` with the message
+origin `quota-resume`, which is not a correction (ED-05). Continue with another agent is `sessions.handOff` with a brief from
+WA-13's `briefParts` and `cutOffSection` (the cut-off turn's files from its start and end checkpoints); the agent-wide state
+(`quota.agents`) is the newest limit per agent whose reset lies ahead. The renderer folds the same events into
+`SessionView.quota`, and the card replaces the turn's error notice in the timeline.
 
 Agent process environment: an allow-list of variables (PATH, HOME or USERPROFILE, locale, proxy settings and
 the variables each agent documents), not the user's full environment.
@@ -310,6 +327,33 @@ the event log. The only thing written is the `sensitive.seen` event with the ids
 settings live under the settings key `sensitive.<workspaceId>`. Requests: `sensitive.list`, `sensitive.seen`,
 `sensitive.settings.get`, `sensitive.settings.set`, `sensitive.lookupPreview` and `sensitive.lookup` (the opt-in
 npm registry look-up, see `docs/DECISIONS.md`).
+
+## Baseline (RV-20)
+
+`apps/desktop/src/host/baseline.ts` (`BaselineService`) runs a session's checks (RV-10) at its base commit. It adds a
+detached worktree of that commit under `<userData>/baseline-tmp/<4 characters of the workspace id><8 of the commit>`
+with `git worktree add --detach`, copies the CN-02 copy list and runs the setup commands, then each run configuration
+at the same relative folder as `ChecksService`, through `runArgv` with the session's sandbox wrapper. Each run joins
+the run history with `sessionId: null` (as Integrate's combined checks do) and is recorded as one
+`baseline.checked` session event on the session that asked. One base run per workspace at a time (a queue; it does
+not count towards the PL-02 cap); 15 minutes per check, the workspace's own setup timeout for setup. A copy is kept
+for 30 minutes after its last use, at most two per workspace, and removed with `git worktree remove --force` falling
+back to a retried folder delete and `git worktree prune` (Windows file locks); `recover` empties the folder at
+start-up and `dispose` removes every copy. A cancelled run removes its copy and writes no event.
+
+There is no table and no migration: the cache is the events. The newest `baseline.checked` in the workspace with the
+same `baseCommit` and `commandKey` (`commandKey` of SM-18 over the command, plus the folder when it is not the root)
+is the base result for every session from that commit, whatever its agent; read with `EventRepo.forWorkspace`
+through the `events_type` index. The session's own side is its latest run of the check (ChecksService's result, a
+failing "Run again here", or the run history), whose stored output (the last 200,000 characters) is parsed again.
+The pure part is `packages/session-core/src/baseline.ts`: `baselineProblems` (SM-18 `extractProblems` with each
+worktree's own root as the `PathContext`, so paths compare as relative), `compare` and `verdict` (multiset by SM-18
+fingerprint; added files always new; cut output lists nothing as fixed), `findPriorFailureClaims` and
+`priorFailureClaims` (the closing statement of each turn through RV-16's evidence fold), `claimResults`,
+`newFailuresPrompt` and the words. `ChecksService.onResults` is fanned out by the composition root to the receipts
+and to the baseline (for the per-workspace "Check the base whenever a check fails" setting, key
+`baseline.<workspaceId>`). Requests: `baseline.get`, `baseline.run`, `baseline.cancel`, `baseline.rerunHere`,
+`baseline.prompt`, `baseline.settings.get`, `baseline.settings.set`; topic `baseline.changed`.
 ## 13. Plans (PL-08)
 
 A plan is a YAML file in the checkout's `.ade/plans/`, validated by the zod schema `PlanFile` in
