@@ -195,8 +195,9 @@ export function RunScreen() {
             <EmptyState icon={<Play className="size-5" />} title="Nothing running" body="Pick a configuration and a worktree, then run it; or run a file from the editor, or a snippet in the scratchpad. Every run is kept in the history." />
           )}
         </main>
-        <aside aria-label="Run history" className="flex w-96 flex-col gap-3 overflow-auto border-l border-line bg-surface p-3">
+        <aside aria-label="Runs and configurations" className="flex w-96 flex-col gap-3 overflow-auto border-l border-line bg-surface p-3">
           {shown ? <TestResultsPanel run={shown} /> : null}
+          <section aria-label="Run history" className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <SectionLabel>History</SectionLabel>
             {comparing.length ? (
@@ -247,6 +248,7 @@ export function RunScreen() {
               </div>
             </div>
           ))}
+          </section>
           <SectionLabel className="mt-2">Configurations</SectionLabel>
           {configs.length === 0 ? <p className="m-0 text-[13px] text-ink-muted">No configurations yet.</p> : null}
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Configurations">

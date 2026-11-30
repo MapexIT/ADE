@@ -19,7 +19,7 @@ test('M7-T05: scratchpad snippet; an environment set with a masked secret; two r
   // CR-02: the output shows at once, and the waiting line goes once the program prints.
   await expect(page.getByRole('tab', { name: /^Output/ })).toHaveAttribute('aria-selected', 'true', { timeout: 1000 });
   await expect(page.getByTestId('run-starting')).toHaveCount(0, { timeout: 20_000 });
-  const runs = page.getByRole('complementary', { name: 'Run history' });
+  const runs = page.getByRole('region', { name: 'Run history' });
   await expect(runs.getByText(/snippet\.mjs/)).toBeVisible({ timeout: 20_000 });
   await expect(runs.getByText('Passed').first()).toBeVisible();
 
@@ -49,11 +49,11 @@ test('M7-T05: scratchpad snippet; an environment set with a masked secret; two r
   await page.getByLabel('Environment', { exact: true }).selectOption({ label: 'Local' });
   for (let i = 0; i < 2; i++) {
     await page.getByRole('button', { name: 'Run the configuration' }).click();
-    await expect(page.getByRole('complementary', { name: 'Run history' }).getByText('node -e console.log(process.env.GREETING,process.env.TOKEN)')).toHaveCount(i + 1, { timeout: 20_000 });
+    await expect(page.getByRole('region', { name: 'Run history' }).getByText('node -e console.log(process.env.GREETING,process.env.TOKEN)')).toHaveCount(i + 1, { timeout: 20_000 });
   }
 
   // CR-09: compare the two runs; the secret is masked in what was stored.
-  const history = page.getByRole('complementary', { name: 'Run history' });
+  const history = page.getByRole('region', { name: 'Run history' });
   await history.getByRole('checkbox', { name: 'Compare' }).nth(0).check();
   await history.getByRole('checkbox', { name: 'Compare' }).nth(1).check();
   const compare = page.getByRole('dialog', { name: 'Compare runs' });
@@ -79,7 +79,7 @@ test('M7-T05: scratchpad snippet; an environment set with a masked secret; two r
   const again = await launch(data);
   await expect(again.page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
   await again.page.keyboard.press('Control+6');
-  const left = again.page.getByRole('complementary', { name: 'Run history' });
+  const left = again.page.getByRole('region', { name: 'Run history' });
   await expect(left.getByText('node -e console.log(process.env.GREETING,process.env.TOKEN)')).toHaveCount(2);
   await expect(left.getByText(/snippet\.mjs/)).toHaveCount(0);
   await left.getByRole('button', { name: 'Clear history' }).click();
