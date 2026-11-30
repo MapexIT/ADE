@@ -28,6 +28,7 @@ import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
 import { SensitiveInputs, SensitiveLookupPreview, SensitiveLookupResult, SensitiveSettings, SensitiveView } from './sensitive.ts';
 import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
 import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
+import { AgentQuota, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -187,7 +188,7 @@ export const NeedsYouItem = z.object({
   /** The session the item belongs to; for workflow items, the run's latest session or an empty string. */
   sessionId: z.string(),
   sessionTitle: z.string(),
-  kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed']),
+  kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed', 'quota']),
   /** AP-07: set for pull requests waiting on the user's review (`sessionId` is then empty). */
   url: z.string().url().optional(),
   /** AP-08: for `reviewed` items, the pull request and its latest review; a newer review brings a dismissed one back. */
@@ -1115,6 +1116,18 @@ export const hostApi = defineApi({
   'context.dismissCompaction': method(ContextInputs.dismissCompaction, Ok),
   'context.handoverNote': method(ContextInputs.handoverNote, z.object({ text: z.string() })),
   'context.nearlyFull': method(ContextInputs.nearlyFull, z.array(ContextFill).max(500)),
+  /** SR-11: usage limits the agents printed, the armed resumes, and the brief for continuing with another agent. */
+  'quota.get': method(QuotaInputs.get, QuotaSessionView),
+  'quota.agents': method(QuotaInputs.agents, z.array(AgentQuota).max(20)),
+  'quota.arm': method(QuotaInputs.arm, Ok),
+  'quota.armAll': method(QuotaInputs.armAll, z.object({ sessionIds: z.array(z.string()).max(500) })),
+  'quota.cancel': method(QuotaInputs.cancel, Ok),
+  'quota.resumeNow': method(QuotaInputs.resumeNow, Ok),
+  'quota.mark': method(QuotaInputs.mark, Ok),
+  'quota.dismiss': method(QuotaInputs.dismiss, Ok),
+  'quota.switchPreview': method(QuotaInputs.switchPreview, SwitchPreview),
+  'quota.settings.get': method(QuotaInputs.settingsGet, QuotaSettings),
+  'quota.settings.set': method(QuotaInputs.settingsSet, QuotaSettings),
 });
 export type HostApi = typeof hostApi;
 
@@ -1131,6 +1144,8 @@ export const hostTopics = defineTopics({
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,
   'plans.changed': PlanChanged,
+  /** SR-11: a session's limit or armed resume changed; agent-wide state may have too. */
+  'quota.changed': QuotaChanged,
 });
 export type HostTopics = typeof hostTopics;
 
