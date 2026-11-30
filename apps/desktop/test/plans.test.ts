@@ -31,10 +31,11 @@ beforeEach(async () => {
   workspaceId = (await host.handlers['workspace.open']({ path: repo })).id;
 });
 
+// Disposing kills every agent process still running; Windows runners can be slow at that.
 afterEach(async () => {
   await host.dispose();
   removeTemp(root);
-});
+}, 60_000);
 
 function waitFor<T>(check: () => T | undefined | null | false, timeoutMs = 20_000): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -208,7 +209,8 @@ describe('PL-08 plans with the fake agent and real Git', () => {
     const view = await waitView('checkout.yaml', (v) => stateOf(v, 'T1') === 'working' && stateOf(v, 'T2') === 'working');
     expect(stateOf(view, 'T3')).toBe('queued');
     expect(view.counts).toMatchObject({ total: 3, working: 2, queued: 1 });
-    for (const s of started) await Promise.resolve(host.handlers['sessions.cancel']({ sessionId: s.sessionId })).catch(() => undefined);
+    // The queued one first, so cancelling another does not let it start a new hanging agent.
+    for (const s of [...started].reverse()) await Promise.resolve(host.handlers['sessions.cancel']({ sessionId: s.sessionId })).catch(() => undefined);
   });
 
   it('evidence: a named check passes after the change and goes out of date after another change', async () => {

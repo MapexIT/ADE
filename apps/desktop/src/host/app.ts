@@ -355,7 +355,10 @@ export function createHost(config: HostConfig) {
     setEnabled: (on) => repos.settings.set('telegram.enabled', on),
     onStatus: (status) => bus.emit('telegram.status', status),
   });
+  let disposed = false;
   bus.on('notify', ({ sessionId, title, body }) => {
+    // A watch can still report while the host shuts down, after the database is closed.
+    if (disposed) return;
     const session = repos.sessions.get(sessionId);
     const ws = session ? repos.workspaces.get(session.workspaceId) : null;
     void telegram.notify(title, [body, ws ? `Workspace: ${ws.name}` : ''].filter(Boolean).join('\n'));
@@ -1167,6 +1170,7 @@ export function createHost(config: HostConfig) {
       previewDriver = driver;
     },
     async dispose() {
+      disposed = true;
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
       reviewRequests.dispose();
