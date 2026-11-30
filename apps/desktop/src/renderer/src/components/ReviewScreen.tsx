@@ -17,6 +17,8 @@ import { useReceipts } from '../lib/receipts.ts';
 import { ReviewBadge, useReviewProgress } from './ReviewProgress.tsx';
 import { PromptsList, TraceCard } from './ReviewTrace.tsx';
 import { commentPrefill, gutterLabel, indexTrace, sameOrigin, traceLabel } from '../lib/trace.ts';
+import { SensitiveMark, SensitiveSection, useSensitive } from './ReviewSensitive.tsx';
+import { isOpen, sensitiveLandWarning, weightLabel } from '../lib/sensitive.ts';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -44,6 +46,13 @@ export function ReviewScreen() {
   // RV-15: review state across all turns, reloaded with the changes list.
   const { progress, setProgress } = useReviewProgress(sessionId, changes);
   const { open: receiptOpen } = useReceipts(sessionId);
+  // RV-18: sensitive changes across all turns, reloaded with the changes list.
+  const { view: sensitive, setView: setSensitive } = useSensitive(sessionId, changes);
+  const flagged = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const f of sensitive?.findings ?? []) if (isOpen(f)) out.set(f.path, (out.get(f.path) ?? 0) + 1);
+    return out;
+  }, [sensitive]);
   const reviewStates: ReviewStates = useMemo(() => new Map((progress?.files ?? []).map((f) => [f.path, f.state])), [progress]);
   const loadPr = useCallback(() => {
     if (!sessionId) return;
@@ -105,8 +114,15 @@ export function ReviewScreen() {
     };
   }, [sessionLive, markActive, goToNextUnreviewed]);
 
+  // New files start ticked; a file the user left out stays out while the list refreshes (RV-18 Leave out of landing).
+  const knownPaths = useRef<Set<string>>(new Set());
   useEffect(() => {
-    setSelected(new Set(changes.map((c) => c.path)));
+    knownPaths.current = new Set();
+  }, [session?.id]);
+  useEffect(() => {
+    const known = knownPaths.current;
+    setSelected((prev) => new Set(changes.map((c) => c.path).filter((p) => prev.has(p) || !known.has(p))));
+    knownPaths.current = new Set(changes.map((c) => c.path));
     setActive((a) => (a && changes.some((c) => c.path === a) ? a : (changes[0]?.path ?? null)));
   }, [changes]);
 
@@ -203,6 +219,20 @@ export function ReviewScreen() {
     };
   }, [traceIndex, tracedOrigin, mounted, diff]);
 
+  // RV-18: lines with a sensitive change get a mark in the margin of the full diff.
+  useEffect(() => {
+    const ed = editorRef.current;
+    if (!ed || !active || !traceable || !sensitive) return;
+    const decorations: Monaco.editor.IModelDeltaDecoration[] = sensitive.findings
+      .filter((f) => f.path === active && f.line !== null)
+      .map((f) => ({
+        range: { startLineNumber: f.line!, startColumn: 1, endLineNumber: f.line!, endColumn: 1 },
+        options: { isWholeLine: true, linesDecorationsClassName: 'ade-sensitive-bar', glyphMarginHoverMessage: { value: `${weightLabel(f.weight)}: ${f.title}` }, hoverMessage: { value: `${weightLabel(f.weight)}: ${f.title}` } },
+      }));
+    const collection = ed.getModifiedEditor().createDecorationsCollection(decorations);
+    return () => collection.clear();
+  }, [sensitive, active, traceable, mounted, diff]);
+
   // RV-17: a hunk picked in the Prompts list opens its file at the line.
   useEffect(() => {
     const r = reveal.current;
@@ -220,7 +250,7 @@ export function ReviewScreen() {
   const busy = isLive(session.state);
   const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
-  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen)].filter(Boolean).join(' ');
+  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files)].filter(Boolean).join(' ');
   const withWarning = (body: string) => (warning ? `${body} ${warning}` : body);
 
   const traceAtCursor = () => {
@@ -291,7 +321,26 @@ export function ReviewScreen() {
         <EmptyState icon={<Archive className="size-5" />} title={`This session has ${session.state === 'landed' ? 'landed' : 'been discarded'}`} body="Its worktree is gone. The audit log records what landed and who decided." />
       ) : (
         <div className="flex min-h-0 flex-1 flex-wrap">
-          <aside aria-label="Changed files" className="flex min-h-0 w-72 flex-col gap-2 overflow-auto border-r border-line bg-surface p-3">
+          <aside aria-label="Changed files" className={cx('flex min-h-0 flex-col gap-2 overflow-auto border-r border-line bg-surface p-3', sensitive?.findings.length ? 'w-80' : 'w-72')}>
+            <SensitiveSection
+              session={session}
+              view={sensitive}
+              onView={setSensitive}
+              selected={selected}
+              onOpen={(path, line) => {
+                reveal.current = { path, line: line ?? 1, side: 'new' };
+                if (path === active && diff?.path === path) setDiff({ ...diff });
+                setActive(path);
+              }}
+              onLeaveOut={(path) => {
+                setSelected((cur) => {
+                  const next = new Set(cur);
+                  next.delete(path);
+                  return next;
+                });
+                useStore.getState().toast(`${path} is left out of landing.`);
+              }}
+            />
             <SectionLabel>
               {changes.length} files · {changes.filter((c) => reviewStates.get(c.path) === 'reviewed').length} reviewed · computed from Git
             </SectionLabel>
@@ -341,6 +390,7 @@ export function ReviewScreen() {
                   <span className="text-danger">-{c.deletions}</span>
                   <Badge>{c.status}</Badge>
                   <ReviewBadge state={reviewStates.get(c.path)} />
+                  <SensitiveMark count={flagged.get(c.path) ?? 0} />
                   <Badge tone={c.editedByUser ? 'accent' : 'neutral'}>{c.editedByUser ? 'You edited' : 'Agent'}</Badge>
                   {risk.get(c.path) ? (
                     <Badge tone={RISK_TONE[risk.get(c.path)!.risk]} title={risk.get(c.path)!.reason}>

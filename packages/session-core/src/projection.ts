@@ -509,6 +509,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     }
     case 'fence.set':
+    case 'sensitive.seen':
     case 'agent.features':
     case 'background.task':
     case 'checkpoint.created':

@@ -365,6 +365,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     stoppedBy: z.enum(['agent', 'user']).nullable(),
     outputPath: z.string().max(1000).nullable(),
   }),
+  /** RV-18: the user marked these sensitive-change findings as seen. A finding whose lines change gets a new id. */
+  z.object({ ...base, type: z.literal('sensitive.seen'), ids: z.array(z.string().min(1).max(80)).min(1).max(100) }),
   /**
    * WA-13: how full the agent's context window is, from its usage reports: at each turn end, and at most once per
    * 10% step within a turn. `turnId` is null for a report outside a turn.

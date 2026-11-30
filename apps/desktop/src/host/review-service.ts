@@ -139,16 +139,18 @@ export class ReviewService {
     } catch {
       receiptWarnings = [];
     }
-    if (s.inPlace) return this.keepInPlace(s, mode, files, unreviewed, receiptWarnings);
+    // RV-18 (AC): sensitive changes in the landed files not marked as seen. Never allowed to fail a landing.
+    const sensitive = (await this.sensitiveWarnings?.(sessionId, files).catch(() => [] as string[])) ?? [];
+    if (s.inPlace) return this.keepInPlace(s, mode, files, unreviewed, receiptWarnings, sensitive);
     const workspace = this.repos.workspaces.get(s.workspaceId)!;
     const from = base ?? s.baseCommit;
     if (mode === 'apply') {
       const head = await snapshot(s.worktreePath, null, 'ADE land');
       const how = await applyToCheckout(s.worktreePath, workspace.rootPath, from, head, files);
-      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings }, 'apply');
+      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings, sensitive }, 'apply');
     } else {
       const { commit } = await this.commitForLanding(sessionId, files, message, base);
-      await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings }, 'commit');
+      await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive }, 'commit');
     }
   }
 
@@ -170,6 +172,9 @@ export class ReviewService {
   /** RV-16: the session's open receipt items, one line each, for the land audit entry. Set by the composition root. */
   receiptWarnings: ((sessionId: string) => string[]) | null = null;
 
+  /** RV-18: unseen sensitive changes in the landed files, one line each, for the land audit entry. Set by the composition root. */
+  sensitiveWarnings: ((sessionId: string, files: string[]) => Promise<string[]>) | null = null;
+
   /** Records a land in the audit log and the timeline, then ends the session. */
   async recordLanding(sessionId: string, mode: 'apply' | 'commit', files: string[], detail: Record<string, unknown>, action: string): Promise<void> {
     const s = this.repos.sessions.require(sessionId);
@@ -190,6 +195,7 @@ export class ReviewService {
     files: string[],
     unreviewed: string[],
     receiptWarnings: string[],
+    sensitive: string[],
   ): Promise<void> {
     if (mode === 'commit') {
       throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are. Choose "Keep changes" and commit them yourself.');
@@ -200,7 +206,7 @@ export class ReviewService {
     const reverted = changed.filter((f) => !keep.has(f));
     await restoreFiles(s.worktreePath, s.baseCommit, reverted);
     await this.dropSessionRefs(s);
-    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId: s.id, actor: 'user', action: 'session.land.keep', detail: { files, reverted, unreviewed, receiptWarnings, agent: s.agentId } });
+    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId: s.id, actor: 'user', action: 'session.land.keep', detail: { files, reverted, unreviewed, receiptWarnings, sensitive, agent: s.agentId } });
     this.sessions.record(s.id, { type: 'session.landed', mode: 'apply', files });
     await this.sessions.finish(s.id, 'land');
     await this.onLanded?.(s, 'keep', { files }).catch(() => undefined);

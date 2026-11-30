@@ -59,6 +59,19 @@ export class TraceService {
     return { path, binary: false, lines: t.origins.slice(0, MAX_LINES) };
   }
 
+  /** RV-18: the traces of several files from one checkpoint chain, for findings that need their line's turn. */
+  async traceMany(sessionId: string, paths: readonly string[]): Promise<Map<string, TraceFile>> {
+    const ctx = await this.context(sessionId);
+    const out = new Map<string, TraceFile>();
+    for (const path of new Set(paths)) {
+      const change = ctx.changes.find((c) => c.path === path);
+      if (!change) continue;
+      const t = await this.traceOne(ctx, change);
+      out.set(path, t.binary ? { path, binary: true, lines: [] } : { path, binary: false, lines: t.origins.slice(0, MAX_LINES) });
+    }
+    return out;
+  }
+
   async changesByPrompt(sessionId: string): Promise<ChangesByPrompt> {
     const ctx = await this.context(sessionId);
     const traced: Traced[] = [];

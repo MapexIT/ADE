@@ -127,9 +127,10 @@ Event mapping (ADE event types in `packages/contracts`): `user.message`, `turn.s
 `permission.requested`, `permission.decided`, `commands.available`, `mode.changed`, `checkpoint.created`,
 `session.state_changed`, `session.landed`, `session.discarded`, `run.finished`, and ADE's own `loop.detected` and
 `loop.dismissed` (WA-10, recorded by the host's loop watch), and `receipt.issued`, `receipt.checked` and
-`receipt.acknowledged` (RV-16, recorded by the host's receipt service), and `context.measured`, `context.compacted`,
-`context.compaction_dismissed`, `context.warned` and `context.fresh_start` (WA-13, recorded by the host's context
-watch and the session service). Persist every event except raw chunks, which are coalesced into the completed
+`receipt.acknowledged` (RV-16, recorded by the host's receipt service), `sensitive.seen` (RV-18, the ids of
+sensitive-change findings the user marked as seen; findings themselves are computed on demand and never stored),
+and `context.measured`, `context.compacted`, `context.compaction_dismissed`, `context.warned` and
+`context.fresh_start` (WA-13, recorded by the host's context watch and the session service). Persist every event except raw chunks, which are coalesced into the completed
 message before storage.
 
 Context gauge (WA-13): `AgentSession.onUsage` hands every ACP `usage_update` to the session service, which publishes
@@ -298,6 +299,16 @@ configuration ids that differ per machine), detected run configurations (detecte
 skills (already files in the repository or the agent's skills folder), sessions, transcripts, history, receipts,
 fences (session data), connector settings and tokens, and personal preferences in Settings.
 
+## Sensitive changes (RV-18)
+
+Computed on demand, like Trace (RV-17), and never stored: `apps/desktop/src/host/sensitive.ts` reads the session's
+diff from Git (`changedEntries`, `blobSizes`, `treePaths`, `presentInCommit` and `tracksFileMode` in
+`packages/git`), hands each changed file to the pure detectors in `packages/session-core/src/sensitive/` (one per
+category behind the `Detector` interface), and adds the turn from Trace and the mention, route and seen state from
+the event log. The only thing written is the `sensitive.seen` event with the ids the user marked; per-workspace
+settings live under the settings key `sensitive.<workspaceId>`. Requests: `sensitive.list`, `sensitive.seen`,
+`sensitive.settings.get`, `sensitive.settings.set`, `sensitive.lookupPreview` and `sensitive.lookup` (the opt-in
+npm registry look-up, see `docs/DECISIONS.md`).
 ## 13. Plans (PL-08)
 
 A plan is a YAML file in the checkout's `.ade/plans/`, validated by the zod schema `PlanFile` in

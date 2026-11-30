@@ -8,6 +8,7 @@ import { migrate, openDatabase } from './db.ts';
 import { Repositories } from './repositories.ts';
 import { ReviewService } from './review-service.ts';
 import { TraceService } from './trace.ts';
+import { SensitiveService } from './sensitive.ts';
 import { AgentInstaller } from './agent-install.ts';
 import { AgentService, detectRunConfigs, FileService, WorkspaceService } from './services.ts';
 import { SessionService, type HostPaths } from './session-service.ts';
@@ -217,6 +218,15 @@ export function createHost(config: HostConfig) {
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
   checks.onResults = (sessionId, results) => void receipts.onChecks(sessionId, results).catch(() => undefined);
   review.receiptWarnings = (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`);
+  // RV-18: sensitive changes, from Git and stored events; only the ids the user marks as seen are stored.
+  const sensitive = new SensitiveService({
+    repos,
+    trace: (sessionId, paths) => trace.traceMany(sessionId, paths),
+    record: (sessionId, event) => sessions.record(sessionId, event),
+    resolveCommand,
+    caseInsensitive: process.platform === 'win32',
+  });
+  review.sensitiveWarnings = (sessionId, files) => sensitive.landWarnings(sessionId, files);
   const runnerLog = (sessionId: string) => join(config.userData, 'runner', `${sessionId}.jsonl`);
   mkdirSync(join(config.userData, 'runner'), { recursive: true });
   /** CR-08: runs the agent made through the runner tool join the run history after each turn. */
@@ -483,7 +493,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       repos.settings.set(key, value);
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
@@ -1028,6 +1038,12 @@ export function createHost(config: HostConfig) {
     'fence.suggest': ({ sessionId }) => fences.suggest(sessionId),
     'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
     'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
+    'sensitive.list': ({ sessionId }) => sensitive.list(sessionId),
+    'sensitive.seen': ({ sessionId, ids }) => sensitive.seen(sessionId, ids),
+    'sensitive.settings.get': ({ workspaceId }) => sensitive.settings(workspaceId),
+    'sensitive.settings.set': ({ workspaceId, settings }) => sensitive.saveSettings(workspaceId, settings),
+    'sensitive.lookupPreview': ({ sessionId, name }) => sensitive.lookupPreview(sessionId, name),
+    'sensitive.lookup': ({ sessionId, name }) => sensitive.lookup(sessionId, name),
     'scorecard.get': ({ workspaceId, days }) => scorecard.get(workspaceId, days),
     'catchUp.list': ({ workspaceId }) => catchUp.list(workspaceId),
     'catchUp.seen': ({ sessionId, seq }) => {
