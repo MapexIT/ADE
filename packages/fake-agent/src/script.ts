@@ -25,10 +25,18 @@
  *   endagent <result>               the innermost sub-agent finishes with this report
  *   failagent <error>               the innermost sub-agent fails with this error
  *   cmd <command>                   report an execute tool call that fails with exit 1, without running anything
+ *   bg <id> | <exit code or running> | <ms> | <command> | <output lines, \n between>
+ *                                   start a background shell command: its output file gets the lines over <ms>,
+ *                                   then (with an exit code) Claude Code's task notification goes to the transcript
+ *   taskstop <id>                   stop a background command with a TaskStop tool call
  *
  * Sub-agents are reported the way `@agentclientprotocol/claude-agent-acp` reports them to a client without native
  * sub-agent sessions: an Agent tool call (`_meta.claudeCode.toolName`), and every update made inside it stamped with
- * `_meta.claudeCode.parentToolUseId`.
+ * `_meta.claudeCode.parentToolUseId`. Background commands are reported the way that adapter reports them to a
+ * client without JetBrains AIR's `asyncTasks`: a Bash call with `run_in_background`, a result naming the output file,
+ * and the PostToolUse `toolResponse.backgroundTaskId`. Their end never goes over ACP; like Claude Code, the fake agent
+ * writes a task notification to `<claudeConfigDir>/projects/<cwd folder>/<session id>.jsonl`, and only when a
+ * `claudeConfigDir` is given (tests point it at a temp folder, never the real one).
  */
 export type Step =
   | { op: 'say'; text: string }
@@ -62,7 +70,10 @@ export type Step =
   | { op: 'agent'; agentType: string; description: string; prompt: string }
   | { op: 'endagent'; result: string }
   | { op: 'failagent'; error: string }
-  | { op: 'cmd'; command: string };
+  | { op: 'cmd'; command: string }
+  /** WA-12: background shell commands. `exitCode` null keeps it running. */
+  | { op: 'bg'; id: string; exitCode: number | null; ms: number; command: string; lines: string[] }
+  | { op: 'taskstop'; id: string };
 
 export const SCENARIOS: Record<string, string> = {
   message: 'say Hello from the fake agent.',
@@ -89,6 +100,14 @@ export const SCENARIOS: Record<string, string> = {
     'cmd pnpm test auth',
     'failagent The test runner could not start: no test script.',
     'say All sub-agents reported back.',
+  ].join('\n'),
+  /** WA-12: three background shell commands: one finishes, one fails, one keeps running. */
+  background: [
+    'say Starting the checks in the background.',
+    'bg bt1 | 0 | 1500 | pnpm test | Running 12 tests\\n✓ auth (4)\\n✓ api (8)\\nTests 12 passed',
+    'bg bl1 | 1 | 2500 | pnpm lint | Linting 40 files\\nsrc/auth.ts:3:1 error no-unused-vars\\n1 problem',
+    'bg bd1 | running | 1000 | pnpm dev --port 5199 | Starting the dev server\\nReady on http://localhost:5199',
+    'say The tests, the lint and the dev server run in the background.',
   ].join('\n'),
 };
 
@@ -183,6 +202,15 @@ export function parseScript(text: string): Step[] {
         break;
       case 'cmd':
         if (arg) steps.push({ op: 'cmd', command: arg });
+        break;
+      case 'bg': {
+        const [id = '', exit = 'running', ms = '0', command = '', ...lines] = arg.split('|').map((s) => s.trim());
+        const code = Number(exit);
+        if (id && command) steps.push({ op: 'bg', id, exitCode: exit === 'running' || !Number.isInteger(code) ? null : code, ms: Number(ms) || 0, command, lines: lines.join(' | ').split('\\n').filter(Boolean) });
+        break;
+      }
+      case 'taskstop':
+        if (arg) steps.push({ op: 'taskstop', id: arg });
         break;
       case 'run': {
         // Double quotes group an argument that contains spaces (a path such as C:\Program Files\...).

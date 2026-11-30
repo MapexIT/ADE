@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   agent,
@@ -28,6 +29,8 @@ interface FakeSession {
   meta: unknown;
   /** WA-12: the tool call ids of the sub-agents running now, innermost last. */
   agents: string[];
+  /** WA-12: background commands by task id: their tool call, command and timers. */
+  background: Map<string, { toolCallId: string; command: string; timers: ReturnType<typeof setTimeout>[] }>;
 }
 
 const agentMeta = { claudeCode: { toolName: 'Agent' } };
@@ -53,6 +56,8 @@ export interface FakeAgentOptions {
   stateDir?: string;
   /** Delay between streamed chunks, in milliseconds. */
   chunkDelayMs?: number;
+  /** WA-12: where to write Claude Code style transcripts with task notifications. Nothing is written without it. */
+  claudeConfigDir?: string;
 }
 
 const promptText = (blocks: ContentBlock[]) =>
@@ -111,6 +116,16 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       await send(client, s, { sessionUpdate: kind, messageId, content: { type: 'text', text: part } });
       if (chunkDelay) await sleep(s, chunkDelay);
     }
+  }
+
+  /** WA-12: what Claude Code writes to its transcript when a background task ends. */
+  function notifyTask(s: FakeSession, taskId: string, toolCallId: string, output: string, status: 'completed' | 'failed', summary: string) {
+    if (!options.claudeConfigDir) return;
+    const file = join(options.claudeConfigDir, 'projects', s.cwd.replace(/[^A-Za-z0-9]/g, '-'), `${s.id}.jsonl`);
+    mkdirSync(dirname(file), { recursive: true });
+    const body = `<task-id>${taskId}</task-id><tool-use-id>${toolCallId}</tool-use-id><output-file>${output}</output-file><status>${status}</status><summary>${summary}</summary>`;
+    const record = { type: 'user', isMeta: true, origin: { kind: 'task-notification', producer: 'session-task' }, uuid: randomUUID(), timestamp: new Date().toISOString(), sessionId: s.id, message: { role: 'user', content: `<task-notification>${body}</task-notification>` } };
+    appendFileSync(file, `${JSON.stringify(record)}\n`);
   }
 
   async function run(client: AgentContext, s: FakeSession, steps: Step[]): Promise<StopReason> {
@@ -310,6 +325,46 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
           await send(client, s, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: `$ ${step.command}\nexit 1` } }] });
           break;
         }
+        case 'bg': {
+          const toolCallId = `toolu_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
+          const bash = { claudeCode: { toolName: 'Bash' } };
+          await send(client, s, { sessionUpdate: 'tool_call', _meta: bash, toolCallId, title: step.command, kind: 'execute', status: 'pending', rawInput: { command: step.command, run_in_background: true } });
+          const output = join(tmpdir(), 'ade-fake-agent', s.id, 'tasks', `${step.id}.output`);
+          mkdirSync(dirname(output), { recursive: true });
+          writeFileSync(output, '');
+          const text = `Command running in background with ID: ${step.id}. Output is being written to: ${output} You will be notified when it completes — do not poll that file or sleep while waiting.`;
+          await send(client, s, { sessionUpdate: 'tool_call_update', _meta: bash, toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: '```console\n' + text + '\n```' } }] });
+          await send(client, s, {
+            sessionUpdate: 'tool_call_update',
+            _meta: { claudeCode: { toolName: 'Bash', toolResponse: { stdout: '', stderr: '', interrupted: false, isImage: false, noOutputExpected: false, backgroundTaskId: step.id } } },
+            toolCallId,
+          });
+          // The command runs on after the call returned: its lines arrive over `ms`, then it ends (or never does).
+          const timers: ReturnType<typeof setTimeout>[] = [];
+          const every = step.lines.length ? step.ms / (step.lines.length + 1) : step.ms;
+          step.lines.forEach((l, i) => timers.push(setTimeout(() => appendFileSync(output, `${l}\n`), every * (i + 1))));
+          if (step.exitCode !== null) {
+            const code = step.exitCode;
+            timers.push(setTimeout(() => notifyTask(s, step.id, toolCallId, output, code === 0 ? 'completed' : 'failed', `Background command "${step.command}" ${code === 0 ? `completed (exit code ${code})` : `failed with exit code ${code}`}`), step.ms));
+          }
+          for (const t of timers) t.unref?.();
+          s.background.set(step.id, { toolCallId, command: step.command, timers });
+          break;
+        }
+        case 'taskstop': {
+          const task = s.background.get(step.id);
+          for (const t of task?.timers ?? []) clearTimeout(t);
+          const toolCallId = `toolu_${randomUUID().replace(/-/g, '').slice(0, 20)}`;
+          await send(client, s, { sessionUpdate: 'tool_call', _meta: { claudeCode: { toolName: 'TaskStop' } }, toolCallId, title: 'TaskStop', kind: 'other', status: 'pending', rawInput: { task_id: step.id } });
+          const message = `Successfully stopped task: ${step.id} (${task?.command ?? ''})`;
+          await send(client, s, { sessionUpdate: 'tool_call_update', _meta: { claudeCode: { toolName: 'TaskStop' } }, toolCallId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: message } }] });
+          await send(client, s, {
+            sessionUpdate: 'tool_call_update',
+            _meta: { claudeCode: { toolName: 'TaskStop', toolResponse: { message, task_id: step.id, task_type: 'local_bash', command: task?.command ?? '' } } },
+            toolCallId,
+          });
+          break;
+        }
         case 'mode':
           s.modeId = step.id;
           await send(client, s, { sessionUpdate: 'current_mode_update', currentModeId: step.id });
@@ -335,7 +390,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     }))
     .onRequest('authenticate', () => ({}))
     .onRequest('session/new', async ({ params, client }) => {
-      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [] };
+      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [], background: new Map() };
       sessions.set(s.id, s);
       setTimeout(() => {
         void client.notify('session/update', {
@@ -349,7 +404,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const p = transcriptPath(params.sessionId);
       if (!p || !existsSync(p)) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
       const saved = JSON.parse(readFileSync(p, 'utf8')) as { cwd: string; modeId: string; history: SessionUpdate[] };
-      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [] };
+      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [], background: new Map() };
       sessions.set(s.id, s);
       for (const update of saved.history) await send(client, s, update);
       return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };

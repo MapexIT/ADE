@@ -816,6 +816,21 @@ export const hostApi = defineApi({
       z.object({ status: z.literal('none'), reason: z.string() }),
     ]),
   ),
+  /**
+   * WA-12: the end of a background task's output file. The host finds the path itself, from what the agent reported
+   * for that task (session events, or the Claude Code transcript for `cwd`), and reads it only under the OS temp
+   * folder or the worktree. The text is redacted.
+   */
+  'background.output': method(
+    z.discriminatedUnion('source', [
+      z.object({ source: z.literal('session'), sessionId: Id, toolCallId: z.string().min(1).max(200) }),
+      z.object({ source: z.literal('cli'), cwd: AbsPath, toolCallId: z.string().min(1).max(200) }),
+    ]),
+    z.discriminatedUnion('status', [
+      z.object({ status: z.literal('found'), lines: z.number().int().nonnegative(), tail: z.array(z.string()), size: z.number(), updatedAt: z.number(), truncated: z.boolean() }),
+      z.object({ status: z.literal('none'), reason: z.string() }),
+    ]),
+  ),
   'sessions.diff': method(
     z.object({ sessionId: Id, path: z.string().min(1), turnIndex: z.number().int().nullable() }),
     DiffText,
