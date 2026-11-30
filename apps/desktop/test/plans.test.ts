@@ -208,7 +208,7 @@ describe('PL-08 plans with the fake agent and real Git', () => {
     const view = await waitView('checkout.yaml', (v) => stateOf(v, 'T1') === 'working' && stateOf(v, 'T2') === 'working');
     expect(stateOf(view, 'T3')).toBe('queued');
     expect(view.counts).toMatchObject({ total: 3, working: 2, queued: 1 });
-    for (const s of started) await host.handlers['sessions.cancel']({ sessionId: s.sessionId }).catch(() => undefined);
+    for (const s of started) await Promise.resolve(host.handlers['sessions.cancel']({ sessionId: s.sessionId })).catch(() => undefined);
   });
 
   it('evidence: a named check passes after the change and goes out of date after another change', async () => {

@@ -120,7 +120,7 @@ const toLink = (r: LinkRow): PlanLink => ({
   createdAt: r.created_at,
 });
 
-/** Repository for `plan_links` (migration 13): one row per session that works on a plan task. */
+/** Repository for `plan_links` (the migration after `session_seen`): one row per session that works on a plan task. */
 export class PlanLinkRepo {
   constructor(private readonly db: Database) {}
 

@@ -347,7 +347,7 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       questions in `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
 - [x] **PL08-T02** Contracts (`packages/contracts/src/plan.ts`, eleven methods, the `plans.changed` topic) and the pure
       rules (`packages/session-core/src/plan.ts`). Done when `packages/session-core/test/plan.test.ts` passes.
-- [x] **PL08-T03** `plan_links` (migration 13), `PlanStore`, `PlanService` and the handlers. Done when
+- [x] **PL08-T03** `plan_links` (migration version 12), `PlanStore`, `PlanService` and the handlers. Done when
       `apps/desktop/test/plans.test.ts` passes.
 - [x] **PL08-T04** Renderer: the Plan page (top bar, Ctrl Shift P, palette), waves and list, task panel, Start task,
       Start wave, Draft with an agent and the help centre entry. Done when `apps/desktop/test/plan-lib.test.ts` and

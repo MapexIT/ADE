@@ -323,7 +323,7 @@ Only what the user wrote is in the file (`done: true` is written by "Mark done i
   `checkEvidence` and `agentHints`.
 - **Host** (`apps/desktop/src/host/plans.ts`, `plan-store.ts`): `PlanStore` reads and writes the files (only names
   matching `PlanFileName`; Save leaves empty defaults out; Mark done edits the YAML document in place, keeping
-  comments), `PlanLinkRepo` owns `plan_links` (migration 13), and `PlanService` builds the `PlanView`: states from
+  comments), `PlanLinkRepo` owns `plan_links` (the migration after `session_seen`, version 12), and `PlanService` builds the `PlanView`: states from
   the linked sessions, the forecast from `git ls-files -z` (cached 5 s, at most 100,000 files), and evidence for the
   current attempt from stored events only: each named check from the session's `run.finished` events and the run
   configuration of each run (by id, else by the same command), out of date when the latest pass is older than the
