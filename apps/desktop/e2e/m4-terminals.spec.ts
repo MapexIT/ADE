@@ -40,7 +40,7 @@ test('M4 gate: failed block, Fix with agent starts a turn with the block, a run 
   await page.getByLabel('Configuration', { exact: true }).selectOption({ label: 'npm test' });
   await page.getByLabel('Worktree', { exact: true }).selectOption({ label: 'Your checkout' });
   await page.getByRole('button', { name: 'Run the configuration' }).click();
-  await expect(page.getByRole('complementary', { name: 'Run history' }).getByText(/Failed · exit 1/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('region', { name: 'Run history' }).getByText(/Failed · exit 1/)).toBeVisible({ timeout: 30_000 });
   await app.close();
 });
 

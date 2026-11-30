@@ -22,7 +22,16 @@ export function makeRepo(): string {
 export async function launch(userData: string, env: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await electron.launch({
     args: [resolve(__dirname, '../out/main/index.js')],
-    env: { ...process.env, ADE_USER_DATA_DIR: userData, ADE_ENABLE_FAKE_AGENT: '1', ADE_FAKE_CHUNK_DELAY_MS: '0', ...env },
+    env: {
+      ...process.env,
+      ADE_USER_DATA_DIR: userData,
+      ADE_ENABLE_FAKE_AGENT: '1',
+      ADE_FAKE_CHUNK_DELAY_MS: '0',
+      // Off screen, never focused, no tray icon or notifications, so a run does not disturb the desktop.
+      // ADE_E2E_VISIBLE=1 shows the windows, to watch a test.
+      ADE_E2E_QUIET: process.env.ADE_E2E_VISIBLE === '1' ? '0' : '1',
+      ...env,
+    },
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');

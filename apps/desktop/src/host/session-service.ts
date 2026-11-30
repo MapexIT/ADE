@@ -42,6 +42,17 @@ export interface SandboxProvider {
 
 /** CN-08: the setting that allows one session at a time to work in the user's checkout. Off by default. */
 export const RUN_IN_PLACE_SETTING = 'sessions.runInPlace';
+/**
+ * Windows only. Claude Code starts its background-shell hosts fully detached, and the shells they open then get a new,
+ * visible console window (anthropics/claude-code#78189). Its only switch is CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1,
+ * which also turns off its background tasks, so it is a choice the user makes.
+ */
+export const CLAUDE_NO_CONSOLES_SETTING = 'agents.claudeNoConsoleWindows';
+
+/** The extra environment a session's agent gets from ADE's settings. */
+export function agentSettingsEnv(agentId: string, enabled: boolean, platform: NodeJS.Platform = process.platform): Record<string, string> {
+  return agentId === 'claude-code' && platform === 'win32' && enabled ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } : {};
+}
 export const snapshotRefName = (sessionId: string) => `refs/ade/snapshots/${sessionId}`;
 
 export interface HostPaths {
@@ -472,7 +483,11 @@ export class SessionService {
         mcpServers,
         ...(resumeSessionId ? { resumeSessionId } : {}),
         ...(resume === 'cli' ? { replayHistory: true } : {}),
-        baseEnv: { ...process.env, ADE_FAKE_STATE_DIR: this.paths.fakeAgentState },
+        baseEnv: {
+          ...process.env,
+          ADE_FAKE_STATE_DIR: this.paths.fakeAgentState,
+          ...agentSettingsEnv(session.agentId, this.repos.settings.get<boolean>(CLAUDE_NO_CONSOLES_SETTING, false)),
+        },
         onProtocolMessage: (direction, body) => {
           protocol.push({ ts: new Date().toISOString(), direction, body });
           if (protocol.length > PROTOCOL_RING) protocol.splice(0, protocol.length - PROTOCOL_RING);
