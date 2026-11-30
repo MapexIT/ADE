@@ -475,6 +475,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       v.items = v.items.map((i) => (i.kind === 'fence' && i.turnId === event.turnId ? { ...i, restored: [...i.restored, ...event.paths.filter((p) => !i.restored.includes(p))] } : i));
       return v;
     case 'fence.set':
+    case 'sensitive.seen':
     case 'agent.features':
     case 'background.task':
     case 'checkpoint.created':
