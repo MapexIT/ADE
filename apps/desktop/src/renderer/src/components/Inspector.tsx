@@ -133,8 +133,8 @@ export function Inspector() {
                 </span>
                 {turns.length === 0 ? <span>A snapshot is saved at the start and end of every turn.</span> : null}
                 {turns.map((t) => (
-                  <div key={t.id} className="flex items-center gap-2">
-                    <span className="flex-1">
+                  <div key={t.id} className="flex flex-wrap items-center gap-x-2">
+                    <span className="min-w-44 flex-1">
                       Turn {t.index + 1} · {t.endedAt ? 'snapshot saved' : 'in progress'}
                     </span>
                     {t.endCheckpoint ? (
