@@ -1,5 +1,5 @@
 import { cx } from '@ade/ui';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { clampShare, parseShare, shareFromPointer, type SplitLimits } from '../lib/split.ts';
 
 const STEP = 0.02;
@@ -12,12 +12,39 @@ function readShare(key: string, fallback: number): number {
   }
 }
 
+// Every SplitPane with the same key shows one value: the same terminal can be mounted in more than one place
+// (one of them hidden), and a copy that only read storage when it mounted would come back with an old split.
+const shares = new Map<string, number>();
+const listeners = new Map<string, Set<() => void>>();
+
+function currentShare(key: string, fallback: number): number {
+  const known = shares.get(key);
+  if (known !== undefined) return known;
+  const read = readShare(key, fallback);
+  shares.set(key, read);
+  return read;
+}
+
 function writeShare(key: string, share: number) {
+  shares.set(key, share);
   try {
     localStorage.setItem(key, share.toFixed(4));
   } catch {
     // Storage can be unavailable; the split then lasts until the window closes.
   }
+  for (const notify of listeners.get(key) ?? []) notify();
+}
+
+function useStoredShare(key: string, fallback: number): number {
+  return useSyncExternalStore(
+    (notify) => {
+      const set = listeners.get(key) ?? new Set<() => void>();
+      set.add(notify);
+      listeners.set(key, set);
+      return () => set.delete(notify);
+    },
+    () => currentShare(key, fallback),
+  );
 }
 
 /**
@@ -48,7 +75,10 @@ export function SplitPane({
   const ref = useRef<HTMLDivElement>(null);
   const startId = useId();
   const limits: SplitLimits = { minStart, minEnd };
-  const [share, setShare] = useState(() => readShare(storageKey, defaultShare));
+  const stored = useStoredShare(storageKey, defaultShare);
+  // While dragging, the share follows the pointer locally and is stored when the pointer is released.
+  const [dragShare, setDragShare] = useState<number | null>(null);
+  const share = dragShare ?? stored;
   const [width, setWidth] = useState(0);
   const [dragging, setDragging] = useState(false);
 
@@ -77,7 +107,7 @@ export function SplitPane({
   const shown = clampShare(share, width, limits);
   const commit = (next: number) => {
     const clamped = clampShare(next, width, limits);
-    setShare(clamped);
+    setDragShare(null);
     writeShare(storageKey, clamped);
   };
 
@@ -90,7 +120,7 @@ export function SplitPane({
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragging || !ref.current) return;
     const box = ref.current.getBoundingClientRect();
-    setShare(shareFromPointer(e.clientX - box.left, box.width, limits));
+    setDragShare(shareFromPointer(e.clientX - box.left, box.width, limits));
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
