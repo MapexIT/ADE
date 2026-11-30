@@ -51,7 +51,7 @@ import { rulesKey } from './workspace-rules.ts';
 import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
-import { SharingService } from './sharing.ts';
+import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
 import { restorePaths, snapshot } from '@ade/git';
@@ -401,6 +401,8 @@ export function createHost(config: HostConfig) {
     loadWorkflowSource,
     saveWorkflow: (id, file, definition) => workflows.save(id, file, definition),
     audit: (e) => repos.audit.append(e),
+    skills,
+    owner: () => localOwner(),
     userData: config.userData,
     ...(config.homeDir ? { home: config.homeDir } : {}),
   });
@@ -960,7 +962,8 @@ export function createHost(config: HostConfig) {
     'integrate.land': ({ trialId }) => integrate.land(trialId),
     // HI-15: sharing by export and import.
     'sharing.counts': ({ workspaceId }) => sharing.counts(workspaceId),
-    'sharing.export': ({ workspaceId, kinds, workflowIds }) => sharing.export(workspaceId, kinds, workflowIds),
+    'sharing.export': ({ workspaceId, kinds, workflowIds, skillIds }) =>
+      sharing.export(workspaceId, kinds, { ...(workflowIds ? { workflowIds } : {}), ...(skillIds ? { skillIds } : {}) }),
     'sharing.preview': ({ workspaceId, content }) => sharing.preview(workspaceId, content),
     'sharing.import': ({ workspaceId, content, decisions }) => sharing.import(workspaceId, content, decisions),
     'fence.get': ({ sessionId, draft }) => fences.get(sessionId, draft),

@@ -1,6 +1,6 @@
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { RpcError, type AgentId, type Skill } from '@ade/contracts';
+import { RpcError, SKILL_FILE_LIMITS, SkillFilePath, type AgentId, type Skill, type SkillOwner } from '@ade/contracts';
 import { git } from '@ade/git';
 import { parse, stringify } from 'yaml';
 
@@ -27,6 +27,22 @@ export const userSkillDirs = (home: string): Record<SyncAgent, string> => ({
 });
 
 const MARK = 'ade-managed';
+
+/** HI-15: the owner an export stamps into a skill's metadata. Plain strings, so any Agent Skills reader accepts them. */
+export const OWNER_KEY = 'owner';
+export const OWNER_MACHINE_KEY = 'owner-machine';
+
+export function ownerFromMetadata(metadata: Record<string, unknown>): SkillOwner | null {
+  const user = metadata[OWNER_KEY];
+  const machine = metadata[OWNER_MACHINE_KEY];
+  return typeof user === 'string' && user.trim() && typeof machine === 'string' && machine.trim() ? { user: user.trim(), machine: machine.trim() } : null;
+}
+
+/** A shared skill's extra file. */
+export interface SkillFile {
+  path: string;
+  content: string;
+}
 
 export interface ParsedSkill {
   name: string;
@@ -58,7 +74,7 @@ export function parseSkillMd(text: string, folderName: string): ParsedSkill {
     name,
     description,
     body: m ? m[2]! : text,
-    metadata: (front.metadata as Record<string, unknown>) ?? {},
+    metadata: front.metadata && typeof front.metadata === 'object' && !Array.isArray(front.metadata) ? (front.metadata as Record<string, unknown>) : {},
     problems,
   };
 }
@@ -111,6 +127,7 @@ export class SkillService {
         path: join(dir, folder),
         syncedTo: [],
         problems: p.problems,
+        owner: ownerFromMetadata(p.metadata),
       });
     }
     return out;
@@ -171,14 +188,67 @@ export class SkillService {
     const dir = join(base, input.name);
     if (!input.overwrite && (await exists(join(dir, 'SKILL.md'))))
       throw new RpcError('exists', `A skill called ${input.name} already exists there.`);
+    // Editing keeps the metadata (the owner of an imported skill among it).
+    const before = await readFile(join(dir, 'SKILL.md'), 'utf8').catch(() => null);
+    const metadata = before === null ? undefined : parseSkillMd(before, input.name).metadata;
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(input.name, input.description, input.body), 'utf8');
+    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(input.name, input.description, input.body, metadata), 'utf8');
     const id = `${input.location === 'repository' ? 'repo' : 'personal'}:${input.name}`;
     const skill = (await this.list(repoRoot)).find((s) => s.id === id);
     if (!skill) throw new RpcError('not_found', 'The skill was not saved.');
     // Keep synced copies current.
     if (skill.syncedTo.length) await this.sync(repoRoot, id, true);
     return skill;
+  }
+
+  /** HI-15: the library skill's parsed SKILL.md and its other text files (binary, oversized and extra files are left out). */
+  async exportable(skill: Skill): Promise<{ parsed: ParsedSkill; files: SkillFile[] }> {
+    const parsed = parseSkillMd(await readFile(join(skill.path, 'SKILL.md'), 'utf8'), skill.name);
+    const files: SkillFile[] = [];
+    const walk = async (dir: string, prefix: string): Promise<void> => {
+      for (const entry of (await readdir(dir, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name))) {
+        if (files.length >= SKILL_FILE_LIMITS.files) return;
+        const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) await walk(join(dir, entry.name), rel);
+        else if (entry.isFile() && SkillFilePath.safeParse(rel).success) {
+          const bytes = await readFile(join(dir, entry.name)).catch(() => null);
+          if (!bytes || bytes.length > SKILL_FILE_LIMITS.bytes || bytes.includes(0)) continue;
+          const content = bytes.toString('utf8');
+          if (content.includes('�')) continue;
+          files.push({ path: rel, content });
+        }
+      }
+    };
+    await walk(skill.path, '');
+    return { parsed, files };
+  }
+
+  /**
+   * HI-15: writes an imported skill into a library. `replace` is the id of the library skill it replaces: that folder
+   * is emptied first and stays synced if it was. Paths are checked again, so nothing lands outside the folder.
+   */
+  async writeImported(
+    repoRoot: string | null,
+    input: { location: 'repository' | 'personal'; name: string; description: string; body: string; owner: SkillOwner; files: SkillFile[]; replace: string | null },
+  ): Promise<void> {
+    const old = input.replace ? (await this.list(repoRoot)).find((s) => s.id === input.replace && s.location !== 'installed') : undefined;
+    const location = old ? (old.location as 'repository' | 'personal') : input.location;
+    const base = location === 'repository' ? (repoRoot ? join(repoRoot, '.ade', 'skills') : null) : this.personalDir;
+    if (!base) throw new RpcError('no_workspace', 'Open a repository to import a repository skill.');
+    const dir = old ? old.path : join(base, input.name);
+    if (!old && (await exists(dir))) throw new RpcError('exists', `A skill called ${input.name} already exists there.`);
+    if (old) await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+    const name = old ? old.name : input.name;
+    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(name, input.description, input.body, { [OWNER_KEY]: input.owner.user, [OWNER_MACHINE_KEY]: input.owner.machine }), 'utf8');
+    for (const file of input.files) {
+      if (!SkillFilePath.safeParse(file.path).success) continue;
+      const target = resolve(dir, ...file.path.split('/'));
+      if (relative(dir, target).startsWith('..')) continue;
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, file.content, 'utf8');
+    }
+    if (old?.syncedTo.length) await this.sync(repoRoot, old.id, true);
   }
 
   /** Resolves skill names for a session: repository skills win over personal ones. */

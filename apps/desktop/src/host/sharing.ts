@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { homedir } from 'node:os';
+import { homedir, hostname, userInfo } from 'node:os';
 import { isAbsolute, relative } from 'node:path';
 import {
   CONTENT_NAMED_KINDS,
@@ -21,12 +21,15 @@ import {
   type PromptBox,
   type RunConfig,
   type SavedCommand,
+  type Skill,
+  type SkillOwner,
   type WorkflowSummary,
   WorkflowFileName,
 } from '@ade/contracts';
 import { Workflow } from '@ade/workflow-engine';
 import { parse } from 'yaml';
 import { lessonsKey } from './lessons.ts';
+import type { ParsedSkill, SkillFile } from './skills.ts';
 import { rulesKey } from './workspace-rules.ts';
 
 /** What the exporters and importers need from the host. Plain functions, so tests can drive them directly. */
@@ -39,6 +42,17 @@ export interface SharingDeps {
   /** Writes `.ade/workflows/<file>`; never starts a run. */
   saveWorkflow(workspaceId: string, file: string, definition: unknown): Promise<unknown>;
   audit(entry: Omit<AuditEntry, 'id' | 'ts'>): void;
+  /** The skill library (SK-02); repository skills live under the workspace root. */
+  skills: {
+    list(repoRoot: string | null): Promise<Skill[]>;
+    exportable(skill: Skill): Promise<{ parsed: ParsedSkill; files: SkillFile[] }>;
+    writeImported(
+      repoRoot: string | null,
+      input: { location: 'repository' | 'personal'; name: string; description: string; body: string; owner: SkillOwner; files: SkillFile[]; replace: string | null },
+    ): Promise<void>;
+  };
+  /** Who is exporting: the OS user name and the machine name. Stamped on skills that have no owner yet. */
+  owner(): SkillOwner;
   /** Folders replaced by placeholders in exported text (ADE's data folder, the home folder). */
   userData: string;
   home?: string;
@@ -72,12 +86,19 @@ interface Change<K extends ShareKind> {
  */
 interface ShareStrategy<K extends ShareKind> {
   kind: K;
-  collect(ctx: Ctx, opts: { workflowIds?: string[] }): Promise<ExportItemOf<K>[]>;
+  collect(ctx: Ctx, opts: CollectOpts): Promise<ExportItemOf<K>[]>;
   existing(ctx: Ctx): Promise<Existing[]>;
   rename(item: ExportItemOf<K>, name: string): ExportItemOf<K>;
+  /** The name Keep both gives, when the kind's names have rules of their own; `importedName` otherwise. */
+  keepBothName?(name: string, taken: string[]): string;
   /** A sentence when an item cannot be imported (checked in the preview, before anything changes). */
   problem?(item: ExportItemOf<K>): string | null;
   apply(ctx: Ctx, changes: Change<K>[]): Promise<void>;
+}
+
+interface CollectOpts {
+  workflowIds?: string[];
+  skillIds?: string[];
 }
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -244,6 +265,46 @@ const promptBoxes: ShareStrategy<'promptBox'> = {
   },
 };
 
+const librarySkills = async (ctx: Ctx) => (await ctx.deps.skills.list(ctx.root)).filter((s) => s.location !== 'installed');
+const skills: ShareStrategy<'skill'> = {
+  kind: 'skill',
+  // Library skills only: installed ones belong to the agent or tool that put them there.
+  async collect(ctx, { skillIds }) {
+    const chosen = (await librarySkills(ctx)).filter((s) => !skillIds || skillIds.includes(s.id));
+    const out: ExportItemOf<'skill'>[] = [];
+    for (const s of chosen) {
+      const { parsed, files } = await ctx.deps.skills.exportable(s);
+      if (!parsed.description.trim()) continue;
+      out.push({
+        kind: 'skill',
+        name: s.name,
+        description: parsed.description,
+        body: parsed.body,
+        location: s.location as 'repository' | 'personal',
+        // A skill keeps the owner it came with; one made here belongs to whoever exports it.
+        owner: s.owner ?? ctx.deps.owner(),
+        files,
+      });
+    }
+    return out;
+  },
+  async existing(ctx) {
+    return (await librarySkills(ctx)).map((s) => ({ name: s.name, ref: s.id }));
+  },
+  rename: (item, name) => ({ ...item, name }),
+  keepBothName(name, taken) {
+    for (let n = 1; ; n++) {
+      const suffix = `-imported${n > 1 ? `-${n}` : ''}`;
+      const candidate = `${name.slice(0, 64 - suffix.length).replace(/-+$/, '')}${suffix}`;
+      if (!taken.some((t) => sameName(t, candidate))) return candidate;
+    }
+  },
+  async apply(ctx, changes) {
+    for (const { item, replace } of changes)
+      await ctx.deps.skills.writeImported(ctx.root, { location: item.location, name: item.name, description: item.description, body: item.body, owner: item.owner, files: item.files, replace });
+  },
+};
+
 /** The registry: one strategy per kind, in the order exports list them. */
 export const SHARE_STRATEGIES: { [K in ShareKind]: ShareStrategy<K> } = {
   workflow: workflows,
@@ -252,6 +313,7 @@ export const SHARE_STRATEGIES: { [K in ShareKind]: ShareStrategy<K> } = {
   lesson: lessons,
   rule: rules,
   promptBox: promptBoxes,
+  skill: skills,
 };
 const strategy = <K extends ShareKind>(kind: K) => SHARE_STRATEGIES[kind] as unknown as ShareStrategy<ShareKind>;
 
@@ -266,6 +328,8 @@ export function importedName(name: string, taken: string[]): string {
     if (!taken.some((t) => sameName(t, candidate))) return candidate;
   }
 }
+
+const keepBothName = (kind: ShareKind, name: string, taken: string[]) => strategy(kind).keepBothName?.(name, taken) ?? importedName(name, taken);
 
 export class SharingService {
   constructor(private readonly deps: SharingDeps) {}
@@ -282,12 +346,12 @@ export class SharingService {
   }
 
   /** Builds the file. Every string passes the path and secret scrubber, whichever kind it came from. */
-  async export(workspaceId: string, kinds: ShareKind[], workflowIds?: string[]): Promise<{ fileName: string; content: string; count: number }> {
+  async export(workspaceId: string, kinds: ShareKind[], opts: CollectOpts = {}): Promise<{ fileName: string; content: string; count: number }> {
     const ctx = this.ctx(workspaceId);
     const items: ExportItem[] = [];
     for (const kind of ShareKind.options) {
       if (!kinds.includes(kind)) continue;
-      items.push(...(await strategy(kind).collect(ctx, workflowIds ? { workflowIds } : {})));
+      items.push(...(await strategy(kind).collect(ctx, opts)));
     }
     const scrub = scrubber([
       [ctx.root, '.'],
@@ -297,7 +361,7 @@ export class SharingService {
     const clean = items.map((i) => scrub(i) as ExportItem);
     const now = this.deps.now?.() ?? new Date();
     const only = kinds.length === 1 ? kinds[0] : null;
-    const base = only === 'workflow' && clean.length === 1 ? slug((clean[0] as ExportItemOf<'workflow'>).name) : only ? slug(only) : 'export';
+    const base = (only === 'workflow' || only === 'skill') && clean.length === 1 ? slug(exportItemName(clean[0]!)) : only ? slug(only) : 'export';
     this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: 'sharing.exported', detail: { kinds, count: clean.length } });
     return { fileName: `ade-${base}-${now.toISOString().slice(0, 10)}.json`, content: serialiseExport(clean, now), count: clean.length };
   }
@@ -330,7 +394,8 @@ export class SharingService {
           name,
           conflict: clash?.name ?? null,
           canKeepBoth,
-          renamed: clash && canKeepBoth ? importedName(name, existing[item.kind].map((e) => e.name)) : null,
+          renamed: clash && canKeepBoth ? keepBothName(item.kind, name, existing[item.kind].map((e) => e.name)) : null,
+          ...(item.kind === 'skill' ? { owner: item.owner } : {}),
         };
       }),
     };
@@ -359,7 +424,7 @@ export class SharingService {
         continue;
       }
       let item = original;
-      if (resolution === 'keep-both') item = s.rename(original, importedName(exportItemName(original), names.map((e) => e.name)));
+      if (resolution === 'keep-both') item = s.rename(original, keepBothName(original.kind, exportItemName(original), names.map((e) => e.name)));
       const change: Change<ShareKind> = { item, replace: resolution === 'replace' ? clash!.ref : null };
       // Later items in the same file clash with this one too.
       if (!change.replace) names.push({ name: exportItemName(item), key: conflictName(item), ref: '' });
@@ -374,6 +439,22 @@ export class SharingService {
     this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: 'sharing.imported', detail: { ...result, kinds: [...byKind.keys()] } });
     return result;
   }
+}
+
+/**
+ * The OS user name and the machine name, for the owner of an exported skill. Read locally and written only into the
+ * export file the user saves; nothing is sent anywhere.
+ */
+export function localOwner(env: NodeJS.ProcessEnv = process.env): SkillOwner {
+  let user = '';
+  try {
+    user = userInfo().username;
+  } catch {
+    // No passwd entry (some containers): fall back to the environment.
+  }
+  user = (user || env.USERNAME || env.USER || 'unknown').trim().slice(0, 200) || 'unknown';
+  const machine = (hostname() || env.COMPUTERNAME || 'unknown').trim().slice(0, 200) || 'unknown';
+  return { user, machine };
 }
 
 /** A run configuration's folder relative to the workspace, with forward slashes; `.` for the root or outside it. */
