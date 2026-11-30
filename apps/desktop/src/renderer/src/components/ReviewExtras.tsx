@@ -1,6 +1,6 @@
 import { Check, ExternalLink, GitMerge, GitPullRequestArrow, ListChecks, MessageSquareQuote, ReceiptText, RefreshCw, ScanSearch, SendHorizontal, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, cx, SectionLabel } from '@ade/ui';
-import type { AgentId, BaseStatus, CheckResult, CheckSettings, PullRequestStatus, ReviewAssessment, RunConfig, Session } from '@ade/contracts';
+import type { AgentId, BaselineView, BaseStatus, CheckResult, CheckSettings, PullRequestStatus, ReviewAssessment, RunConfig, Session } from '@ade/contracts';
 import { isLive, type OpenItem } from '@ade/session-core';
 import { askForProof } from '../lib/receipts.ts';
 import { useCallback, useEffect, useState } from 'react';
@@ -9,6 +9,8 @@ import { agentLabel } from '../lib/format.ts';
 import { batchReviewPrompt, checkFailurePrompt, type ReviewComment } from '../lib/review.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { reloadBaseline, useBaseline } from '../lib/baseline.ts';
+import { BaselineAllButton, BaselineAutoSetting, BaselineUnderCheck, SendNewFailuresButton } from './ReviewBaseline.tsx';
 
 const sendPrompt = (sessionId: string, text: string, busy: boolean, origin?: 'review-comment') =>
   attempt(() => host.call(busy ? 'sessions.queue' : 'sessions.prompt', { sessionId, content: [{ type: 'text', text }], ...(origin ? { origin } : {}) }));
@@ -163,6 +165,7 @@ export function ChecksPanel({ session }: { session: Session }) {
   const [open, setOpen] = useState<string | null>(null);
   const turns = useStore((s) => s.turns[session.id]?.length ?? 0);
   const busy = isLive(session.state);
+  const baseline = useBaseline(session.id);
 
   useEffect(() => {
     void host.call('checks.settings', { workspaceId }).then(setSettings);
@@ -181,6 +184,7 @@ export function ChecksPanel({ session }: { session: Session }) {
     const r = await attempt(() => host.call('checks.run', { sessionId: session.id }));
     setRunning(false);
     if (r) setResults(r);
+    void reloadBaseline(session.id);
   };
   const failed = results.filter((r) => r.exitCode !== 0);
 
@@ -189,7 +193,8 @@ export function ChecksPanel({ session }: { session: Session }) {
       <div className="flex flex-wrap items-center gap-2">
         <SectionLabel>Checks</SectionLabel>
         {results.length ? <Badge tone={failed.length ? 'attention' : 'ok'}>{failed.length ? `${failed.length} failing` : 'All passing'}</Badge> : null}
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
+          {baseline ? <BaselineAllButton session={session} view={baseline} failing={failed.map((f) => f.configId)} /> : null}
           <Button icon={<ListChecks className="size-4" aria-hidden="true" />} size="dense" variant="ghost" onClick={() => setChoosing((c) => !c)} aria-expanded={choosing}>
             Choose checks
           </Button>
@@ -201,6 +206,7 @@ export function ChecksPanel({ session }: { session: Session }) {
               Send failures to the agent
             </Button>
           ) : null}
+          {failed.length && baseline ? <SendNewFailuresButton session={session} view={baseline} /> : null}
         </div>
       </div>
       {choosing ? (
@@ -221,6 +227,7 @@ export function ChecksPanel({ session }: { session: Session }) {
             <input type="checkbox" checked={settings.afterTurn} onChange={(e) => void save({ ...settings, afterTurn: e.target.checked })} className="size-4 accent-[var(--accent)]" />
             Run after every turn
           </label>
+          <BaselineAutoSetting workspaceId={workspaceId} />
         </div>
       ) : null}
       {!settings.configIds.length && !choosing ? <span className="text-ink-muted">No checks chosen for this repository.</span> : null}
@@ -232,10 +239,17 @@ export function ChecksPanel({ session }: { session: Session }) {
             <span className="font-mono text-[12px] text-ink-muted">{r.command.join(' ')}</span>
           </button>
           {open === r.runId ? <pre className="m-0 max-h-48 overflow-auto rounded-[var(--radius)] bg-surface-sunken p-2 font-mono text-[11.5px] whitespace-pre-wrap">{r.output || 'No output.'}</pre> : null}
+          {r.exitCode !== 0 && baseline ? <BaselineFor session={session} view={baseline} configId={r.configId} /> : null}
         </div>
       ))}
     </section>
   );
+}
+
+/** RV-20: the baseline line of one failed check, once the host knows about the run. */
+function BaselineFor({ session, view, configId }: { session: Session; view: BaselineView; configId: string }) {
+  const check = view.checks.find((c) => c.configId === configId);
+  return check ? <BaselineUnderCheck session={session} view={view} check={check} /> : null;
 }
 
 /** RV-09: comments collected while reviewing, sent to the agent as one review. */
