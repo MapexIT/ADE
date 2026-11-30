@@ -52,6 +52,7 @@ host.bus.on('telegram.status', (e) => broadcast('telegram.status', e));
 host.bus.on('agents.install', (e) => broadcast('agents.install', e));
 host.bus.on('integrate.changed', (e) => broadcast('integrate.changed', e));
 host.bus.on('plans.changed', (e) => broadcast('plans.changed', e));
+host.bus.on('baseline.changed', (e) => broadcast('baseline.changed', e));
 host.bus.on('notify', (e) => {
   broadcast('notify', e);
   parent.postMessage({ type: 'notify', ...e });

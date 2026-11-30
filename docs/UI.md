@@ -57,7 +57,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | --- | --- | --- |
 | 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, compaction card and Fresh start dialog (WA-13), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
-| 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, landing actions |
+| 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line under each failed check (RV-20), landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
 | 5 | Work items and new session | Shortcut and GitHub items by state, new-session form with a preview of what is sent |
 | 6 | First-run setup | Git, shells, agents, connectors, sandbox state per agent |
@@ -105,6 +105,20 @@ Default to three visible regions at most. Everything else opens on demand and re
   the Changed files column widens from 288 to 320 px while it has findings. Each row's place (`path:line`) is a link
   button that opens the diff at the line, and its actions are real buttons with words (Seen, Ask the agent why, Leave
   out of landing, Look up in the registry). No new shortcut.
+- Baseline (RV-20) lines sit under each failed check in Review's Checks section, always in words with an icon in
+  violet: "Did it fail before the session?" with Check the base; while running "Preparing a copy of the base
+  (setup)...", "Running lint on the base..." or "Waiting for another base run", with Cancel; then the verdict:
+  "New in this session: passes on the base (a1b2c3d), fails here", "Failed before the session: the same 4 problems on
+  the base", "3 new in this session · 2 failed before · 1 fixed by this session", "Fails on the base too. The output
+  has no problems ADE recognises, so they cannot be compared", "Unstable: passed on a second run here", "Unstable on
+  the base: two runs there disagree" or "Could not tell: setup failed on the base (exit 1)" with the output. Below
+  it: "Checked 2 h 5 min ago for another session", Run the base again, Run again here, and a disclosure button
+  (`aria-expanded`, its chevron turns in 150 ms, none under reduced motion) for the problems grouped New in this
+  session, Failed before and Fixed by this session, with "in a file this session changed" and "added by this
+  session" in words. "Check the base for all (2)" sits in the section header and "Send only the new failures"
+  beside "Send failures to the agent". The receipt card adds one line, "The agent says a failure was there before
+  the session" with Check it, then "Confirmed for lint: fails on the base too" or "Not confirmed for test: passes
+  on the base". No green, amber or red; no new shortcut.
 - Plan task states (PL-08) are an icon plus a word: Blocked a lock, Ready a dashed circle, Queued a clock, Working a
   violet `Spinner`, Needs you a bell on the attention tint, To review an eye, Landed a check. Only the selected card
   and running cards have the violet fill. Cards are real buttons with roving focus: arrow keys, Home and End move
