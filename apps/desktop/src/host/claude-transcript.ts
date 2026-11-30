@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
-import { redactSecrets, type NewSessionEvent, type SessionEvent, type ToolKind } from '@ade/contracts';
+import { taskOutputPath } from '@ade/acp-client';
+import { redactSecrets, type BackgroundStart, type NewSessionEvent, type SessionEvent, type ToolKind } from '@ade/contracts';
+import { recordTexts, taskNotifications } from './claude-background.ts';
 
 /**
  * WA-12: the sub-agents of Claude Code running as a CLI in a terminal, read from the transcripts Claude Code itself
@@ -93,6 +95,35 @@ const KINDS: Record<string, ToolKind> = {
 
 const isLaunch = (name: unknown) => name === 'Agent' || name === 'Task';
 
+const clip = (v: string | null, max: number) => (v ? redactSecrets(v).slice(0, max) : null);
+
+/**
+ * WA-12: the background work a tool_use starts, from its input: a Bash/PowerShell call with `run_in_background`, or a
+ * `Monitor` call. Null for anything else; a command Claude Code moves to the background by itself shows up only in
+ * its result (`toolUseResult.backgroundTaskId`).
+ */
+function backgroundOf(name: unknown, input: Rec | null): BackgroundStart | null {
+  if ((name === 'Bash' || name === 'PowerShell') && (input?.run_in_background === true || input?.run_in_background === 'true')) {
+    return { kind: 'shell', taskId: null, command: clip(str(input?.command), 20_000), description: clip(str(input?.description) ?? str(input?.command_description), 500), outputPath: null };
+  }
+  if (name === 'Monitor') {
+    return { kind: 'monitor', taskId: null, command: clip(str(input?.command) ?? str(rec(input?.ws)?.url), 20_000), description: clip(str(input?.description), 500), outputPath: null };
+  }
+  return null;
+}
+
+/** WA-12: what a tool result adds about background work: the task id (structured) and the output file (named in its text). */
+function backgroundResult(name: unknown, toolUseResult: Rec | null, text: string): { taskId: string | null; outputPath: string | null } | null {
+  const shell = name === 'Bash' || name === 'PowerShell';
+  const taskId = shell ? str(toolUseResult?.backgroundTaskId) : name === 'Monitor' ? str(toolUseResult?.taskId) : null;
+  if (!shell && name !== 'Monitor') return null;
+  return { taskId: taskId?.slice(0, 200) ?? null, outputPath: text ? taskOutputPath(text) : null };
+}
+
+/** WA-12: a `TaskStop` (formerly `KillShell`) result: `{ message, task_id, task_type, command }`. */
+const stoppedTask = (name: unknown, toolUseResult: Rec | null): string | null =>
+  name === 'TaskStop' || name === 'KillShell' || name === 'KillBash' ? (str(toolUseResult?.task_id) ?? str(toolUseResult?.shell_id))?.slice(0, 200) ?? null : null;
+
 function toolTitle(name: string, input: Rec | null, cwd: string): { title: string; locations: string[] } {
   const path = str(input?.file_path) ?? str(input?.notebook_path);
   const shown = path ? (isAbsolute(path) && !relative(cwd, path).startsWith('..') ? relative(cwd, path) : path) : null;
@@ -142,9 +173,12 @@ export function transcriptEvents(main: string | null, files: SubagentFile[], cwd
   const launchedIn = new Map<string, string | null>();
   const background = new Set<string>();
   const results = new Map<string, { ts: string; error: boolean; text: string; async: boolean }>();
+  // WA-12: every tool_use by id, so a result knows which tool it answers.
+  const uses = new Map<string, { name: unknown; input: Rec | null; ts: unknown }>();
   const scan = (records: Rec[], owner: string | null) => {
     for (const r of records) {
       for (const b of blocks(r)) {
+        if (b.type === 'tool_use' && typeof b.id === 'string') uses.set(b.id, { name: b.name, input: rec(b.input), ts: r.timestamp });
         if (b.type === 'tool_use' && isLaunch(b.name) && typeof b.id === 'string') {
           launchedIn.set(b.id, owner);
           const input = rec(b.input);
@@ -164,7 +198,8 @@ export function transcriptEvents(main: string | null, files: SubagentFile[], cwd
     const id = str(meta?.toolUseId) ?? f.name;
     return { f, meta, records, id };
   });
-  scan(main ? lines(main).filter((r) => r.type === 'assistant' || r.type === 'user') : [], null);
+  const mainRecords = main ? lines(main).filter((r) => r.type === 'assistant' || r.type === 'user') : [];
+  scan(mainRecords, null);
   for (const p of parsed) scan(p.records, p.id);
   const known = new Set(parsed.map((p) => p.id));
 
@@ -210,10 +245,14 @@ export function transcriptEvents(main: string | null, files: SubagentFile[], cwd
           add(r.timestamp, { type: 'agent.message', messageId: `${uuid}:${i}`, text: lastText, parentToolCallId: id });
         } else if (r.type === 'assistant' && b.type === 'tool_use' && typeof b.id === 'string' && typeof b.name === 'string' && !isLaunch(b.name)) {
           const { title, locations } = toolTitle(b.name, rec(b.input), cwd);
-          add(r.timestamp, { type: 'tool.call', toolCallId: b.id, title, kind: KINDS[b.name] ?? 'other', status: 'in_progress', content: [], locations, parentToolCallId: id });
+          const background = backgroundOf(b.name, rec(b.input));
+          add(r.timestamp, { type: 'tool.call', toolCallId: b.id, title, kind: KINDS[b.name] ?? 'other', status: 'in_progress', content: [], locations, parentToolCallId: id, ...(background ? { background } : {}) });
         } else if (r.type === 'user' && b.type === 'tool_result' && typeof b.tool_use_id === 'string' && !known.has(b.tool_use_id)) {
           const text = resultText(b.content);
-          add(r.timestamp, { type: 'tool.update', toolCallId: b.tool_use_id, title: null, status: b.is_error === true ? 'failed' : 'completed', content: text ? [{ type: 'text', text }] : null, parentToolCallId: id });
+          const name = uses.get(b.tool_use_id)?.name;
+          const more = backgroundResult(name, rec(r.toolUseResult), text);
+          const background = more && (more.taskId || more.outputPath) ? { ...(backgroundOf(name, uses.get(b.tool_use_id)?.input ?? null) ?? { kind: 'shell' as const, taskId: null, command: null, description: null, outputPath: null }), ...more } : null;
+          add(r.timestamp, { type: 'tool.update', toolCallId: b.tool_use_id, title: null, status: b.is_error === true ? 'failed' : 'completed', content: text ? [{ type: 'text', text }] : null, parentToolCallId: id, ...(background ? { background } : {}) });
         }
       });
     }
@@ -229,6 +268,44 @@ export function transcriptEvents(main: string | null, files: SubagentFile[], cwd
         // A background launch returned at once; the sub-agent's end is the last thing it wrote, its report its last words.
         const text: string | null = lastText;
         add(last.timestamp, { type: 'tool.update', toolCallId: id, title: null, status: 'completed', content: text ? [{ type: 'text', text }] : null, ...parentField });
+      }
+    }
+  }
+
+  // WA-12: the main conversation's background work. Its other tool calls are not shown, so only these become events.
+  for (const r of mainRecords) {
+    for (const b of blocks(r)) {
+      if (r.type !== 'user' || b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
+      const use = uses.get(b.tool_use_id);
+      const tur = rec(r.toolUseResult);
+      const text = resultText(b.content);
+      const started = backgroundOf(use?.name, use?.input ?? null);
+      const more = backgroundResult(use?.name, tur, text);
+      if (started || more?.taskId) {
+        const background: BackgroundStart = { ...(started ?? { kind: 'shell', taskId: null, command: clip(str(use?.input?.command), 20_000), description: clip(str(use?.input?.description), 500), outputPath: null }), ...(more ?? {}) };
+        const title = toolTitle(String(use?.name ?? 'Bash'), use?.input ?? null, cwd).title;
+        add(use?.ts ?? r.timestamp, { type: 'tool.call', toolCallId: b.tool_use_id, title, kind: use?.name === 'Monitor' ? 'other' : 'execute', status: 'in_progress', content: [], locations: [], background });
+        add(r.timestamp, { type: 'tool.update', toolCallId: b.tool_use_id, title: null, status: b.is_error === true ? 'failed' : 'completed', content: text ? [{ type: 'text', text }] : null });
+      }
+    }
+  }
+  // WA-12: how background work ended: the agent stopped it, or Claude Code's task notification (from any conversation).
+  const reported = new Set<string>();
+  for (const records of [mainRecords, ...parsed.map((p) => p.records)]) {
+    for (const r of records) {
+      if (r.type !== 'user') continue;
+      for (const b of blocks(r)) {
+        if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
+        const taskId = stoppedTask(uses.get(b.tool_use_id)?.name, rec(r.toolUseResult));
+        if (taskId) add(r.timestamp, { type: 'background.task', toolCallId: null, taskId, status: 'stopped', exitCode: null, summary: null, stoppedBy: 'agent', outputPath: null });
+      }
+      for (const text of recordTexts(r)) {
+        for (const n of taskNotifications(text)) {
+          const key = `${n.taskId}:${n.status}`;
+          if (reported.has(key)) continue;
+          reported.add(key);
+          add(r.timestamp, { type: 'background.task', toolCallId: n.toolUseId, taskId: n.taskId, status: n.status, exitCode: n.exitCode, summary: n.summary, stoppedBy: null, outputPath: n.outputFile });
+        }
       }
     }
   }

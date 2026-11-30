@@ -55,8 +55,8 @@ Default to three visible regions at most. Everything else opens on demand and re
 
 | # | Screen | Purpose |
 | --- | --- | --- |
-| 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, composer (Chat or Board, generation method), sub-agent pane beside the timeline (WA-12: tree with live status, then prompt, activity and summary of the selected one), inspector, terminal strip |
-| 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Sub-agents button while Claude Code runs (WA-12), plain terminal |
+| 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
+| 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
 | 3 | Review and land | Changed files, per-turn selector, side-by-side diff, comment to agent, review assistant, receipts to check, landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
 | 5 | Work items and new session | Shortcut and GitHub items by state, new-session form with a preview of what is sent |
@@ -84,6 +84,11 @@ Default to three visible regions at most. Everything else opens on demand and re
   In the background a violet clock, Finished a muted check, Failed a white cross with the name in semibold,
   Cancelled a muted ban sign. The tree uses `role="tree"` with `aria-level`, roving focus and arrow keys,
   Home and End (standard navigation, so not in the shortcuts table); the pane fades in over 160 ms.
+- Background task status (WA-12) follows the same rule: Running a violet `Spinner`, Finished a muted check,
+  Failed a white cross with the name in semibold, Stopped a muted ban sign, Unknown a muted question mark; the
+  exit code and who stopped it are words ("Finished · exit 0", "Stopped by the agent"). The list is a
+  `role="listbox"` with arrow keys, Home and End. The pane, its header button and the terminal button are all
+  called "Background work", with "· N running" in soft violet. No new shortcut.
 - Empty states say what the area is for and offer the one obvious next action.
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.

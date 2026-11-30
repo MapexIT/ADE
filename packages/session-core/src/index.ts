@@ -12,3 +12,4 @@ export * from './fence.ts';
 export * from './scorecard.ts';
 export * from './catch-up.ts';
 export * from './subagents.ts';
+export * from './background.ts';

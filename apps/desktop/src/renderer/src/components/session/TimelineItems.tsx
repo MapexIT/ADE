@@ -1,7 +1,7 @@
-import { Ban, Bot, Check, CheckCheck, MessageSquareX, Pencil, Save, Trash2, X } from 'lucide-react';
+import { Ban, Bot, Check, CheckCheck, MessageSquareX, Pencil, Save, SquareTerminal, Trash2, X } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, ToolContent } from '@ade/contracts';
-import type { TimelineItem } from '@ade/session-core';
+import { backgroundStatusText, type TimelineItem } from '@ade/session-core';
 import { memo, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, promptPreview, TOOL_STATUS_LABELS } from '../../lib/format.ts';
@@ -79,6 +79,20 @@ function SubagentLink({ sessionId, toolCallId }: { sessionId: string; toolCallId
     <div>
       <Button size="dense" variant="ghost" icon={<Bot className="size-4" aria-hidden="true" />} onClick={() => set({ subagents: { sessionId, source: 'session', cwd: null, selected: toolCallId } })}>
         Show sub-agent · {steps} {steps === 1 ? 'step' : 'steps'}
+      </Button>
+    </div>
+  );
+}
+
+/** WA-12: a tool call that started a background task opens it in the background work pane. */
+function TaskLink({ sessionId, toolCallId }: { sessionId: string; toolCallId: string }) {
+  const task = useStore((s) => s.views[sessionId]?.background.byId[toolCallId]);
+  const set = useStore((s) => s.set);
+  if (!task) return null;
+  return (
+    <div>
+      <Button size="dense" variant="ghost" icon={<SquareTerminal className="size-4" aria-hidden="true" />} onClick={() => set({ subagents: { sessionId, source: 'session', cwd: null, selected: `task:${toolCallId}` } })}>
+        Show background task · {backgroundStatusText(task)}
       </Button>
     </div>
   );
@@ -217,6 +231,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId }: { item
             <ToolContentView key={i} content={c} />
           ))}
           <SubagentLink sessionId={sessionId} toolCallId={item.toolCallId} />
+          <TaskLink sessionId={sessionId} toolCallId={item.toolCallId} />
         </div>
       );
     case 'permission':

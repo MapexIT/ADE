@@ -58,6 +58,9 @@ import { restorePaths, snapshot } from '@ade/git';
 import { ScorecardService } from './scorecard.ts';
 import { CatchUpService } from './catch-up.ts';
 import { readCliTranscript } from './claude-transcript.ts';
+import { outputReadable, readTaskOutput } from './claude-background.ts';
+import { BackgroundWatcher } from './background-watch.ts';
+import { deriveBackground } from '@ade/session-core';
 
 export interface HostConfig {
   userData: string;
@@ -119,6 +122,8 @@ export function createHost(config: HostConfig) {
     config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry } : {},
   );
   const sessions = new SessionService(repos, bus, runtimes, paths);
+  // WA-12: the end of background work in ACP sessions, from Claude Code's own transcript.
+  const backgroundWatch = new BackgroundWatcher(repos, bus, (sessionId, event) => sessions.record(sessionId, event));
   // The probe writes (or fails to write) in the real home folder, so it always uses it, even in tests.
   const containment = new ContainmentService(
     repos.settings,
@@ -402,6 +407,12 @@ export function createHost(config: HostConfig) {
   // HI-14: how each agent has done in this repository, read-only over stored events.
   const scorecard = new ScorecardService(db, (id) => repos.workspaces.get(id)?.rootPath ?? null);
 
+  /** WA-12: Claude Code transcripts are read only for a folder ADE works in: an open workspace or a session's worktree. */
+  const knownFolder = (cwd: string) => {
+    const same = (p: string | null) => !!p && relPath(p, cwd) === '';
+    const known = repos.workspaces.list().some((w) => same(w.rootPath) || repos.sessions.list(w.id).some((s) => same(s.worktreePath)));
+    if (!known) throw new RpcError('invalid', 'ADE reads Claude Code transcripts only for its own workspaces and worktrees.');
+  };
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
     'workspace.list': () => workspaces.list(),
@@ -568,11 +579,27 @@ export function createHost(config: HostConfig) {
     },
     'sessions.changes': ({ sessionId, turnIndex }) => review.changes(sessionId, turnIndex),
     'subagents.cliTranscript': ({ cwd }) => {
-      // Only the transcripts of a folder ADE works in: an open workspace or a session's worktree.
-      const same = (p: string | null) => !!p && relPath(p, cwd) === '';
-      const known = repos.workspaces.list().some((w) => same(w.rootPath) || repos.sessions.list(w.id).some((s) => same(s.worktreePath)));
-      if (!known) throw new RpcError('invalid', 'ADE reads Claude Code transcripts only for its own workspaces and worktrees.');
+      knownFolder(cwd);
       return readCliTranscript(cwd);
+    },
+    'background.output': (input) => {
+      // The path is the one the agent reported for this task, never one the renderer sends.
+      let events;
+      let worktree: string | null;
+      if (input.source === 'session') {
+        events = repos.events.listOfTypes(input.sessionId, ['tool.call', 'tool.update', 'background.task']);
+        worktree = repos.sessions.get(input.sessionId)?.worktreePath ?? null;
+      } else {
+        knownFolder(input.cwd);
+        const t = readCliTranscript(input.cwd);
+        events = t.status === 'found' ? t.events : [];
+        worktree = input.cwd;
+      }
+      const task = deriveBackground(events).byId[input.toolCallId];
+      if (!task) return { status: 'none' as const, reason: 'ADE does not know this background task.' };
+      if (!task.outputPath) return { status: 'none' as const, reason: 'The agent did not say where this task writes its output.' };
+      if (!outputReadable(task.outputPath, worktree)) return { status: 'none' as const, reason: 'The output file is outside the temp folder and the worktree, so ADE does not read it.' };
+      return readTaskOutput(task.outputPath);
     },
     'sessions.diff': ({ sessionId, path, turnIndex }) => review.diff(sessionId, path, turnIndex),
     'sessions.undoTurn': async ({ sessionId, turnIndex }) => {
@@ -1029,6 +1056,7 @@ export function createHost(config: HostConfig) {
     },
     async dispose() {
       clearInterval(mergeTimer);
+      backgroundWatch.dispose();
       reviewRequests.dispose();
       await installer.dispose();
       loops.dispose();
