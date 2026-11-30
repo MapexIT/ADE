@@ -805,6 +805,17 @@ export const hostApi = defineApi({
   ),
   'sessions.setMode': method(z.object({ sessionId: Id, modeId: z.string().min(1) }), Ok),
   'sessions.changes': method(z.object({ sessionId: Id, turnIndex: z.number().int().nullable() }), z.array(FileChange)),
+  /**
+   * SA-02: the sub-agents of Claude Code running as a CLI in a terminal, from the transcripts Claude Code writes for
+   * that folder. `cwd` must be an open workspace or a session worktree.
+   */
+  'subagents.cliTranscript': method(
+    z.object({ cwd: AbsPath }),
+    z.discriminatedUnion('status', [
+      z.object({ status: z.literal('found'), sessionFile: z.string(), updatedAt: z.number(), events: z.array(SessionEvent) }),
+      z.object({ status: z.literal('none'), reason: z.string() }),
+    ]),
+  ),
   'sessions.diff': method(
     z.object({ sessionId: Id, path: z.string().min(1), turnIndex: z.number().int().nullable() }),
     DiffText,
