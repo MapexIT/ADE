@@ -82,6 +82,7 @@ export class AcpAgentSession implements AgentSession {
   readonly exited: Promise<{ code: number | null; error: string | null }>;
 
   private readonly listeners = new Set<(e: AgentEvent) => void>();
+  private readonly usageListeners = new Set<(u: UsageSnapshot) => void>();
   /** SR-10: events replayed before anyone listened, kept only with `replayHistory`. */
   private backlog: AgentEvent[] | null = null;
   private permissionHandler: PermissionHandler | null = null;
@@ -178,7 +179,10 @@ export class AcpAgentSession implements AgentSession {
         const update = params.update;
         if (update.sessionUpdate === 'tool_call') currentMessage = this.nextMessageId();
         const usage = readUsage(update);
-        if (usage) this.lastUsage = usage;
+        if (usage) {
+          this.lastUsage = usage;
+          for (const l of this.usageListeners) l(usage);
+        }
         if (update.sessionUpdate === 'current_mode_update') this.currentModeId = update.currentModeId;
         for (const e of mapSessionUpdate(update, currentMessage)) this.emit(e);
         if (update.sessionUpdate === 'tool_call') currentMessage = this.nextMessageId();
@@ -359,6 +363,11 @@ export class AcpAgentSession implements AgentSession {
     this.backlog = null;
     for (const e of replayed ?? []) listener(e);
     return () => this.listeners.delete(listener);
+  }
+
+  onUsage(listener: (usage: UsageSnapshot) => void): () => void {
+    this.usageListeners.add(listener);
+    return () => this.usageListeners.delete(listener);
   }
 
   onPermissionRequest(handler: PermissionHandler): void {

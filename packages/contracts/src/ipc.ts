@@ -25,6 +25,7 @@ import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResu
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
 import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
+import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1085,6 +1086,14 @@ export const hostApi = defineApi({
   'catchUp.list': method(CatchUpInputs.list, z.array(CatchUpItem).max(200)),
   'catchUp.seen': method(CatchUpInputs.seen, Ok),
   'catchUp.seenAll': method(CatchUpInputs.seenAll, Ok),
+  /** WA-13: how full the agent's context is, the fresh-start brief and the reminder after a compaction. */
+  'context.get': method(ContextInputs.get, ContextView),
+  'context.briefPreview': method(ContextInputs.briefPreview, BriefPreview),
+  'context.reminderPreview': method(ContextInputs.reminderPreview, z.object({ text: z.string() })),
+  'context.freshStart': method(ContextInputs.freshStart, Ok),
+  'context.dismissCompaction': method(ContextInputs.dismissCompaction, Ok),
+  'context.handoverNote': method(ContextInputs.handoverNote, z.object({ text: z.string() })),
+  'context.nearlyFull': method(ContextInputs.nearlyFull, z.array(ContextFill).max(500)),
 });
 export type HostApi = typeof hostApi;
 

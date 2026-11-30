@@ -97,7 +97,7 @@ const turn = [
     type: 'turn.ended',
     turnId: 't1',
     stopReason: 'end_turn',
-    usage: { inputTokens: 1200, outputTokens: 300, costUsd: 0.02 },
+    usage: { inputTokens: 1200, outputTokens: 300, costUsd: 0.02, contextUsed: null, contextSize: null },
   }),
 ];
 
@@ -165,7 +165,7 @@ describe('WA-07 activity', () => {
   it('records the result of a turn', () => {
     const a = activityFrom(turn);
     expect(a.outcome).toEqual({ stopReason: 'end_turn', at: T0 + 24_000, durationMs: 23_000 });
-    expect(a.usage).toEqual({ inputTokens: 1200, outputTokens: 300, costUsd: 0.02 });
+    expect(a.usage).toEqual({ inputTokens: 1200, outputTokens: 300, costUsd: 0.02, contextUsed: null, contextSize: null });
     expect(a.lastMessage).toBe('Done. The test now passes.');
   });
 

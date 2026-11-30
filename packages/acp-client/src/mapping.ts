@@ -226,11 +226,20 @@ export interface UsageSnapshot {
   inputTokens: number | null;
   outputTokens: number | null;
   costUsd: number | null;
+  /** WA-13: tokens in the context window now (`used`); null when the agent reported no window size. */
+  contextUsed: number | null;
+  /** WA-13: the context window size (`size`). */
+  contextSize: number | null;
 }
 
-/** Reads a usage update when the agent reports one (HI-03); otherwise usage stays "not reported". */
+/**
+ * Reads a usage update when the agent reports one (HI-03); otherwise usage stays "not reported". ACP's
+ * `usage_update` says how full the context window is (`used` of `size`) and the session's cost; it carries no
+ * input or output token counts, so those stay null.
+ */
 export function readUsage(update: SessionUpdate): UsageSnapshot | null {
   if (update.sessionUpdate !== 'usage_update') return null;
   const cost = update.cost && update.cost.currency === 'USD' ? update.cost.amount : null;
-  return { inputTokens: update.used, outputTokens: null, costUsd: cost };
+  const valid = Number.isFinite(update.used) && update.used >= 0 && Number.isFinite(update.size) && update.size > 0;
+  return { inputTokens: null, outputTokens: null, costUsd: cost, contextUsed: valid ? update.used : null, contextSize: valid ? update.size : null };
 }

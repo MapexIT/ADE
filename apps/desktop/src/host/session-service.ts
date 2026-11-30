@@ -509,6 +509,11 @@ export class SessionService {
     this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false });
     if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
     agent.onEvent((e) => this.onAgentEvent(sessionId, live, e));
+    // WA-13: usage reports go to the context watch as they arrive; the last one is also stored with the turn end.
+    agent.onUsage?.((u) => {
+      if (this.live.get(sessionId) !== live || u.contextUsed === null || u.contextSize === null) return;
+      this.bus.emit('context.usage', { sessionId, turnId: live.turn?.id ?? null, used: u.contextUsed, size: u.contextSize });
+    });
     agent.onPermissionRequest((info, signal) => this.onPermissionRequest(sessionId, live, info, signal));
     void agent.exited.then((exit) => {
       if (this.live.get(sessionId) === live && !live.closing) this.onCrash(sessionId, live, exit.error ?? `The agent exited (code ${exit.code}).`);
@@ -900,6 +905,55 @@ export class SessionService {
     return this.repos.sessions.require(sessionId);
   }
 
+  /**
+   * WA-13: Fresh start. Ends the agent conversation and starts a new one with the same agent, mode and model in the
+   * same worktree, then sends the brief the user confirmed as an ordinary message. Checkpoints, the diff, the fence
+   * and review progress stay as they are; the earlier conversation stays in the timeline. Only while Ready.
+   */
+  async freshStart(sessionId: string, text: string, info: { sections: string[]; usedBefore: number | null; sizeBefore: number | null }): Promise<Session> {
+    const session = this.repos.sessions.require(sessionId);
+    if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
+    if (session.state !== 'ready' || this.hasActiveTurn(sessionId) || this.booting.has(sessionId) || this.sending.has(sessionId) || this.repos.queue.list(sessionId).length) {
+      throw new RpcError('busy', 'Fresh start is available when the session is Ready.');
+    }
+    if (!this.runtimes.get(session.agentId)) throw new RpcError('agent_unavailable', `Agent ${session.agentId} is not available`);
+    // The same mode and model as before: from the running agent, or the last mode the timeline recorded.
+    const live = this.live.get(sessionId);
+    const lastMode = this.repos.events.listOfTypes(sessionId, ['mode.changed']).at(-1);
+    const modeId = live?.agent.currentModeId ?? (lastMode?.type === 'mode.changed' ? lastMode.modeId : null);
+    const modelId = live?.agent.currentModelId ?? null;
+    const from = session.agentSessionId;
+    await this.stopAgent(sessionId);
+    this.repos.sessions.update(sessionId, { agentSessionId: null });
+    let started: LiveSession;
+    try {
+      started = await this.startAgent(sessionId);
+    } catch (err) {
+      this.append(sessionId, { type: 'notice', level: 'error', text: (err as Error).message });
+      this.fire(sessionId, 'crashed', 'The agent could not start a new conversation');
+      throw new RpcError('agent_failed', 'The agent could not start a new conversation.');
+    }
+    if (modeId && started.agent.currentModeId !== modeId && started.agent.modes.some((m) => m.id === modeId)) await this.setMode(sessionId, modeId).catch(() => undefined);
+    if (modelId && started.agent.currentModelId !== modelId) {
+      await started.agent.setModel(modelId).catch(() => this.append(sessionId, { type: 'notice', level: 'warning', text: `The new conversation could not switch to the model ${modelId}.` }));
+    }
+    this.append(sessionId, {
+      type: 'context.fresh_start',
+      fromAgentSessionId: from,
+      toAgentSessionId: started.agent.agentSessionId || null,
+      usedBefore: info.usedBefore,
+      sizeBefore: info.sizeBefore,
+      briefChars: text.length,
+      sections: info.sections,
+    });
+    const updated = this.repos.sessions.require(sessionId);
+    this.audit(updated, 'session.fresh_start', { sections: info.sections, briefChars: text.length, usedBefore: info.usedBefore });
+    this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
+    this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text }]), 'fresh-start');
+    void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
+    return updated;
+  }
+
   /** CO-05: told about every new session (moves its work item). Set by the composition root. */
   onCreated: ((session: Session) => Promise<void>) | null = null;
 
@@ -910,7 +964,7 @@ export class SessionService {
    * Sends one prompt and returns the agent's reply once the turn ends (RV-13). The exchange stays in the
    * timeline like any other turn.
    */
-  async ask(sessionId: string, text: string, timeoutMs = 10 * 60_000): Promise<string> {
+  async ask(sessionId: string, text: string, timeoutMs = 10 * 60_000, origin: MessageOrigin = 'composer'): Promise<string> {
     const session = this.repos.sessions.require(sessionId);
     if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
     if (this.hasActiveTurn(sessionId) || this.repos.queue.list(sessionId).length || ['starting', 'working', 'waiting-on-user', 'queued'].includes(session.state)) {
@@ -933,7 +987,7 @@ export class SessionService {
         }
       });
     });
-    await this.prompt(sessionId, [{ type: 'text', text }]);
+    await this.prompt(sessionId, [{ type: 'text', text }], origin);
     await ended;
     const reply = this.repos.events.list(sessionId).filter((e) => e.seq > from && e.type === 'agent.message' && !e.parentToolCallId).at(-1);
     return reply?.type === 'agent.message' ? reply.text : '';

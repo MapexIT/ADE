@@ -11,6 +11,8 @@ export interface HostEvents {
   'agents.install': AgentInstallState;
   /** PL-06: a trial changed; the page reloads it. */
   'integrate.changed': { workspaceId: string; trialId: string };
+  /** WA-13: an agent's usage report with a context window size, as it arrives (during a turn too). Host-internal. */
+  'context.usage': { sessionId: string; turnId: string | null; used: number; size: number };
 }
 
 type Listener<T> = (payload: T) => void;

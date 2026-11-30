@@ -39,7 +39,7 @@ export function StatusBar({ terminal }: { terminal: TerminalInfo }) {
     segments.push({ key: 'problems', text: `problems ${problems.counts.total}${fresh ? ` · ${problems.counts.new} new` : ''}`, tone: fresh ? 'text-attention' : undefined });
   }
   if (terminal.agentState !== 'none') segments.push({ key: 'agent', text: `agent ${terminal.agentState}`, tone: terminal.agentState === 'waiting' ? 'text-attention' : undefined });
-  if (session) segments.push({ key: 'usage', text: usage?.inputTokens != null ? `${usage.inputTokens.toLocaleString('en-GB')} tokens` : 'usage not reported', tone: 'text-ink-muted' });
+  if (session) segments.push({ key: 'usage', text: terminalUsage(usage ?? null), tone: 'text-ink-muted' });
   if (session?.workItemRef) segments.push({ key: 'wi', text: session.workItemRef });
   return (
     <div aria-label="Status bar" className="flex flex-wrap border-t border-line bg-surface font-mono text-[12px]">
@@ -290,4 +290,11 @@ export function TerminalPanel() {
       </div>
     </section>
   );
+}
+
+/** WA-13: the context fill when the agent reports it (as the session header's chip says), else counted tokens. */
+function terminalUsage(usage: { inputTokens: number | null; contextUsed?: number | null; contextSize?: number | null } | null): string {
+  if (usage?.contextUsed != null && usage.contextSize) return `context ${Math.min(100, Math.round((usage.contextUsed / usage.contextSize) * 100))}%`;
+  if (usage?.inputTokens != null) return `${usage.inputTokens.toLocaleString('en-GB')} tokens`;
+  return 'usage not reported';
 }
