@@ -69,7 +69,7 @@ export function ToolContentView({ content }: { content: ToolContent }) {
   return <pre className="m-0 max-h-60 overflow-auto rounded-[var(--radius-small)] bg-surface-sunken p-2 font-mono text-[12px] whitespace-pre-wrap text-ink">{content.text}</pre>;
 }
 
-/** SA-01: a tool call that started a sub-agent opens it in the sub-agent pane. */
+/** WA-12: a tool call that started a sub-agent opens it in the sub-agent pane. */
 function SubagentLink({ sessionId, toolCallId }: { sessionId: string; toolCallId: string }) {
   const agent = useStore((s) => s.views[sessionId]?.subagents.byId[toolCallId]);
   const set = useStore((s) => s.set);

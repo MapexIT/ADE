@@ -12,7 +12,7 @@ export type CliSubagents =
 
 export { claudeInTerminal, startsClaude } from './claude-terminal.ts';
 
-/** SA-02: polls Claude Code's transcripts for `cwd` while mounted, and derives the sub-agents from them. */
+/** WA-12: polls Claude Code's transcripts for `cwd` while mounted, and derives the sub-agents from them. */
 export function useCliSubagents(cwd: string | null): CliSubagents {
   const [result, setResult] = useState<CliSubagents>({ status: 'loading' });
   useEffect(() => {

@@ -48,7 +48,7 @@ export const AgentCapabilities = z.object({
   authMethods: z.array(z.object({ id: z.string(), name: z.string() })),
   agentName: z.string().optional(),
   agentVersion: z.string().optional(),
-  /** SA-01: the agent marks which sub-agent each update comes from (see `reportsSubagents` in acp-client). */
+  /** WA-12: the agent marks which sub-agent each update comes from (see `reportsSubagents` in acp-client). */
   subagents: z.boolean().optional(),
 });
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>;

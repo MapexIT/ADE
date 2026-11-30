@@ -26,7 +26,7 @@ interface FakeSession {
   mcp: string[];
   /** The `_meta` the client passed on session/new or session/load. */
   meta: unknown;
-  /** SA-01: the tool call ids of the sub-agents running now, innermost last. */
+  /** WA-12: the tool call ids of the sub-agents running now, innermost last. */
   agents: string[];
 }
 
@@ -76,7 +76,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
   };
 
   const send = async (client: AgentContext, s: FakeSession, update: SessionUpdate) => {
-    // SA-01: inside a sub-agent every update names it, as claude-agent-acp's `stampParentToolUseId` does.
+    // WA-12: inside a sub-agent every update names it, as claude-agent-acp's `stampParentToolUseId` does.
     const parent = s.agents.at(-1);
     if (parent) {
       const meta = (update._meta ?? {}) as Record<string, unknown>;
@@ -323,7 +323,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     .onRequest('initialize', ({ params }) => ({
       protocolVersion: Math.min(params.protocolVersion, 1),
       agentCapabilities: {
-        // SA-01: claude-agent-acp answers with a `claudeCode` _meta namespace; ADE reads it as "reports sub-agents".
+        // WA-12: claude-agent-acp answers with a `claudeCode` _meta namespace; ADE reads it as "reports sub-agents".
         _meta: { claudeCode: {} },
         loadSession: Boolean(options.stateDir),
         ...(options.stateDir ? { sessionCapabilities: { list: {} } } : {}),

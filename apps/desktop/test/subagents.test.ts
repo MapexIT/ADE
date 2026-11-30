@@ -43,7 +43,7 @@ function waitFor<T>(check: () => T | undefined | null | false, timeoutMs = 20_00
   });
 }
 
-describe('SA-01 sub-agents through the fake agent', () => {
+describe('WA-12 sub-agents through the fake agent', () => {
   it('stores sub-agent events that derive the tree, the activity and the summaries', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     const session = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'scenario subagents' }], permissionProfile: 'ask' });

@@ -53,7 +53,7 @@ const record = (v: unknown): Record<string, unknown> | null => (v && typeof v ==
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.slice(0, max) : null);
 
 /**
- * SA-01: who sent an update. Verified in `@agentclientprotocol/claude-agent-acp` 0.109 (`sdk-to-acp.js`,
+ * WA-12: who sent an update. Verified in `@agentclientprotocol/claude-agent-acp` 0.109 (`sdk-to-acp.js`,
  * `stampParentToolUseId`): for a client that does not opt in to native sub-agent sessions, every update a sub-agent
  * makes (messages, thoughts, tool calls and their updates) reaches the parent session with
  * `_meta.claudeCode.parentToolUseId` set to the id of the Agent/Task tool call that started it. The launch call
@@ -77,7 +77,7 @@ export function subagentFields(update: { _meta?: unknown; rawInput?: unknown }):
   return out;
 }
 
-/** SA-01: the agent reports sub-agents when its `initialize` response uses the `claudeCode` `_meta` namespace. */
+/** WA-12: the agent reports sub-agents when its `initialize` response uses the `claudeCode` `_meta` namespace. */
 export function reportsSubagents(agentCapabilities: { _meta?: unknown } | null | undefined): boolean {
   return record(record(agentCapabilities?._meta)?.claudeCode) !== null;
 }

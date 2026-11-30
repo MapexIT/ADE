@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { mapSessionUpdate, reportsSubagents } from '../src/mapping.ts';
 
 /** Shapes from @agentclientprotocol/claude-agent-acp 0.109 for a client without native sub-agent sessions. */
-describe('SA-01 sub-agents from claude-agent-acp updates', () => {
+describe('WA-12 sub-agents from claude-agent-acp updates', () => {
   it('reads the launch call: tool name, task, prompt and agent type', () => {
     const [e] = mapSessionUpdate(
       {

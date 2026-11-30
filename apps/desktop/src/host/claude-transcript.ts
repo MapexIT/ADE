@@ -4,7 +4,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import { redactSecrets, type NewSessionEvent, type SessionEvent, type ToolKind } from '@ade/contracts';
 
 /**
- * SA-02: the sub-agents of Claude Code running as a CLI in a terminal, read from the transcripts Claude Code itself
+ * WA-12: the sub-agents of Claude Code running as a CLI in a terminal, read from the transcripts Claude Code itself
  * writes. Verified on Claude Code 2.1 (Windows) by reading the structure of real files:
  *
  *   <config>/projects/<cwd with every character other than A-Z, a-z, 0-9 replaced by "-">/

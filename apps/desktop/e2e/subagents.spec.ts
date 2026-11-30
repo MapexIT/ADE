@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
-/** The fake agent reports sub-agents in the shape claude-agent-acp uses (SA-01). */
+/** The fake agent reports sub-agents in the shape claude-agent-acp uses (WA-12). */
 const SCRIPT = [
   'say Splitting the work.',
   'agent Explore | Map the auth module | Find every file that handles sign-in and list them.',
@@ -18,7 +18,7 @@ const SCRIPT = [
   'say All sub-agents reported back.',
 ].join('\n');
 
-test('SA-01/SA-02: watch sub-agents live, read one in full, and open the view from a terminal', async () => {
+test('WA-12: watch sub-agents live, read one in full, and open the view from a terminal', async () => {
   const repo = makeRepo();
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();

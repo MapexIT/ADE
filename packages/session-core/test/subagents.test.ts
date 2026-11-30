@@ -62,7 +62,7 @@ function scenario() {
   ];
 }
 
-describe('SA-01 sub-agent derivation', () => {
+describe('WA-12 sub-agent derivation', () => {
   it('builds the tree with nesting, prompts and results', () => {
     const s = deriveSubagents(scenario());
     expect(s.reported).toBe(true);
@@ -154,7 +154,7 @@ describe('SA-01 sub-agent derivation', () => {
   });
 });
 
-describe('SA-01 coalescing per stream', () => {
+describe('WA-12 coalescing per stream', () => {
   it('flushes only the stream an update belongs to', () => {
     const c = new ChunkCoalescer();
     c.push('message', 'main', 'Main ');

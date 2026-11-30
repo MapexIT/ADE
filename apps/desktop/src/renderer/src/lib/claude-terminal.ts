@@ -6,7 +6,7 @@ export function startsClaude(command: string): boolean {
 }
 
 /**
- * SA-02: Claude Code is running in this terminal as a CLI: its agent terminal interface (TM-03), or a smart terminal
+ * WA-12: Claude Code is running in this terminal as a CLI: its agent terminal interface (TM-03), or a smart terminal
  * whose running command started it. Pure.
  */
 export function claudeInTerminal(terminal: Pick<TerminalInfo, 'kind' | 'agentId' | 'agentState'> & { exited: boolean }, blocks: readonly CommandBlock[]): boolean {

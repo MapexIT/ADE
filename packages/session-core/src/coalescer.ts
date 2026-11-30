@@ -2,7 +2,7 @@ export interface CoalescedMessage {
   kind: 'message' | 'thought';
   messageId: string;
   text: string;
-  /** SA-01: the sub-agent that wrote it; null for the main agent. */
+  /** WA-12: the sub-agent that wrote it; null for the main agent. */
   parentToolCallId: string | null;
 }
 
@@ -34,7 +34,7 @@ export class ChunkCoalescer {
   }
 
   /**
-   * SA-01: flushes only the messages of one stream (the main agent for null, or one sub-agent), so an update from a
+   * WA-12: flushes only the messages of one stream (the main agent for null, or one sub-agent), so an update from a
    * sub-agent running alongside does not cut another stream's message in two.
    */
   flushStream(parentToolCallId: string | null): CoalescedMessage[] {

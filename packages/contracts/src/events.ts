@@ -134,12 +134,12 @@ export type MessageOrigin = z.infer<typeof MessageOrigin>;
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative(), ts: z.string() };
 
 /**
- * SA-01: the tool call of the sub-agent that produced an event, when the agent reports one. Events without it
+ * WA-12: the tool call of the sub-agent that produced an event, when the agent reports one. Events without it
  * come from the session's main agent. Older events have none.
  */
 const parent = { parentToolCallId: z.string().max(200).optional() };
 
-/** SA-01: what a tool call that starts a sub-agent asked it to do. Anything the agent does not report is null. */
+/** WA-12: what a tool call that starts a sub-agent asked it to do. Anything the agent does not report is null. */
 export const SubagentLaunch = z.object({
   /** The short task, for example "Find the auth code". */
   description: z.string().max(500).nullable(),
@@ -180,7 +180,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
     status: ToolStatus,
     content: z.array(ToolContent),
     locations: z.array(z.string()),
-    /** SA-01: set when this tool call starts a sub-agent. */
+    /** WA-12: set when this tool call starts a sub-agent. */
     subagent: SubagentLaunch.optional(),
   }),
   z.object({
@@ -191,7 +191,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
     title: z.string().nullable(),
     status: ToolStatus.nullable(),
     content: z.array(ToolContent).nullable(),
-    /** SA-01: the sub-agent's task once its input is complete; the first report can come before it. */
+    /** WA-12: the sub-agent's task once its input is complete; the first report can come before it. */
     subagent: SubagentLaunch.optional(),
   }),
   z.object({ ...base, type: z.literal('plan.updated'), entries: z.array(PlanEntry) }),
@@ -314,7 +314,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
   /** CN-10: "Put back": these files were restored in the session's worktree to how they were when the turn started. */
   z.object({ ...base, type: z.literal('fence.restored'), turnId: z.string(), paths: z.array(z.string()).max(50) }),
   /**
-   * SA-01: what the agent said about itself when it started (ACP `initialize`). `subagents` is true when it reports
+   * WA-12: what the agent said about itself when it started (ACP `initialize`). `subagents` is true when it reports
    * which sub-agent each update comes from.
    */
   z.object({ ...base, type: z.literal('agent.features'), subagents: z.boolean() }),

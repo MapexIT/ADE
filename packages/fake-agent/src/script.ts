@@ -58,7 +58,7 @@ export type Step =
   | { op: 'run'; command: string; args: string[] }
   /** CN-04: replies with the session `_meta` as JSON. */
   | { op: 'meta' }
-  /** SA-01: sub-agents, nested by order. */
+  /** WA-12: sub-agents, nested by order. */
   | { op: 'agent'; agentType: string; description: string; prompt: string }
   | { op: 'endagent'; result: string }
   | { op: 'failagent'; error: string }
@@ -72,7 +72,7 @@ export const SCENARIOS: Record<string, string> = {
   question: 'question Which database should I use? | SQLite | Postgres\nsay Thanks for the answer.',
   failure: 'fail The fake agent failed on purpose.',
   hang: 'say Starting a long task.\nhang',
-  /** SA-01: two sub-agents, one of them nested, and one that fails. */
+  /** WA-12: two sub-agents, one of them nested, and one that fails. */
   subagents: [
     'say I will split this into sub-agents.',
     'agent Explore | Map the auth module | Find every file that handles sign-in and list them with one line each.',

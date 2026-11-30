@@ -224,7 +224,7 @@ textarea,
 .ade-fence {
   animation: ade-fade-in 140ms var(--ease);
 }
-/* SA-01: the sub-agent pane fades in beside the timeline (160 ms). */
+/* WA-12: the sub-agent pane fades in beside the timeline (160 ms). */
 .ade-pane-in {
   animation: ade-fade-in 160ms var(--ease);
 }

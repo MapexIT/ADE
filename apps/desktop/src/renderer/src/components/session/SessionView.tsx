@@ -516,7 +516,7 @@ export function SessionView() {
     <main className="flex h-full min-w-0 flex-col overflow-y-auto" aria-label="Session">
       <SessionHeader session={memoSession} />
       <SessionWave session={memoSession} />
-      {/* SA-01: the sub-agent pane opens beside the timeline, inside the session. */}
+      {/* WA-12: the sub-agent pane opens beside the timeline, inside the session. */}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <PlanPanel sessionId={memoSession.id} />

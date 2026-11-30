@@ -8,7 +8,7 @@ import { claudeInTerminal, useCliSubagents } from '../../lib/subagents.ts';
 type Term = TerminalInfo & { exited: boolean };
 
 /**
- * SA-02: opens the sub-agent view from a terminal. Shown while Claude Code runs in it as a CLI (its sub-agents come
+ * WA-12: opens the sub-agent view from a terminal. Shown while Claude Code runs in it as a CLI (its sub-agents come
  * from Claude Code's own transcript), or when the terminal's session has sub-agents (from the session's events).
  */
 export function SubagentsButton({ terminal }: { terminal: Term }) {

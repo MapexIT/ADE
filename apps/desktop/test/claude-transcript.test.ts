@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { findProjectFolder, projectFolderName, readCliTranscript, transcriptEvents } from '../src/host/claude-transcript.ts';
 import { removeTemp } from './cleanup.ts';
 
-/** A synthetic transcript in the shape Claude Code writes (SA-02). Every value here is made up. */
+/** A synthetic transcript in the shape Claude Code writes (WA-12). Every value here is made up. */
 const at = (s: number) => new Date(Date.UTC(2026, 10, 1, 9, 0, s)).toISOString();
 const line = (r: object) => JSON.stringify(r);
 const assistant = (s: number, uuid: string, content: object[]) => line({ type: 'assistant', uuid, timestamp: at(s), isSidechain: true, message: { role: 'assistant', content } });
@@ -55,7 +55,7 @@ function fixture(cwd: string) {
   };
 }
 
-describe('SA-02 Claude Code CLI transcripts', () => {
+describe('WA-12 Claude Code CLI transcripts', () => {
   const cwd = join(tmpdir(), 'repo one');
 
   it('names the project folder the way Claude Code does', () => {

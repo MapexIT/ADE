@@ -516,7 +516,7 @@ export class SessionService {
     return live;
   }
 
-  /** Stores buffered text: every stream's, or (SA-01) only the main agent's or one sub-agent's. */
+  /** Stores buffered text: every stream's, or (WA-12) only the main agent's or one sub-agent's. */
   private flush(sessionId: string, live: LiveSession, stream?: string | null) {
     for (const m of stream === undefined ? live.coalescer.flush() : live.coalescer.flushStream(stream)) {
       const parent = m.parentToolCallId ? { parentToolCallId: m.parentToolCallId } : {};
@@ -539,7 +539,7 @@ export class SessionService {
       return;
     }
     // Keep stored order equal to what the user saw: finish buffered text before the next item. Sub-agents run side
-    // by side (SA-01), so an update only ends the text of its own stream.
+    // by side (WA-12), so an update only ends the text of its own stream.
     const stream = e.type === 'tool.call' || e.type === 'tool.update' ? (e.parentToolCallId ?? null) : undefined;
     this.flush(sessionId, live, stream);
     this.append(sessionId, e, live.turn?.id ?? null);

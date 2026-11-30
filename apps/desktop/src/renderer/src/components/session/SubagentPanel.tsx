@@ -1,5 +1,5 @@
-import { Ban, Bot, Check, Clock, CornerLeftUp, LoaderCircle, Network, X } from 'lucide-react';
-import { Badge, Button, cx, SectionLabel } from '@ade/ui';
+import { Ban, Bot, Check, Clock, CornerLeftUp, Network, X } from 'lucide-react';
+import { Badge, Button, cx, SectionLabel, Spinner } from '@ade/ui';
 import type { Session } from '@ade/contracts';
 import {
   currentActivity,
@@ -27,7 +27,7 @@ const live = (s: SubagentStatus) => s === 'running' || s === 'background';
 /** Status as an icon plus words; violet while it runs, white for the rest (no traffic-light colours). */
 export function SubagentStatusIcon({ status, className }: { status: SubagentStatus; className?: string }) {
   const c = cx('size-4 shrink-0', className);
-  if (status === 'running') return <LoaderCircle className={cx(c, 'text-accent motion-safe:animate-spin')} aria-hidden="true" />;
+  if (status === 'running') return <Spinner className={cx(c, 'text-accent')} />;
   if (status === 'background') return <Clock className={cx(c, 'text-accent')} aria-hidden="true" />;
   if (status === 'finished') return <Check className={cx(c, 'text-ink-muted')} aria-hidden="true" />;
   if (status === 'failed') return <X className={cx(c, 'text-ink')} aria-hidden="true" />;
@@ -36,7 +36,7 @@ export function SubagentStatusIcon({ status, className }: { status: SubagentStat
 
 const nameOf = (a: Subagent) => a.description ?? a.title;
 
-/** SA-01: the tree of sub-agents with live status, and the selected one's prompt, activity and summary. */
+/** WA-12: the tree of sub-agents with live status, and the selected one's prompt, activity and summary. */
 export function SubagentMonitor({ state, selected, onSelect }: { state: SubagentState; selected: string | null; onSelect: (id: string) => void }) {
   const list = useMemo(() => subagentOrder(state), [state]);
   const running = list.some((a) => live(a.status));
@@ -286,7 +286,7 @@ function CliSource({ cwd }: { cwd: string | null }) {
 
 const CLI_NOTE = `Read from the transcript Claude Code writes for this folder, every ${CLI_POLL_MS / 1000} s. A sub-agent that stopped without saying so may still show as running.`;
 
-/** SA-01 / SA-02: the sub-agent pane beside the session timeline. */
+/** WA-12: the sub-agent pane beside the session timeline. */
 export function SessionSubagents({ session }: { session: Session }) {
   const panel = useStore((s) => s.subagents);
   const set = useStore((s) => s.set);
@@ -330,7 +330,7 @@ export function SessionSubagents({ session }: { session: Session }) {
   );
 }
 
-/** SA-02: a terminal outside any session opened the view; it shows in a dialog. */
+/** WA-12: a terminal outside any session opened the view; it shows in a dialog. */
 export function SubagentDialog() {
   const panel = useStore((s) => s.subagents);
   const set = useStore((s) => s.set);
@@ -342,7 +342,7 @@ export function SubagentDialog() {
   );
 }
 
-/** SA-01: the header button that opens the pane, with how many sub-agents there are and how many run. */
+/** WA-12: the header button that opens the pane, with how many sub-agents there are and how many run. */
 export function SubagentsToggle({ session }: { session: Session }) {
   const total = useStore((s) => Object.keys(s.views[session.id]?.subagents.byId ?? {}).length);
   const running = useStore((s) => Object.values(s.views[session.id]?.subagents.byId ?? {}).filter((a) => live(a.status)).length);

@@ -1,7 +1,7 @@
 import type { SessionEvent, SubagentLaunch, ToolContent, ToolKind, ToolStatus } from '@ade/contracts';
 
 /**
- * SA-01: the sub-agents a session's agent started, derived from session events alone. Agent-neutral: it reads only
+ * WA-12: the sub-agents a session's agent started, derived from session events alone. Agent-neutral: it reads only
  * the generic `subagent` and `parentToolCallId` fields the agent layer fills in, so any agent that reports them
  * shows here. Pure and incremental, like the timeline projection.
  */
@@ -276,7 +276,7 @@ export interface SubagentDigest {
 const pathOf = (location: string) => location.replace(/:\d+$/, '');
 const CHANGES: ReadonlySet<ToolKind> = new Set(['edit', 'delete', 'move']);
 
-/** SA-01: a deterministic summary of what a sub-agent did. No model call: counts and lists from its steps. */
+/** WA-12: a deterministic summary of what a sub-agent did. No model call: counts and lists from its steps. */
 export function subagentDigest(a: Subagent): SubagentDigest {
   const kinds = new Map<ToolKind, number>();
   const changed = new Set<string>();

@@ -120,7 +120,7 @@ interface State {
   /** A section of the Settings dialog to scroll to when it opens. */
   settingsSection: 'suggested-rules' | null;
   /**
-   * SA-01 / SA-02: the open sub-agent view. In the session view for `sessionId`; in a dialog when a terminal outside any
+   * WA-12: the open sub-agent view. In the session view for `sessionId`; in a dialog when a terminal outside any
    * session opened it. `cli` reads Claude Code's own transcripts for `cwd`.
    */
   subagents: { sessionId: string | null; source: 'session' | 'cli'; cwd: string | null; selected: string | null } | null;

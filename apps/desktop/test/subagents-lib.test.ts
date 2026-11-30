@@ -4,7 +4,7 @@ import { claudeInTerminal, startsClaude } from '../src/renderer/src/lib/claude-t
 
 const block = (command: string, endedAt: number | null = null): CommandBlock => ({ id: 'b', command, cwd: null, startedAt: 1, endedAt, exitCode: null, output: '', truncated: false });
 
-describe('SA-02 Claude Code in a terminal', () => {
+describe('WA-12 Claude Code in a terminal', () => {
   it('recognises the commands that start Claude Code', () => {
     for (const c of ['claude', 'claude --resume abc', 'claude.exe', 'C:\\tools\\claude.cmd -p hi', '/usr/local/bin/claude', 'npx @anthropic-ai/claude-code', 'npx -y claude']) expect(startsClaude(c), c).toBe(true);
     for (const c of ['claudette', 'echo claude', 'pnpm test', 'git commit -m claude']) expect(startsClaude(c), c).toBe(false);

@@ -806,7 +806,7 @@ export const hostApi = defineApi({
   'sessions.setMode': method(z.object({ sessionId: Id, modeId: z.string().min(1) }), Ok),
   'sessions.changes': method(z.object({ sessionId: Id, turnIndex: z.number().int().nullable() }), z.array(FileChange)),
   /**
-   * SA-02: the sub-agents of Claude Code running as a CLI in a terminal, from the transcripts Claude Code writes for
+   * WA-12: the sub-agents of Claude Code running as a CLI in a terminal, from the transcripts Claude Code writes for
    * that folder. `cwd` must be an open workspace or a session worktree.
    */
   'subagents.cliTranscript': method(
@@ -1146,7 +1146,7 @@ export const TerminalInfo = z.object({
   pid: z.number().nullable(),
   smart: z.boolean(),
   agentState: z.enum(['none', 'working', 'waiting', 'finished']),
-  /** SA-02: the agent an agent terminal interface (TM-03) runs; null for shells. */
+  /** WA-12: the agent an agent terminal interface (TM-03) runs; null for shells. */
   agentId: AgentId.nullable().default(null),
   /** SM-19: the watch set on this terminal's running or next command. */
   watch: WatchRule.nullable().default(null),
@@ -1168,7 +1168,7 @@ export const ptyApi = defineApi({
       title: z.string().optional(),
       /** CR-11: extra variables for this program only. */
       env: z.record(z.string(), z.string()).optional(),
-      /** SA-02: which agent an `agent-ui` terminal runs. */
+      /** WA-12: which agent an `agent-ui` terminal runs. */
       agentId: AgentId.optional(),
     }),
     TerminalInfo,

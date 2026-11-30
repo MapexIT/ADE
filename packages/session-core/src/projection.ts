@@ -123,7 +123,7 @@ export interface SessionView {
   usage: Usage | null;
   /** GN-01: the reasoning run in progress, if any. */
   reasoningRunId: string | null;
-  /** SA-01: the sub-agents the agent started. */
+  /** WA-12: the sub-agents the agent started. */
   subagents: SubagentState;
   lastSeq: number;
 }
@@ -196,7 +196,7 @@ function receiptPosition(items: TimelineItem[], turnId: string): number {
 export function applyEvent(view: SessionView, event: SessionEvent): SessionView {
   const next = applyCore(view, event);
   if (next === view) return view;
-  // SA-01: sub-agents fold alongside the timeline, from the same events.
+  // WA-12: sub-agents fold alongside the timeline, from the same events.
   const subagents = applySubagentEvent(view.subagents, event);
   return subagents === next.subagents ? next : { ...next, subagents };
 }
@@ -231,7 +231,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       );
       return v;
     }
-    // SA-01: a sub-agent's words show in its own view, not as the main agent's.
+    // WA-12: a sub-agent's words show in its own view, not as the main agent's.
     case 'agent.message.chunk':
       if (event.parentToolCallId) return v;
       v.items = upsertText(v.items, 'agent-message', event.messageId, event.text, 'append');
