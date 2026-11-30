@@ -21,6 +21,7 @@ import { PromptBoard } from './PromptBoard.tsx';
 import { ReasoningPicker } from './ReasoningPicker.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { FenceChip } from './FenceChip.tsx';
+import { ContextChip } from './ContextChip.tsx';
 import { SessionSubagents, SubagentsToggle } from './SubagentPanel.tsx';
 
 function stateTone(s: Session['state']) {
@@ -41,11 +42,9 @@ export function SessionHeader({ session }: { session: Session }) {
     const t = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(t);
   }, [session.state]);
-  const usage = view?.usage;
-  const usageText =
-    usage && (usage.inputTokens !== null || usage.costUsd !== null)
-      ? [usage.inputTokens !== null ? `${usage.inputTokens.toLocaleString('en-GB')} tokens` : null, usage.costUsd !== null ? `$${usage.costUsd.toFixed(2)}` : null].filter(Boolean).join(' · ')
-      : 'usage not reported';
+  // WA-13: how full the context is goes to the context chip; this line says only what the agent reports as tokens
+  // and cost. ACP usage reports carry no input or output token counts, so for ACP agents it is the cost alone.
+  const usageText = usageLine(view?.usage ?? null);
   return (
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
     <div className="flex flex-wrap items-center gap-2 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-4 py-3">
@@ -82,6 +81,7 @@ export function SessionHeader({ session }: { session: Session }) {
         {session.containment === 'wsl' ? ' in WSL' : ''}
       </Badge>
       <FenceChip session={session} />
+      <ContextChip session={session} />
       {session.inPlace ? (
         <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
           In your checkout
@@ -107,6 +107,17 @@ export function SessionHeader({ session }: { session: Session }) {
       </Button>
     </div>
   );
+}
+
+/** The header's usage words: tokens the agent counted as such, and cost; context fill is the context chip's. */
+export function usageLine(usage: { inputTokens: number | null; outputTokens: number | null; costUsd: number | null } | null): string {
+  if (!usage) return 'usage not reported';
+  const counted = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+  const parts = [
+    usage.inputTokens !== null || usage.outputTokens !== null ? `${counted.toLocaleString('en-GB')} tokens used` : null,
+    usage.costUsd !== null ? `$${usage.costUsd.toFixed(2)}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : 'usage not reported';
 }
 
 /** SR-08: continue the conversation in the agent's own terminal UI. ADE's connection stops first. */

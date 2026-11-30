@@ -56,6 +56,7 @@ const TAB_LABELS: Record<Tab, string> = {
   git: 'Git',
   integrate: 'Integrate',
   scorecard: 'Scorecard',
+  plan: 'Plan',
 };
 
 const START_STEPS = [
@@ -78,6 +79,10 @@ const START_STEPS = [
   {
     title: 'Learn from your history',
     body: 'Ctrl Shift S opens the Scorecard: how each agent has done in this repository, from your own sessions.',
+  },
+  {
+    title: 'Plan bigger work',
+    body: 'Ctrl Shift P opens Plan: split a goal into tasks, see which would collide, and start each task as its own session.',
   },
   {
     title: 'Catch up after a break',

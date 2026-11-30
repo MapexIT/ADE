@@ -40,7 +40,8 @@ const clockTime = (ms: number) => {
     : `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-const tokens = (a: Activity) => (a.usage ? (a.usage.inputTokens ?? 0) + (a.usage.outputTokens ?? 0) : null);
+// WA-13: ACP agents report how full their context is, not token counts; only counted tokens are summed here.
+const tokens = (a: Activity) => (a.usage && (a.usage.inputTokens !== null || a.usage.outputTokens !== null) ? (a.usage.inputTokens ?? 0) + (a.usage.outputTokens ?? 0) : null);
 
 const FEED_ICONS: Record<FeedKind, LucideIcon> = {
   you: User,
@@ -140,7 +141,7 @@ export function ObserveScreen() {
           icon={Coins}
           label="Tokens"
           value={sum((a) => tokens(a) ?? 0)}
-          sub={all.some((a) => a.usage) ? undefined : 'not reported'}
+          sub={all.some((a) => tokens(a) !== null) ? undefined : 'not reported'}
         />
       </section>
 
@@ -376,7 +377,7 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
                   {a.counts.toolCalls} tool calls · {Object.values(a.files).filter((f) => f.edits).length}{' '}
                   files changed · {a.counts.commands} commands
                   {a.counts.commandsFailed ? ` (${a.counts.commandsFailed} failed)` : ''}
-                  {a.usage ? ` · ${(tokens(a) ?? 0).toLocaleString('en-GB')} tokens` : ''}
+                  {tokens(a) !== null ? ` · ${tokens(a)!.toLocaleString('en-GB')} tokens` : ''}
                   {a.usage?.costUsd != null ? ` · $${a.usage.costUsd.toFixed(2)}` : ''}
                 </span>
               </div>
@@ -545,8 +546,11 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
             <SectionLabel>Usage</SectionLabel>
             {a.usage ? (
               <span>
-                {(a.usage.inputTokens ?? 0).toLocaleString('en-GB')} in ·{' '}
-                {(a.usage.outputTokens ?? 0).toLocaleString('en-GB')} out
+                {tokens(a) !== null
+                  ? `${(a.usage.inputTokens ?? 0).toLocaleString('en-GB')} in · ${(a.usage.outputTokens ?? 0).toLocaleString('en-GB')} out`
+                  : a.usage.contextUsed != null && a.usage.contextSize
+                    ? `Context ${a.usage.contextUsed.toLocaleString('en-GB')} of ${a.usage.contextSize.toLocaleString('en-GB')} tokens`
+                    : 'Tokens not reported'}
                 {a.usage.costUsd != null ? ` · $${a.usage.costUsd.toFixed(2)}` : ''}
               </span>
             ) : (

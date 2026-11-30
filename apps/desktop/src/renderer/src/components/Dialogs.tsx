@@ -1,7 +1,8 @@
 import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel } from '@ade/ui';
-import { LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type ProtocolMessage } from '@ade/contracts';
+import { ContextSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type ProtocolMessage } from '@ade/contracts';
+import { useContextSettings } from '../lib/context.ts';
 import { Command } from 'cmdk';
 import { useEffect, useMemo, useState } from 'react';
 import { buildCommands, pickAndOpenWorkspace } from '../lib/commands.ts';
@@ -268,6 +269,7 @@ export function SettingsDialog() {
   /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
   const [loops, setLoops] = useState<LoopSettings>({ enabled: true, stopTurn: false });
+  const [contextSettings, setContextSettings] = useState<ContextSettings>(() => ContextSettings.parse({}));
   const [receipts, setReceipts] = useState<ReceiptSettings>({ enabled: true, notify: true });
   const [ruleAdvice, setRuleAdvice] = useState<RuleAdviceSettings>({ enabled: true, threshold: 3 });
   const [lessonAdvice, setLessonAdvice] = useState(true);
@@ -285,6 +287,10 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: 'loops' }).then((v) => {
       const parsed = LoopSettings.safeParse(v.value ?? {});
       setLoops(parsed.success ? parsed.data : { enabled: true, stopTurn: false });
+    });
+    void host.call('settings.get', { key: 'context' }).then((v) => {
+      const parsed = ContextSettings.safeParse(v.value ?? {});
+      setContextSettings(parsed.success ? parsed.data : ContextSettings.parse({}));
     });
     void host.call('settings.get', { key: 'receipts' }).then((v) => {
       const parsed = ReceiptSettings.safeParse(v.value ?? {});
@@ -309,6 +315,8 @@ export function SettingsDialog() {
     await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: Math.max(1, Math.min(10, cap)) }));
     await attempt(() => host.call('settings.set', { key: 'limits', value: limits }));
     await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
+    const context = ContextSettings.parse({ ...contextSettings, warnAt: Math.max(60, Math.min(95, Math.round(contextSettings.warnAt) || 80)) });
+    if (await attempt(() => host.call('settings.set', { key: 'context', value: context }))) useContextSettings.getState().put(context);
     await attempt(() => host.call('settings.set', { key: 'receipts', value: receipts }));
     await attempt(() => host.call('settings.set', { key: 'ruleAdvice', value: ruleAdvice }));
     await attempt(() => host.call('settings.set', { key: 'lessonAdvice', value: { enabled: lessonAdvice } }));
@@ -351,6 +359,24 @@ export function SettingsDialog() {
             <span>
               Stop the turn if it carries on
               <span className="block text-[12px] text-ink-muted">ADE cancels the turn at twice the warning level. Nothing is undone and nothing lands.</span>
+            </span>
+          </label>
+          <Field label="Context is nearly full at (%)" htmlFor="set-context-warn" hint="From 60 to 95. The context chip, the Sessions list and one notice in the timeline say so.">
+            <input
+              id="set-context-warn"
+              type="number"
+              min={60}
+              max={95}
+              value={contextSettings.warnAt}
+              onChange={(e) => setContextSettings({ ...contextSettings, warnAt: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </Field>
+          <label className="flex min-h-11 items-start gap-2">
+            <input type="checkbox" checked={contextSettings.notify} onChange={(e) => setContextSettings({ ...contextSettings, notify: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <span>
+              Notify me when a session&apos;s context is nearly full
+              <span className="block text-[12px] text-ink-muted">A desktop notification, once per agent conversation. Off unless you switch it on.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">

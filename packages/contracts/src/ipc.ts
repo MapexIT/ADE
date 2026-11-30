@@ -26,6 +26,8 @@ import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
 import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
 import { SensitiveInputs, SensitiveLookupPreview, SensitiveLookupResult, SensitiveSettings, SensitiveView } from './sensitive.ts';
+import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
+import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1093,6 +1095,26 @@ export const hostApi = defineApi({
   'sensitive.settings.set': method(SensitiveInputs.settingsSet, SensitiveSettings),
   'sensitive.lookupPreview': method(SensitiveInputs.lookupPreview, SensitiveLookupPreview),
   'sensitive.lookup': method(SensitiveInputs.lookup, SensitiveLookupResult),
+  /** PL-08: plans in .ade/plans/, their derived view, starting tasks as sessions, and drafting one with an agent. */
+  'plans.list': method(PlanInputs.list, z.array(PlanListItem).max(PLAN_LIMITS.plans)),
+  'plans.get': method(PlanInputs.get, PlanView),
+  'plans.forecast': method(PlanInputs.forecast, PlanView),
+  'plans.save': method(PlanInputs.save, PlanView),
+  'plans.delete': method(PlanInputs.delete, Ok),
+  'plans.startPreview': method(PlanInputs.startPreview, z.array(PlanStartPreview).max(PLAN_LIMITS.tasks)),
+  'plans.start': method(PlanInputs.start, PlanStarted),
+  'plans.link': method(PlanInputs.link, Ok),
+  'plans.unlink': method(PlanInputs.unlink, Ok),
+  'plans.draft': method(PlanInputs.draft, PlanDraft),
+  'plans.markDone': method(PlanInputs.markDone, PlanView),
+  /** WA-13: how full the agent's context is, the fresh-start brief and the reminder after a compaction. */
+  'context.get': method(ContextInputs.get, ContextView),
+  'context.briefPreview': method(ContextInputs.briefPreview, BriefPreview),
+  'context.reminderPreview': method(ContextInputs.reminderPreview, z.object({ text: z.string() })),
+  'context.freshStart': method(ContextInputs.freshStart, Ok),
+  'context.dismissCompaction': method(ContextInputs.dismissCompaction, Ok),
+  'context.handoverNote': method(ContextInputs.handoverNote, z.object({ text: z.string() })),
+  'context.nearlyFull': method(ContextInputs.nearlyFull, z.array(ContextFill).max(500)),
 });
 export type HostApi = typeof hostApi;
 
@@ -1108,6 +1130,7 @@ export const hostTopics = defineTopics({
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,
+  'plans.changed': PlanChanged,
 });
 export type HostTopics = typeof hostTopics;
 

@@ -7,7 +7,7 @@ import { PAGES, pageShortcut } from './pages.ts';
  * the help centre's list never drift apart. Arrow keys, Tab, Home and End in lists, and Esc on a dialog with a
  * visible close button, are standard navigation and not listed. Monaco's own editor keys are Monaco's.
  */
-export type ShortcutScope = 'Anywhere' | 'Terminal' | 'Editor' | 'Review' | 'Session' | 'Catch up' | 'Needs you' | 'Workflow canvas';
+export type ShortcutScope = 'Anywhere' | 'Terminal' | 'Editor' | 'Review' | 'Session' | 'Catch up' | 'Plan' | 'Needs you' | 'Workflow canvas';
 
 export interface Shortcut {
   id: string;
@@ -57,6 +57,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'catch-up.review', keys: ['R'], action: 'Open the session in Review', scope: 'Catch up', control: 'Review button on the card', file: 'components/CatchUp.tsx' },
   { id: 'catch-up.seen', keys: ['M'], action: 'Mark the session as seen', scope: 'Catch up', control: 'Mark as seen button on the card', file: 'components/CatchUp.tsx' },
   { id: 'catch-up.seen-all', keys: ['Shift M'], action: 'Mark all as seen', scope: 'Catch up', control: 'Mark all as seen button', file: 'components/CatchUp.tsx' },
+  { id: 'plan.start', keys: ['Enter'], action: 'Start the selected task', scope: 'Plan', control: 'Start task button in the task panel', file: 'components/plan/PlanTaskPanel.tsx' },
+  { id: 'plan.save', keys: ['Ctrl S'], action: 'Save the plan', scope: 'Plan', control: 'Save button above the tasks', file: 'components/PlanScreen.tsx' },
   { id: 'inbox.go', keys: ['Enter'], action: 'Open the item', scope: 'Needs you', control: 'The item itself', file: 'components/Dialogs.tsx' },
   { id: 'inbox.allow', keys: ['A'], action: 'Allow once', scope: 'Needs you', control: 'Allow once button on an approval', file: 'components/Dialogs.tsx' },
   { id: 'inbox.reject', keys: ['R'], action: 'Reject', scope: 'Needs you', control: 'Reject button on an approval', file: 'components/Dialogs.tsx' },

@@ -1,4 +1,4 @@
-import { Activity, Bell, ChevronDown, CircleHelp, FolderGit2, Gauge, GitFork, GitMerge, GitPullRequestArrow, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, ChevronDown, CircleHelp, FolderGit2, Gauge, GitFork, GitMerge, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button, cx, Kbd, Logo } from '@ade/ui';
 import { pickAndOpenWorkspace } from '../lib/commands.ts';
@@ -24,6 +24,7 @@ const PAGE_ICONS: Record<Tab, LucideIcon> = {
   git: GitFork,
   integrate: GitMerge,
   scorecard: Gauge,
+  plan: ListChecks,
 };
 const TABS = PAGES.map((p) => ({ ...p, label: p.title, Icon: PAGE_ICONS[p.tab] }));
 

@@ -18,6 +18,7 @@ import type {
 import { checkedTarget, receiptFromEvent, type ReceiptState } from './receipt.ts';
 import { applySubagentEvent, emptySubagents, type SubagentState } from './subagents.ts';
 import { applyBackgroundEvent, emptyBackground, type BackgroundState } from './background.ts';
+import { applyContextEvent, emptyContextFold, nearlyFullText, percentOf, type ContextFold } from './context.ts';
 
 export type TimelineItem =
   | { kind: 'user'; key: string; content: PromptBlock[] }
@@ -84,6 +85,10 @@ export type TimelineItem =
       more: number;
       restored: string[];
     }
+  /** WA-13: the agent shortened its memory; `seq` is the `context.compacted` event's. */
+  | { kind: 'context-compacted'; key: string; seq: number; turnId: string | null; before: number; after: number; size: number; dismissed: boolean }
+  /** WA-13: a fresh start's divider, with the fill before it and the first fill after it once reported. */
+  | { kind: 'fresh-start'; key: string; before: number | null; after: number | null }
   /** TM-04: a command the agent runs through ADE; `output` grows live until it exits. */
   | {
       kind: 'command';
@@ -128,6 +133,8 @@ export interface SessionView {
   subagents: SubagentState;
   /** WA-12: background tasks (shell commands, monitors) the agent started. */
   background: BackgroundState;
+  /** WA-13: how full the agent's context is, its turn-end fills and compactions. */
+  context: ContextFold;
   lastSeq: number;
 }
 
@@ -144,6 +151,7 @@ export const emptyView = (): SessionView => ({
   reasoningRunId: null,
   subagents: emptySubagents(),
   background: emptyBackground(),
+  context: emptyContextFold(),
   lastSeq: -1,
 });
 
@@ -203,8 +211,9 @@ export function applyEvent(view: SessionView, event: SessionEvent): SessionView 
   // WA-12: sub-agents fold alongside the timeline, from the same events.
   const subagents = applySubagentEvent(view.subagents, event);
   const background = applyBackgroundEvent(view.background, event);
-  if (subagents === next.subagents && background === next.background) return next;
-  return { ...next, subagents, background };
+  const context = applyContextEvent(view.context, event);
+  if (subagents === next.subagents && background === next.background && context === next.context) return next;
+  return { ...next, subagents, background, context };
 }
 
 function applyCore(view: SessionView, event: SessionEvent): SessionView {
@@ -474,6 +483,31 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'fence.restored':
       v.items = v.items.map((i) => (i.kind === 'fence' && i.turnId === event.turnId ? { ...i, restored: [...i.restored, ...event.paths.filter((p) => !i.restored.includes(p))] } : i));
       return v;
+    case 'context.compacted':
+      v.items = [...v.items, { kind: 'context-compacted', key: `compacted:${event.seq}`, seq: event.seq, turnId: event.turnId, before: event.before, after: event.after, size: event.size, dismissed: false }];
+      return v;
+    case 'context.compaction_dismissed':
+      v.items = v.items.map((i) => (i.kind === 'context-compacted' && i.seq === event.compactedSeq ? { ...i, dismissed: true } : i));
+      return v;
+    case 'context.warned':
+      v.items = [...v.items, { kind: 'notice', key: `context-warned:${event.seq}`, level: 'warning', text: nearlyFullText(event.percent) }];
+      return v;
+    case 'context.fresh_start':
+      v.items = [
+        ...v.items,
+        { kind: 'fresh-start', key: `fresh:${event.seq}`, before: event.usedBefore !== null && event.sizeBefore ? percentOf(event.usedBefore, event.sizeBefore) : null, after: null },
+      ];
+      return v;
+    case 'context.measured': {
+      // The first fill after a fresh start completes its divider.
+      const at = v.items.findLastIndex((i) => i.kind === 'fresh-start');
+      const divider = v.items[at];
+      if (divider?.kind === 'fresh-start' && divider.after === null) {
+        v.items = v.items.slice();
+        v.items[at] = { ...divider, after: percentOf(event.used, event.size) };
+      }
+      return v;
+    }
     case 'fence.set':
     case 'sensitive.seen':
     case 'agent.features':

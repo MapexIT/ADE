@@ -10,3 +10,5 @@ export * from './fence.ts';
 export * from './scorecard.ts';
 export * from './catch-up.ts';
 export * from './sensitive.ts';
+export * from './plan.ts';
+export * from './context.ts';

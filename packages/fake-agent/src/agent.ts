@@ -266,7 +266,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
           await stream(client, s, 'agent_message_chunk', `${step.name} is ${process.env[step.name] === undefined ? 'absent' : 'present'}.`);
           break;
         case 'usage':
-          await send(client, s, { sessionUpdate: 'usage_update', used: 1200, size: 200000, cost: { amount: 0.01, currency: 'USD' } });
+          await send(client, s, { sessionUpdate: 'usage_update', used: step.used ?? 1200, size: step.size ?? 200000, cost: { amount: 0.01, currency: 'USD' } });
           break;
         case 'run': {
           const toolCallId = randomUUID();

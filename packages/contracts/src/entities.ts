@@ -123,6 +123,10 @@ export const Usage = z.object({
   inputTokens: z.number().nullable(),
   outputTokens: z.number().nullable(),
   costUsd: z.number().nullable(),
+  /** WA-13: tokens in the agent's context window now (ACP `usage_update.used`). Older events have none. */
+  contextUsed: z.number().nullable().default(null),
+  /** WA-13: the size of the context window (ACP `usage_update.size`). Older events have none. */
+  contextSize: z.number().nullable().default(null),
 });
 export type Usage = z.infer<typeof Usage>;
 

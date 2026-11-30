@@ -14,3 +14,5 @@ export * from './catch-up.ts';
 export * from './subagents.ts';
 export * from './background.ts';
 export * from './sensitive/index.ts';
+export * from './plan.ts';
+export * from './context.ts';

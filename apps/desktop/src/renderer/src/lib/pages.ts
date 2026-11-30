@@ -16,6 +16,7 @@ export const PAGES: readonly { tab: Tab; title: string; description: string; shi
   { tab: 'git', title: 'Git', description: 'Branches and commits as a graph, with each commit in full' },
   { tab: 'integrate', title: 'Integrate', description: 'See how finished sessions fit together and land them in order' },
   { tab: 'scorecard', title: 'Scorecard', description: 'How each agent has done in this repository, from your own history', shiftKey: 's' },
+  { tab: 'plan', title: 'Plan', description: 'Split work into tasks, forecast collisions and start each task as a session', shiftKey: 'p' },
 ];
 
 /** Ctrl 1 to 9 for the first nine pages; the tenth (Integrate) is Ctrl 0, the key after 9. */
@@ -27,7 +28,7 @@ export function pageShortcut(tab: Tab): string {
 }
 /** The page a Ctrl digit opens, if any. */
 export const pageForKey = (key: string) => PAGES.find((p, i) => !p.shiftKey && i < 10 && pageKey(i) === key);
-/** The page a Ctrl Shift letter opens, if any (HI-14: Ctrl Shift S is the Scorecard). */
+/** The page a Ctrl Shift letter opens, if any (HI-14: Ctrl Shift S is the Scorecard; PL-08: Ctrl Shift P is Plan). */
 export function pageForShiftKey(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'key'>) {
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return undefined;
   const key = e.key.toLowerCase();

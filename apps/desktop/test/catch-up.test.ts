@@ -129,7 +129,8 @@ describe('PL-07 session_seen migration', () => {
   it('starts sessions that exist when the feature arrives as seen', () => {
     const db = openDatabase(':memory:');
     const at = MIGRATIONS.findIndex((m) => m.includes('CREATE TABLE IF NOT EXISTS session_seen'));
-    expect(at).toBe(MIGRATIONS.length - 1);
+    // Later migrations (PL-08's plan links) come after it.
+    expect(at).toBe(MIGRATIONS.findIndex((m) => m.includes('CREATE TABLE IF NOT EXISTS plan_links')) - 1);
     // A database from the build before PL-07, with one session and three events.
     db.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)');
     db.transaction(() => {

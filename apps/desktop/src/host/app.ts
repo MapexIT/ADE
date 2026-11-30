@@ -61,7 +61,10 @@ import { CatchUpService } from './catch-up.ts';
 import { readCliTranscript } from './claude-transcript.ts';
 import { outputReadable, readTaskOutput } from './claude-background.ts';
 import { BackgroundWatcher } from './background-watch.ts';
+import { ContextWatch } from './context-watch.ts';
+import { ContextSettings } from '@ade/contracts';
 import { deriveBackground } from '@ade/session-core';
+import { PlanService } from './plans.ts';
 
 export interface HostConfig {
   userData: string;
@@ -403,6 +406,27 @@ export function createHost(config: HostConfig) {
   });
   sessions.lessonNotes = (workspaceId, ids) => lessons.notesFor(workspaceId, ids);
 
+  // WA-13: the context gauge records what it reads from usage reports as session events, with the window closed too.
+  const contextSettings = () => {
+    const parsed = ContextSettings.safeParse(repos.settings.raw('context') ?? {});
+    return parsed.success ? parsed.data : ContextSettings.parse({});
+  };
+  const context = new ContextWatch({
+    bus,
+    record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
+    settings: contextSettings,
+    session: (sessionId) => repos.sessions.get(sessionId),
+    sessions: (workspaceId) => repos.sessions.list(workspaceId),
+    events: (sessionId, types) => (types ? repos.events.listOfTypes(sessionId, types) : repos.events.list(sessionId)),
+    changedFiles: async (sessionId) => {
+      const s = repos.sessions.get(sessionId);
+      if (!s?.worktreePath || !s.baseCommit) return [];
+      const now = await snapshot(s.worktreePath, null, 'ADE fresh start', s.inPlace);
+      return (await changedFiles(s.worktreePath, s.baseCommit, now)).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions, status: f.status }));
+    },
+    lessons: (workspaceId) => lessons.list(workspaceId).filter((l) => l.enabled && l.route === 'first-prompt').map((l) => l.text),
+  });
+
   const sharing = new SharingService({
     settings: repos.settings,
     runs: repos.runs,
@@ -418,6 +442,40 @@ export function createHost(config: HostConfig) {
   });
   // HI-14: how each agent has done in this repository, read-only over stored events.
   const scorecard = new ScorecardService(db, (id) => repos.workspaces.get(id)?.rootPath ?? null);
+  // PL-08: plans of tasks, each started as an ordinary session; states and evidence come from stored events.
+  const plans = new PlanService({
+    db,
+    bus,
+    settings: repos.settings,
+    workspaceRoot,
+    session: (sessionId) => repos.sessions.get(sessionId),
+    turns: (sessionId) => repos.turns.list(sessionId),
+    events: (sessionId, types) => repos.events.listOfTypes(sessionId, types),
+    runConfigs: (workspaceId) => repos.runs.configs(workspaceId),
+    createSession: (input) => sessions.create(input),
+    setFence: (sessionId, globs) => fences.set(sessionId, globs, false),
+    notice: (sessionId, text) => void sessions.record(sessionId, { type: 'notice', level: 'info', text }),
+    audit: (entry) => void repos.audit.append(entry),
+    receiptItems: (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`),
+    scorecardCells: (workspaceId) => scorecard.get(workspaceId, null).cells,
+    agents: () => [...runtimes.keys()],
+    ask: async (agentId, cwd, prompt) => {
+      const runtime = runtimes.get(agentId);
+      if (!runtime) throw new RpcError('agent_unavailable', `Agent ${agentId} is not available`);
+      return askOnce(runtime, {
+        cwd,
+        prompt,
+        baseEnv: { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState },
+        timeoutMs: 5 * 60_000,
+        timeoutMessage: 'The agent did not draft a plan in time.',
+      });
+    },
+    git: {
+      trackedFiles: async (root) => (await git(['ls-files', '-z'], { cwd: root })).split(' ').filter(Boolean),
+      tree: async (root, commit) => (await git(['rev-parse', `${commit}^{tree}`], { cwd: root })).trim(),
+    },
+    caseInsensitive: process.platform === 'win32',
+  });
 
   /** WA-12: Claude Code transcripts are read only for a folder ADE works in: an open workspace or a session's worktree. */
   const knownFolder = (cwd: string) => {
@@ -996,6 +1054,40 @@ export function createHost(config: HostConfig) {
       catchUp.seenAll(workspaceId);
       return { ok: true };
     },
+    'plans.list': ({ workspaceId }) => plans.list(workspaceId),
+    'plans.get': ({ workspaceId, path }) => plans.get(workspaceId, path),
+    'plans.forecast': ({ workspaceId, path, plan }) => plans.view(workspaceId, path, plan),
+    'plans.save': ({ workspaceId, path, plan, create }) => plans.save(workspaceId, path, plan, create),
+    'plans.delete': async ({ workspaceId, path }) => {
+      await plans.remove(workspaceId, path);
+      return { ok: true };
+    },
+    'plans.startPreview': ({ workspaceId, path, taskIds }) => plans.startPreview(workspaceId, path, taskIds),
+    'plans.start': ({ workspaceId, path, tasks }) => plans.start(workspaceId, path, tasks),
+    'plans.link': async ({ workspaceId, path, taskId, sessionId }) => {
+      await plans.link(workspaceId, path, taskId, sessionId);
+      return { ok: true };
+    },
+    'plans.unlink': ({ sessionId }) => {
+      plans.unlink(sessionId);
+      return { ok: true };
+    },
+    'plans.draft': ({ workspaceId, agentId, goal }) => plans.draft(workspaceId, agentId, goal),
+    'plans.markDone': ({ workspaceId, path, taskId }) => plans.markDone(workspaceId, path, taskId),
+    'context.get': ({ sessionId }) => context.get(sessionId),
+    'context.briefPreview': ({ sessionId, sections }) => context.briefPreview(sessionId, sections),
+    'context.reminderPreview': ({ sessionId }) => context.reminderPreview(sessionId),
+    'context.freshStart': async ({ sessionId, text, sections }) => {
+      const before = context.get(sessionId);
+      await sessions.freshStart(sessionId, text, { sections, usedBefore: before.used, sizeBefore: before.size });
+      return { ok: true };
+    },
+    'context.dismissCompaction': ({ sessionId, seq }) => {
+      context.dismissCompaction(sessionId, seq);
+      return { ok: true };
+    },
+    'context.handoverNote': async ({ sessionId }) => ({ text: await sessions.ask(sessionId, HANDOVER_REQUEST, 10 * 60_000, 'fresh-start') }),
+    'context.nearlyFull': ({ workspaceId }) => context.nearlyFull(workspaceId),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -1062,6 +1154,7 @@ export function createHost(config: HostConfig) {
     integrate,
     fences,
     catchUp,
+    plans,
     paths,
     /** Main hands over decrypted connector tokens; they stay in memory only. */
     setCredentials(values: Partial<Record<ConnectorSecret, string>>) {
@@ -1079,9 +1172,11 @@ export function createHost(config: HostConfig) {
       reviewRequests.dispose();
       await installer.dispose();
       loops.dispose();
+      context.dispose();
       lessons.dispose();
       receipts.dispose();
       fences.dispose();
+      plans.dispose();
       telegram.dispose();
       await lsp.dispose();
       await preview.dispose();
@@ -1101,6 +1196,10 @@ export function draftedCommand(reply: string): string | null {
   if (block) return block.replace(/^\s*(?:PS [^>]*>|PS>|\$)\s?/gm, '').trim();
   return reply.split(/\r?\n/).map((l) => l.trim().replace(/^`+|`+$/g, '')).find(Boolean) ?? null;
 }
+
+/** WA-13: the one visible turn "Ask the agent for a hand-over note first" sends before a fresh start. */
+export const HANDOVER_REQUEST =
+  'Before a fresh start of this conversation, write a short hand-over note for the next one: what is done, what is left, the decisions made and anything the files do not show. Do not change any files.';
 
 /** RV-13: strips code fences and quotes an agent may wrap the message in. Pure. */
 export function cleanCommitMessage(reply: string): string {

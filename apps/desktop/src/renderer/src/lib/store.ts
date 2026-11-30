@@ -7,7 +7,7 @@ import type { ActiveRun } from './runs.ts';
 import { AGENT_LABELS } from '@ade/contracts';
 import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
 
-export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard';
+export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan';
 
 /** SM-09, SM-10: a command proposed by an agent, waiting for the user to run or dismiss it. */
 export interface Suggestion {
@@ -88,6 +88,8 @@ interface State {
   compareGroup: string | null;
   /** SR-07: the session being handed to another agent. */
   handOffSessionId: string | null;
+  /** WA-13: the session whose Fresh start dialog is open. */
+  freshStartSessionId: string | null;
   /** WA-06: the editor follows the file the selected session's agent is working on. */
   follow: boolean;
   /** Set by the editor; follow mode never replaces a file with unsaved changes. */
@@ -209,6 +211,7 @@ export const useStore = create<State & Actions>((set, get) => ({
   editorDirty: false,
   compareGroup: null,
   handOffSessionId: null,
+  freshStartSessionId: null,
   suggestions: [],
   sessionSearchOpen: false,
   cliSessionsOpen: false,

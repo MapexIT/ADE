@@ -388,6 +388,7 @@ export const ORIGIN_WORDS: Record<MessageOrigin, string> = {
   'loop-redirect': 'Loop redirect',
   'after-undo': 'After an undo',
   fence: 'Fence message',
+  'fresh-start': 'Fresh start brief',
 };
 
 export const ROUTE_WORDS = {
