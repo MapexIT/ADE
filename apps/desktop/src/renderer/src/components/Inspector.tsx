@@ -134,9 +134,10 @@ export function Inspector() {
                 {turns.length === 0 ? <span>A snapshot is saved at the start and end of every turn.</span> : null}
                 {turns.map((t) => (
                   <div key={t.id} className="flex flex-wrap items-center gap-x-2">
-                    <span className="min-w-44 flex-1">
+                    <span className="min-w-24 flex-1">
                       Turn {t.index + 1} · {t.endedAt ? 'snapshot saved' : 'in progress'}
                     </span>
+                    <span className="ml-auto flex gap-1">
                     {t.endCheckpoint ? (
                       <Button icon={<GitFork className="size-4" aria-hidden="true" />}
                         size="dense"
@@ -164,6 +165,7 @@ export function Inspector() {
                         Undo
                       </Button>
                     ) : null}
+                    </span>
                   </div>
                 ))}
               </div>

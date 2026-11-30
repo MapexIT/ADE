@@ -1,5 +1,5 @@
 import { Pencil, Play, Plus, RefreshCw, Save, Sparkles } from 'lucide-react';
-import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, Skeleton } from '@ade/ui';
 import { ownerLabel, type AgentId, type Skill } from '@ade/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { host } from '../lib/bridge.ts';
@@ -200,12 +200,12 @@ function SkillDetail({
     [id, workspaceId],
   );
   useEffect(load, [load]);
-  if (!data) return null;
+  if (!data) return <Skeleton label="Reading the skill" lines={4} className="max-w-3xl" />;
   const { skill, content } = data;
   const own = skill.location !== 'installed';
   const synced = skill.syncedTo.length > 0;
   return (
-    <div className="flex max-w-3xl flex-col gap-3">
+    <div className="ade-fade-in flex max-w-3xl flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="m-0 text-[16px] font-semibold">{skill.name}</h2>
         <Badge>{LOCATIONS.find((l) => l.id === skill.location)?.label}</Badge>

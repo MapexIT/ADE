@@ -84,6 +84,25 @@ export function Waiting({ children, className }: { children: ReactNode; classNam
   );
 }
 
+/**
+ * A still placeholder in the shape of what is loading: a title bar and a few lines. It fades in after a moment like
+ * `Waiting`, so a quick load never flashes it, and it never shimmers (WA-11: no other loading animations).
+ */
+export function Skeleton({ lines = 3, label, className }: { lines?: number; label: string; className?: string }) {
+  return (
+    <div role="status" aria-label={label} className={cx('ade-waiting flex flex-col gap-2.5', className)}>
+      <span aria-hidden="true" className="h-5 w-1/3 rounded-[var(--radius-small)] bg-surface-raised" />
+      {Array.from({ length: lines }, (_, i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          className={cx('h-3.5 rounded-[var(--radius-small)] bg-surface-raised/60', i === lines - 1 ? 'w-2/3' : 'w-full')}
+        />
+      ))}
+    </div>
+  );
+}
+
 type Tone = 'neutral' | 'accent' | 'attention' | 'danger' | 'ok';
 const TONES: Record<Tone, string> = {
   neutral: 'border border-line bg-surface-raised/50 text-ink-muted',
