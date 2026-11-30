@@ -16,6 +16,7 @@ import { SANDBOX_SCOPE } from './NewSessionDialog.tsx';
 import { WorkspaceRules } from './WorkspaceRules.tsx';
 import { LessonsSettings } from './Lessons.tsx';
 import { SharingSettings } from './Sharing.tsx';
+import { SensitiveSettingsSection } from './ReviewSensitive.tsx';
 import { PersonalMcpSettings, WorkItemSyncSettings } from './ConnectorSettings.tsx';
 import { ExportAuditButton, InstructionFiles } from './HistoryTools.tsx';
 
@@ -495,6 +496,7 @@ export function SettingsDialog() {
         </section>
         {workspaceId ? <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} /> : null}
         {workspaceId ? <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} /> : null}
+        {workspaceId ? <SensitiveSettingsSection workspaceId={workspaceId} /> : null}
         {workspaceId ? <WorkItemSyncSettings workspaceId={workspaceId} /> : null}
         {workspaceId ? <InstructionFiles workspaceId={workspaceId} /> : null}
         {workspaceId ? (
