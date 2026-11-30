@@ -52,6 +52,7 @@ import { rulesKey } from './workspace-rules.ts';
 import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
+import { BaselineService } from './baseline.ts';
 import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
@@ -216,7 +217,6 @@ export function createHost(config: HostConfig) {
   });
   const resolveCommand = commandResolver(config.node, config.nodeEnv);
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
-  checks.onResults = (sessionId, results) => void receipts.onChecks(sessionId, results).catch(() => undefined);
   review.receiptWarnings = (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`);
   // RV-18: sensitive changes, from Git and stored events; only the ids the user marks as seen are stored.
   const sensitive = new SensitiveService({
@@ -342,6 +342,24 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'integrate-tmp'),
   });
   void integrate.recover();
+  // RV-20: checks at the session's base commit in temporary worktrees; results are `baseline.checked` events.
+  mkdirSync(join(config.userData, 'baseline-tmp'), { recursive: true });
+  const baseline = new BaselineService({
+    repos,
+    bus,
+    checks,
+    changes: (sessionId) => review.changes(sessionId, null),
+    record: (sessionId, event) => sessions.record(sessionId, event),
+    resolveCommand,
+    sandbox: () => sessions.sandbox,
+    tmpRoot: join(config.userData, 'baseline-tmp'),
+  });
+  void baseline.recover();
+  // ChecksService holds one listener; the receipts and the baseline both hear every finished run of the checks.
+  checks.onResults = (sessionId, results) => {
+    void receipts.onChecks(sessionId, results).catch(() => undefined);
+    baseline.onChecks(sessionId, results);
+  };
   // PL-07: reading positions per session and the digest of what moved since.
   const catchUp = new CatchUpService(db);
   // GN-01: a session created with a reasoning method reasons about its first prompt once it is ready.
@@ -496,7 +514,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       repos.settings.set(key, value);
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
@@ -1041,6 +1059,16 @@ export function createHost(config: HostConfig) {
     'fence.suggest': ({ sessionId }) => fences.suggest(sessionId),
     'fence.set': ({ sessionId, globs, tellAgent }) => fences.set(sessionId, globs, tellAgent),
     'fence.restore': ({ sessionId, turnId, paths }) => fences.restore(sessionId, turnId, paths),
+    'baseline.get': ({ sessionId }) => baseline.get(sessionId),
+    'baseline.run': ({ sessionId, configIds, force }) => baseline.run(sessionId, configIds, force),
+    'baseline.cancel': async ({ sessionId }) => {
+      await baseline.cancel(sessionId);
+      return { ok: true as const };
+    },
+    'baseline.rerunHere': ({ sessionId, configId }) => baseline.rerunHere(sessionId, configId),
+    'baseline.prompt': ({ sessionId }) => baseline.prompt(sessionId),
+    'baseline.settings.get': ({ workspaceId }) => baseline.settings(workspaceId),
+    'baseline.settings.set': ({ workspaceId, settings }) => baseline.saveSettings(workspaceId, settings),
     'sensitive.list': ({ sessionId }) => sensitive.list(sessionId),
     'sensitive.seen': ({ sessionId, ids }) => sensitive.seen(sessionId, ids),
     'sensitive.settings.get': ({ workspaceId }) => sensitive.settings(workspaceId),
@@ -1155,6 +1183,7 @@ export function createHost(config: HostConfig) {
     workflows,
     skills,
     integrate,
+    baseline,
     fences,
     catchUp,
     plans,
@@ -1186,6 +1215,7 @@ export function createHost(config: HostConfig) {
       await preview.dispose();
       await workflows.dispose();
       await integrate.dispose();
+      await baseline.dispose();
       await sessions.shutdown();
       db.close();
     },
