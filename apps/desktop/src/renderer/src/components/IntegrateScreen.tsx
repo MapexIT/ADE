@@ -131,14 +131,14 @@ export function IntegrateScreen() {
   }
   if (!overview && !trial) {
     return (
-      <main aria-label="Integrate" className="flex h-full items-center justify-center bg-surface">
+      <main aria-label="Integrate" className="flex h-full items-center justify-center bg-bg">
         <Waiting className="text-[13px]">Comparing the sessions…</Waiting>
       </main>
     );
   }
   if (overview && ready.length < 2 && !trial) {
     return (
-      <main aria-label="Integrate" className="h-full bg-surface">
+      <main aria-label="Integrate" className="h-full bg-bg">
         <EmptyState
           icon={<GitMerge className="size-5" />}
           title="Nothing to integrate yet"

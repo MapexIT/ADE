@@ -1,6 +1,6 @@
 import { Archive, Check, Columns2, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
-import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel } from '@ade/ui';
 import type { DiffText, PullRequestStatus, ReviewAssessment, TraceFile, TraceLine } from '@ade/contracts';
 import { baselineLandWarning, isLive } from '@ade/session-core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -310,14 +310,16 @@ export function ReviewScreen() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3">
-        <h1 className="m-0 text-[16px] font-semibold">Review: {session.title}</h1>
-        <Badge>{agentLabel(session.agentId)}</Badge>
-        {session.branch ? <Badge className="font-mono text-[12px]">{session.branch}</Badge> : null}
-        <div className="ml-3">
-          <TurnPicker sessionId={session.id} value={turnIndex} onChange={setTurnIndex} />
-        </div>
-      </div>
+      <PageHeader
+        title={`Review: ${session.title}`}
+        meta={
+          <>
+            <Badge>{agentLabel(session.agentId)}</Badge>
+            {session.branch ? <Badge className="font-mono text-[12px]">{session.branch}</Badge> : null}
+            <TurnPicker sessionId={session.id} value={turnIndex} onChange={setTurnIndex} />
+          </>
+        }
+      />
       {!ended ? <BaseBanner session={session} /> : null}
       {ended ? (
         <EmptyState icon={<Archive className="size-5" />} title={`This session has ${session.state === 'landed' ? 'landed' : 'been discarded'}`} body="Its worktree is gone. The audit log records what landed and who decided." />

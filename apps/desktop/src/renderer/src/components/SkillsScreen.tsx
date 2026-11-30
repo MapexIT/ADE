@@ -1,5 +1,5 @@
 import { Pencil, Play, Plus, RefreshCw, Save, Sparkles } from 'lucide-react';
-import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel } from '@ade/ui';
 import { ownerLabel, type AgentId, type Skill } from '@ade/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { host } from '../lib/bridge.ts';
@@ -58,12 +58,11 @@ export function SkillsScreen() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3">
-        <h1 className="m-0 text-[16px] font-semibold">Skills</h1>
-        <span className="text-ink-muted">
-          Agent Skills folders you can attach to sessions and workflow steps.
-        </span>
-        <span className="flex-1" />
+      <PageHeader
+        title="Skills"
+        description="Agent Skills folders you can attach to sessions and workflow steps."
+        actions={
+          <>
         {workspaceId ? (
           <>
             <ImportButton workspaceId={workspaceId} onImported={() => void reload()} />
@@ -82,7 +81,9 @@ export function SkillsScreen() {
         <Button icon={<Plus className="size-4" aria-hidden="true" />} size="dense" variant="primary" onClick={() => setPane({ kind: 'build' })}>
           New skill
         </Button>
-      </div>
+          </>
+        }
+      />
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Skill library"
