@@ -1,5 +1,6 @@
 import { isLive, openItems } from '@ade/session-core';
 import { redirectLoop } from './loops.ts';
+import { canFreshStart, openFreshStart } from './context.ts';
 import { askForProof, receiptsOf } from './receipts.ts';
 import { host, main } from './bridge.ts';
 import { PAGES } from './pages.ts';
@@ -139,6 +140,8 @@ export function buildCommands(): Command[] {
         },
       );
     }
+    // WA-13: a new conversation in the same worktree, given a brief the user checks first.
+    if (canFreshStart(session)) cmds.push({ id: 'session.freshStart', title: 'Fresh start: new conversation with a brief', group: 'Session', run: () => openFreshStart(session.id) });
     cmds.push(
       { id: 'session.review', title: 'Review changes', group: 'Session', run: () => s.setTab('review') },
       { id: 'session.protocol', title: 'Show protocol messages', group: 'Session', run: () => s.set({ protocolSessionId: session.id }) },

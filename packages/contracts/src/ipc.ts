@@ -26,6 +26,7 @@ import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
 import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
 import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
+import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1098,6 +1099,14 @@ export const hostApi = defineApi({
   'plans.unlink': method(PlanInputs.unlink, Ok),
   'plans.draft': method(PlanInputs.draft, PlanDraft),
   'plans.markDone': method(PlanInputs.markDone, PlanView),
+  /** WA-13: how full the agent's context is, the fresh-start brief and the reminder after a compaction. */
+  'context.get': method(ContextInputs.get, ContextView),
+  'context.briefPreview': method(ContextInputs.briefPreview, BriefPreview),
+  'context.reminderPreview': method(ContextInputs.reminderPreview, z.object({ text: z.string() })),
+  'context.freshStart': method(ContextInputs.freshStart, Ok),
+  'context.dismissCompaction': method(ContextInputs.dismissCompaction, Ok),
+  'context.handoverNote': method(ContextInputs.handoverNote, z.object({ text: z.string() })),
+  'context.nearlyFull': method(ContextInputs.nearlyFull, z.array(ContextFill).max(500)),
 });
 export type HostApi = typeof hostApi;
 

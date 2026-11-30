@@ -60,6 +60,8 @@ import { CatchUpService } from './catch-up.ts';
 import { readCliTranscript } from './claude-transcript.ts';
 import { outputReadable, readTaskOutput } from './claude-background.ts';
 import { BackgroundWatcher } from './background-watch.ts';
+import { ContextWatch } from './context-watch.ts';
+import { ContextSettings } from '@ade/contracts';
 import { deriveBackground } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 
@@ -393,6 +395,27 @@ export function createHost(config: HostConfig) {
     now: () => Date.now(),
   });
   sessions.lessonNotes = (workspaceId, ids) => lessons.notesFor(workspaceId, ids);
+
+  // WA-13: the context gauge records what it reads from usage reports as session events, with the window closed too.
+  const contextSettings = () => {
+    const parsed = ContextSettings.safeParse(repos.settings.raw('context') ?? {});
+    return parsed.success ? parsed.data : ContextSettings.parse({});
+  };
+  const context = new ContextWatch({
+    bus,
+    record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
+    settings: contextSettings,
+    session: (sessionId) => repos.sessions.get(sessionId),
+    sessions: (workspaceId) => repos.sessions.list(workspaceId),
+    events: (sessionId, types) => (types ? repos.events.listOfTypes(sessionId, types) : repos.events.list(sessionId)),
+    changedFiles: async (sessionId) => {
+      const s = repos.sessions.get(sessionId);
+      if (!s?.worktreePath || !s.baseCommit) return [];
+      const now = await snapshot(s.worktreePath, null, 'ADE fresh start', s.inPlace);
+      return (await changedFiles(s.worktreePath, s.baseCommit, now)).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions, status: f.status }));
+    },
+    lessons: (workspaceId) => lessons.list(workspaceId).filter((l) => l.enabled && l.route === 'first-prompt').map((l) => l.text),
+  });
 
   const sharing = new SharingService({
     settings: repos.settings,
@@ -1035,6 +1058,20 @@ export function createHost(config: HostConfig) {
     },
     'plans.draft': ({ workspaceId, agentId, goal }) => plans.draft(workspaceId, agentId, goal),
     'plans.markDone': ({ workspaceId, path, taskId }) => plans.markDone(workspaceId, path, taskId),
+    'context.get': ({ sessionId }) => context.get(sessionId),
+    'context.briefPreview': ({ sessionId, sections }) => context.briefPreview(sessionId, sections),
+    'context.reminderPreview': ({ sessionId }) => context.reminderPreview(sessionId),
+    'context.freshStart': async ({ sessionId, text, sections }) => {
+      const before = context.get(sessionId);
+      await sessions.freshStart(sessionId, text, { sections, usedBefore: before.used, sizeBefore: before.size });
+      return { ok: true };
+    },
+    'context.dismissCompaction': ({ sessionId, seq }) => {
+      context.dismissCompaction(sessionId, seq);
+      return { ok: true };
+    },
+    'context.handoverNote': async ({ sessionId }) => ({ text: await sessions.ask(sessionId, HANDOVER_REQUEST, 10 * 60_000, 'fresh-start') }),
+    'context.nearlyFull': ({ workspaceId }) => context.nearlyFull(workspaceId),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -1119,6 +1156,7 @@ export function createHost(config: HostConfig) {
       reviewRequests.dispose();
       await installer.dispose();
       loops.dispose();
+      context.dispose();
       lessons.dispose();
       receipts.dispose();
       fences.dispose();
@@ -1142,6 +1180,10 @@ export function draftedCommand(reply: string): string | null {
   if (block) return block.replace(/^\s*(?:PS [^>]*>|PS>|\$)\s?/gm, '').trim();
   return reply.split(/\r?\n/).map((l) => l.trim().replace(/^`+|`+$/g, '')).find(Boolean) ?? null;
 }
+
+/** WA-13: the one visible turn "Ask the agent for a hand-over note first" sends before a fresh start. */
+export const HANDOVER_REQUEST =
+  'Before a fresh start of this conversation, write a short hand-over note for the next one: what is done, what is left, the decisions made and anything the files do not show. Do not change any files.';
 
 /** RV-13: strips code fences and quotes an agent may wrap the message in. Pure. */
 export function cleanCommitMessage(reply: string): string {

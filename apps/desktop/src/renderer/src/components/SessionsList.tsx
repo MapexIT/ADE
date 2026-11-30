@@ -12,6 +12,7 @@ import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { useTerminals } from '../lib/terminals.ts';
+import { useNearlyFull } from '../lib/context.ts';
 
 const GROUPS: { id: SessionGroup; label: string }[] = [
   { id: 'needs-you', label: 'Needs you' },
@@ -33,6 +34,8 @@ export function SessionsList() {
   const attention = useTerminals((t) => t.attention);
   const [showDone, setShowDone] = useState(false);
   const workspaceId = useStore((s) => s.workspaceId);
+  // WA-13: sessions whose agent context is nearly full.
+  const nearlyFull = useNearlyFull(workspaceId);
   // PL-07: sessions that moved since the user last had them on screen.
   const news = useNewsIds();
   /** HI-13: deletes ended sessions (one, or every ended one) with their stored history. */
@@ -92,6 +95,9 @@ export function SessionsList() {
     if (watched) return { text: `Terminal: ${attention[watched.id]!.text}`, attention: true };
     if (waitingTerminals.some((t) => t.sessionId === s.id))
       return { text: 'Agent terminal is waiting', attention: true };
+    // WA-13: the same words as the context chip; the session stays in its group and no inbox entry is made.
+    const fill = nearlyFull.get(s.id);
+    if (fill !== undefined) return { text: `Context ${fill}% · nearly full`, attention: true };
     return { text: STATE_LABELS[s.state], attention: false };
   };
 
