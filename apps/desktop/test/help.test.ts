@@ -25,6 +25,7 @@ describe('help centre content', () => {
     expect(searchFeatures(areas, 'reject note').map((f) => f.id)).toEqual(['AP-03']);
     expect(searchFeatures(areas, 'usage limit switch').map((f) => f.id)).toEqual(['SR-11']);
     expect(searchFeatures(areas, 'tm-01').map((f) => f.id)).toEqual(['TM-01']);
+    expect(searchFeatures(areas, 'baseline').map((f) => f.id)).toEqual(['RV-20']);
     expect(searchFeatures(areas, '')).toHaveLength(areas.flatMap((a) => a.features).length);
   });
 
@@ -35,6 +36,7 @@ describe('help centre content', () => {
     expect(tabFor('WA-07')).toBe('observe');
     expect(tabFor('RV-16')).toBe('sessions');
     expect(tabFor('RV-18')).toBe('review');
+    expect(tabFor('RV-20')).toBe('review');
     expect(tabFor('PL-06')).toBe('integrate');
     expect(tabFor('PL-01')).toBe('sessions');
     expect(tabFor('HI-14')).toBe('scorecard');

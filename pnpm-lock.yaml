@@ -220,6 +220,9 @@ importers:
       '@ade/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@ade/shell-integration':
+        specifier: workspace:*
+        version: link:../shell-integration
 
   packages/shell-integration:
     dependencies:

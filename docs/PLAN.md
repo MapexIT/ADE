@@ -368,3 +368,17 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       CLIs popover, New session and composer lines, and Settings.
 - [ ] **SR11-T05** `e2e/quota.spec.ts` against the production build and the development renderer (passing on Windows
       11), and CI green on Ubuntu.
+## Baseline (RV-20)
+
+- [x] **RV20-T01** Contracts (`packages/contracts/src/baseline.ts`, the `baseline.checked` event, seven methods and the
+      `baseline.changed` topic), feature row RV-20 and the count in `docs/FEATURES.md`. Done when
+      `apps/desktop/test/help.test.ts` passes.
+- [x] **RV20-T02** Pure comparison, verdict words, claim detection and the new-failures prompt
+      (`packages/session-core/src/baseline.ts`). Done when `packages/session-core/test/baseline.test.ts` passes.
+- [x] **RV20-T03** `BaselineService` (temporary worktrees of the base commit, the queue, reuse through events, cancel,
+      recover and dispose) and the handlers. Done when `apps/desktop/test/baseline.test.ts` passes.
+- [x] **RV20-T04** Renderer: the line under each failed check, Check the base for all, Send only the new failures,
+      the per-workspace setting, the receipt line and the land warning term. Done when
+      `apps/desktop/test/baseline-lib.test.ts` passes.
+- [ ] **RV20-T05** `e2e/baseline.spec.ts` against the production build and the development renderer (passing on
+      Windows 11), and CI green on Ubuntu.

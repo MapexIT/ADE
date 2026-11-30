@@ -2,7 +2,7 @@ import { Archive, Check, Columns2, FileInput, FileQuestion, GitCommitHorizontal,
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { DiffText, PullRequestStatus, ReviewAssessment, TraceFile, TraceLine } from '@ade/contracts';
-import { isLive } from '@ade/session-core';
+import { baselineLandWarning, isLive } from '@ade/session-core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type * as Monaco from 'monaco-editor';
 import { host } from '../lib/bridge.ts';
@@ -19,6 +19,7 @@ import { PromptsList, TraceCard } from './ReviewTrace.tsx';
 import { commentPrefill, gutterLabel, indexTrace, sameOrigin, traceLabel } from '../lib/trace.ts';
 import { SensitiveMark, SensitiveSection, useSensitive } from './ReviewSensitive.tsx';
 import { isOpen, sensitiveLandWarning, weightLabel } from '../lib/sensitive.ts';
+import { useBaseline } from '../lib/baseline.ts';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -46,6 +47,7 @@ export function ReviewScreen() {
   // RV-15: review state across all turns, reloaded with the changes list.
   const { progress, setProgress } = useReviewProgress(sessionId, changes);
   const { open: receiptOpen } = useReceipts(sessionId);
+  const baseline = useBaseline(sessionId);
   // RV-18: sensitive changes across all turns, reloaded with the changes list.
   const { view: sensitive, setView: setSensitive } = useSensitive(sessionId, changes);
   const flagged = useMemo(() => {
@@ -250,7 +252,7 @@ export function ReviewScreen() {
   const busy = isLive(session.state);
   const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
-  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files)].filter(Boolean).join(' ');
+  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? [])].filter(Boolean).join(' ');
   const withWarning = (body: string) => (warning ? `${body} ${warning}` : body);
 
   const traceAtCursor = () => {

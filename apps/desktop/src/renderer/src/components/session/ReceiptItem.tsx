@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { askForProof, useReceipts, type ReceiptItem as Item } from '../../lib/receipts.ts';
 import { attempt, useStore } from '../../lib/store.ts';
+import { BaselineClaimLine } from '../ReviewBaseline.tsx';
 
 /** A finding's line with its paths in the monospace face: "Lead: a.ts, b.ts (detail)". */
 function FindingText({ finding }: { finding: ReceiptFinding }) {
@@ -106,6 +107,8 @@ export function ReceiptItem({ item, sessionId }: { item: Item; sessionId: string
           </ul>
         </div>
       ) : null}
+
+      <BaselineClaimLine sessionId={sessionId} turnIndex={item.turnIndex} />
 
       <details>
         <summary className="cursor-pointer text-[12px] text-ink-muted">Details</summary>

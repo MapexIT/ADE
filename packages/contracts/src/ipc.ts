@@ -29,6 +29,7 @@ import { SensitiveInputs, SensitiveLookupPreview, SensitiveLookupResult, Sensiti
 import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
 import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
 import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
+import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1129,6 +1130,14 @@ export const hostApi = defineApi({
   'quota.switchPreview': method(QuotaInputs.switchPreview, SwitchPreview),
   'quota.settings.get': method(QuotaInputs.settingsGet, QuotaSettings),
   'quota.settings.set': method(QuotaInputs.settingsSet, QuotaSettings),
+  /** RV-20: checks at the session's base commit, the new-failures prompt and the per-workspace auto setting. */
+  'baseline.get': method(BaselineInputs.get, BaselineView),
+  'baseline.run': method(BaselineInputs.run, BaselineView),
+  'baseline.cancel': method(BaselineInputs.cancel, Ok),
+  'baseline.rerunHere': method(BaselineInputs.rerunHere, BaselineView),
+  'baseline.prompt': method(BaselineInputs.prompt, z.object({ text: z.string() })),
+  'baseline.settings.get': method(BaselineInputs.settingsGet, BaselineSettings),
+  'baseline.settings.set': method(BaselineInputs.settingsSet, BaselineSettings),
 });
 export type HostApi = typeof hostApi;
 
@@ -1147,6 +1156,7 @@ export const hostTopics = defineTopics({
   'plans.changed': PlanChanged,
   /** SR-11: a session's limit or armed resume changed; agent-wide state may have too. */
   'quota.changed': QuotaChanged,
+  'baseline.changed': BaselineChanged,
 });
 export type HostTopics = typeof hostTopics;
 
