@@ -59,6 +59,7 @@ ade/
 | `skills_index` | v1: name, description, location (`repo`, `library`), path |
 | `review_marks` | v1: session_id, path, fingerprint, marked_at (one row per reviewed file, RV-15) |
 | `session_seen` | v1: session_id, seq, seen_at (the last event the user had on screen, PL-07; deleted with the session) |
+| `plan_links` | v1: session_id, workspace_id, plan_path, task_id, on_top_of, created_at (the plan task a session works on, PL-08; deleted with the session) |
 | `problem_snapshots` | v1: id, workspace_id, session_id, command_key, exit_code, turn_count, cut, problems_json, created_at (SM-18, newest 3 per workspace, scope and command) |
 | `audit_log` | id, ts, workspace_id, session_id, actor, action, detail_json (append-only) |
 | `settings` | key, value_json |
@@ -288,3 +289,55 @@ configuration ids that differ per machine), detected run configurations (detecte
 skills (already files in the repository or the agent's skills folder), sessions, transcripts, history, receipts,
 fences (session data), connector settings and tokens, and personal preferences in Settings.
 
+## 13. Plans (PL-08)
+
+A plan is a YAML file in the checkout's `.ade/plans/`, validated by the zod schema `PlanFile` in
+`packages/contracts/src/plan.ts` (strict: unknown fields are refused, at most 60 tasks):
+
+```yaml
+version: 1
+title: Checkout
+goal: Rebuild the checkout in React
+tasks:
+  - id: T1
+    title: Payment form
+    brief: Build the payment form with the existing Button.
+    paths: [src/payments/**]
+    after: []
+    doneWhen: { checks: [unit tests, lint], notes: The form submits with Enter. }
+    agent: codex
+  - id: T2
+    title: Receipt page
+    after: [T1]
+```
+
+Only what the user wrote is in the file (`done: true` is written by "Mark done in file"). Everything else is derived:
+
+- **Pure rules** (`packages/session-core/src/plan.ts`): `validatePlan` (duplicate ids, unknown prerequisites, self
+  references, cycles named in run order), `planWaves` (wave 1 has no prerequisites; a task sits one wave after its
+  latest prerequisite; 0 for a task in or after an error), `planStates` (a task's state from its attempts: a landed
+  attempt or `done` is Landed; else the newest attempt that is not discarded decides, queued to Queued, starting and
+  working to Working, waiting-on-user and interrupted to Needs you, ready to To review; without one, Ready when every
+  prerequisite landed, else Blocked; plus the "on top of" offer and "Land after"), `forecastOverlaps` (tracked files
+  both tasks of a wave match, with the CN-10 matcher and the platform case rule), `buildTaskPrompt`,
+  `checkEvidence` and `agentHints`.
+- **Host** (`apps/desktop/src/host/plans.ts`, `plan-store.ts`): `PlanStore` reads and writes the files (only names
+  matching `PlanFileName`; Save leaves empty defaults out; Mark done edits the YAML document in place, keeping
+  comments), `PlanLinkRepo` owns `plan_links` (migration 13), and `PlanService` builds the `PlanView`: states from
+  the linked sessions, the forecast from `git ls-files -z` (cached 5 s, at most 100,000 files), and evidence for the
+  current attempt from stored events only: each named check from the session's `run.finished` events and the run
+  configuration of each run (by id, else by the same command), out of date when the latest pass is older than the
+  last change (the end of the last turn whose start and end checkpoint trees differ, or a fence put back), open fence
+  crossings and open receipt items. Starting a task calls `SessionService.create` (so the concurrency cap, worktree,
+  approvals and audit apply unchanged), then `FenceService.set` with the task's paths, the link, a `notice` and a
+  `plan.task_started` audit entry. "Start on top of" passes the prerequisite session's last end checkpoint as
+  `baseRef`, as Fork does. A linked session's state change or evidence event publishes `plans.changed`; a state change
+  also checks for a finished wave and sends one notification per plan and wave (remembered in the settings key
+  `plans.notified.<workspaceId>`). Draft with an agent uses `askOnce` (read-only, every permission refused) in the
+  checkout and keeps the first 200,000 characters of the reply.
+- **Requests**: `plans.list`, `plans.get`, `plans.forecast` (the view of an unsaved draft), `plans.save`,
+  `plans.delete`, `plans.startPreview`, `plans.start`, `plans.link`, `plans.unlink`, `plans.draft`, `plans.markDone`;
+  topic `plans.changed`. No new session event types.
+- **Renderer** (`components/PlanScreen.tsx`, `components/plan/*`, `lib/plan.ts`): the plan being edited is local
+  state; waves and problems are computed in the renderer as the user types, and the host's view (states, evidence,
+  forecast) is asked for 250 ms after the last edit.
