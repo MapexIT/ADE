@@ -28,7 +28,7 @@ import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
 import { SensitiveInputs, SensitiveLookupPreview, SensitiveLookupResult, SensitiveSettings, SensitiveView } from './sensitive.ts';
 import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
 import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
-import { AgentQuota, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
+import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1119,6 +1119,7 @@ export const hostApi = defineApi({
   /** SR-11: usage limits the agents printed, the armed resumes, and the brief for continuing with another agent. */
   'quota.get': method(QuotaInputs.get, QuotaSessionView),
   'quota.agents': method(QuotaInputs.agents, z.array(AgentQuota).max(20)),
+  'quota.armed': method(QuotaInputs.armed, z.array(ArmedResume).max(500)),
   'quota.arm': method(QuotaInputs.arm, Ok),
   'quota.armAll': method(QuotaInputs.armAll, z.object({ sessionIds: z.array(z.string()).max(500) })),
   'quota.cancel': method(QuotaInputs.cancel, Ok),

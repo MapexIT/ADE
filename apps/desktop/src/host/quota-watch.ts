@@ -130,6 +130,11 @@ export class QuotaWatch {
     return agentQuota(findings, new Date(this.clock.now()));
   }
 
+  /** Sessions with a resume armed, with its time. */
+  armed(): { sessionId: string; at: string }[] {
+    return [...this.views.entries()].flatMap(([sessionId, v]) => (v.armed ? [{ sessionId, at: v.armed.at }] : []));
+  }
+
   inbox(): NeedsYouItem[] {
     const items: NeedsYouItem[] = [];
     for (const [sessionId, v] of this.views) {

@@ -133,6 +133,7 @@ const At = z.iso.datetime({ offset: true });
 export const QuotaInputs = {
   get: z.object({ sessionId: Id }),
   agents: z.object({}),
+  armed: z.object({}),
   arm: z.object({
     sessionId: Id,
     at: At,
@@ -167,5 +168,9 @@ export const SwitchPreview = z.object({
   agents: z.array(SwitchAgent).max(20),
 });
 export type SwitchPreview = z.infer<typeof SwitchPreview>;
+
+/** A session with a resume armed, for the Sessions list (most sessions have no loaded view). */
+export const ArmedResume = z.object({ sessionId: z.string(), at: z.string() });
+export type ArmedResume = z.infer<typeof ArmedResume>;
 
 export const QuotaChanged = z.object({ sessionId: z.string() });

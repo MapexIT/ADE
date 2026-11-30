@@ -1137,6 +1137,7 @@ export function createHost(config: HostConfig) {
     'context.nearlyFull': ({ workspaceId }) => context.nearlyFull(workspaceId),
     'quota.get': ({ sessionId }) => quota.get(sessionId),
     'quota.agents': () => quota.agents(),
+    'quota.armed': () => quota.armed(),
     'quota.arm': ({ sessionId, at, message, retries }) => {
       quota.arm(sessionId, at, message, retries);
       return { ok: true };

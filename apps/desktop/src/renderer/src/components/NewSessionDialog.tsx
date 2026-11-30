@@ -1,4 +1,5 @@
-import { Play } from 'lucide-react';
+import { Hourglass, Play } from 'lucide-react';
+import { pickerQuotaText } from '@ade/session-core';
 import { Badge, Button, cx, Tabs, Waiting } from '@ade/ui';
 import type { AgentId, ContainmentStatus, PermissionProfile, WorkflowSummary } from '@ade/contracts';
 import { useEffect, useMemo, useState } from 'react';
@@ -6,7 +7,8 @@ import type { ReasoningSettings } from '@ade/contracts';
 import { DEFAULT_SETTINGS } from '@ade/reasoning';
 import { ReasoningSelect } from './session/ReasoningPicker.tsx';
 import { host } from '../lib/bridge.ts';
-import { PROFILE_LABELS, promptPreview, textPrompt } from '../lib/format.ts';
+import { agentLabel, PROFILE_LABELS, promptPreview, textPrompt } from '../lib/format.ts';
+import { useAgentQuota, useNow } from '../lib/quota.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
 import { AgentOverrideFields, useAgentOverrides } from './workflows/AgentOverrides.tsx';
@@ -435,6 +437,7 @@ export function NewSessionDialog() {
               {usable.length === 0 && agents.length ? (
                 <span className="text-[12px] text-ink-muted">Install an agent from first-run setup.</span>
               ) : null}
+              {mode !== 'compare' && agentId ? <AgentQuotaLine agentId={agentId} /> : null}
             </fieldset>
             <Field label="Base branch or commit" htmlFor="ns-base">
               <input
@@ -507,5 +510,21 @@ export function NewSessionDialog() {
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * SR-11: under the agent picker, a usage limit the agent reported recently. Start stays enabled: another model, or
+ * the reset, may already allow work.
+ */
+export function AgentQuotaLine({ agentId }: { agentId: AgentId }) {
+  const quota = useAgentQuota(agentId);
+  const now = useNow();
+  if (!quota) return null;
+  return (
+    <span className="flex items-center gap-1.5 text-[12px] text-attention" role="status">
+      <Hourglass className="size-3.5 shrink-0" aria-hidden="true" />
+      {pickerQuotaText(agentLabel(agentId), quota, now)}
+    </span>
   );
 }

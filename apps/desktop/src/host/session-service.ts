@@ -1048,6 +1048,5 @@ export function errorText(err: unknown): string {
       details = '';
     }
   }
-  return (details && !message.includes(details) ? `${message}
-Details: ${details}` : message).slice(0, 2000);
+  return (details && !message.includes(details) ? `${message}\nDetails: ${details}` : message).slice(0, 2000);
 }
