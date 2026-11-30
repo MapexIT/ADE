@@ -25,6 +25,7 @@ import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResu
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
 import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
+import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
 import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
 
 const Id = z.string().min(1).max(200);
@@ -1086,6 +1087,18 @@ export const hostApi = defineApi({
   'catchUp.list': method(CatchUpInputs.list, z.array(CatchUpItem).max(200)),
   'catchUp.seen': method(CatchUpInputs.seen, Ok),
   'catchUp.seenAll': method(CatchUpInputs.seenAll, Ok),
+  /** PL-08: plans in .ade/plans/, their derived view, starting tasks as sessions, and drafting one with an agent. */
+  'plans.list': method(PlanInputs.list, z.array(PlanListItem).max(PLAN_LIMITS.plans)),
+  'plans.get': method(PlanInputs.get, PlanView),
+  'plans.forecast': method(PlanInputs.forecast, PlanView),
+  'plans.save': method(PlanInputs.save, PlanView),
+  'plans.delete': method(PlanInputs.delete, Ok),
+  'plans.startPreview': method(PlanInputs.startPreview, z.array(PlanStartPreview).max(PLAN_LIMITS.tasks)),
+  'plans.start': method(PlanInputs.start, PlanStarted),
+  'plans.link': method(PlanInputs.link, Ok),
+  'plans.unlink': method(PlanInputs.unlink, Ok),
+  'plans.draft': method(PlanInputs.draft, PlanDraft),
+  'plans.markDone': method(PlanInputs.markDone, PlanView),
   /** WA-13: how full the agent's context is, the fresh-start brief and the reminder after a compaction. */
   'context.get': method(ContextInputs.get, ContextView),
   'context.briefPreview': method(ContextInputs.briefPreview, BriefPreview),
@@ -1109,6 +1122,7 @@ export const hostTopics = defineTopics({
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,
+  'plans.changed': PlanChanged,
 });
 export type HostTopics = typeof hostTopics;
 

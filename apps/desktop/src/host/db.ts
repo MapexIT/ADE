@@ -265,6 +265,19 @@ export const MIGRATIONS: string[] = [
   INSERT OR IGNORE INTO session_seen (session_id, seq, seen_at)
     SELECT session_id, MAX(seq), strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM events GROUP BY session_id;
   `,
+  // PL-08: which plan task each session works on. `on_top_of` is the prerequisite's session it started from.
+  // Deleting a session (HI-13) removes its link by the cascade.
+  `
+  CREATE TABLE IF NOT EXISTS plan_links (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    workspace_id TEXT NOT NULL,
+    plan_path TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    on_top_of TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS plan_links_plan ON plan_links(workspace_id, plan_path);
+  `,
 ];
 
 export function migrate(db: Database): number {

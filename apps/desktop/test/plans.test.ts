@@ -1,0 +1,270 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PlanFile, type PlanView } from '@ade/contracts';
+import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
+import { git } from '@ade/git';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createHost, type Host } from '../src/host/app.ts';
+import { draftFromReply, draftPrompt } from '../src/host/plans.ts';
+import { parsePlan, planYaml } from '../src/host/plan-store.ts';
+import { removeTemp } from './cleanup.ts';
+
+let root: string;
+let repo: string;
+let host: Host;
+let workspaceId: string;
+
+const ID = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'ade-plan-'));
+  repo = join(root, 'repo');
+  mkdirSync(join(repo, 'src', 'auth'), { recursive: true });
+  await git(['init', '-q', '-b', 'main'], { cwd: repo });
+  writeFileSync(join(repo, 'README.md'), '# Demo\n');
+  writeFileSync(join(repo, 'src', 'auth', 'login.ts'), 'export {};\n');
+  writeFileSync(join(repo, 'src', 'auth', 'session.ts'), 'export {};\n');
+  await git(['add', '-A'], { cwd: repo });
+  await git(['commit', '-q', '-m', 'init'], { cwd: repo, env: ID });
+  host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+  workspaceId = (await host.handlers['workspace.open']({ path: repo })).id;
+});
+
+afterEach(async () => {
+  await host.dispose();
+  removeTemp(root);
+});
+
+function waitFor<T>(check: () => T | undefined | null | false, timeoutMs = 20_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = () => {
+      const v = check();
+      if (v) return resolve(v);
+      if (Date.now() - started > timeoutMs) return reject(new Error('timed out waiting'));
+      setTimeout(tick, 20);
+    };
+    tick();
+  });
+}
+
+async function waitView(path: string, check: (v: PlanView) => boolean, timeoutMs = 20_000): Promise<PlanView> {
+  const started = Date.now();
+  for (;;) {
+    const v = await host.handlers['plans.get']({ workspaceId, path });
+    if (check(v)) return v;
+    if (Date.now() - started > timeoutMs) throw new Error(`timed out: ${JSON.stringify(v.tasks.map((t) => [t.task.id, t.state]))}`);
+    await new Promise((r) => setTimeout(r, 30));
+  }
+}
+
+const stateOf = (v: PlanView, id: string) => v.tasks.find((t) => t.task.id === id)?.state;
+const ready = (id: string) => host.repos.sessions.require(id).state === 'ready' && host.repos.turns.list(id).every((t) => t.endedAt);
+
+async function savePlan(tasks: unknown[], path = 'checkout.yaml') {
+  const plan = PlanFile.parse({ version: 1, title: 'Checkout', goal: 'Rebuild the checkout', tasks });
+  return host.handlers['plans.save']({ workspaceId, path, plan, create: true });
+}
+
+async function startTask(path: string, taskId: string, brief: string, extra: { onTopOf?: string; agentId?: 'fake' } = {}) {
+  const [preview] = await host.handlers['plans.startPreview']({ workspaceId, path, taskIds: [taskId] });
+  const prompt = extra.onTopOf ? preview!.onTopPrompt! : preview!.prompt;
+  expect(prompt.startsWith(brief)).toBe(true);
+  const { started } = await host.handlers['plans.start']({
+    workspaceId,
+    path,
+    tasks: [{ taskId, agentId: extra.agentId ?? 'fake', profile: 'ask', prompt, ...(extra.onTopOf ? { onTopOf: extra.onTopOf } : {}) }],
+  });
+  return started[0]!.sessionId;
+}
+
+describe('PL-08 plans with the fake agent and real Git', () => {
+  it('saves a plan as YAML, lists it, and refuses a plan with a cycle', async () => {
+    const view = await savePlan([
+      { id: 'T1', title: 'Login', brief: 'edit src/auth/login.ts one', paths: ['src/auth/**'] },
+      { id: 'T2', title: 'Session', paths: ['src/auth/session.ts'] },
+      { id: 'T3', title: 'Docs', after: ['T1', 'T2'] },
+    ]);
+    expect(view.tasks.map((t) => [t.task.id, t.wave, t.state])).toEqual([
+      ['T1', 1, 'ready'],
+      ['T2', 1, 'ready'],
+      ['T3', 2, 'blocked'],
+    ]);
+    // Collision forecast from the tracked files.
+    expect(view.tasks[0]!.overlaps).toEqual([{ taskId: 'T2', files: 1, examples: ['src/auth/session.ts'] }]);
+    const text = readFileSync(join(repo, '.ade', 'plans', 'checkout.yaml'), 'utf8');
+    expect(text).toContain('title: Checkout');
+    expect(text).not.toContain('state');
+    expect(parsePlan(text).plan?.tasks).toHaveLength(3);
+    expect(await host.handlers['plans.list']({ workspaceId })).toEqual([{ path: 'checkout.yaml', title: 'Checkout', tasks: 3, landed: 0, error: null }]);
+
+    const cyclic = PlanFile.parse({ version: 1, title: 'Bad', tasks: [{ id: 'A', title: 'a', after: ['B'] }, { id: 'B', title: 'b', after: ['A'] }] });
+    await expect(host.handlers['plans.save']({ workspaceId, path: 'bad.yaml', plan: cyclic, create: true })).rejects.toThrow(/A → B → A/);
+    expect(existsSync(join(repo, '.ade', 'plans', 'bad.yaml'))).toBe(false);
+    // The draft view still shows the problem and gives no wave.
+    const draft = await host.handlers['plans.forecast']({ workspaceId, path: null, plan: cyclic });
+    expect(draft.problems).toHaveLength(1);
+    expect(draft.tasks.map((t) => t.wave)).toEqual([0, 0]);
+    const empty = PlanFile.parse({ version: 1, title: 'x', tasks: [] });
+    await expect(host.handlers['plans.save']({ workspaceId, path: 'checkout.yaml', plan: empty, create: true })).rejects.toThrow(/already exists/);
+  });
+
+  it('starts a task as a session with its fence and link, follows it to Landed, and opens the next wave once', async () => {
+    const notes: { title: string; body: string }[] = [];
+    host.bus.on('notify', (n) => notes.push(n));
+    await savePlan([
+      { id: 'T1', title: 'Login', brief: 'edit src/auth/login.ts one', paths: ['src/auth/**'] },
+      { id: 'T2', title: 'Next', after: ['T1'] },
+    ]);
+    const sessionId = await startTask('checkout.yaml', 'T1', 'edit src/auth/login.ts one');
+    const session = host.repos.sessions.require(sessionId);
+    expect(session.title).toBe('T1: Login');
+    expect(host.plans.links.get(sessionId)).toMatchObject({ planPath: 'checkout.yaml', taskId: 'T1', onTopOf: null });
+    await waitFor(() => host.repos.events.list(sessionId).some((e) => e.type === 'fence.set'));
+    const fence = host.repos.events.list(sessionId).find((e) => e.type === 'fence.set');
+    expect(fence).toMatchObject({ globs: ['src/auth/**'] });
+    expect(host.repos.events.list(sessionId).some((e) => e.type === 'notice' && e.text.startsWith('Started for task T1 of the plan "Checkout"'))).toBe(true);
+    expect(host.repos.audit.forSession(sessionId, 'plan.task_started')).toHaveLength(1);
+
+    await waitFor(() => ready(sessionId));
+    let view = await waitView('checkout.yaml', (v) => stateOf(v, 'T1') === 'to-review');
+    expect(view.tasks[0]!.attempts).toHaveLength(1);
+    await expect(host.handlers['plans.markDone']({ workspaceId, path: 'checkout.yaml', taskId: 'T1' })).rejects.toThrow(/not landed/);
+
+    await host.handlers['sessions.land']({ sessionId, mode: 'apply', files: ['src/auth/login.ts'] });
+    view = await waitView('checkout.yaml', (v) => stateOf(v, 'T1') === 'landed' && stateOf(v, 'T2') === 'ready');
+    await waitFor(() => notes.some((n) => n.title === 'Wave 2 is ready to start'));
+    expect(notes.find((n) => n.title === 'Wave 2 is ready to start')?.body).toBe('Checkout: T2 can start. Nothing has been started.');
+    // Nothing started by itself.
+    expect(host.repos.sessions.list(workspaceId)).toHaveLength(1);
+
+    // Mark done in file keeps the task landed without the session.
+    view = await host.handlers['plans.markDone']({ workspaceId, path: 'checkout.yaml', taskId: 'T1' });
+    expect(view.tasks[0]!.task.done).toBe(true);
+    expect(readFileSync(join(repo, '.ade', 'plans', 'checkout.yaml'), 'utf8')).toContain('done: true');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(notes.filter((n) => n.title.startsWith('Wave'))).toHaveLength(1);
+  });
+
+  it('a discarded attempt makes the task Ready again and stays listed; deleting the session removes its link', async () => {
+    await savePlan([{ id: 'T1', title: 'Login', brief: 'edit src/auth/login.ts one', paths: ['src/auth/**'] }]);
+    const first = await startTask('checkout.yaml', 'T1', 'edit src/auth/login.ts one');
+    await waitFor(() => ready(first));
+    await host.handlers['sessions.discard']({ sessionId: first });
+    let view = await waitView('checkout.yaml', (v) => stateOf(v, 'T1') === 'ready');
+    expect(view.tasks[0]!.attempts.map((a) => a.state)).toEqual(['discarded']);
+    expect(view.tasks[0]!.evidence).toBeNull();
+
+    const second = await startTask('checkout.yaml', 'T1', 'edit src/auth/login.ts one');
+    await expect(host.handlers['plans.start']({ workspaceId, path: 'checkout.yaml', tasks: [{ taskId: 'T1', agentId: 'fake', profile: 'ask', prompt: 'x' }] })).rejects.toThrow(
+      /already running/,
+    );
+    await waitFor(() => ready(second));
+    view = await waitView('checkout.yaml', (v) => v.tasks[0]!.attempts.length === 2 && stateOf(v, 'T1') === 'to-review');
+
+    await host.handlers['sessions.deleteEnded']({ workspaceId, sessionIds: [first] });
+    expect(host.plans.links.get(first)).toBeNull();
+    expect(host.plans.links.get(second)).not.toBeNull();
+  });
+
+  it('starts on top of an unlanded prerequisite from its last checkpoint and says "Land after"', async () => {
+    await savePlan([
+      { id: 'T1', title: 'Login', brief: 'edit src/auth/login.ts one', paths: ['src/auth/**'] },
+      { id: 'T2', title: 'Docs', brief: 'edit docs/notes.md two', paths: ['docs/**'], after: ['T1'] },
+    ]);
+    const t1 = await startTask('checkout.yaml', 'T1', 'edit src/auth/login.ts one');
+    await waitFor(() => ready(t1));
+    let view = await waitView('checkout.yaml', (v) => !!v.tasks[1]!.onTop);
+    const checkpoint = host.repos.turns.list(t1).at(-1)!.endCheckpoint!;
+    expect(view.tasks[1]).toMatchObject({ state: 'blocked', onTop: { taskId: 'T1', sessionId: t1, checkpoint } });
+    // Without "on top of" a blocked task does not start.
+    await expect(host.handlers['plans.start']({ workspaceId, path: 'checkout.yaml', tasks: [{ taskId: 'T2', agentId: 'fake', profile: 'ask', prompt: 'x' }] })).rejects.toThrow(/waits for T1/);
+
+    const t2 = await startTask('checkout.yaml', 'T2', 'edit docs/notes.md two', { onTopOf: t1 });
+    // VERIFY answered: sessions.create accepts a live session's checkpoint commit as baseRef.
+    expect(host.repos.sessions.require(t2).baseCommit).toBe(checkpoint);
+    await waitFor(() => ready(t2));
+    expect(readFileSync(join(host.repos.sessions.require(t2).worktreePath!, 'src', 'auth', 'login.ts'), 'utf8')).toBe('one');
+    view = await waitView('checkout.yaml', (v) => stateOf(v, 'T2') === 'to-review');
+    expect(view.tasks[1]!.landAfter).toBe('T1');
+    expect(view.tasks[1]!.attempts[0]!.onTopOf).toEqual({ taskId: 'T1', sessionId: t1 });
+  });
+
+  it('the concurrency cap queues the third task of a wave', async () => {
+    host.repos.settings.set('concurrencyCap', 2);
+    await savePlan([
+      { id: 'T1', title: 'One', brief: 'hang' },
+      { id: 'T2', title: 'Two', brief: 'hang' },
+      { id: 'T3', title: 'Three', brief: 'hang' },
+    ]);
+    const previews = await host.handlers['plans.startPreview']({ workspaceId, path: 'checkout.yaml', taskIds: ['T1', 'T2', 'T3'] });
+    const { started } = await host.handlers['plans.start']({
+      workspaceId,
+      path: 'checkout.yaml',
+      tasks: previews.map((p) => ({ taskId: p.taskId, agentId: 'fake' as const, profile: 'ask' as const, prompt: p.prompt })),
+    });
+    expect(started.map((s) => s.state)).toEqual(['starting', 'starting', 'queued']);
+    const view = await waitView('checkout.yaml', (v) => stateOf(v, 'T1') === 'working' && stateOf(v, 'T2') === 'working');
+    expect(stateOf(view, 'T3')).toBe('queued');
+    expect(view.counts).toMatchObject({ total: 3, working: 2, queued: 1 });
+    for (const s of started) await Promise.resolve(host.handlers['sessions.cancel']({ sessionId: s.sessionId })).catch(() => undefined);
+  });
+
+  it('evidence: a named check passes after the change and goes out of date after another change', async () => {
+    const config = host.repos.runs.saveUser({ workspaceId, name: 'unit', command: [process.execPath, '-e', 'process.exit(0)'], cwd: repo });
+    await host.handlers['checks.saveSettings']({ workspaceId, settings: { configIds: [config.id], afterTurn: false } });
+    await savePlan([{ id: 'T1', title: 'Login', brief: 'edit src/auth/login.ts one', paths: ['src/auth/**'], doneWhen: { checks: ['unit', 'gone'] } }]);
+    const id = await startTask('checkout.yaml', 'T1', 'edit src/auth/login.ts one');
+    await waitFor(() => ready(id));
+    let view = await host.handlers['plans.get']({ workspaceId, path: 'checkout.yaml' });
+    expect(view.tasks[0]!.evidence?.checks.map((c) => c.status)).toEqual(['not-run', 'not-found']);
+
+    await host.handlers['checks.run']({ sessionId: id });
+    view = await host.handlers['plans.get']({ workspaceId, path: 'checkout.yaml' });
+    expect(view.tasks[0]!.evidence?.checks.map((c) => c.status)).toEqual(['passes', 'not-found']);
+    expect(view.tasks[0]!.evidence?.complete).toBe(false);
+
+    await host.handlers['sessions.prompt']({ sessionId: id, content: [{ type: 'text', text: 'edit src/auth/login.ts two\nedit README.md changed' }] });
+    await waitFor(() => host.repos.turns.list(id).length === 2 && ready(id));
+    await host.fences.idle(id);
+    view = await host.handlers['plans.get']({ workspaceId, path: 'checkout.yaml' });
+    expect(view.tasks[0]!.evidence).toMatchObject({ checks: [{ name: 'unit', status: 'out-of-date' }, { name: 'gone', status: 'not-found' }], outside: ['README.md'], complete: false });
+  });
+
+  it('drafts a plan with an agent: a fenced YAML reply becomes a draft, an invalid one returns errors', async () => {
+    const yaml = 'version: 1\\ntitle: Drafted\\ngoal: Faster login\\ntasks:\\n  - id: T1\\n    title: Cache tokens\\n    paths: [src/auth/**]\\n  - id: T2\\n    title: Docs\\n    after: [T1]';
+    const good = await host.handlers['plans.draft']({ workspaceId, agentId: 'fake', goal: `say Here is the plan:\\n\`\`\`yaml\\n${yaml}\\n\`\`\`` });
+    expect(good.problems).toEqual([]);
+    expect(good.plan?.tasks.map((t) => [t.id, t.after])).toEqual([
+      ['T1', []],
+      ['T2', ['T1']],
+    ]);
+    // Nothing is saved by drafting.
+    expect(await host.handlers['plans.list']({ workspaceId })).toEqual([]);
+
+    const bad = await host.handlers['plans.draft']({ workspaceId, agentId: 'fake', goal: 'say ```yaml\\ntitle: No version\\ntasks: []\\n```' });
+    expect(bad.plan).toBeNull();
+    expect(bad.problems[0]).toMatch(/^version:/);
+    expect(bad.reply).toContain('No version');
+  });
+});
+
+describe('PL-08 draft helpers', () => {
+  it('asks for YAML with the workspace checks, and reads a reply with plan problems as a draft with problems', () => {
+    expect(draftPrompt('Faster login', ['unit', 'lint'])).toContain("run configurations: unit, lint.");
+    expect(draftPrompt('Faster login', []).endsWith('Goal:\nFaster login')).toBe(true);
+    const d = draftFromReply('```yaml\nversion: 1\ntitle: P\ntasks:\n  - id: A\n    title: a\n    after: [Z]\n```');
+    expect(d.plan?.title).toBe('P');
+    expect(d.problems).toEqual(['A comes after Z, which is not in this plan.']);
+    expect(draftFromReply('not: [valid').problems[0]).toMatch(/The YAML is invalid/);
+  });
+
+  it('writes short YAML that reads back the same', () => {
+    const plan = PlanFile.parse({ version: 1, title: 'P', tasks: [{ id: 'A', title: 'a' }, { id: 'B', title: 'b', after: ['A'], doneWhen: { checks: ['unit'] }, agent: 'codex' }] });
+    const text = planYaml(plan);
+    expect(text).not.toContain('brief');
+    expect(text).not.toContain('paths');
+    expect(parsePlan(text).plan).toEqual(plan);
+  });
+});

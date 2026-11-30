@@ -42,8 +42,8 @@ Colour never carries meaning alone: every state also has a word (Waiting on you,
 
 A Dockview workspace with a fixed top bar:
 
-- Top bar: ADE wordmark, workspace switcher, primary tabs (Sessions, Work items, Workflows, Terminals, Run,
-  Review), Needs-you button with a count, command palette (Ctrl K).
+- Top bar: ADE wordmark, workspace switcher, primary tabs (Sessions, Work items, Workflows, Skills, Terminals, Run,
+  Review, Observe, Git, Integrate, Scorecard, Plan), Needs-you button with a count, command palette (Ctrl K).
 - Left: sessions list grouped as Needs you, Working, Ready for review, Done.
 - Centre: the active surface (timeline, diff, canvas, terminal, runner).
 - Right: inspector for the selection (changes, file tree, node settings, checkpoints).
@@ -65,6 +65,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | 8 | Code runner | Run bar, configurations, test results, raw output, history, scratchpad |
 | 9 | Git | Branch graph in the middle (lanes, refs, branch list with sessions and ahead/behind); the selected commit's message, parents and files on the left; the file diff on the right |
 | 10 | Scorecard | Per-agent outcomes in this repository (sessions, landed out of ended with a thin violet bar, the steering each needed), agent by area matrix in violet shades, compare runs, the sessions that needed the most steering, and an evidence panel on the right listing the sessions behind a number |
+| 11 | Plan | Plans in `.ade/plans/` on the left (New plan, Draft with an agent); the tasks in waves or as a list in the middle, with the header line ("3 of 9 landed · 2 working · 1 needs you · 3 blocked"), Save, Start wave per wave and the collision forecast on each card ("Shares 4 files with T3", Run T3 first, Show files); the selected task on the right with Start task, its attempts, its evidence (each check as Passes, Fails, Out of date, Not run or Check not found) and its fields (PL-08) |
 
 ## Component rules
 
@@ -98,6 +99,11 @@ Default to three visible regions at most. Everything else opens on demand and re
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.
 - Problem states are words (New, Still there, Fixed), never colour alone; New uses the attention tokens.
+- Plan task states (PL-08) are an icon plus a word: Blocked a lock, Ready a dashed circle, Queued a clock, Working a
+  violet `Spinner`, Needs you a bell on the attention tint, To review an eye, Landed a check. Only the selected card
+  and running cards have the violet fill. Cards are real buttons with roving focus: arrow keys, Home and End move
+  between them (standard navigation), Enter opens Start task, which is also a button in the task panel. "Land after
+  T1" uses the attention text; the forecast line on a card always says "Forecast:".
 
 ## Keyboard shortcuts
 
@@ -131,6 +137,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl 9 | Go to Git | Anywhere | Git tab in the top bar | `components/TopBar.tsx` |
 | Ctrl 0 | Go to Integrate | Anywhere | Integrate tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift S | Go to Scorecard | Anywhere | Scorecard tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift P | Go to Plan | Anywhere | Plan tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |
@@ -149,6 +156,8 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | R | Open the session in Review | Catch up | Review button on the card | `components/CatchUp.tsx` |
 | M | Mark the session as seen | Catch up | Mark as seen button on the card | `components/CatchUp.tsx` |
 | Shift M | Mark all as seen | Catch up | Mark all as seen button | `components/CatchUp.tsx` |
+| Enter | Start the selected task | Plan | Start task button in the task panel | `components/plan/PlanTaskPanel.tsx` |
+| Ctrl S | Save the plan | Plan | Save button above the tasks | `components/PlanScreen.tsx` |
 | Enter | Open the item | Needs you | The item itself | `components/Dialogs.tsx` |
 | A | Allow once | Needs you | Allow once button on an approval | `components/Dialogs.tsx` |
 | R | Reject | Needs you | Reject button on an approval | `components/Dialogs.tsx` |
