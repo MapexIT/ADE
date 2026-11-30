@@ -234,12 +234,6 @@ body {
     transform: translateY(-4px) scale(0.98);
   }
 }
-@keyframes ade-toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
 
 .ade-overlay[data-state='open'] {
   animation: ade-fade-in var(--motion-slow) var(--ease);
@@ -273,9 +267,6 @@ body {
 }
 .ade-pop[data-state='closed'] {
   animation: ade-fade-out var(--motion-fast) var(--ease);
-}
-.ade-toast {
-  animation: ade-toast-in var(--motion-slow) var(--ease);
 }
 /*
  * A list item that arrives while you watch (a timeline entry, a new card) fades in and rises 4 px, once. Transform
@@ -344,7 +335,6 @@ body {
   .ade-dialog,
   .ade-pop,
   .ade-tip,
-  .ade-toast,
   .ade-fence,
   .ade-sensitive-in {
     animation: none !important;
