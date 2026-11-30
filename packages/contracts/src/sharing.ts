@@ -13,7 +13,7 @@ export const EXPORT_VERSION = 1;
 /** Import files larger than this are refused before they are parsed. */
 export const EXPORT_MAX_BYTES = 5 * 1024 * 1024;
 
-export const ShareKind = z.enum(['workflow', 'runConfig', 'command', 'lesson', 'rule', 'promptBox']);
+export const ShareKind = z.enum(['workflow', 'runConfig', 'command', 'lesson', 'rule', 'promptBox', 'skill']);
 export type ShareKind = z.infer<typeof ShareKind>;
 
 /** Labels for the UI, plural and sentence case. */
@@ -24,6 +24,7 @@ export const SHARE_KIND_LABELS: Record<ShareKind, string> = {
   lesson: 'Lessons',
   rule: 'Workspace rules',
   promptBox: 'Prompt board boxes',
+  skill: 'Skills',
 };
 
 /** Kinds whose name is their content (a lesson's text, a rule's pattern): a second copy would be a duplicate. */
@@ -36,6 +37,30 @@ export const RelativeDir = z
   .max(1000)
   .refine((p) => !/^([a-zA-Z]:|[\\/])/.test(p), 'must be relative to the workspace')
   .refine((p) => !p.split(/[\\/]/).includes('..'), 'must stay inside the workspace');
+
+/** SK-03: portable Agent Skills names (lower-case kebab case, 1 to 64 characters). */
+export const SkillName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'use lower-case letters, digits and single dashes').max(64);
+
+/** Who a shared skill belongs to: the OS user name and the machine name of whoever first exported it. */
+export const SkillOwner = z.strictObject({
+  user: z.string().trim().min(1).max(200),
+  machine: z.string().trim().min(1).max(200),
+});
+export type SkillOwner = z.infer<typeof SkillOwner>;
+/** "mak on DESKTOP-1". */
+export const ownerLabel = (o: SkillOwner) => `${o.user} on ${o.machine}`;
+
+/** Limits for the extra files a shared skill carries next to its SKILL.md. */
+export const SKILL_FILE_LIMITS = { files: 50, bytes: 256 * 1024 } as const;
+
+/** A file inside a skill folder: relative, forward slashes, never leaving the folder, never SKILL.md itself. */
+export const SkillFilePath = z
+  .string()
+  .min(1)
+  .max(300)
+  .refine((p) => !/^([a-zA-Z]:|[\\/])/.test(p) && !p.includes('\\'), 'must be relative, with forward slashes')
+  .refine((p) => !p.split('/').some((part) => part === '..' || part === '.' || part === ''), 'must stay inside the skill folder')
+  .refine((p) => p.toLowerCase() !== 'skill.md' && !p.split('/').includes('.ade-managed'), 'is reserved');
 
 export const WorkflowFileName = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,80}\.ya?ml$/i, 'must be a .yaml file name');
 
@@ -79,7 +104,23 @@ export const PromptBoxExport = z.strictObject({
   h: z.number().min(96).max(4000),
 });
 
-export const ExportItem = z.discriminatedUnion('kind', [WorkflowExport, RunConfigExport, CommandExport, LessonExport, RuleExport, PromptBoxExport]);
+export const SkillExport = z.strictObject({
+  kind: z.literal('skill'),
+  name: SkillName,
+  description: z.string().trim().min(1).max(4000),
+  /** The instructions under the frontmatter. */
+  body: z.string().max(200_000),
+  /** Where it lived; an imported skill goes to the same kind of library. */
+  location: z.enum(['repository', 'personal']),
+  owner: SkillOwner,
+  /** Other text files in the skill folder (scripts, references). */
+  files: z
+    .array(z.strictObject({ path: SkillFilePath, content: z.string().max(SKILL_FILE_LIMITS.bytes) }))
+    .max(SKILL_FILE_LIMITS.files)
+    .refine((fs) => new Set(fs.map((f) => f.path.toLowerCase())).size === fs.length, 'has the same file twice'),
+});
+
+export const ExportItem = z.discriminatedUnion('kind', [WorkflowExport, RunConfigExport, CommandExport, LessonExport, RuleExport, PromptBoxExport, SkillExport]);
 export type ExportItem = z.infer<typeof ExportItem>;
 export type ExportItemOf<K extends ShareKind> = Extract<ExportItem, { kind: K }>;
 
@@ -97,6 +138,7 @@ export function exportItemName(item: ExportItem): string {
     case 'workflow':
     case 'runConfig':
     case 'command':
+    case 'skill':
       return item.name;
     case 'lesson':
       return item.text;
@@ -163,6 +205,8 @@ export const ImportPreviewItem = z.object({
   canKeepBoth: z.boolean(),
   /** The name it would get with Keep both. */
   renamed: z.string().nullable(),
+  /** Skills: who made it. */
+  owner: SkillOwner.optional(),
 });
 export type ImportPreviewItem = z.infer<typeof ImportPreviewItem>;
 
@@ -182,9 +226,14 @@ const Content = z.string().max(EXPORT_MAX_BYTES);
 export const sharingApi = defineApi({
   /** How many items of each kind this workspace has to export. */
   'sharing.counts': method(z.object({ workspaceId: WsId }), z.record(ShareKind, z.number().int())),
-  /** Builds the export file's text. `workflowIds` narrows the workflows (ids from `workflows.list`). */
+  /** Builds the export file's text. `workflowIds` and `skillIds` narrow those kinds (ids from `workflows.list`, `skills.list`). */
   'sharing.export': method(
-    z.object({ workspaceId: WsId, kinds: z.array(ShareKind).min(1), workflowIds: z.array(z.string().min(1).max(300)).max(500).optional() }),
+    z.object({
+      workspaceId: WsId,
+      kinds: z.array(ShareKind).min(1),
+      workflowIds: z.array(z.string().min(1).max(300)).max(500).optional(),
+      skillIds: z.array(z.string().min(1).max(300)).max(500).optional(),
+    }),
     z.object({ fileName: z.string(), content: z.string(), count: z.number().int() }),
   ),
   /** Validates a file and lists what it would add and what clashes by name. Changes nothing. */

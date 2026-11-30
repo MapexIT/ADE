@@ -412,6 +412,9 @@ Standing notes from the user:
   editor's Save, and settings into the open workspace; there is no "import into another workspace" picker.
   Exported strings that look like secrets are replaced with `[redacted]`, which can change a workflow prompt or a
   command that only resembled a secret. Default: keep redaction on; revisit if users report false positives.
+- **Skill owner (HI-15).** The owner is the OS user name and the machine name, read locally and written only into
+  the export file the user saves. It is a label, not a proof: anyone can edit the JSON. A skill made in ADE has no
+  owner until it is first exported; ADE does not stamp one on save. Default: keep it a label; signing is out of scope.
 - **Catch up and profile answers (PL-07).** Requests answered by the auto-edit or autonomous profile are not news;
   only workspace-rule answers are. Default: keep, or every edit of an autonomous session would be flagged.
 - **Catch up from Telegram (PL-07, CO-12).** The digest is not sent to Telegram. Default: not in this cut; nothing

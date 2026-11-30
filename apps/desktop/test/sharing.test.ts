@@ -86,7 +86,7 @@ describe('sharing by export and import (HI-15)', () => {
     const { host, ws, repo } = await workspace('a');
     await seed(host, ws.id, repo);
     const counts = await host.handlers['sharing.counts']({ workspaceId: ws.id });
-    expect(counts).toEqual({ workflow: 1, runConfig: 1, command: 2, lesson: 2, rule: 1, promptBox: 1 });
+    expect(counts).toEqual({ workflow: 1, runConfig: 1, command: 2, lesson: 2, rule: 1, promptBox: 1, skill: 0 });
     const out = await host.handlers['sharing.export']({ workspaceId: ws.id, kinds: [...ALL] });
     expect(out.count).toBe(8);
     expect(out.fileName).toMatch(/^ade-export-\d{4}-\d{2}-\d{2}\.json$/);

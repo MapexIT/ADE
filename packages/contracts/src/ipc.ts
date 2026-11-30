@@ -20,7 +20,7 @@ import {
 import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, ToolKind } from './events.ts';
 import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from './lessons.ts';
 import { defineApi, defineTopics, method } from './rpc.ts';
-import { sharingApi, sharingMainApi } from './sharing.ts';
+import { sharingApi, sharingMainApi, SkillName, SkillOwner } from './sharing.ts';
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
@@ -28,8 +28,7 @@ import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
 
 const Id = z.string().min(1).max(200);
 
-/** SK-03: portable Agent Skills names (lower-case kebab case, 1 to 64 characters). */
-export const SkillName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'use lower-case letters, digits and single dashes').max(64);
+export { SkillName };
 const AbsPath = z.string().min(1).max(4096);
 const Ok = z.object({ ok: z.literal(true) });
 
@@ -728,6 +727,8 @@ export const Skill = z.object({
   /** SK-05: agents whose user skills folder holds a copy ADE synced. */
   syncedTo: z.array(z.enum(['claude-code', 'codex', 'opencode'])),
   problems: z.array(z.string()),
+  /** HI-15: who made it, from the `owner` and `owner-machine` metadata an export stamps; null when unknown. */
+  owner: SkillOwner.nullable(),
 });
 export type Skill = z.infer<typeof Skill>;
 

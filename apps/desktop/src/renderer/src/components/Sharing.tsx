@@ -1,14 +1,14 @@
 import { Download, Upload } from 'lucide-react';
 import { Badge, Button, SectionLabel } from '@ade/ui';
-import { SHARE_KIND_LABELS, ShareKind, type ImportPreview, type ImportResolution, type WorkflowSummary } from '@ade/contracts';
+import { ownerLabel, SHARE_KIND_LABELS, ShareKind, type ImportPreview, type ImportResolution, type WorkflowSummary } from '@ade/contracts';
 import { useEffect, useState } from 'react';
 import { host, main } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { inputClass, Modal } from './Modal.tsx';
 
 /** HI-15: builds an export in the host and asks main where to save it. */
-export async function exportToFile(workspaceId: string, kinds: ShareKind[], workflowIds?: string[]): Promise<boolean> {
-  const out = await attempt(() => host.call('sharing.export', { workspaceId, kinds, ...(workflowIds ? { workflowIds } : {}) }));
+export async function exportToFile(workspaceId: string, kinds: ShareKind[], only: { workflowIds?: string[]; skillIds?: string[] } = {}): Promise<boolean> {
+  const out = await attempt(() => host.call('sharing.export', { workspaceId, kinds, ...only }));
   if (!out) return false;
   if (out.count === 0) {
     useStore.getState().toast('There is nothing to export yet.');
@@ -29,6 +29,7 @@ const SINGULAR: Record<ShareKind, string> = {
   lesson: 'Lesson',
   rule: 'Workspace rule',
   promptBox: 'Prompt board box',
+  skill: 'Skill',
 };
 
 const RESOLUTION_LABEL: Record<ImportResolution, string> = { add: 'Add', 'keep-both': 'Keep both', replace: 'Replace', skip: 'Skip' };
@@ -71,14 +72,14 @@ export function ImportButton({ workspaceId, onImported, label = 'Import' }: { wo
   const taking = items.filter((i) => (choice[i.index] ?? 'skip') !== 'skip').length;
   return (
     <>
-      <Button icon={<Upload className="size-4" aria-hidden="true" />} size="dense" onClick={() => void pick()} title="Import workflows and settings from a JSON file">
+      <Button icon={<Upload className="size-4" aria-hidden="true" />} size="dense" onClick={() => void pick()} title="Import workflows, skills and settings from a JSON file">
         {label}
       </Button>
       <Modal
         open={!!file}
         onOpenChange={(o) => !o && setFile(null)}
         title="Import from a file"
-        description="Nothing changes until you import. Workflows and commands are saved, not run."
+        description="Nothing changes until you import. Workflows and commands are saved, not run. Skills go to the library they came from."
         wide
         footer={
           <>
@@ -102,6 +103,7 @@ export function ImportButton({ workspaceId, onImported, label = 'Import' }: { wo
                       {i.name}
                     </label>
                   </span>
+                  {i.owner ? <span className="text-[12px] text-ink-muted">Owner: {ownerLabel(i.owner)}</span> : null}
                   <span className="text-[12px] text-ink-muted">
                     {i.conflict === null
                       ? 'New'
@@ -131,44 +133,74 @@ export function ImportButton({ workspaceId, onImported, label = 'Import' }: { wo
   );
 }
 
-/** HI-15: the Workflows screen's Export: pick one or several workflows (templates too) for one file. */
-export function ExportWorkflowsButton({ workspaceId, workflows, current }: { workspaceId: string; workflows: WorkflowSummary[]; current: string | null }) {
+/** One thing an export picker lists. */
+export interface PickItem {
+  id: string;
+  name: string;
+  badge: string;
+}
+
+/** HI-15: an Export button that asks which items of one kind go into the file. The Workflows and Skills screens use it. */
+export function ExportPickerButton({
+  workspaceId,
+  kind,
+  items,
+  initial,
+  noun,
+}: {
+  workspaceId: string;
+  kind: 'workflow' | 'skill';
+  items: PickItem[];
+  /** What starts ticked. */
+  initial: string[];
+  /** Singular, lower case: "workflow". */
+  noun: string;
+}) {
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const start = () => {
-    const own = workflows.filter((w) => w.source === 'repository').map((w) => w.id);
-    setChosen(current ? [current] : own);
-    setOpen(true);
-  };
   const run = async () => {
     setBusy(true);
-    const done = await exportToFile(workspaceId, ['workflow'], chosen);
+    const done = await exportToFile(workspaceId, [kind], kind === 'workflow' ? { workflowIds: chosen } : { skillIds: chosen });
     setBusy(false);
     if (done) setOpen(false);
   };
+  const capital = `${noun.charAt(0).toUpperCase()}${noun.slice(1)}`;
   return (
     <>
-      <Button icon={<Download className="size-4" aria-hidden="true" />} size="dense" onClick={start} disabled={workflows.length === 0} title="Export workflows to a JSON file">
+      <Button
+        icon={<Download className="size-4" aria-hidden="true" />}
+        size="dense"
+        onClick={() => {
+          setChosen(initial);
+          setOpen(true);
+        }}
+        disabled={items.length === 0}
+        title={`Export ${noun}s to a JSON file`}
+      >
         Export
       </Button>
       <Modal
         open={open}
         onOpenChange={setOpen}
-        title="Export workflows"
-        description="One JSON file a teammate can import. Secrets and local paths are left out."
+        title={`Export ${noun}s`}
+        description={
+          kind === 'skill'
+            ? 'One JSON file a teammate can import. Each skill carries its owner: your user name and machine name, unless it already has one. Secrets and local paths are left out.'
+            : 'One JSON file a teammate can import. Secrets and local paths are left out.'
+        }
         footer={
           <>
             <Button onClick={() => setOpen(false)}>Cancel</Button>
             <Button variant="primary" busy={busy} disabled={chosen.length === 0} onClick={() => void run()}>
-              {chosen.length === 0 ? 'Choose a workflow' : `Export ${plural(chosen.length, 'workflow')}`}
+              {chosen.length === 0 ? `Choose a ${noun}` : `Export ${plural(chosen.length, noun)}`}
             </Button>
           </>
         }
       >
         <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-          <legend className="sr-only">Workflows to export</legend>
-          {workflows.map((w) => (
+          <legend className="sr-only">{`${capital}s to export`}</legend>
+          {items.map((w) => (
             <label key={w.id} className="flex min-h-11 items-center gap-2">
               <input
                 type="checkbox"
@@ -177,12 +209,26 @@ export function ExportWorkflowsButton({ workspaceId, workflows, current }: { wor
                 className="size-5 accent-[var(--accent)]"
               />
               <span className="flex-1">{w.name}</span>
-              <Badge>{w.source === 'template' ? 'Template' : 'Repository'}</Badge>
+              <Badge>{w.badge}</Badge>
             </label>
           ))}
         </fieldset>
       </Modal>
     </>
+  );
+}
+
+/** HI-15: the Workflows screen's Export: pick one or several workflows (templates too) for one file. */
+export function ExportWorkflowsButton({ workspaceId, workflows, current }: { workspaceId: string; workflows: WorkflowSummary[]; current: string | null }) {
+  const own = workflows.filter((w) => w.source === 'repository').map((w) => w.id);
+  return (
+    <ExportPickerButton
+      workspaceId={workspaceId}
+      kind="workflow"
+      noun="workflow"
+      items={workflows.map((w) => ({ id: w.id, name: w.name, badge: w.source === 'template' ? 'Template' : 'Repository' }))}
+      initial={current ? [current] : own}
+    />
   );
 }
 

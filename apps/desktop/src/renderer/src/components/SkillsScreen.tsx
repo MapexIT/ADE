@@ -1,10 +1,11 @@
 import { Pencil, Play, Plus, RefreshCw, Save, Sparkles } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
-import type { AgentId, Skill } from '@ade/contracts';
+import { ownerLabel, type AgentId, type Skill } from '@ade/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { inputClass } from './Modal.tsx';
+import { ExportPickerButton, ImportButton } from './Sharing.tsx';
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const LOCATIONS: { id: Skill['location']; label: string }[] = [
@@ -48,6 +49,8 @@ export function SkillsScreen() {
   );
   useEffect(() => void reload(), [reload]);
 
+  // Skills ADE can export: the repository and personal ones, not those another tool installed.
+  const library = useMemo(() => skills.filter((s) => s.location !== 'installed'), [skills]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? skills.filter((s) => `${s.name} ${s.description}`.toLowerCase().includes(q)) : skills;
@@ -61,6 +64,18 @@ export function SkillsScreen() {
           Agent Skills folders you can attach to sessions and workflow steps.
         </span>
         <span className="flex-1" />
+        {workspaceId ? (
+          <>
+            <ImportButton workspaceId={workspaceId} onImported={() => void reload()} />
+            <ExportPickerButton
+              workspaceId={workspaceId}
+              kind="skill"
+              noun="skill"
+              items={library.map((s) => ({ id: s.id, name: s.name, badge: s.location === 'repository' ? 'Repository' : 'Personal' }))}
+              initial={pane?.kind === 'view' && library.some((s) => s.id === pane.id) ? [pane.id] : library.map((s) => s.id)}
+            />
+          </>
+        ) : null}
         <Button icon={<Sparkles className="size-4" aria-hidden="true" />} size="dense" onClick={() => setPane({ kind: 'draft' })} disabled={!workspaceId}>
           Draft with an agent
         </Button>
@@ -200,6 +215,7 @@ function SkillDetail({
         ))}
       </div>
       <p className="m-0">{skill.description}</p>
+      {skill.owner ? <span className="text-ink-muted">Owner: {ownerLabel(skill.owner)}</span> : null}
       <span className="font-mono text-[12px] text-ink-muted">{skill.path}</span>
       {skill.problems.map((p) => (
         <p

@@ -251,7 +251,8 @@ An export is a plain JSON file with the `.json` extension; there is no ADE file 
     { "kind": "command", "name": "Lint", "command": "pnpm lint" },
     { "kind": "lesson", "text": "Use pnpm.", "route": "first-prompt", "pattern": "npm *", "enabled": true },
     { "kind": "rule", "decision": "allow", "toolKind": "read", "pattern": "*" },
-    { "kind": "promptBox", "title": "Context", "text": "We use React.", "w": 320, "h": 200 }
+    { "kind": "promptBox", "title": "Context", "text": "We use React.", "w": 320, "h": 200 },
+    { "kind": "skill", "name": "house-style", "description": "Use when writing code here.", "body": "Use two spaces.", "location": "repository", "owner": { "user": "alex", "machine": "LAPTOP-7" }, "files": [{ "path": "scripts/check.sh", "content": "echo ok\n" }] }
   ]
 }
 ```
@@ -267,6 +268,12 @@ migrated here when version 2 exists.
   stored relative to the repository; a folder outside it becomes `.`.
 - **Conflicts** are by name, ignoring case (rules by tool kind and pattern). Keep both renames to
   `<name> (imported)`, `(imported 2)`, ...; it is not offered for lessons and rules, whose name is their content.
+  Skills follow the Agent Skills name rule, so their Keep both name is `<name>-imported`, `-imported-2`, ....
+- **Skills** (`SkillService.exportable` and `writeImported`): the owner comes from the skill's metadata
+  (`owner`, `owner-machine`) or, when it has none, from `os.userInfo().username` and `os.hostname()`. Extra file
+  paths are relative with forward slashes and checked on export, in the schema and again before writing, so a file
+  can never land outside the skill folder. Replace empties the existing folder first and re-syncs it if it was
+  synced to the agents (SK-05).
   Workflows are written with `workflows.save` (so the workflow schema validates them and the audit log records
   them) under their own file name or the next free `-2.yaml`. Imported prompt boxes are unselected, so they do not
   change the next prompt.
