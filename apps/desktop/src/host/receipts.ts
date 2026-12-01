@@ -41,6 +41,8 @@ export interface ReceiptDeps {
   /** Read each time, so a change in Settings applies at once. */
   settings(): ReceiptSettings;
   session(sessionId: string): Session | null;
+  /** PL-11: the name the session shows (defaults to its title). */
+  name?(session: Session): string;
   turns(sessionId: string): Turn[];
   /** The session's `receipt.*` events, in order. */
   receiptEvents(sessionId: string): SessionEvent[];
@@ -160,7 +162,7 @@ export class ReceiptService {
       if (stored === null || !this.settings().notify) return;
       const receipt = receiptFromEvent({ ...draft, type: 'receipt.issued', sessionId, seq: 0, ts: '' });
       const [first] = receiptOpenItems([receipt], receipt);
-      if (first) this.deps.bus.emit('notify', { sessionId, title: 'A finished turn has something to check', body: `${session.title}: ${first.text}` });
+      if (first) this.deps.bus.emit('notify', { sessionId, title: 'A finished turn has something to check', body: `${this.deps.name?.(session) ?? session.title}: ${first.text}` });
     } catch (err) {
       console.error('[host] receipt failed', err);
     }

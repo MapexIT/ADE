@@ -4,6 +4,7 @@ import { QUOTA_LIMITS, QuotaCancelReason, QuotaConfidence, QuotaKind } from './q
 import { BaselineProblem, BaselineStatus } from './baseline.ts';
 import { TurnPlacement, TurnProbe, TURN_SEARCH_LIMITS } from './turn-search.ts';
 import { STALE_LIMITS, StaleFoundEntry, StaleSeenEntry } from './stale-reads.ts';
+import { MarkFill, MarkShape, SessionCustomName } from './session-identity.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -471,6 +472,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('stale.found'), turnId: z.string().nullable(), entries: z.array(StaleFoundEntry).min(1).max(STALE_LIMITS.found) }),
   /** PL-10: the user marked these versions as seen; a newer version of the same file counts again. */
   z.object({ ...base, type: z.literal('stale.seen'), entries: z.array(StaleSeenEntry).min(1).max(STALE_LIMITS.seen) }),
+  /** PL-11: the session's mark and name. `by` says whether ADE chose it (at creation or backfill) or the user did. */
+  z.object({ ...base, type: z.literal('session.identity'), shape: MarkShape, fill: MarkFill, name: SessionCustomName, by: z.enum(['auto', 'user']) }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
