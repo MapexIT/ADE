@@ -22,7 +22,7 @@ export function PeekButton() {
         aria-keyshortcuts={keys.aria}
         icon={<Eye className={open ? 'size-4 text-accent-soft' : 'size-4'} aria-hidden="true" />}
       >
-        <span className="hidden xl:inline">Peek</span>
+        <span className="hidden xl:inline" data-fit-hide="2">Peek</span>
       </Button>
     </Tooltip>
   );

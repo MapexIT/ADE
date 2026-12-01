@@ -83,6 +83,11 @@ A Dockview workspace with a fixed top bar:
 - Top bar: ADE wordmark, workspace switcher, primary tabs (Sessions, Work items, Workflows, Skills, Terminals, Run,
   Review, Observe, Git, Integrate, Scorecard, Plan, Pull requests), Peek button, Needs-you button with a count, command
   palette (Ctrl K).
+- The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
+  the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): page names go
+  first, then the words on the right-hand buttons (their counts stay), then space, and last the workspace name. Words
+  that go stay in the tooltips and accessible names. The page tabs never scroll. The bar sits above the peek and its
+  chip and below modal dialogs. `e2e/topbar.spec.ts` checks it at 960, 1024, 1280, 1440 and 1920 px.
 - Left: sessions list grouped as Needs you, Working, Ready for review, Done.
 - Centre: the active surface (timeline, diff, canvas, terminal, runner).
 - Right: inspector for the selection (changes, file tree, node settings, checkpoints).

@@ -22,7 +22,7 @@ export function PanelsMenu() {
       <Tooltip label="Panels" description="Show, hide or reset the panels of this page">
       <Menu.Trigger asChild>
         <Button size="dense" variant="secondary" disabled={!api} aria-label="Panels" icon={<PanelsTopLeft className="size-4" aria-hidden="true" />}>
-          <span className="hidden xl:inline">Panels</span>
+          <span className="hidden xl:inline" data-fit-hide="2">Panels</span>
           <ChevronDown className="size-3.5 text-ink-muted" aria-hidden="true" />
         </Button>
       </Menu.Trigger>
