@@ -4,7 +4,7 @@ const FINISHED = new Set(['succeeded', 'failed', 'cancelled']);
 import { Copy, FilePlus2, Play, Plus, Save, Undo2, Workflow } from 'lucide-react';
 import { Background, Controls, ReactFlow, type ReactFlowInstance } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Badge, Button, cx, EmptyState, palette, SectionLabel } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, PageHeader, palette, SectionLabel } from '@ade/ui';
 import type { AgentId, WorkflowRunView, WorkflowSummary } from '@ade/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
@@ -214,18 +214,21 @@ export function WorkflowsScreen() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3">
-        <h1 className="m-0 text-[16px] font-semibold">
-          {run ? run.workflowName : (draft?.name ?? summary?.name ?? 'Workflows')}
-        </h1>
-        {summary ? <Badge>{summary.source === 'template' ? 'Template' : summary.path}</Badge> : null}
-        {summary ? (
-          <Badge tone={errors.length ? 'danger' : 'ok'}>
-            {errors.length ? `${errors.length} problem(s)` : 'Valid'}
-          </Badge>
-        ) : null}
-        {dirty ? <Badge tone="attention">Unsaved changes</Badge> : null}
-        <span className="flex-1" />
+      <PageHeader
+        title={run ? run.workflowName : (draft?.name ?? summary?.name ?? 'Workflows')}
+        meta={
+          <>
+            {summary ? <Badge>{summary.source === 'template' ? 'Template' : summary.path}</Badge> : null}
+            {summary ? (
+              <Badge tone={errors.length ? 'danger' : 'ok'}>
+                {errors.length ? `${errors.length} problem(s)` : 'Valid'}
+              </Badge>
+            ) : null}
+            {dirty ? <Badge tone="attention">Unsaved changes</Badge> : null}
+          </>
+        }
+        actions={
+          <>
         {summary && readOnly ? (
           <Button
             icon={<Copy className="size-4" aria-hidden="true" />}
@@ -268,7 +271,9 @@ export function WorkflowsScreen() {
             Run workflow
           </Button>
         ) : null}
-      </div>
+          </>
+        }
+      />
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Workflows"

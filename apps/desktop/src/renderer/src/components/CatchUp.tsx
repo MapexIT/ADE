@@ -132,6 +132,7 @@ export function CatchUpButton() {
     <Tooltip label="Catch up" description="What moved in each session since you last looked" shortcut={shortcut('catch-up.open').label}>
       <Button
         variant="ghost"
+        className="justify-start!"
         onClick={() => {
           void useCatchUp.getState().refresh();
           useCatchUp.getState().set({ open: true });

@@ -1,5 +1,5 @@
-import { BrainCircuit, Check, LoaderCircle, X } from 'lucide-react';
-import { Badge, cx } from '@ade/ui';
+import { BrainCircuit, Check, X } from 'lucide-react';
+import { Badge, cx, Spinner } from '@ade/ui';
 import { strategyFor } from '@ade/reasoning';
 import type { TimelineItem } from '@ade/session-core';
 
@@ -34,7 +34,7 @@ export function ReasoningItem({ item }: { item: Item }) {
         <span className="font-semibold">Reasoning · {strategy.label}</span>
         {running ? (
           <Badge tone="accent">
-            <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            <Spinner className="size-3.5" />
             Reasoning
           </Badge>
         ) : (
@@ -57,7 +57,7 @@ export function ReasoningItem({ item }: { item: Item }) {
               <li key={s.stepId} className="flex flex-col gap-0.5">
                 <div className="flex flex-wrap items-center gap-2 text-[13px]">
                   {s.status === 'running' ? (
-                    <LoaderCircle className="size-3.5 animate-spin text-accent-soft motion-reduce:animate-none" aria-label="Running" />
+                    <Spinner className="size-3.5 text-accent-soft" label="Running" />
                   ) : s.status === 'done' ? (
                     <Check className="size-3.5 text-ink-muted" aria-label="Done" />
                   ) : (

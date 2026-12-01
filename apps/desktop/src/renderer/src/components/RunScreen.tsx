@@ -162,9 +162,13 @@ export function RunScreen() {
         <Button icon={<Play className="size-4" aria-hidden="true" />} variant="primary" disabled={!config} onClick={() => void run()} aria-label="Run the configuration">
           Run
         </Button>
-        {config ? <code className="self-center text-[12px] text-ink-muted">{config.command.join(' ')}</code> : null}
+        {config ? (
+          <code title={config.command.join(' ')} className="flex min-h-11 max-w-80 min-w-0 items-center text-[12px] text-ink-muted">
+            <span className="truncate">{config.command.join(' ')}</span>
+          </code>
+        ) : null}
         {active?.previewUrl ? (
-          <Button icon={<ExternalLink className="size-4" aria-hidden="true" />} className="self-center" onClick={() => void attempt(() => main('main.openPreview', { url: active.previewUrl! }))}>
+          <Button icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openPreview', { url: active.previewUrl! }))}>
             Open preview
           </Button>
         ) : null}

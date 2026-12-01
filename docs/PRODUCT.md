@@ -49,6 +49,7 @@ codebase.
 | Turn receipt | ADE's comparison, made when a turn ends, of what the agent said with the commands it ran and the files Git says changed. |
 | Workspace rule | An allow or deny pattern that answers matching permission requests in a repository without asking. |
 | Rehearsal | A rule replayed over the repository's past permission requests to show what it would have answered. |
+| Peek | A panel that shows one session live beside whatever page is open, with its pending approval and a message box (PL-09). |
 | Usage limit | An agent's own report that its plan's allowance is used up until a reset time (SR-11). ADE reads it from what the agent printed; it never asks a usage service. |
 
 ## Session states

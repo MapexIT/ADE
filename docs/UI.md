@@ -38,12 +38,51 @@ Spacing in steps of 4px. Controls are at least 36px tall in dense toolbars and 4
 
 Colour never carries meaning alone: every state also has a word (Waiting on you, Failed, Sandboxed).
 
+## Motion presets
+
+Every animation runs 120 to 200 ms, eases out and stands still under reduced motion. CSS uses the tokens; Motion
+components use `apps/desktop/src/renderer/src/lib/motion.ts`, which carries the same values. `main.tsx` wraps the app
+in `MotionConfig reducedMotion="user"`, and the CSS tokens drop to 0 ms under `prefers-reduced-motion`.
+
+| Preset | CSS | Motion (`lib/motion.ts`) | Use |
+| --- | --- | --- | --- |
+| Fast, 120 ms | `--motion-fast` | `transition.fast`, `DURATION.fast` | Exits, tooltips, closing dialogs |
+| Base, 160 ms | `--motion` | `transition.base`, `DURATION.base` | Hover and press, folds, panes fading in |
+| Slow, 200 ms | `--motion-slow` | `transition.slow`, `layoutTransition`, `meter` | Opening dialogs, sliding indicators, layout moves, meters |
+| Curve | `--ease` (`cubic-bezier(0.2, 0.8, 0.2, 1)`) | `EASE_OUT` | Everything |
+
+| Pattern | How |
+| --- | --- |
+| Page switch | `pageIn` (fade and rise 4 px) on every page but Sessions; the Sessions workspace stays mounted and fades in (`ade-fade-in`) |
+| Dialogs and popovers | `ade-overlay`, `ade-dialog`, `ade-pop` and `ade-tip` classes on the Radix parts (fade and lift; popovers that open above rise from below) |
+| List items | `listItem` with `AnimatePresence` and `layout="position"`: toasts, Needs-you items, session cards (which also slide to their new group) |
+| Timeline entries | `ade-item-in` (fade and rise 4 px) once, only for entries that arrive while the timeline is open; never on streaming text |
+| Folds | Every `<details>` opens and closes its content height in 160 ms (`::details-content`); disclosure chevrons turn in 150 ms |
+| Indicators | `Tabs` has one underline that slides to the selected tab; the top bar's selected page pill slides with `layoutId` |
+| Press | `Button` scales to 0.97 while pressed (not under reduced motion); cards ease their border and background on hover |
+| Loading | `Spinner` in busy buttons, `Waiting` for loading lines, `Skeleton` (still, fades in after 150 ms) where a pane would otherwise flash empty |
+
+Never animate each streaming token, never animate a property that moves other content (use transform and opacity),
+and do not add other loading animations.
+
+## Shared layout
+
+- `PageHeader` (`@ade/ui`): the bar at the top of a page, 56 px high with a 16 px gutter, the page title as `h1`
+  (16 px semibold, truncated with a tooltip), an optional description (truncated with a tooltip), `meta` (badges and
+  pickers after the title) and `actions` (dense buttons on the right). Used by Skills, Workflows, Review and Pull
+  requests.
+- `EmptyState` (`@ade/ui`): centred in its area, icon tile, title, one sentence and the one next action.
+- `Skeleton` (`@ade/ui`): a still title bar and lines, for a pane that loads.
+- Scroll areas: rows in lists and trees (`treeitem`, `option`, `row`, `gridcell`) draw their focus ring inside
+  (`outline-offset: -2px`), so a scroll area never clips it. A checkbox or radio never shrinks beside a long label.
+
 ## Layout
 
 A Dockview workspace with a fixed top bar:
 
 - Top bar: ADE wordmark, workspace switcher, primary tabs (Sessions, Work items, Workflows, Skills, Terminals, Run,
-  Review, Observe, Git, Integrate, Scorecard, Plan, Pull requests), Needs-you button with a count, command palette (Ctrl K).
+  Review, Observe, Git, Integrate, Scorecard, Plan, Pull requests), Peek button, Needs-you button with a count, command
+  palette (Ctrl K).
 - Left: sessions list grouped as Needs you, Working, Ready for review, Done.
 - Centre: the active surface (timeline, diff, canvas, terminal, runner).
 - Right: inspector for the selection (changes, file tree, node settings, checkpoints).
@@ -55,7 +94,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 
 | # | Screen | Purpose |
 | --- | --- | --- |
-| 1 | Main workspace | Sessions list, timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, compaction card and Fresh start dialog (WA-13), usage limit card, resume chip and Continue with another agent dialog (SR-11), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
+| 1 | Main workspace | Sessions list, peek panel (PL-09), timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, compaction card and Fresh start dialog (WA-13), usage limit card, resume chip and Continue with another agent dialog (SR-11), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
 | 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line under each failed check (RV-20), landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
@@ -77,7 +116,7 @@ Default to three visible regions at most. Everything else opens on demand and re
   what will be lost.
 - Keyboard: every action is reachable from the command palette; the Needs-you inbox is fully keyboard-driven.
 - Every shortcut has a visible control; the shortcut is an accelerator, never the only way in.
-- Motion: 120 to 200 ms ease-out for panels, cards and rings; none for streaming text. Respect
+- Motion: 120 to 200 ms ease-out for panels, cards and rings (see Motion presets); none for streaming text. Respect
   `prefers-reduced-motion`.
 - Waiting (WA-11): `Button busy` swaps the icon for `Spinner` (an arc in the text colour, 0.9 s a turn);
   loading lines use `Waiting` (three breathing violet dots, fading in after 150 ms). Both stand still under
@@ -96,6 +135,24 @@ Default to three visible regions at most. Everything else opens on demand and re
   growth in words. The compaction card uses the attention tokens; the fresh-start divider is a soft violet separator
   with words ("Fresh start · context 84% to 2%"). The header's usage line keeps only counted tokens and cost. No new
   shortcut: Fresh start is a button in the popover and a command palette entry.
+- Peek (PL-09): a panel on the right, 440 px wide (the window minus 320 px when less; the full width minus 16 px
+  under 760 px), from under the top bar to the bottom, `--surface` with a `--line` left border and `--shadow-pop`,
+  `z-30`, not modal. `role="complementary"`, `aria-label="Peek: {title}"`, focusable itself (`tabIndex={-1}`). Top to
+  bottom: the title as a menu button listing sessions under Needs you, Working and Ready for review with their state
+  words; one muted line "agent · branch · state · sandbox" ("Not sandboxed" in semibold ink); Pin ("Pinned" when on,
+  `aria-pressed`; disabled below 1180 px with "The window is too narrow to pin"), Open session, Open in Review and
+  Close; "Since you last looked" with Mark as seen; Now (violet `Spinner` and what the agent is doing, then "Turn 3 ·
+  1 min 12 s", "Plan: 3 of 5 done", "Context 62%"; when not live the outcome in words, an error in semibold ink, and the
+  usage line); Needs you (the existing approval card, other inbox items by title on the attention tint); Latest (the
+  last 40 timeline rows, not virtualised, sticking to the bottom unless scrolled up more than 80 px, with "Earlier
+  activity is in the session"); Changes ("4 files changed · +120 −14" and the five busiest files); the message box
+  ("Message {agent}", Send or Queue message, Cancel turn while it works; "This session has ended." once ended); and a
+  muted hint "Ctrl Shift Space moves between the page and the peek · Esc closes". Hovering a session reference for
+  350 ms or focusing it with the keyboard shows a floating "Peek" chip (out of the tab order, hidden from assistive
+  technology). Pinned, the page narrows by the panel's width (`--peek-dock`) and the shadow goes. Motion: the panel
+  slides 24 px and fades in 160 ms and out 120 ms; the body fades 120 ms when it moves to another session; the chip
+  fades and scales from 0.96 in 120 ms; a new Needs-you card fades down 4 px in 160 ms; docking has none; all ease out
+  and drop to 0 under reduced motion. No status colour. One new shortcut.
 - Usage limit (SR-11): the card takes the place of the turn's error notice, on the attention tokens with an hourglass
   icon and no status colour. Its first line says it in words ("Claude Code reached its usage limit. It says the limit
   resets at 15:00 (in 2 h 13 min).", with ", local time assumed" when the agent named no zone, "This looks like a usage
@@ -167,6 +224,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl N | New session | Anywhere | New session button in the Sessions list | `components/SessionsList.tsx` |
 | Ctrl I | Open the Needs-you inbox | Anywhere | Needs you button in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift J | Catch up on sessions | Anywhere | Catch up button in the Sessions list | `components/CatchUp.tsx` |
+| Ctrl Shift Space | Peek at a session | Anywhere | Peek button in the top bar | `components/peek/PeekButton.tsx` |
 | Ctrl O | Open repository | Anywhere | Open repository in the workspace switcher | `components/TopBar.tsx` |
 | F1 | Open the help centre | Anywhere | Help button in the top bar | `components/TopBar.tsx` |
 | Ctrl , | Settings | Anywhere | Settings button in the top bar | `components/TopBar.tsx` |

@@ -6,9 +6,12 @@ import { Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { Session } from '@ade/contracts';
 import { groupOf, isTerminal, resumesText, STATE_LABELS, type SessionGroup } from '@ade/session-core';
 import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { layoutTransition, listItem } from '../lib/motion.ts';
 import { host } from '../lib/bridge.ts';
 import { agentLabel } from '../lib/format.ts';
 import { shortcut } from '../lib/shortcuts.ts';
+import { peekTarget } from '../lib/peek.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { useTerminals } from '../lib/terminals.ts';
@@ -113,7 +116,7 @@ export function SessionsList() {
   };
 
   return (
-    <aside aria-label="Sessions" className="flex h-full flex-col gap-3 overflow-auto bg-surface p-3">
+    <motion.aside layoutScroll aria-label="Sessions" className="flex h-full flex-col gap-3 overflow-auto bg-surface p-3">
       <Tooltip label="New session" description="An agent at work in its own worktree" shortcut={shortcut('session.new').label}>
         <Button
           variant="primary"
@@ -126,6 +129,7 @@ export function SessionsList() {
       </Tooltip>
       <Button
         variant="ghost"
+        className="justify-start!"
         onClick={() => set({ sessionSearchOpen: true })}
         icon={<Search className="size-4" aria-hidden="true" />}
       >
@@ -133,6 +137,7 @@ export function SessionsList() {
       </Button>
       <Button
         variant="ghost"
+        className="justify-start!"
         onClick={() => set({ cliSessionsOpen: true })}
         icon={<History className="size-4" aria-hidden="true" />}
       >
@@ -177,13 +182,15 @@ export function SessionsList() {
               {g.id === 'done' ? <ClearHistoryButton className="ml-auto" label="Delete all" confirmLabel="Delete all ended sessions" onConfirm={() => deleteEnded()} /> : null}
             </div>
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              <AnimatePresence initial={false}>
               {list.map((s) => {
                 const d = detail(s);
                 const isSel = s.id === selected;
                 return (
-                  <li key={s.id} className="relative">
+                  <motion.li key={s.id} className="relative" layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
                     <button
                       type="button"
+                      {...peekTarget(s.id)}
                       onClick={() => select(s.id)}
                       aria-current={isSel ? 'true' : undefined}
                       className={cx(
@@ -223,13 +230,14 @@ export function SessionsList() {
                         <DeleteEntryButton label={`Delete session ${s.title}`} onDelete={() => void deleteEnded([s.id])} />
                       </div>
                     ) : null}
-                  </li>
+                  </motion.li>
                 );
               })}
+              </AnimatePresence>
             </ul>
           </section>
         );
       })}
-    </aside>
+    </motion.aside>
   );
 }

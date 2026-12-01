@@ -10,9 +10,11 @@ import {
 import type { Session } from '@ade/contracts';
 import { Activity as ActivityIcon, ArrowRight, Bot, CircleAlert, Coins, FileCode, FilePen, Files, GitCompareArrows, Hand, ListChecks, MessageSquare, Play, Plus, ReceiptText, Repeat2, Search, SquareTerminal, Timer, User, Wrench, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { meter, transition } from '../../lib/motion.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { agentLabel } from '../../lib/format.ts';
 import { useStore } from '../../lib/store.ts';
+import { peekTarget } from '../../lib/peek.ts';
 import { AnimatedNumber, DrawnCheck, Orb, PHASE_STYLE, PhaseBar, Sparkline, useSteadyPhase } from './visuals.tsx';
 import { AgentTeams, LoopingAgents, QuietAgents } from './Teams.tsx';
 import { useTeams } from '../../lib/teams.ts';
@@ -162,7 +164,7 @@ export function ObserveScreen() {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.2, ease: 'easeOut' }}
+                transition={transition.slow}
               >
                 <AgentCard
                   session={s}
@@ -243,6 +245,7 @@ function AgentCard({
   return (
     <button
       type="button"
+      {...peekTarget(session.id)}
       onClick={onSelect}
       aria-pressed={selected}
       aria-label={`${session.title}, ${agentLabel(session.agentId)}, ${PHASE_STYLE[phase].label}`}
@@ -287,7 +290,7 @@ function AgentCard({
               className="h-full rounded-full bg-accent"
               initial={false}
               animate={{ width: `${(a.plan.done / a.plan.total) * 100}%` }}
-              transition={{ duration: 0.5, ease: 'easeOut' }}
+              transition={meter}
             />
           </div>
           Plan {a.plan.done}/{a.plan.total}
@@ -362,7 +365,7 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={transition.slow}
             className="flex flex-col gap-3 rounded-[var(--radius)] border border-accent/50 bg-accent-tint/50 p-4"
             aria-label="Result"
           >
@@ -392,7 +395,7 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
+            transition={transition.base}
             className="flex flex-col gap-1 rounded-[var(--radius)] border border-line bg-surface-sunken p-4"
             aria-label="Now"
           >
@@ -466,7 +469,7 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
                       layout
                       initial={{ opacity: 0, x: -8 }}
                       animate={{ opacity: 1, x: 0 }}
-                      transition={{ duration: 0.2, ease: 'easeOut' }}
+                      transition={transition.slow}
                       className={cx(
                         'flex items-start gap-2.5 rounded-[var(--radius-small)] px-2 py-1.5',
                         bad ? 'bg-danger-tint font-semibold text-danger' : 'hover:bg-surface-raised',
@@ -526,13 +529,13 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
                         className="h-full bg-accent"
                         initial={{ width: 0 }}
                         animate={{ width: `${(f.edits / maxTouches) * 100}%` }}
-                        transition={{ duration: 0.4 }}
+                        transition={meter}
                       />
                       <motion.div
                         className="h-full bg-accent-soft/50"
                         initial={{ width: 0 }}
                         animate={{ width: `${(f.reads / maxTouches) * 100}%` }}
-                        transition={{ duration: 0.4 }}
+                        transition={meter}
                       />
                     </div>
                   </li>
