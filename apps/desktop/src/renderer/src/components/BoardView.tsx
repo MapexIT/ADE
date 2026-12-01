@@ -1,12 +1,27 @@
 import { CircleAlert, ExternalLink, FolderGit2, Play, RefreshCw, Settings } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, Waiting } from '@ade/ui';
-import type { Board, BoardSettings } from '@ade/contracts';
-import { STATE_LABELS } from '@ade/session-core';
-import { useCallback, useEffect, useState } from 'react';
+import type { Board, BoardSettings, SessionState, WorkItem } from '@ade/contracts';
+import { isTerminal, STATE_LABELS } from '@ade/session-core';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { clickItem, columnState, emptySelection, keepListed, toggleColumn, type Selection } from '../lib/bulk-select.ts';
+import { ItemTick, SelectionBar } from './BulkStart.tsx';
 import { host, main } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { ConnectionGuide } from './ConnectionGuide.tsx';
 import { inputClass } from './Modal.tsx';
+
+type BoardItem = Board['columns'][number]['items'][number];
+
+/** The work item a board card stands for (boards carry no description; a single start does the same). */
+const toWorkItem = (item: BoardItem, column: string, board: string): WorkItem => ({
+  ref: item.ref,
+  source: item.ref.startsWith('sc-') ? 'shortcut' : 'github',
+  title: item.title,
+  description: '',
+  state: column,
+  url: item.url,
+  group: board,
+});
 
 /** CO-09: the Shortcut stories the user owns or a GitHub board, with a badge for every session on an item. */
 export function BoardView({ workspaceId }: { workspaceId: string }) {
@@ -54,6 +69,23 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
     if (!github || !repo) return;
     void host.call('board.projects', { repo }).then(setProjects, (err: Error) => setProjects({ projects: [], problem: err.message }));
   }, [github, repo]);
+
+  // CO-15: ticked cards, by reference; cards with a session in progress stay unticked by "Select all".
+  const [sel, setSel] = useState<Selection>(emptySelection);
+  const cards = useMemo(() => {
+    const m = new Map<string, WorkItem>();
+    for (const col of board?.columns ?? []) for (const item of col.items) if (!m.has(item.ref)) m.set(item.ref, toWorkItem(item, col.name, board!.title));
+    return m;
+  }, [board]);
+  const busy = useMemo(() => {
+    const m = new Set<string>();
+    for (const col of board?.columns ?? []) for (const item of col.items) if (item.sessions.some((x) => !isTerminal(x.state as SessionState))) m.add(item.ref);
+    return m;
+  }, [board]);
+  useEffect(() => {
+    if (board) setSel((cur) => keepListed(cur, new Set(cards.keys())));
+  }, [board, cards]);
+  const selected = [...sel.keys].flatMap((ref) => (cards.get(ref) ? [cards.get(ref)!] : []));
 
   const save = async (next: BoardSettings) => {
     if (next.source === 'github' && !next.githubRepo) setBoard(null);
@@ -150,15 +182,29 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
           {board.columns.length === 0 ? <p className="m-0 text-ink-muted">No items on this board.</p> : null}
           {/* Columns that do not fit scroll sideways; each column scrolls its own cards, so the sideways scrollbar stays in view. */}
           <div className="flex min-h-0 min-w-0 flex-1 items-start gap-3 overflow-x-auto overflow-y-hidden pb-2" tabIndex={0} aria-label="Board columns">
-            {board.columns.map((col) => (
+            {board.columns.map((col) => {
+              const order = col.items.map((i) => i.ref);
+              const state = columnState(sel, order, busy);
+              return (
               <section key={col.name} aria-label={col.name} className="flex max-h-full w-72 shrink-0 flex-col gap-2 overflow-y-auto rounded-[var(--radius)] bg-surface-sunken p-2">
-                <h3 className="sticky -top-2 z-10 m-0 -mx-2 -mt-2 bg-surface-sunken px-3 pb-1 pt-2 text-[12px] font-semibold text-ink-muted">
-                  {col.name} · {col.items.length}
-                </h3>
+                <div className="sticky -top-2 z-10 -mx-2 -mt-2 flex items-center gap-2 bg-surface-sunken px-3 pb-1 pt-2">
+                  <h3 className="m-0 text-[12px] font-semibold text-ink-muted">
+                    {col.name} · {col.items.length}
+                  </h3>
+                  {order.length ? (
+                    <Button size="dense" variant="ghost" className="ml-auto" aria-label={state === 'all' ? `Clear the selection in ${col.name}` : `Select all in ${col.name}`} onClick={() => setSel((cur) => toggleColumn(cur, order, busy))}>
+                      {state === 'all' ? 'Clear column' : 'Select all'}
+                    </Button>
+                  ) : null}
+                </div>
                 {col.items.map((item) => (
-                  <article key={item.ref} className="flex flex-col gap-1.5 rounded-[var(--radius)] border border-line bg-surface p-2.5">
-                    <span className="font-mono text-[11.5px] text-ink-muted">{item.ref}</span>
+                  <article key={item.ref} className={cx('flex flex-col gap-1.5 rounded-[var(--radius)] border bg-surface p-2.5', sel.keys.has(item.ref) ? 'border-accent' : 'border-line')}>
+                    <div className="flex items-center gap-2">
+                      <ItemTick item={item} checked={sel.keys.has(item.ref)} onClick={(shift) => setSel((cur) => clickItem(cur, item.ref, order, shift))} />
+                      <span className="font-mono text-[11.5px] text-ink-muted">{item.ref}</span>
+                    </div>
                     <span className="font-semibold">{item.title}</span>
+                    {busy.has(item.ref) ? <span className="text-[12px] text-ink-muted">Already has a session in progress</span> : null}
                     <div className="flex flex-wrap gap-1">
                       {item.sessions.map((s) => (
                         <button key={s.id} type="button" onClick={() => { selectSession(s.id); set({ tab: 'sessions' }); }} className="rounded-full">
@@ -169,7 +215,7 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
                       ))}
                     </div>
                     <div className="flex gap-2">
-                      <Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" onClick={() => set({ newSession: { workItem: { ref: item.ref, source: item.ref.startsWith('sc-') ? 'shortcut' : 'github', title: item.title, description: '', state: col.name, url: item.url, group: board.title } } })}>
+                      <Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" onClick={() => set({ newSession: { workItem: toWorkItem(item, col.name, board.title) } })}>
                         Start a session
                       </Button>
                       {item.url ? (
@@ -181,8 +227,10 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
                   </article>
                 ))}
               </section>
-            ))}
+              );
+            })}
           </div>
+          <SelectionBar count={selected.length} onClear={() => setSel(emptySelection)} onStart={() => set({ bulkStart: { workItems: selected } })} />
         </>
       ) : (
         <Waiting>Loading…</Waiting>

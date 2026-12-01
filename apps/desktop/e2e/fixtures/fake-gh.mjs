@@ -22,7 +22,7 @@ const flag = (args, name) => {
 
 const args = process.argv.slice(2);
 // Read-only calls never write, so a test editing the file between refreshes is never overwritten.
-const state = { prs: [], comments: [], threads: [], logs: {}, baseRuns: {}, ...load() };
+const state = { prs: [], comments: [], threads: [], logs: {}, baseRuns: {}, issues: [], ...load() };
 
 const [cmd, sub] = args;
 const find = (ref) => state.prs.find((p) => p.url === ref || String(p.number) === ref);
@@ -99,6 +99,9 @@ if (cmd === 'auth' && sub === 'status') {
   out(state.baseRuns[workflow] ? [{ conclusion: state.baseRuns[workflow], headSha: '0'.repeat(40), url: 'https://github.com/acme/demo/actions/runs/1' }] : []);
 } else if (cmd === 'run' && sub === 'view') {
   out(state.logs[flag(args, '--job')] ?? 'Error: expected 2 but got 3\n');
+} else if (cmd === 'search' && sub === 'issues') {
+  // CO-01 / CO-15: the issues assigned to the user (`state.issues`); nothing was authored by them.
+  out(args.includes('--assignee=@me') ? (state.issues ?? []) : []);
 } else if (cmd === 'repo' && sub === 'view') {
   out({ squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: false, nameWithOwner: 'acme/demo' });
 } else {

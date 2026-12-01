@@ -73,6 +73,7 @@ import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
 import { deriveBackground } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 import { WorktreesService } from './worktrees.ts';
+import { BulkStartService } from './bulk-start.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
 
@@ -170,7 +171,8 @@ export function createHost(config: HostConfig) {
   const workItems = new WorkItemService();
   const shortcut = new ShortcutMcpProvider(credentials);
   workItems.register(shortcut);
-  const github = new GitHubCliProvider(credentials);
+  // A stand-in gh (end-to-end runs) answers work items too, so no test lists the real account's issues.
+  const github = config.github ? new GitHubCliProvider(credentials, config.github.run, config.github.gh) : new GitHubCliProvider(credentials);
   if (github.available()) workItems.register(github);
   const workflows = new WorkflowService(
     repos,
@@ -186,6 +188,15 @@ export function createHost(config: HostConfig) {
     () => sessions.refreshInbox(),
   );
   sessions.inboxSources.push(() => workflows.inbox());
+  // CO-15: bulk start goes through the same start paths as one session or one workflow run.
+  const bulk = new BulkStartService(repos, bus, {
+    createSession: (input) => sessions.create(input),
+    startWorkflow: (input) => workflows.start(input),
+    workflowName: async (workspaceId, workflowId) => (await workflows.detail(workspaceId, workflowId)).summary.name,
+    cancelQueued: (sessionId) => sessions.cancelQueued(sessionId),
+    workflowRun: (runId) => workflows.get(runId),
+    cancelWorkflow: (runId) => workflows.cancel(runId),
+  });
   // WA-10: loop watch records what it finds as session events, so it works with the window closed.
   const loops = new LoopWatch({
     bus,
@@ -625,7 +636,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       repos.settings.set(key, value);
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
@@ -1243,6 +1254,14 @@ export function createHost(config: HostConfig) {
     'staleReads.diff': ({ sessionId, path }) => staleReads.diff(sessionId, path),
     'staleReads.seen': ({ sessionId, paths }) => staleReads.seen(sessionId, paths),
     'staleReads.prompt': ({ sessionId }) => staleReads.prompt(sessionId),
+    'bulk.start': (input) => bulk.start(input),
+    'bulk.list': ({ workspaceId }) => bulk.list(workspaceId),
+    'bulk.retry': ({ runId, key }) => bulk.retry(runId, key),
+    'bulk.cancelQueued': ({ runId, keys }) => bulk.cancelQueued(runId, keys),
+    'bulk.dismiss': ({ runId }) => {
+      bulk.dismiss(runId);
+      return { ok: true };
+    },
     'sensitive.list': ({ sessionId }) => sensitive.list(sessionId),
     'sensitive.seen': ({ sessionId, ids }) => sensitive.seen(sessionId, ids),
     'sensitive.settings.get': ({ workspaceId }) => sensitive.settings(workspaceId),
@@ -1393,6 +1412,7 @@ export function createHost(config: HostConfig) {
     worktrees,
     turnSearch,
     staleReads,
+    bulk,
     fences,
     catchUp,
     plans,
@@ -1420,6 +1440,7 @@ export function createHost(config: HostConfig) {
       receipts.dispose();
       fences.dispose();
       staleReads.dispose();
+      bulk.dispose();
       plans.dispose();
       telegram.dispose();
       await lsp.dispose();

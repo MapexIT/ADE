@@ -26,8 +26,13 @@ import {
   type SessionState,
   type Turn,
 } from '@ade/contracts';
+<<<<<<< HEAD
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, revParse, slugify, snapshot } from '@ade/git';
 import { assignMark, ChunkCoalescer, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
+=======
+import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
+import { ChunkCoalescer, isLive, isTerminal, nextState, type SessionTrigger } from '@ade/session-core';
+>>>>>>> origin/main
 import type { EventBus } from './bus.ts';
 import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';
@@ -306,9 +311,12 @@ export class SessionService {
 
     const id = randomUUID();
     const title = input.title?.trim() || titleFrom(input.prompt);
-    const slug = input.workItemRef ? `${slugify(input.workItemRef, 20)}-${slugify(title, 30)}` : `${slugify(title, 30)}-${id.slice(0, 6)}`;
-    let branch: string | null = `agent/${slug}`;
-    let worktreePath = join(this.paths.worktrees, `${slugify(workspace.name, 20)}-${workspace.id.slice(0, 6)}`, slug);
+    const wanted = input.branch ?? `agent/${input.workItemRef ? `${slugify(input.workItemRef, 20)}-${slugify(title, 30)}` : `${slugify(title, 30)}-${id.slice(0, 6)}`}`;
+    const worktreesDir = join(this.paths.worktrees, `${slugify(workspace.name, 20)}-${workspace.id.slice(0, 6)}`);
+    // CO-03 / CO-15: a name already used by a branch, another session or a leftover folder gets `-2`, `-3`, so a
+    // second session for the same work item (or two bulk items with the same name) still gets its own worktree.
+    let branch: string | null = inPlace ? wanted : await this.freeBranch(workspace.rootPath, workspace.id, worktreesDir, wanted);
+    let worktreePath = join(worktreesDir, branch.slice('agent/'.length));
     if (inPlace) {
       // CN-08: the snapshot (tracked and untracked files, without touching the user's index) is the base that
       // review diffs against and that "Discard" restores.
@@ -362,6 +370,21 @@ export class SessionService {
     if (state === 'starting') void this.boot(id);
     if (this.onCreated) this.inBackground(this.onCreated(session));
     return session;
+  }
+
+  /** CO-03 / CO-15: `wanted`, or `wanted-2`, `wanted-3`, ... when a branch, a session or a worktree folder has it. */
+  private async freeBranch(repoRoot: string, workspaceId: string, worktreesDir: string, wanted: string): Promise<string> {
+    const refs = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/agent/'], { cwd: repoRoot }).catch(() => '');
+    const taken = new Set([
+      ...refs.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
+      ...this.repos.sessions.list(workspaceId).filter((s) => !isTerminal(s.state) && s.branch).map((s) => s.branch!),
+    ]);
+    const free = (name: string) => !taken.has(name) && !existsSync(join(worktreesDir, name.slice('agent/'.length)));
+    for (let n = 1; n < 1000; n++) {
+      const candidate = n === 1 ? wanted : `${wanted}-${n}`;
+      if (free(candidate)) return candidate;
+    }
+    throw new RpcError('branch_taken', `Every name like ${wanted} is taken.`);
   }
 
   /** CN-07: which sandbox the new session runs in. Left out, the platform default applies. */
@@ -1090,6 +1113,20 @@ export class SessionService {
     if (live.turnTimer) clearTimeout(live.turnTimer);
     this.live.delete(sessionId);
     await live.agent.close();
+  }
+
+  /**
+   * CO-15: a session still waiting for a free slot is discarded before it starts. Nothing exists on disk yet (no
+   * worktree, no branch), so nothing is removed. Returns false when it already left the queue.
+   */
+  cancelQueued(sessionId: string): boolean {
+    const session = this.repos.sessions.require(sessionId);
+    if (session.state !== 'queued' || this.booting.has(sessionId)) return false;
+    this.bootOptions.delete(sessionId);
+    for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
+    if (!this.fire(sessionId, 'discard', 'Cancelled before it started')) return false;
+    this.audit(session, 'session.cancelledQueued', {});
+    return true;
   }
 
   /** Moves a session to a terminal state after a land or discard. */

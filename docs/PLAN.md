@@ -453,3 +453,19 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       `apps/desktop/test/stale-reads-lib.test.ts` passes.
 - [x] **PL10-T05** `e2e/stale-reads.spec.ts` against the production build and the development renderer (passing on
       Windows 11), and CI green on Ubuntu.
+
+## Bulk start (CO-15)
+
+- [x] **CO15-T01** Feature row CO-15 and the count in `docs/FEATURES.md`. Done when `apps/desktop/test/help.test.ts`
+      passes.
+- [x] **CO15-T02** Pure templates, task list and branch names (`packages/session-core/src/bulk.ts`). Done when
+      `packages/session-core/test/bulk.test.ts` passes.
+- [x] **CO15-T03** Contracts (`packages/contracts/src/bulk.ts`, five `bulk.*` methods, the `bulk.changed` topic, the
+      optional `branch` on `sessions.create`), `BulkStartService` (`host/bulk-start.ts`), unique branch names and
+      `cancelQueued` in the session service. Done when `apps/desktop/test/bulk-start.test.ts` passes (5 items under a
+      cap of 2, a failed start and Retry, Cancel of queued, a workflow for 3 items under a cap).
+- [x] **CO15-T04** Selection on work items and the board, Many tasks, the Start many dialog, Run for many items… on a
+      workflow, and the progress cards with the sessions list filter. Done when `apps/desktop/test/bulk-lib.test.ts`
+      passes.
+- [x] **CO15-T05** `e2e/bulk-start.spec.ts` against the production build (fake agent, fake `gh`), checked in the
+      development renderer too (passing on Windows 11), and CI green on Ubuntu.
