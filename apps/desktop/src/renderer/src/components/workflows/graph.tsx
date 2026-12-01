@@ -4,6 +4,8 @@ import { cx, palette } from '@ade/ui';
 import type { WorkflowRunView } from '@ade/contracts';
 import { useCallback, useState, type CSSProperties } from 'react';
 import { columns, startIds } from '../../lib/workflow-layout.ts';
+import { stepWord } from '../../lib/run-progress.ts';
+import { liveDuration } from '../../lib/format.ts';
 
 export interface GraphNode {
   id: string;
@@ -11,6 +13,9 @@ export interface GraphNode {
   title: string;
   detail: string;
   status?: WorkflowRunView['nodes'][number]['status'];
+  /** WF-19: from a run, for "Attempt 2" and the live clock of the running step. */
+  attempts?: number;
+  startedAt?: number | null;
 }
 
 export interface GraphEdge {
@@ -123,6 +128,8 @@ export interface StepData extends Record<string, unknown> {
   base: string;
   dim: boolean;
   running: boolean;
+  /** WF-19: "Attempt 2" and the running step's clock, after the status word. */
+  extra: string;
 }
 
 /**
@@ -151,7 +158,12 @@ export function StepNode({ data, selected }: NodeProps<Node<StepData, 'step'>>) 
         <span className={cx('font-semibold text-ink', data.type === 'command' && 'font-mono text-[12px]')}>{data.title}</span>
         <span className="truncate text-[11px] text-ink-muted">{data.detail}</span>
         {data.fan ? <span className="text-[11px] text-accent-soft">{data.fan}</span> : null}
-        {data.status ? <span className="text-[11px] font-semibold text-ink">{data.status}</span> : null}
+        {data.status ? (
+          <span className="text-[11px] font-semibold text-ink">
+            {data.status}
+            {data.extra ? <span className="font-normal text-ink-muted"> · {data.extra}</span> : null}
+          </span>
+        ) : null}
       </div>
       <Handle type="source" position={Position.Right} />
     </div>
@@ -182,6 +194,8 @@ export function buildGraph(
     selectedEdge?: number | null;
     positions?: Record<string, XY>;
     sizes?: Record<string, Size>;
+    /** WF-19: a run's state: the words for its steps, the connection flowing into the step at work, and the clock. */
+    run?: { status: WorkflowRunView['status']; liveEdges: Set<number>; travelled: Set<number>; now: number };
   } = {},
 ): { nodes: Node[]; edges: Edge[] } {
   // Cycle edges go backwards; leave them out of the layering so steps stay in reading order.
@@ -207,7 +221,13 @@ export function buildGraph(
       detail: n.detail,
       start: starts.has(n.id),
       fan: [ins > 1 ? `waits for ${ins} inputs` : '', outs > 1 ? `${outs} next steps` : ''].filter(Boolean).join(' · '),
-      status: status?.label ?? null,
+      status: n.status ? (opts.run ? stepWord(n.status, n.type, opts.run.status) : status!.label) : null,
+      extra: [
+        n.attempts && n.attempts > 1 ? `Attempt ${n.attempts}` : '',
+        opts.run && n.status === 'running' && n.startedAt ? liveDuration(opts.run.now - n.startedAt) : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       line,
       // A status with its own tint shows under the step's texture; otherwise each kind keeps its own base.
       base: status && status.background !== 'var(--surface)' ? status.background : `var(--step-base-${n.type}, var(--surface))`,
@@ -220,7 +240,7 @@ export function buildGraph(
       position: opts.positions?.[n.id] ?? { x: col * 250, y: row * 140 },
       ...(size ? { measured: size } : {}),
       selected: opts.selected === n.id,
-      ariaLabel: `${TYPE_LABELS[n.type] ?? n.type} step ${n.title}${status ? `, ${status.label}` : ''}`,
+      ariaLabel: `${TYPE_LABELS[n.type] ?? n.type} step ${n.title}${n.status ? `, ${opts.run ? stepWord(n.status, n.type, opts.run.status) : status!.label}` : ''}${n.attempts && n.attempts > 1 ? `, attempt ${n.attempts}` : ''}`,
       data,
       style: { width: 210 },
     };
@@ -235,6 +255,9 @@ export function buildGraph(
     const cycleLabel = e.cycle ? (e.rounds !== undefined ? `round ${e.rounds} of ${max}` : `max ${max} round${max === 1 ? '' : 's'}`) : '';
     const label = [e.when ? `on ${e.when}` : '', cycleLabel].filter(Boolean).join(' · ');
     const selected = opts.selectedEdge === i;
+    // WF-19: the connection a result is flowing along into the step at work, and the ones a result has travelled.
+    const flowing = !!opts.run?.liveEdges.has(i);
+    const travelled = !!opts.run?.travelled.has(i);
     return {
       id: `e${i}`,
       type: e.cycle ? 'cycle' : 'smoothstep',
@@ -243,10 +266,16 @@ export function buildGraph(
       target: e.to,
       label: label || undefined,
       ariaLabel: `Connection from ${e.from} to ${e.to}${label ? `, ${label}` : ''}`,
-      animated: fail || !!e.cycle,
+      animated: !flowing && (fail || !!e.cycle),
       selected,
+      ...(flowing ? { className: 'ade-edge-live' } : {}),
       markerEnd: { type: MarkerType.ArrowClosed, color: fail ? palette.white : palette.accent },
-      style: { stroke: colour, strokeWidth: selected ? 2.5 : 1.5, ...(e.cycle ? { strokeDasharray: '6 4' } : {}) },
+      style: {
+        stroke: flowing ? palette.accentSoft : colour,
+        strokeWidth: selected || flowing ? 2.5 : travelled ? 2 : 1.5,
+        ...(e.cycle && !flowing ? { strokeDasharray: '6 4' } : {}),
+        ...(opts.run && !flowing && !travelled ? { opacity: 0.55 } : {}),
+      },
       labelStyle: { fill: palette.ink, fontSize: 11 },
       labelBgStyle: { fill: palette.surfaceRaised },
     };

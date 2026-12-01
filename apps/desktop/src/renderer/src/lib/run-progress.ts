@@ -1,4 +1,5 @@
 import type { WorkflowRunView } from '@ade/contracts';
+import { liveDuration } from './format.ts';
 import { columns } from './workflow-layout.ts';
 
 /**
@@ -129,4 +130,10 @@ export function runProgress(run: WorkflowRunView): RunProgress {
     if ((byId.get(id)?.attempts ?? 0) > 1) run.edges.forEach((e, i) => e.cycle && e.to === id && liveEdges.add(i));
   }
   return { steps, total, done, current, alsoActive, line, since: current && live ? current.startedAt : null, liveEdges, travelled };
+}
+
+/** One line for a run shown elsewhere (the runs list, Observe, the top bar, the peek), with the live clock. */
+export function runLine(run: WorkflowRunView, now = Date.now()): string {
+  const p = runProgress(run);
+  return p.since !== null ? `${p.line} · ${liveDuration(now - p.since)}` : p.line;
 }
