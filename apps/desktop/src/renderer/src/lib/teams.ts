@@ -1,9 +1,10 @@
 import type { WorkflowRunView } from '@ade/contracts';
 import { strategyFor } from '@ade/reasoning';
-import { buildTeams, type Team } from '@ade/session-core';
+import { buildTeams, buildTrajectory, type SessionView, type Team } from '@ade/session-core';
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { host } from './bridge.ts';
+import { runLine } from './run-progress.ts';
 import { useStore } from './store.ts';
 
 interface RunsStore {
@@ -67,4 +68,29 @@ export function useTeams(ms = 1000): Team[] {
     () => buildTeams({ sessions: Object.values(sessions).filter((s) => s.workspaceId === workspaceId), activity, views, runs: Object.values(runs), now, methodLabel }),
     [sessions, activity, views, runs, now, workspaceId],
   );
+}
+
+/** GN-03: where a session's reasoning run is now ("Call 3 of 9 · Evaluating: Thought 1"), or null when none runs. */
+export function reasoningLine(view: SessionView | undefined): string | null {
+  if (!view?.reasoningRunId) return null;
+  const item = view.items.find((i) => i.kind === 'reasoning' && i.runId === view.reasoningRunId);
+  return item?.kind === 'reasoning' ? buildTrajectory(item.steps, item.plannedCalls, item.outcome).line : null;
+}
+
+/** GN-03 / WF-19: one line saying where a workflow or reasoning team is now; null for other teams. */
+export function teamProgress(team: Team, runs: Record<string, WorkflowRunView>, views: Record<string, SessionView | undefined>, now: number): string | null {
+  if (team.kind === 'workflow') {
+    const run = runs[team.id.slice('workflow:'.length)];
+    return run ? runLine(run, now) : null;
+  }
+  if (team.kind === 'reasoning') {
+    const runId = team.id.slice('reasoning:'.length);
+    for (const v of Object.values(views)) if (v?.reasoningRunId === runId) return reasoningLine(v);
+  }
+  return null;
+}
+
+/** WF-19: the live workflow run a session is a step of, if any. */
+export function runOfSession(runs: Record<string, WorkflowRunView>, sessionId: string): WorkflowRunView | null {
+  return Object.values(runs).find((r) => (r.status === 'running' || r.status === 'waiting-gate' || r.status === 'paused') && r.nodes.some((n) => n.sessionId === sessionId)) ?? null;
 }
