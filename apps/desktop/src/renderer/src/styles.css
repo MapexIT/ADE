@@ -795,6 +795,42 @@ header[data-fit='4'] nav[data-fit-tight] {
   }
 }
 
+/* GN-03 / WF-19: live progress. A node that arrives while its graph is on screen grows in; a new edge fades in. */
+.ade-node-in {
+  animation: ade-node-grow var(--motion) var(--ease) both;
+}
+@keyframes ade-node-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+.ade-edge-in {
+  animation: ade-fade-in var(--motion) var(--ease) both;
+}
+/* WF-19: the connection a run's result is flowing along into the step working now. */
+.react-flow__edge.ade-edge-live .react-flow__edge-path {
+  stroke-dasharray: 3 9;
+  animation: ade-team-flow 1.1s linear infinite;
+}
+/* WF-19: the step the run is at on the progress strip. */
+.ade-strip-now {
+  animation: ade-step-breathe 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ade-node-in,
+  .ade-edge-in,
+  .ade-strip-now,
+  .react-flow__edge.ade-edge-live .react-flow__edge-path {
+    animation: none;
+  }
+  /* Still: the live connection is solid and thicker instead of flowing. */
+  .react-flow__edge.ade-edge-live .react-flow__edge-path {
+    stroke-dasharray: none;
+    stroke-width: 3px;
+  }
+}
+
 /* RV-17: Open in timeline marks the tool call for a moment. */
 .ade-timeline-mark > * {
   box-shadow: 0 0 0 2px var(--accent);

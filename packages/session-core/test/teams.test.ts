@@ -49,9 +49,9 @@ describe('WA-08 teams', () => {
       ...emptyView(),
       reasoningRunId: 'rr',
       items: [{ kind: 'reasoning', key: 'reasoning:rr', runId: 'rr', method: 'foa', plannedCalls: 12, outcome: null, approach: null, calls: 3, steps: [
-        { stepId: 's1', phase: 'generate', label: 'Agent 1', parents: [], status: 'running', score: null, detail: null },
-        { stepId: 's2', phase: 'generate', label: 'Agent 2', parents: [], status: 'running', score: null, detail: null },
-        { stepId: 's3', phase: 'generate', label: 'Agent 3', parents: [], status: 'done', score: null, detail: null },
+        { stepId: 's1', phase: 'generate', label: 'Agent 1', parents: [], status: 'running', score: null, detail: null, startedAt: null, endedAt: null },
+        { stepId: 's2', phase: 'generate', label: 'Agent 2', parents: [], status: 'running', score: null, detail: null, startedAt: null, endedAt: null },
+        { stepId: 's3', phase: 'generate', label: 'Agent 3', parents: [], status: 'done', score: null, detail: null, startedAt: null, endedAt: null },
       ] }],
     };
     const teams = buildTeams({

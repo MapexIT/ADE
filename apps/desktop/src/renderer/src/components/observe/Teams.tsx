@@ -6,7 +6,7 @@ import { host } from '../../lib/bridge.ts';
 import { agentLabel } from '../../lib/format.ts';
 import { peekTarget } from '../../lib/peek.ts';
 import { attempt, useStore } from '../../lib/store.ts';
-import { useTeams } from '../../lib/teams.ts';
+import { teamProgress, useRuns, useTeams } from '../../lib/teams.ts';
 
 export const TEAM_ICONS: Record<TeamKind, LucideIcon> = { you: User, compare: Columns2, workflow: Workflow, reasoning: BrainCircuit };
 
@@ -77,6 +77,8 @@ function AgentLine({ a }: { a: TeamAgent }) {
 
 /** WA-08: every live team, each with its constellation and its agents. */
 export function AgentTeams({ teams }: { teams: Team[] }) {
+  const runs = useRuns((r) => r.runs);
+  const views = useStore((s) => s.views);
   if (!teams.length) {
     return <p className="m-0 text-[12px] text-ink-muted">No agents are working right now. Teams appear here as soon as a session, a comparison, a workflow or a reasoning run starts agents.</p>;
   }
@@ -84,6 +86,8 @@ export function AgentTeams({ teams }: { teams: Team[] }) {
     <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3" aria-label="Agent teams">
       {teams.map((t) => {
         const Icon = TEAM_ICONS[t.kind];
+        // GN-03 / WF-19: where a workflow or reasoning run is now.
+        const progress = teamProgress(t, runs, views, Date.now());
         return (
           <li key={t.id} aria-label={`Team: ${t.label}`} className="flex items-center gap-3 rounded-[var(--radius)] border border-line bg-surface p-3">
             <TeamConstellation team={t} />
@@ -93,6 +97,11 @@ export function AgentTeams({ teams }: { teams: Team[] }) {
                 <span className="truncate">{t.label}</span>
               </span>
               <span className="truncate text-[12px] text-ink-muted">Started by {t.spawner}</span>
+              {progress ? (
+                <span className="truncate text-[12px] text-accent-soft" title={progress} data-testid="team-progress">
+                  {progress}
+                </span>
+              ) : null}
               <span className="text-[12px] text-ink-muted">
                 {t.kind === 'reasoning' && !t.agents.length
                   ? 'Preparing, or between steps'
@@ -186,11 +195,18 @@ export function AgentPulse() {
   // Ticks here, not in the top bar, so only this small button re-renders every second.
   const teams = useTeams(1000);
   const setTab = useStore((s) => s.setTab);
+  const runs = useRuns((r) => r.runs);
+  const views = useStore((s) => s.views);
   const agents = teams.flatMap((t) => t.agents);
   if (!agents.length) return null;
   const working = agents.filter((a) => a.intensity > 0).length;
   const quiet = agents.filter((a) => a.quietMs).length;
   const summary = `${working} agent${working === 1 ? '' : 's'} working in ${teams.length} team${teams.length === 1 ? '' : 's'}${quiet ? `, ${quiet} quiet` : ''}`;
+  // GN-03 / WF-19: where each workflow and reasoning run is now, in the tooltip.
+  const where = teams.map((t) => {
+    const line = teamProgress(t, runs, views, Date.now());
+    return line ? `${t.label}: ${line}` : null;
+  }).filter(Boolean);
   let x = 6;
   const dots: { a: TeamAgent; x: number }[] = [];
   for (const t of teams) {
@@ -201,8 +217,9 @@ export function AgentPulse() {
     x += 6;
   }
   const width = Math.min(150, x);
+  const title = [`${summary}.`, ...where, 'Open Observe.'].join('\n');
   return (
-    <button type="button" onClick={() => setTab('observe')} aria-label={summary} title={`${summary}. Open Observe.`} className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line px-2 hover:bg-surface-raised md:flex">
+    <button type="button" onClick={() => setTab('observe')} aria-label={summary} title={title} className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line px-2 hover:bg-surface-raised md:flex">
       <svg width={width} height={16} aria-hidden="true" className="overflow-visible">
         {dots
           .filter((d) => d.x < width)

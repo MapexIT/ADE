@@ -32,6 +32,8 @@ import { NodeSettings } from './NodeSettings.tsx';
 import { EdgeSettings } from './EdgeSettings.tsx';
 import { NewWorkflowDialog } from './NewWorkflowDialog.tsx';
 import { RUN_STATUS, RunView } from './RunView.tsx';
+import { useRunClock } from './RunProgress.tsx';
+import { isLiveRun, runLine } from '../../lib/run-progress.ts';
 import { StartRunDialog, type StartRequest } from './StartRunDialog.tsx';
 import { ExportWorkflowsButton, ImportButton } from '../Sharing.tsx';
 
@@ -48,6 +50,7 @@ export function WorkflowsScreen() {
   const toast = useStore((s) => s.toast);
   const [list, setList] = useState<WorkflowSummary[]>([]);
   const [runs, setRuns] = useState<Record<string, WorkflowRunView>>({});
+  const now = useRunClock(Object.values(runs).some((r) => isLiveRun(r.status)));
   /** HI-13: deletes finished runs (one, or all finished ones). Running and paused runs are kept. */
   const deleteRuns = async (runIds?: string[]) => {
     if (!workspaceId) return;
@@ -210,6 +213,8 @@ export function WorkflowsScreen() {
 
   const run = view?.kind === 'run' ? runs[view.id] : null;
   const runList = Object.values(runs).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // WF-19: where each live run is now, ticking once a second while any run is live.
+  const liveRunOfThis = summary ? (runList.find((r) => r.workflowId === summary.id && isLiveRun(r.status)) ?? null) : null;
   const fileOf = summary?.path ? summary.path.split(/[\\/]/).pop()! : null;
 
   return (
@@ -350,6 +355,7 @@ export function WorkflowsScreen() {
                   <Badge tone={RUN_STATUS[r.status].tone}>{RUN_STATUS[r.status].label}</Badge>
                   <span className="text-[12px] text-ink-muted">{elapsed(r.createdAt)} ago</span>
                 </span>
+                {isLiveRun(r.status) ? <span className="truncate text-[12px] text-accent-soft">{runLine(r, now)}</span> : null}
               </button>
               {FINISHED.has(r.status) ? (
                 <div className="absolute right-2 top-1.5">
@@ -395,6 +401,16 @@ export function WorkflowsScreen() {
                     Drag between steps to connect; a step can have several inputs and next steps. Click a
                     connection for its settings.
                   </span>
+                </div>
+              ) : null}
+              {liveRunOfThis ? (
+                <div role="region" aria-label="Live run of this workflow" className="flex flex-wrap items-center gap-2 border-b border-line bg-accent-tint px-3 py-1.5 text-[12px]">
+                  <span className="size-1.5 shrink-0 rounded-full bg-accent ade-pulse" aria-hidden="true" />
+                  <span className="font-semibold text-ink">A run is in progress</span>
+                  <span className="min-w-0 truncate text-accent-soft">{runLine(liveRunOfThis, now)}</span>
+                  <Button size="dense" variant="ghost" className="ml-auto" onClick={() => setView({ kind: 'run', id: liveRunOfThis.id })}>
+                    Watch the run
+                  </Button>
                 </div>
               ) : null}
               <div className="min-h-0 flex-1" aria-label="Workflow canvas">

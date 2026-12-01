@@ -2,6 +2,7 @@ import { BrainCircuit, Check, X } from 'lucide-react';
 import { Badge, cx, Spinner } from '@ade/ui';
 import { strategyFor } from '@ade/reasoning';
 import type { TimelineItem } from '@ade/session-core';
+import { Trajectory } from './Trajectory.tsx';
 
 type Item = Extract<TimelineItem, { kind: 'reasoning' }>;
 
@@ -22,7 +23,7 @@ const OUTCOME: Record<NonNullable<Item['outcome']>, { label: string; tone: 'ok' 
   failed: { label: 'Failed', tone: 'danger' },
 };
 
-/** GN-01: a reasoning run in the timeline: progress, every step of the graph and the approach it chose. */
+/** GN-01, GN-03: a reasoning run in the timeline: where it is now, its graph of steps (live, then replayable) and the approach it chose. */
 export function ReasoningItem({ item }: { item: Item }) {
   const strategy = strategyFor(item.method);
   const running = item.outcome === null;
@@ -49,8 +50,9 @@ export function ReasoningItem({ item }: { item: Item }) {
           <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${pct}%` }} />
         </div>
       ) : null}
+      {item.steps.length || running ? <Trajectory steps={item.steps} plannedCalls={item.plannedCalls} outcome={item.outcome} /> : null}
       {item.steps.length ? (
-        <details open={running}>
+        <details>
           <summary className="cursor-pointer text-[12px] text-ink-muted">Steps ({item.steps.length})</summary>
           <ol className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
             {item.steps.map((s) => (

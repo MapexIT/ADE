@@ -225,6 +225,15 @@ command executed by the pty process in a chosen worktree; it appears as a smart 
 in `runs`. Review checks and workflow command nodes call the same service. Test report parsing (TRX, JUnit
 XML) and scratchpads are v1.
 
+### Reasoning trajectory (GN-03)
+
+The `reasoning.step` events already carry each step's parents, status and score, and every event has its `ts`. The
+session projection keeps `startedAt` (the step's first report) and `endedAt` (its done or failed report) on each
+`ReasoningStepView`. `packages/session-core/src/trajectory.ts` derives the graph from those steps (score steps fold
+into the thought they rate; columns follow parents), the state of every node (Now, Done, Chosen, Pruned, Failed,
+Stopped), the flowing connections and the progress line. Replay is the same derivation over `stepsAsOf(steps, t)` at
+each recorded moment, so a reopened session replays exactly what the events say. No new events.
+
 ## 8. Workflow engine (v1, `packages/workflow-engine`)
 
 - A workflow is a YAML file in `.ade/workflows/`. Nodes: `agent`, `command`, `gate`, `loop`, `branch`,
@@ -238,6 +247,9 @@ XML) and scratchpads are v1.
 - Budgets per run: wall-clock time, turns, loop count, cost where reported. Hitting one pauses the run and
   raises a Needs-you item. A workflow that changes code must end in a gate before any land node.
 - Nodes that run without approval prompts are allowed only when the session badge is `sandboxed`.
+- Live position (WF-19): the run view the host sends on every change (`workflow.run`) is all the renderer needs to say
+  where a run is. `lib/run-progress.ts` derives the step at work, "Step 3 of 7", the words for every step, the
+  connection flowing into the step at work and the connections a result has travelled. No new events.
 
 ## 9. Skills (v1)
 

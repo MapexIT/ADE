@@ -13,7 +13,8 @@ import { agentLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { sendChecked } from '../../lib/guards.ts';
 import { changesLine, outcomeText, peek, peekOrder, sinceText, tail, usePeek } from '../../lib/peek.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
-import { useTick } from '../../lib/teams.ts';
+import { reasoningLine, runOfSession, useRuns, useTick } from '../../lib/teams.ts';
+import { runLine } from '../../lib/run-progress.ts';
 import { attempt, EMPTY, useStore } from '../../lib/store.ts';
 import { ApprovalCard, TimelineRow } from '../session/TimelineItems.tsx';
 import { usageLine } from '../session/SessionView.tsx';
@@ -236,6 +237,7 @@ function Now({ session }: { session: Session }) {
   const live = isLive(session.state);
   const now = useTick(live ? 1000 : 60_000);
   const turn = Math.max(view?.turnCount ?? 0, activity?.turns ?? 0);
+  const runs = useRuns((r) => r.runs);
   if (live) {
     const since = activity?.turnStartedAt ?? activity?.startedAt ?? null;
     const extra = [
@@ -243,6 +245,9 @@ function Now({ session }: { session: Session }) {
       activity && activity.plan.total ? `Plan: ${activity.plan.done} of ${activity.plan.total} done` : null,
       context.reported ? contextChipText(context) : null,
     ].filter(Boolean);
+    // GN-03 / WF-19: where the session's reasoning run, or the workflow run it is a step of, is now.
+    const reasoning = reasoningLine(view);
+    const run = runOfSession(runs, session.id);
     return (
       <section aria-label="Now" className="flex flex-col gap-1">
         <p className="m-0 flex items-center gap-2 text-ink">
@@ -250,6 +255,12 @@ function Now({ session }: { session: Session }) {
           <span className="min-w-0 truncate">{activity?.now ?? STATE_LABELS[session.state]}</span>
         </p>
         <p className="m-0 text-[12px] text-ink-muted">{extra.join(' · ')}</p>
+        {reasoning ? <p className="m-0 text-[12px] text-accent-soft">Reasoning: {reasoning}</p> : null}
+        {run ? (
+          <p className="m-0 text-[12px] text-accent-soft">
+            Workflow {run.workflowName}: {runLine(run, now)}
+          </p>
+        ) : null}
       </section>
     );
   }

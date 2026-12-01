@@ -5,8 +5,10 @@ import type { WorkflowRunView } from '@ade/contracts';
 import { useMemo, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { duration } from '../../lib/format.ts';
+import { runProgress, stepWord } from '../../lib/run-progress.ts';
 import { attempt, useStore } from '../../lib/store.ts';
-import { EDGE_TYPES, NODE_KINDS, buildGraph, STATUS, useCanvasState } from './graph.tsx';
+import { EDGE_TYPES, NODE_KINDS, buildGraph, useCanvasState } from './graph.tsx';
+import { FollowActive, RunStrip, useRunClock } from './RunProgress.tsx';
 
 export const RUN_STATUS: Record<
   WorkflowRunView['status'],
@@ -36,7 +38,11 @@ function budgetLine(run: WorkflowRunView): string {
 /** WF-06: node status, the session behind each node, time per node, and the decisions the run waits for. */
 export function RunView({ run }: { run: WorkflowRunView }) {
   const [selected, setSelected] = useState<string | null>(null);
+  // WF-19: the canvas follows the step the run is at, until the user pans it or turns Follow off.
+  const [follow, setFollow] = useState(true);
   const { sizes, onNodesChange } = useCanvasState();
+  const progress = useMemo(() => runProgress(run), [run]);
+  const now = useRunClock(live(run.status));
   const selectSession = useStore((s) => s.selectSession);
   const set = useStore((s) => s.set);
   const graph = useMemo(
@@ -45,9 +51,9 @@ export function RunView({ run }: { run: WorkflowRunView }) {
         run.nodes,
         // WF-17: cycle edges show the rounds this run has used.
         run.edges.map((e, i) => (e.cycle ? { ...e, rounds: run.rounds?.[String(i)] ?? 0 } : e)),
-        { selected: selected ?? run.current, sizes },
+        { selected: selected ?? run.current, sizes, run: { status: run.status, liveEdges: progress.liveEdges, travelled: progress.travelled, now } },
       ),
-    [run, selected, sizes],
+    [run, selected, sizes, progress, now],
   );
   const node = run.nodes.find((n) => n.id === (selected ?? run.current)) ?? null;
   // WF-16: several branches can wait at gates at once; each gets its own decision.
@@ -67,6 +73,8 @@ export function RunView({ run }: { run: WorkflowRunView }) {
 
   return (
     <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <RunStrip run={run} progress={progress} now={now} follow={follow} onFollow={setFollow} onSelect={setSelected} />
       <div className="min-h-0 flex-1 bg-surface-sunken" aria-label="Run graph">
         <ReactFlow
           key={run.id}
@@ -80,11 +88,17 @@ export function RunView({ run }: { run: WorkflowRunView }) {
           nodesConnectable={false}
           nodesDraggable={false}
           onNodeClick={(_, n) => setSelected(n.id)}
+          // Panning or zooming by hand stops following; the Follow button turns it back on.
+          onMoveStart={(event) => {
+            if (event) setFollow(false);
+          }}
           proOptions={{ hideAttribution: true }}
         >
           <Background color={palette.lineStrong} gap={22} size={1.2} />
           <Controls showInteractive={false} />
+          <FollowActive nodeId={follow && live(run.status) ? (progress.current?.id ?? null) : null} />
         </ReactFlow>
+      </div>
       </div>
       <aside
         aria-label="Run details"
@@ -184,7 +198,7 @@ export function RunView({ run }: { run: WorkflowRunView }) {
                         : 'neutral'
                 }
               >
-                {STATUS[node.status].label}
+                {stepWord(node.status, node.type, run.status)}
               </Badge>
               {node.attempts > 1 ? <Badge>{node.attempts} attempts</Badge> : null}
               {node.startedAt ? (

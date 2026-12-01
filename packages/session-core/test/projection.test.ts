@@ -104,6 +104,19 @@ describe('GN-01 reasoning in the timeline', () => {
     expect(v.reasoningRunId).toBeNull();
     expect(v.items.find((i) => i.kind === 'reasoning')).toMatchObject({ outcome: 'sent', approach: 'patch' });
   });
+
+  it('GN-03: times each step from its events: started with the first report, ended with the last', () => {
+    const at = (ts: string, stepId: string, status: 'running' | 'done') =>
+      ({ ...ev({ type: 'reasoning.step', runId: 'r2', stepId, phase: 'generate', label: stepId, parents: [], status, score: null, detail: null }), ts }) as SessionEvent;
+    let v = projectSession([ev({ type: 'reasoning.started', runId: 'r2', method: 'got', plannedCalls: 3 }), at('2026-01-01T00:00:01.000Z', 's1', 'running')]);
+    const steps = () => (v.items.find((i) => i.kind === 'reasoning') as Extract<(typeof v.items)[number], { kind: 'reasoning' }>).steps;
+    expect(steps()[0]).toMatchObject({ startedAt: Date.parse('2026-01-01T00:00:01.000Z'), endedAt: null });
+    v = applyEvent(v, at('2026-01-01T00:00:04.500Z', 's1', 'done'));
+    expect(steps()[0]).toMatchObject({ startedAt: Date.parse('2026-01-01T00:00:01.000Z'), endedAt: Date.parse('2026-01-01T00:00:04.500Z') });
+    // A step reported only once (a choice) starts and ends at the same moment.
+    v = applyEvent(v, at('2026-01-01T00:00:05.000Z', 's2', 'done'));
+    expect(steps()[1]).toMatchObject({ startedAt: Date.parse('2026-01-01T00:00:05.000Z'), endedAt: Date.parse('2026-01-01T00:00:05.000Z') });
+  });
 });
 
 describe('WA-10 loop warnings in the timeline', () => {
