@@ -13,6 +13,7 @@ import { motion } from 'motion/react';
 import { layoutTransition } from '../lib/motion.ts';
 import { AgentPulse } from './observe/Teams.tsx';
 import { CliStatus } from './CliStatus.tsx';
+import { PeekButton } from './peek/PeekButton.tsx';
 import { followPullRequests, usePullRequests, yoursCount } from '../lib/pull-requests.ts';
 
 const PAGE_ICONS: Record<Tab, LucideIcon> = {
@@ -131,6 +132,7 @@ export function TopBar() {
       <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
         <AgentPulse />
         {tab === 'sessions' ? <PanelsMenu /> : null}
+        <PeekButton />
         <Tooltip label="Needs you" description="Approvals, questions and anything else waiting on you" shortcut={shortcut('inbox.open').label}>
           <Button
             size="dense"

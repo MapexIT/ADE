@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { host } from './bridge.ts';
 import { extractShellCommands } from './terminal-intel.ts';
 import type { ActiveRun } from './runs.ts';
-import { AGENT_LABELS } from '@ade/contracts';
+import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
 import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
 
 export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests';
@@ -157,6 +157,8 @@ interface Actions {
 }
 
 let toastId = 1;
+/** Session loads in flight, with the live events that arrived meanwhile. */
+const loads = new Map<string, { promise: Promise<void>; buffer: SessionEvent[] }>();
 const adviceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const adviceSeq = new Map<string, number>();
 const lessonTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -285,24 +287,47 @@ export const useStore = create<State & Actions>((set, get) => ({
     if (id && !get().views[id]) void get().loadSession(id);
   },
 
-  async loadSession(id) {
-    const detail = await host.call('sessions.get', { sessionId: id });
-    set((s) => ({
-      sessions: { ...s.sessions, [id]: detail.session },
-      views: { ...s.views, [id]: projectSession(detail.events) },
-      activity: { ...s.activity, [id]: activityFrom(detail.events) },
-      turns: { ...s.turns, [id]: detail.turns },
-      queued: { ...s.queued, [id]: detail.queued },
-    }));
+  loadSession(id) {
+    // One load per session at a time. Live events that arrive meanwhile are kept and folded onto the loaded
+    // events, so an event between the host's read and this `set` is never lost.
+    const running = loads.get(id);
+    if (running) return running.promise;
+    const entry: { promise: Promise<void>; buffer: SessionEvent[] } = { promise: Promise.resolve(), buffer: [] };
+    entry.promise = (async () => {
+      try {
+        const detail = await host.call('sessions.get', { sessionId: id });
+        const lastSeq = detail.events.reduce((max, ev) => Math.max(max, ev.seq), -1);
+        const later = entry.buffer.filter((ev) => TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq);
+        set((s) => ({
+          sessions: { ...s.sessions, [id]: detail.session },
+          views: { ...s.views, [id]: later.reduce(applyEvent, projectSession(detail.events)) },
+          activity: { ...s.activity, [id]: later.reduce(applyActivity, activityFrom(detail.events)) },
+          turns: { ...s.turns, [id]: detail.turns },
+          queued: { ...s.queued, [id]: detail.queued },
+        }));
+      } finally {
+        loads.delete(id);
+      }
+    })();
+    loads.set(id, entry);
+    return entry.promise;
   },
 
   onEvent(e) {
     const view = get().views[e.sessionId];
     if (!view && !get().sessions[e.sessionId]) return;
-    set((s) => ({
-      views: { ...s.views, [e.sessionId]: applyEvent(s.views[e.sessionId] ?? emptyView(), e) },
-      activity: { ...s.activity, [e.sessionId]: applyActivity(s.activity[e.sessionId] ?? emptyActivity(), e) },
-    }));
+    const loading = loads.get(e.sessionId);
+    if (loading) loading.buffer.push(e);
+    else if (!view) {
+      // A known session that was never loaded: load all of its events rather than start a view from this one,
+      // which would leave a partial timeline that selecting the session never replaces.
+      void get().loadSession(e.sessionId).catch(() => undefined);
+      loads.get(e.sessionId)?.buffer.push(e);
+    } else
+      set((s) => ({
+        views: { ...s.views, [e.sessionId]: applyEvent(s.views[e.sessionId] ?? emptyView(), e) },
+        activity: { ...s.activity, [e.sessionId]: applyActivity(s.activity[e.sessionId] ?? emptyActivity(), e) },
+      }));
     followAgent(e);
     if (e.type === 'agent.message') suggestFrom(e.sessionId, e.text);
     // AP-09: a decision of the user's own may make a rule suggestion appear.

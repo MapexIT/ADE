@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
+import { peekTarget } from '../lib/peek.ts';
 import { inputClass, Modal } from './Modal.tsx';
 
 const FIT_WORD: Record<IntegrateFit, string> = { fits: 'Fits', 'same-files': 'Same files', conflicts: 'Conflicts' };
@@ -229,7 +230,7 @@ export function IntegrateScreen() {
             if (!c) return null;
             const on = !excluded.has(id);
             return (
-              <li key={id} className={cx('flex items-center gap-2 rounded-[var(--radius)] border bg-surface-sunken px-2 py-1.5', on ? 'border-line' : 'border-line/60 opacity-60')}>
+              <li key={id} {...peekTarget(id)} className={cx('flex items-center gap-2 rounded-[var(--radius)] border bg-surface-sunken px-2 py-1.5', on ? 'border-line' : 'border-line/60 opacity-60')}>
                 <span className="w-5 shrink-0 text-center font-mono text-[12px] text-ink-muted" aria-hidden="true">
                   {on ? included.indexOf(id) + 1 : '–'}
                 </span>
@@ -272,7 +273,7 @@ export function IntegrateScreen() {
             <SectionLabel>Still working</SectionLabel>
             <ul aria-label="Still working" className="m-0 flex list-none flex-col gap-1.5 p-0">
               {working.map((c) => (
-                <li key={c.sessionId} className="flex items-center gap-2 rounded-[var(--radius)] border border-line/60 px-2 py-1.5 text-ink-muted opacity-70">
+                <li key={c.sessionId} {...peekTarget(c.sessionId)} className="flex items-center gap-2 rounded-[var(--radius)] border border-line/60 px-2 py-1.5 text-ink-muted opacity-70">
                   <span className="min-w-0 flex-1 truncate text-[13px]" title={c.title}>
                     {c.title}
                   </span>
