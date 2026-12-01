@@ -1,5 +1,5 @@
 import type { AgentId, AgentStatus, NeedsYouItem, PromptBlock, RuleAdvice, RuleSuggestion, Session, SessionEvent, Turn, WorkItem, Workspace } from '@ade/contracts';
-import { activityFrom, applyActivity, applyEvent, emptyActivity, emptyView, projectSession, type Activity, type SessionView } from '@ade/session-core';
+import { activityFrom, applyActivityAll, applyEvent, emptyActivity, projectSession, type Activity, type SessionView } from '@ade/session-core';
 import { create } from 'zustand';
 import { host } from './bridge.ts';
 import { extractShellCommands } from './terminal-intel.ts';
@@ -196,6 +196,80 @@ function followAgent(e: SessionEvent) {
   }
 }
 
+/** Per-event work after the fold: the editor follows the agent, suggestions, advice and the turn list. */
+function afterEvent(e: SessionEvent) {
+  const { getState: get, setState: set } = useStore;
+  followAgent(e);
+  if (e.type === 'agent.message') suggestFrom(e.sessionId, e.text);
+  // AP-09: a decision of the user's own may make a rule suggestion appear.
+  if (e.type === 'permission.decided' && e.decidedBy === 'user') {
+    const ws = get().sessions[e.sessionId]?.workspaceId;
+    if (ws) get().refreshRuleAdvice(ws, 300);
+  }
+  // ED-05: a correction (a reject note or a message that is not an ordinary prompt) may make a lesson suggestion appear.
+  if ((e.type === 'permission.decided' && e.decidedBy === 'user' && e.note) || (e.type === 'user.message' && e.origin !== 'composer')) {
+    const ws = get().sessions[e.sessionId]?.workspaceId;
+    if (ws) get().refreshLessonAdvice(ws, 300);
+  }
+  // Turn boundaries change the turn list and the queue; refresh them from the host.
+  if (e.type === 'turn.started' || e.type === 'turn.ended' || e.type === 'user.message') {
+    void host.call('sessions.get', { sessionId: e.sessionId }).then((d) =>
+      set((s) => ({ turns: { ...s.turns, [e.sessionId]: d.turns }, queued: { ...s.queued, [e.sessionId]: d.queued } })),
+    );
+  }
+}
+
+/**
+ * OB-T00: live events wait here for the next frame, then fold in one store update for every session. `fold` is
+ * false for an event that went to a load buffer instead.
+ */
+let queue: { e: SessionEvent; fold: boolean }[] = [];
+let frame: number | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+/** A hidden window gets no animation frames (docs/DECISIONS.md, OB-T00); this timer flushes it instead. */
+export const HIDDEN_FLUSH_MS = 250;
+
+function scheduleFlush() {
+  if (frame !== null || timer !== null) return;
+  const visible = typeof document !== 'undefined' && document.visibilityState === 'visible' && typeof requestAnimationFrame === 'function';
+  if (visible) frame = requestAnimationFrame(() => flushEvents());
+  // Armed while visible too, in case the window is hidden before the frame comes.
+  timer = setTimeout(() => flushEvents(), HIDDEN_FLUSH_MS);
+}
+
+/** Folds every queued live event in one `set`, then runs the per-event side effects in order. Tests call it directly. */
+export function flushEvents(): void {
+  if (frame !== null) cancelAnimationFrame(frame);
+  if (timer !== null) clearTimeout(timer);
+  frame = null;
+  timer = null;
+  if (!queue.length) return;
+  const batch = queue;
+  queue = [];
+  const bySession = new Map<string, SessionEvent[]>();
+  for (const { e, fold } of batch) {
+    if (!fold) continue;
+    const list = bySession.get(e.sessionId);
+    if (list) list.push(e);
+    else bySession.set(e.sessionId, [e]);
+  }
+  if (bySession.size) {
+    useStore.setState((s) => {
+      const views = { ...s.views };
+      const activity = { ...s.activity };
+      for (const [id, events] of bySession) {
+        // A session dropped since (workspace switch, deleted history) is not brought back by a late event.
+        const view = s.views[id];
+        if (!view) continue;
+        views[id] = events.reduce(applyEvent, view);
+        activity[id] = applyActivityAll(s.activity[id] ?? emptyActivity(), events);
+      }
+      return { views, activity };
+    });
+  }
+  for (const { e } of batch) afterEvent(e);
+}
+
 export const useStore = create<State & Actions>((set, get) => ({
   workspaces: [],
   workspaceId: null,
@@ -301,7 +375,7 @@ export const useStore = create<State & Actions>((set, get) => ({
         set((s) => ({
           sessions: { ...s.sessions, [id]: detail.session },
           views: { ...s.views, [id]: later.reduce(applyEvent, projectSession(detail.events)) },
-          activity: { ...s.activity, [id]: later.reduce(applyActivity, activityFrom(detail.events)) },
+          activity: { ...s.activity, [id]: applyActivityAll(activityFrom(detail.events), later) },
           turns: { ...s.turns, [id]: detail.turns },
           queued: { ...s.queued, [id]: detail.queued },
         }));
@@ -310,10 +384,14 @@ export const useStore = create<State & Actions>((set, get) => ({
       }
     })();
     loads.set(id, entry);
+    // OB-T00: live events still waiting for the frame are in the host's answer (or, for chunks, were dropped by a
+    // reload before batching too): the load replaces the view, so they are not folded onto it again.
+    for (const q of queue) if (q.e.sessionId === id) q.fold = false;
     return entry.promise;
   },
 
   onEvent(e) {
+    // The load buffering runs at push time, as before batching.
     const view = get().views[e.sessionId];
     if (!view && !get().sessions[e.sessionId]) return;
     const loading = loads.get(e.sessionId);
@@ -323,29 +401,11 @@ export const useStore = create<State & Actions>((set, get) => ({
       // which would leave a partial timeline that selecting the session never replaces.
       void get().loadSession(e.sessionId).catch(() => undefined);
       loads.get(e.sessionId)?.buffer.push(e);
-    } else
-      set((s) => ({
-        views: { ...s.views, [e.sessionId]: applyEvent(s.views[e.sessionId] ?? emptyView(), e) },
-        activity: { ...s.activity, [e.sessionId]: applyActivity(s.activity[e.sessionId] ?? emptyActivity(), e) },
-      }));
-    followAgent(e);
-    if (e.type === 'agent.message') suggestFrom(e.sessionId, e.text);
-    // AP-09: a decision of the user's own may make a rule suggestion appear.
-    if (e.type === 'permission.decided' && e.decidedBy === 'user') {
-      const ws = get().sessions[e.sessionId]?.workspaceId;
-      if (ws) get().refreshRuleAdvice(ws, 300);
     }
-    // ED-05: a correction (a reject note or a message that is not an ordinary prompt) may make a lesson suggestion appear.
-    if ((e.type === 'permission.decided' && e.decidedBy === 'user' && e.note) || (e.type === 'user.message' && e.origin !== 'composer')) {
-      const ws = get().sessions[e.sessionId]?.workspaceId;
-      if (ws) get().refreshLessonAdvice(ws, 300);
-    }
-    // Turn boundaries change the turn list and the queue; refresh them from the host.
-    if (e.type === 'turn.started' || e.type === 'turn.ended' || e.type === 'user.message') {
-      void host.call('sessions.get', { sessionId: e.sessionId }).then((d) =>
-        set((s) => ({ turns: { ...s.turns, [e.sessionId]: d.turns }, queued: { ...s.queued, [e.sessionId]: d.queued } })),
-      );
-    }
+    // OB-T00: the fold and the side effects wait for the next frame (`flushEvents`). An event that went to a load
+    // buffer above is not folded again there; its side effects still run, in order.
+    queue.push({ e, fold: !loading && !!view });
+    scheduleFlush();
   },
 
   upsertSession(session) {
