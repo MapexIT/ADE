@@ -12,6 +12,7 @@ import { Field, inputClass, Modal } from './Modal.tsx';
 import { reloadBaseline, useBaseline } from '../lib/baseline.ts';
 import { BaselineAllButton, BaselineAutoSetting, BaselineUnderCheck, SendNewFailuresButton } from './ReviewBaseline.tsx';
 import { preferredAgentId } from '../lib/default-agent.ts';
+import { FindTheTurn } from './ReviewTurnSearch.tsx';
 
 const sendPrompt = (sessionId: string, text: string, busy: boolean, origin?: 'review-comment') =>
   attempt(() => host.call(busy ? 'sessions.queue' : 'sessions.prompt', { sessionId, content: [{ type: 'text', text }], ...(origin ? { origin } : {}) }));
@@ -241,6 +242,7 @@ export function ChecksPanel({ session }: { session: Session }) {
           </button>
           {open === r.runId ? <pre className="m-0 max-h-48 overflow-auto rounded-[var(--radius)] bg-surface-sunken p-2 font-mono text-[11.5px] whitespace-pre-wrap">{r.output || 'No output.'}</pre> : null}
           {r.exitCode !== 0 && baseline ? <BaselineFor session={session} view={baseline} configId={r.configId} /> : null}
+          {r.exitCode !== 0 ? <FindTheTurn session={session} configId={r.configId} /> : null}
         </div>
       ))}
     </section>

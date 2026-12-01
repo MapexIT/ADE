@@ -21,6 +21,7 @@ import { SensitiveMark, SensitiveSection, useSensitive } from './ReviewSensitive
 import { StaleReviewLine } from './session/StaleChip.tsx';
 import { isOpen, sensitiveLandWarning, weightLabel } from '../lib/sensitive.ts';
 import { useBaseline } from '../lib/baseline.ts';
+import { useTurnFocus } from '../lib/turn-search.ts';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -33,6 +34,7 @@ export function ReviewScreen() {
   const openEditor = useStore((s) => s.openEditor);
   const [turnIndex, setTurnIndex] = useState<number | null>(null);
   const changes = useChanges(session?.id ?? null, turnIndex);
+  useTurnFocus(session?.id ?? null, setTurnIndex);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<string | null>(null);
   const [diff, setDiff] = useState<DiffText | null>(null);

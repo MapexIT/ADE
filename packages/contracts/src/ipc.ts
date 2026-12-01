@@ -33,6 +33,7 @@ import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, Q
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 // CN-11
 import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
+import { TurnCard, TurnSearchChanged, TurnSearchInputs, TurnSearchSettings, TurnSearchView } from './turn-search.ts';
 import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
 
 const Id = z.string().min(1).max(200);
@@ -1167,6 +1168,15 @@ export const hostApi = defineApi({
   'worktrees.prune': method(WorktreesInputs.prune, z.object({ pruned: z.number().int().nonnegative() })),
   'worktrees.settings.get': method(WorktreesInputs.settingsGet, WorktreeSettings),
   'worktrees.settings.set': method(WorktreesInputs.settingsSet, WorktreeSettings),
+  /** RV-21: Find the turn: the search over a session's turn checkpoints for one failed check. */
+  'turnSearch.get': method(TurnSearchInputs.get, TurnSearchView),
+  'turnSearch.estimate': method(TurnSearchInputs.estimate, TurnSearchView),
+  'turnSearch.start': method(TurnSearchInputs.start, TurnSearchView),
+  'turnSearch.cancel': method(TurnSearchInputs.cancel, Ok),
+  'turnSearch.card': method(TurnSearchInputs.card, TurnCard),
+  'turnSearch.prompt': method(TurnSearchInputs.prompt, z.object({ text: z.string() })),
+  'turnSearch.settings.get': method(TurnSearchInputs.settingsGet, TurnSearchSettings),
+  'turnSearch.settings.set': method(TurnSearchInputs.settingsSet, TurnSearchSettings),
   /** PL-10: files the agent read that changed elsewhere, the difference, Seen and the drafted message (never sent). */
   'staleReads.get': method(StaleReadsInputs.get, StaleReadsView),
   'staleReads.diff': method(StaleReadsInputs.diff, StaleDiff),
@@ -1193,6 +1203,7 @@ export const hostTopics = defineTopics({
   'quota.changed': QuotaChanged,
   'baseline.changed': BaselineChanged,
   'worktrees.changed': WorktreesChanged,
+  'turnSearch.changed': TurnSearchChanged,
   'staleReads.changed': StaleReadsChanged,
 });
 export type HostTopics = typeof hostTopics;
