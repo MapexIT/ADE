@@ -41,6 +41,13 @@ test('M4 gate: failed block, Fix with agent starts a turn with the block, a run 
   await page.getByLabel('Worktree', { exact: true }).selectOption({ label: 'Your checkout' });
   await page.getByRole('button', { name: 'Run the configuration' }).click();
   await expect(page.getByRole('region', { name: 'Run history' }).getByText(/Failed · exit 1/)).toBeVisible({ timeout: 30_000 });
+
+  // The terminal header's × closes the terminal; it is an icon button named for screen readers.
+  await page.keyboard.press('Control+5');
+  const closeTerminal = page.getByRole('button', { name: 'Close terminal', exact: true });
+  await expect(closeTerminal).toHaveText('');
+  await closeTerminal.click();
+  await expect(page.getByText('No terminal open')).toBeVisible();
   await app.close();
 });
 
