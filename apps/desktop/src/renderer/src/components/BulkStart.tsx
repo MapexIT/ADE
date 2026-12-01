@@ -341,6 +341,10 @@ export function BulkStartDialog() {
           ) : null}
         </div>
 
+        <p className="m-0 rounded-[var(--radius)] border border-accent/40 bg-accent-tint/40 p-3" role="status">
+          {n > BULK_LIMIT ? `A bulk start takes at most ${BULK_LIMIT} items; this one has ${n}.` : capLine(runWith, n, cap, liveCount)}
+        </p>
+
         <div className="grid gap-4 md:grid-cols-[1fr_280px]">
           <div className="flex min-w-0 flex-col gap-4">
             {source === 'tasks' ? (
@@ -462,9 +466,6 @@ export function BulkStartDialog() {
           </div>
         </div>
 
-        <p className="m-0 rounded-[var(--radius)] border border-accent/40 bg-accent-tint/40 p-3" role="status">
-          {n > BULK_LIMIT ? `A bulk start takes at most ${BULK_LIMIT} items; this one has ${n}.` : capLine(runWith, n, cap, liveCount)}
-        </p>
       </div>
     </Modal>
   );

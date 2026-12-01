@@ -105,7 +105,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
 | 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line and Find the turn under each failed check (RV-20, RV-21), landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
-| 5 | Work items and new session | Shortcut and GitHub items by state, new-session form with a preview of what is sent |
+| 5 | Work items and new session | Shortcut and GitHub items by state, new-session form with a preview of what is sent; tick boxes, "Select all" per column, the sticky "N selected" bar and the Start many dialog (CO-15) |
 | 6 | First-run setup | Git, shells, agents, connectors, sandbox state per agent |
 | 7 | Skill builder | Form, `SKILL.md` preview, save location, trial run |
 | 8 | Code runner | Run bar, configurations, test results, raw output, history, scratchpad |
@@ -266,6 +266,24 @@ Default to three visible regions at most. Everything else opens on demand and re
   words and the same actions with Seen; once nothing is open it reads "Seen" or "No longer changed elsewhere, or seen".
   Review shows "2 files this agent read have changed since." with a "See stale reads" link above Land on the attention
   tint; landing is not blocked. No new shortcut and no status colours.
+
+- Bulk start (CO-15): every work item card (Assigned to me and Board) starts with a real tick box labelled "Select
+  <ref> <title>"; Shift-click ticks the range from the last item clicked; a ticked card gets the violet border. Each
+  column header has a dense ghost "Select all" (it becomes "Clear column" once every selectable item is ticked); items
+  with a session in progress read "Already has a session in progress" and are left out of Select all. The sticky bar
+  at the bottom (surface, violet top border) reads "3 selected" (a polite live region) with "Start sessions…" (primary)
+  and Clear. The New session dialog has a fourth tab, Many tasks: a monospace text box, "4 lines · blank lines are
+  ignored", and "Continue with 4 tasks…". The Start many dialog (wide modal): Run with Agent | Workflow tabs (and Items
+  from Work items | Task list when nothing was chosen beforehand, as from a workflow's "Run for many items…"); the cap
+  line on the accent tint near the top; on the left the task box or work item picker, the prompt template with its
+  placeholders listed under it, an alert in attention ink for unknown placeholders, and the preview (each row: a
+  disclosure button with the title and branch, "Has a session in progress" and "Empty prompt" badges, Remove; "Put back
+  N removed"); on the right the agent, permission profile and base branch, or the workflow, its numbered steps (a gate
+  reads "waits for your approval") and stand-ins. The footer gives the reason Start is disabled in words. After
+  starting, a card per bulk start sits under Continue from a CLI in the sessions list: the headline as a live region,
+  the agent or workflow, Show items, Only these sessions (pressed state), Cancel N queued, Dismiss; each item shows its
+  state in words, failures in attention ink with Retry, and Open session or Open run. No new shortcut; no status
+  colours; motion only from the shared presets.
 
 - Worktrees (CN-11): every state is a word with an icon, never colour alone: Not measured, Measuring (a violet
   `Spinner`), Waiting to be measured, Measured 4 min ago, Not available; Nothing to lose (a muted check), Kept elsewhere
