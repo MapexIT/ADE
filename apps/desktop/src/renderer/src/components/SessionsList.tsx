@@ -239,7 +239,7 @@ export function SessionsList() {
                       ) : null}
                       <span className="truncate text-ink-muted">
                         {agentLabel(s.agentId)}
-                        {s.branch && !s.inPlace ? ` · ${s.branch}` : ''}
+                        {s.workItemRef ? ` · ${s.workItemRef}` : s.branch && !s.inPlace ? ` · ${s.branch}` : ''}
                       </span>
                       <span className={d.attention ? 'text-attention' : 'text-ink-muted'}>{d.text}</span>
                       {overlapOf(s.id) ? (
