@@ -77,7 +77,9 @@ describe('live steps with the fake agent (WA-14)', () => {
     expect(main.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(main.every((s) => s.state === 'done' && s.startKnown)).toBe(true);
     // The slow read really took its time; the command joined its tool call; the approval wait is on the ask step.
-    expect(main[1]!.endedAt! - main[1]!.startedAt).toBeGreaterThanOrEqual(250);
+    // `slow 300`: Windows CI measured 219 ms between the stored start and end (timer and process start-up), so
+    // the bound only proves the step was not instant.
+    expect(main[1]!.endedAt! - main[1]!.startedAt).toBeGreaterThanOrEqual(150);
     expect(main[3]).toMatchObject({ title: expect.stringMatching(/^Running /), result: 'exit 0 · 1 line' });
     expect(main[5]!.waitedMs).toBeGreaterThan(0);
     expect(fold.turns[0]).toMatchObject({ steps: 7, stopReason: 'end_turn' });

@@ -114,9 +114,12 @@ describe('observe.recent (WA-16)', () => {
 
   it('holds the limits with 30 sessions and leaves out other workspaces and deleted history', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
+    // 30 sessions, 25 commands each; the newest has 150, more than the per-session cap. Each append is its own
+    // SQLite write, so fewer events keep this inside the time limit on Windows CI disks.
     for (let s = 0; s < 30; s++) {
       storedSession(ws.id, `s${String(s).padStart(2, '0')}`);
-      for (let n = 0; n < 150; n++) for (const e of commandPair(`s${String(s).padStart(2, '0')}`, n)) host.repos.events.append(e);
+      const commands = s === 29 ? 150 : 25;
+      for (let n = 0; n < commands; n++) for (const e of commandPair(`s${String(s).padStart(2, '0')}`, n)) host.repos.events.append(e);
     }
     const other = mkdtempSync(join(root, 'other-'));
     await git(['init', '-q', '-b', 'main'], { cwd: other });
@@ -138,7 +141,7 @@ describe('observe.recent (WA-16)', () => {
     await host.handlers['sessions.deleteEnded']({ workspaceId: ws.id, sessionIds: ['s29'] });
     const after = await recent(ws.id);
     expect(after.entries.some((e) => e.sessionId === 's29')).toBe(false);
-  }, 60_000);
+  }, 120_000);
 
   it('reads at most the newest events of each of at most 24 sessions', () => {
     const asked: { sessions: number; tails: [string, number][] } = { sessions: 0, tails: [] };
