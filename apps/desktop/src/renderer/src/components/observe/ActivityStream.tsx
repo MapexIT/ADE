@@ -24,6 +24,8 @@ import {
   type LiveEntry,
 } from '../../lib/stream.ts';
 import { openPeek } from '../peek/controller.ts';
+import { SessionMarkOf } from '../SessionMark.tsx';
+import { sessionNameNow } from '../../lib/session-identity.ts';
 import { FEED_ICONS } from './visuals.tsx';
 
 /**
@@ -195,8 +197,11 @@ function StreamColumn({ workspaceId }: { workspaceId: string }) {
       return next;
     });
 
-  const sessionList = useMemo(() => Object.values(sessions).sort((a, b) => a.title.localeCompare(b.title)), [sessions]);
-  const filtering = filter.chip !== 'all' || filter.sessions.length > 0 || filter.text.trim() !== '' ;
+  const sessionList = useMemo(
+    () => Object.values(sessions).map((x) => ({ ...x, title: sessionNameNow(x.id, x.title) })).sort((a, b) => a.title.localeCompare(b.title)),
+    [sessions],
+  );
+  const filtering = filter.chip !== 'all' || filter.sessions.length > 0 || filter.text.trim() !== '';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -288,7 +293,7 @@ function StreamColumn({ workspaceId }: { workspaceId: string }) {
                     style={{ height: ROW, transform: `translateY(${v.start}px)` }}
                   >
                     {f.type === 'row' ? (
-                      <StreamLine row={f.row} expanded={f.expanded} onToggle={toggle} title={sessions[f.row.first.sessionId]?.title ?? 'Session'} agent={AGENT_LABELS[sessions[f.row.first.sessionId]?.agentId ?? 'fake']} />
+                      <StreamLine row={f.row} expanded={f.expanded} onToggle={toggle} title={sessionNameNow(f.row.first.sessionId, sessions[f.row.first.sessionId]?.title ?? 'Session')} agent={AGENT_LABELS[sessions[f.row.first.sessionId]?.agentId ?? 'fake']} />
                     ) : (
                       <ChildLine entry={f.entry} />
                     )}
@@ -349,7 +354,7 @@ function useAnnouncement(paused: boolean, unseen: number): string {
         }
       }
       lastNeed.current = s.entries.at(-1)?.id ?? lastNeed.current;
-      if (need) setSaid(`${sessions[need.sessionId]?.title ?? 'A session'}: ${need.text}`);
+      if (need) setSaid(`${sessionNameNow(need.sessionId, sessions[need.sessionId]?.title ?? 'A session')}: ${need.text}`);
     }, ANNOUNCE_MS);
     return () => clearInterval(t);
   }, []);
@@ -429,13 +434,6 @@ async function openAt(entry: LiveEntry) {
   useStore.getState().set({ tab: 'sessions', timelineFocus: entry.itemKey ? { sessionId: entry.sessionId, key: entry.itemKey, seq: Date.now() } : null });
 }
 
-/**
- * WA-16: the one place a session's identity mark (shape and monogram) goes on a stream line, once `SessionMark`
- * exists. Until then it renders nothing.
- */
-function StreamSessionMark(_props: { sessionId: string }) {
-  return null;
-}
 
 const StreamLine = memo(function StreamLine({
   row,
@@ -459,16 +457,17 @@ const StreamLine = memo(function StreamLine({
       <time dateTime={e.at} className="w-[52px] shrink-0 tabular-nums text-ink-muted">
         {clockOf(e.at)}
       </time>
-      <StreamSessionMark sessionId={e.sessionId} />
       <button
         type="button"
         {...peekTarget(e.sessionId)}
         onClick={(ev) => openPeek(e.sessionId, ev.currentTarget)}
         aria-label={`Peek at ${title}, ${agent}`}
         title={`${title} · ${agent}`}
-        className="max-w-[96px] shrink-0 truncate rounded-[var(--radius-small)] border border-line px-1.5 text-left text-[11px] leading-5 text-ink-muted hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        className="inline-flex max-w-[112px] shrink-0 items-center gap-1 rounded-[var(--radius-small)] px-0.5 text-left text-[11px] leading-5 text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
       >
-        {title} · {agent}
+        {/* PL-11: the session's mark (shape and monogram), then its name. */}
+        <SessionMarkOf sessionId={e.sessionId} />
+        <span className="min-w-0 truncate">{title}</span>
       </button>
       {group ? (
         <button
