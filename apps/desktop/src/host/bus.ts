@@ -19,8 +19,12 @@ export interface HostEvents {
   'baseline.changed': BaselineChanged;
   /** RV-21: a search over a session's turn checkpoints started, probed a point or ended. */
   'turnSearch.changed': { sessionId: string; configId: string };
-  /** WA-13: an agent's usage report with a context window size, as it arrives (during a turn too). Host-internal. */
-  'context.usage': { sessionId: string; turnId: string | null; used: number; size: number };
+  /**
+   * WA-13: an agent's usage report, as it arrives (during a turn too). `used` and `size` are both set or both null
+   * (WA-14: a report with only a cost); `costUsd` is null when no cost in USD was sent. Published to the renderer as
+   * the throttled `session.usage` topic.
+   */
+  'context.usage': { sessionId: string; turnId: string | null; used: number | null; size: number | null; costUsd: number | null };
   /** SR-11: a session's usage limit or armed resume changed. */
   'quota.changed': { sessionId: string };
   /** CN-11: a measurement finished or a worktree action ended; the page reloads. */

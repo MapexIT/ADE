@@ -124,8 +124,9 @@ export class ContextWatch {
     return { state, fresh: true };
   }
 
-  private onUsage(u: { sessionId: string; used: number; size: number }) {
-    if (this.disposed) return;
+  private onUsage(u: { sessionId: string; used: number | null; size: number | null }) {
+    // WA-14: reports with only a cost say nothing about the context.
+    if (this.disposed || u.used === null || u.size === null) return;
     const { state } = this.stateOf(u.sessionId);
     const out = applyReport(state, { used: u.used, size: u.size }, this.deps.settings().warnAt);
     this.states.set(u.sessionId, out.state);

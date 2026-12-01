@@ -17,7 +17,7 @@ import {
   CliSession,
   Workspace,
 } from './entities.ts';
-import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, ToolKind } from './events.ts';
+import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, SessionUsage, ToolKind } from './events.ts';
 import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from './lessons.ts';
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { sharingApi, sharingMainApi, SkillName, SkillOwner } from './sharing.ts';
@@ -1199,6 +1199,8 @@ export const SessionsChanged = z.object({ workspaceId: z.string(), session: Sess
 /** Streams published by the host. */
 export const hostTopics = defineTopics({
   'session.event': SessionEvent,
+  /** WA-14: live context and cost during a turn, throttled to one a second per session. */
+  'session.usage': SessionUsage,
   'session.changed': SessionsChanged,
   'inbox.changed': z.array(NeedsYouItem),
   'workflow.run': WorkflowRunView,
