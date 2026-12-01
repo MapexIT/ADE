@@ -1,6 +1,6 @@
 import type { NewSessionEvent, SessionEvent } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
-import { activityFrom, applyActivity, applyActivityAll, emptyActivity, phaseTotals, rateBuckets } from '../src/observe.ts';
+import { activityFrom, applyActivity, applyActivityAll, emptyActivity, MAX_MARKS, MAX_SEGMENTS, phaseTotals, rateBuckets } from '../src/observe.ts';
 
 const T0 = Date.parse('2026-11-22T10:00:00.000Z');
 let seq = 0;
@@ -262,5 +262,39 @@ describe('OB-T00 applyActivityAll', () => {
     expect(before).toEqual(snapshot);
     expect(after).not.toBe(before);
     expect(applyActivityAll(before, [])).toBe(before);
+  });
+});
+
+describe('WA-15 marks', () => {
+  it('records failures, approvals, turn ends, tool calls and commands where the feed does', () => {
+    const a = activityFrom(turn);
+    const kinds = a.marks.map((m) => m.kind);
+    expect(kinds).toContain('approval');
+    expect(kinds).toContain('turn-end');
+    expect(kinds.filter((k) => k === 'tool')).toHaveLength(2);
+    expect(kinds).toContain('command');
+    expect(a.marks.find((m) => m.kind === 'failed')?.text).toBe('Command failed: npm test exited 1');
+    expect(a.marks.find((m) => m.kind === 'approval')?.text).toBe('Asked for approval: Edit src/app.ts');
+    expect(a.marks.find((m) => m.kind === 'turn-end')?.text).toBe('Turn 1 finished');
+    for (let i = 1; i < a.marks.length; i++) expect(a.marks[i]!.at).toBeGreaterThanOrEqual(a.marks[i - 1]!.at);
+  });
+
+  it('marks a loop warning', () => {
+    const loop = ev(30, { sessionId: 's1', type: 'loop.detected', turnId: 't1', pattern: 'failing-command', subject: 'npm test', count: 3, level: 'warning', detail: null });
+    expect(activityFrom([loop]).marks[0]).toMatchObject({ kind: 'loop', text: 'May be looping: The same command has failed 3 times: npm test' });
+  });
+
+  it('caps marks and segments', () => {
+    const many: SessionEvent[] = [];
+    for (let i = 0; i < MAX_MARKS + 50; i++) {
+      many.push(ev(100 + i, { sessionId: 's1', type: 'command.started', terminalId: `x${i}`, command: `cmd ${i}`, cwd: '/w' }));
+      many.push(ev(100 + i, { sessionId: 's1', type: 'command.exited', terminalId: `x${i}`, exitCode: 0, signal: null, output: '', truncated: false, killed: false }));
+      many.push(ev(100 + i, { sessionId: 's1', type: 'agent.message.chunk', messageId: `m${i}`, text: 'x' }));
+    }
+    const a = activityFrom(many);
+    expect(a.marks).toHaveLength(MAX_MARKS);
+    expect(a.marks.at(-1)!.text).toBe(`$ cmd ${MAX_MARKS + 49}`);
+    expect(a.segments.length).toBeLessThanOrEqual(MAX_SEGMENTS);
+    expect(MAX_SEGMENTS).toBe(1500);
   });
 });
