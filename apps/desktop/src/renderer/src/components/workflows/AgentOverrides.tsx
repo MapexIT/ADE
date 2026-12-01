@@ -2,6 +2,7 @@ import type { AgentId } from '@ade/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../../lib/store.ts';
 import { inputClass } from '../Modal.tsx';
+import { preferredAgentId } from '../../lib/default-agent.ts';
 
 export type Overrides = Partial<Record<AgentId, AgentId>>;
 
@@ -19,7 +20,8 @@ export function useAgentOverrides(agentsUsed: AgentId[], active: boolean) {
     if (!active) return;
     const next: Overrides = {};
     for (const id of key ? (key.split(',') as AgentId[]) : []) {
-      if (agents.find((a) => a.id === id)?.health !== 'ready' && ready[0]) next[id] = ready[0].id;
+      const instead = preferredAgentId(ready);
+      if (agents.find((a) => a.id === id)?.health !== 'ready' && instead) next[id] = instead;
     }
     setOverrides(next);
   }, [active, key, agents, ready]);

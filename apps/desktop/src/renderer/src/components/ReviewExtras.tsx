@@ -11,6 +11,7 @@ import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
 import { reloadBaseline, useBaseline } from '../lib/baseline.ts';
 import { BaselineAllButton, BaselineAutoSetting, BaselineUnderCheck, SendNewFailuresButton } from './ReviewBaseline.tsx';
+import { preferredAgentId } from '../lib/default-agent.ts';
 
 const sendPrompt = (sessionId: string, text: string, busy: boolean, origin?: 'review-comment') =>
   attempt(() => host.call(busy ? 'sessions.queue' : 'sessions.prompt', { sessionId, content: [{ type: 'text', text }], ...(origin ? { origin } : {}) }));
@@ -71,7 +72,7 @@ export function AssistantPanel({ session, onResult }: { session: Session; onResu
     });
   }, [session.id, onResult]);
   useEffect(() => {
-    setAgentId((cur) => (cur && ready.some((a) => a.id === cur) ? cur : (ready.find((a) => a.id !== session.agentId)?.id ?? ready[0]?.id ?? '')));
+    setAgentId((cur) => (cur && ready.some((a) => a.id === cur) ? cur : preferredAgentId(ready.filter((a) => a.id !== session.agentId)) || (ready[0]?.id ?? '')));
   }, [ready, session.agentId]);
 
   const run = async () => {

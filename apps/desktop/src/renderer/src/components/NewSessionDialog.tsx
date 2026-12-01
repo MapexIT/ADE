@@ -13,6 +13,7 @@ import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
 import { AgentOverrideFields, useAgentOverrides } from './workflows/AgentOverrides.tsx';
 import { SessionLessons, useSessionLessons } from './Lessons.tsx';
+import { preferredAgentId } from '../lib/default-agent.ts';
 
 const PROFILES: { id: PermissionProfile; hint: string }[] = [
   { id: 'ask', hint: 'Ask before edits and commands.' },
@@ -99,13 +100,9 @@ export function NewSessionDialog() {
   // Pick a ready agent when the list arrives; never reset the typed fields (the list refreshes in the background).
   useEffect(() => {
     if (!open) return;
-    const fallback =
-      agents.find((a) => a.health === 'ready' && a.id !== 'fake') ?? agents.find((a) => a.health === 'ready');
-    setAgentId((current) =>
-      current && agents.some((a) => a.id === current && a.health === 'ready')
-        ? current
-        : (fallback?.id ?? ''),
-    );
+    // Claude Code when it is ready (lib/default-agent.ts).
+    const fallback = preferredAgentId(agents.filter((a) => a.health === 'ready'));
+    setAgentId((current) => (current && agents.some((a) => a.id === current && a.health === 'ready') ? current : fallback));
   }, [open, agents]);
 
   const agent = agents.find((a) => a.id === agentId);
