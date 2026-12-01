@@ -397,3 +397,17 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       `apps/desktop/test/baseline-lib.test.ts` passes.
 - [ ] **RV20-T05** `e2e/baseline.spec.ts` against the production build and the development renderer (passing on
       Windows 11), and CI green on Ubuntu.
+
+## Peek (PL-09)
+
+- [x] **PL09-T01** Feature row PL-09 and the count in `docs/FEATURES.md`, the `VERIFY` answers and decisions in
+      `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **PL09-T02** `lib/peek.ts`: the reducer, targets, shortcut test, context session, title menu order, tail, changes
+      line, chip placement and pin parser. Done when `apps/desktop/test/peek-lib.test.ts` passes.
+- [x] **PL09-T03** Renderer: the panel, the chip, the top bar button, Ctrl Shift Space, Esc, the follow rule, the palette
+      entries and `data-peek-session` on the Sessions list, Pull requests, Plan, Integrate and Observe. Done when
+      `apps/desktop/test/shortcuts.test.ts` passes.
+- [x] **PL09-T04** Pin and dock (`--peek-dock`), kept per workspace across page switches and restarts.
+- [ ] **PL09-T05** `e2e/peek.spec.ts` against the production build and the development renderer (passing on Windows
+      11), and CI green on Ubuntu.
+

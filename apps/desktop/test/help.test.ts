@@ -26,6 +26,7 @@ describe('help centre content', () => {
     expect(searchFeatures(areas, 'usage limit switch').map((f) => f.id)).toEqual(['SR-11']);
     expect(searchFeatures(areas, 'tm-01').map((f) => f.id)).toEqual(['TM-01']);
     expect(searchFeatures(areas, 'baseline').map((f) => f.id)).toEqual(['RV-20']);
+    expect(searchFeatures(areas, 'peek').map((f) => f.id)).toEqual(['PL-09']);
     expect(searchFeatures(areas, '')).toHaveLength(areas.flatMap((a) => a.features).length);
   });
 
@@ -42,5 +43,6 @@ describe('help centre content', () => {
     expect(tabFor('HI-14')).toBe('scorecard');
     expect(tabFor('RV-19')).toBe('pull-requests');
     expect(tabFor('SR-11')).toBe('sessions');
+    expect(tabFor('PL-09')).toBe('sessions');
   });
 });
