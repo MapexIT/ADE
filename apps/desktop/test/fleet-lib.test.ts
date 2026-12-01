@@ -109,7 +109,7 @@ describe('group hold', () => {
 });
 
 const session = (id: string): Session =>
-  ({ id, workspaceId: 'w', agentId: 'claude-code', title: id, state: 'working', baseCommit: null, branch: null, worktreePath: null, permissionProfile: 'ask', sandboxState: 'none', containment: 'none', inPlace: false, compareGroup: null, agentSessionId: null, workItemRef: null, createdAt: new Date(T0).toISOString(), endedAt: null }) as Session;
+  ({ id, workspaceId: 'w', agentId: 'claude-code', title: id, state: 'working', baseCommit: null, branch: null, worktreePath: null, permissionProfile: 'ask', sandboxState: 'none', containment: 'none', inPlace: false, compareGroup: null, agentSessionId: null, workItemRef: null, createdAt: new Date(T0).toISOString(), endedAt: null }) as unknown as Session;
 
 function busyActivity(segments: number, end: number): Activity {
   const phases = ['thinking', 'tool', 'command', 'writing'] as const;
@@ -129,8 +129,8 @@ describe('lanes', () => {
   });
 
   it('the renderer phase colours carry the same words as the fold', async () => {
-    const { PHASE_STYLE } = await import('../src/renderer/src/components/observe/visuals.tsx');
-    for (const [phase, words] of Object.entries(PHASE_WORDS)) expect(PHASE_STYLE[phase as keyof typeof PHASE_STYLE].label).toBe(words);
+    const { PHASE_STYLE } = (await import('../src/renderer/src/components/observe/visuals' + '.tsx')) as { PHASE_STYLE: Record<string, { label: string }> };
+    for (const [phase, words] of Object.entries(PHASE_WORDS)) expect(PHASE_STYLE[phase]?.label).toBe(words);
   });
 
   it.skipIf(!process.env.ADE_BENCH)('bench: buildLane for 24 sessions with 1,500 segments each stays under 5 ms', () => {
