@@ -8,7 +8,7 @@ export const PAGES: readonly { tab: Tab; title: string; description: string; shi
   { tab: 'sessions', title: 'Sessions', description: 'Agents at work, each in its own worktree' },
   { tab: 'work-items', title: 'Work items', description: 'Shortcut stories and GitHub issues assigned to you' },
   { tab: 'workflows', title: 'Workflows', description: 'Multi-step agent workflows with gates' },
-  { tab: 'skills', title: 'Skills', description: 'Agent Skills for Codex, Claude Code and OpenCode' },
+  { tab: 'skills', title: 'Skills', description: 'Agent Skills for Codex, Claude Code, OpenCode and Gemini CLI' },
   { tab: 'terminals', title: 'Terminals', description: 'Smart and plain terminals in your worktrees' },
   { tab: 'run', title: 'Run', description: 'Run, test and build configurations' },
   { tab: 'review', title: 'Review', description: 'Review the changes of a session and land them' },

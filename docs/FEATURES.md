@@ -8,13 +8,13 @@ Linux.
 
 | ID | Feature | Phase | Acceptance criteria / description |
 | --- | --- | --- | --- |
-| ST-01 | Agent health | MVP | Detects Codex, Claude Code and OpenCode with path and version. Shows Ready, Needs sign-in or Not installed in a popover from the top bar's CLIs button (same size as the other top bar buttons). Sign-in happens in the agent's own flow. Capabilities come from `initialize`. |
+| ST-01 | Agent health | MVP | Detects Codex, Claude Code, OpenCode and Gemini CLI with path and version (a Gemini CLI older than 0.33.0, which has no `--acp`, counts as not installed and says it is too old). Shows Ready, Needs sign-in or Not installed in a popover from the top bar's CLIs button (same size as the other top bar buttons). Sign-in happens in the agent's own flow. Capabilities come from `initialize`. |
 | ST-02 | Composer | MVP | Prompt, agent, base branch and permission profile, plus the model and mode options the agent advertises. Start creates the worktree and the session. A missing agent disables Start with the reason. |
 | ST-03 | Context attachments | MVP | Files, editor selections, diff hunks and images can be attached, appear as removable chips and are sent as ACP content blocks. |
 | ST-04 | Slash commands | MVP | Typing `/` lists the commands the agent advertised. Nothing advertised means no list. |
 | ST-05 | Shared MCP servers | v1 | Define MCP servers once per workspace; every session receives them. |
 | ST-06 | Prompt library | Later | Saved prompts and task templates. |
-| ST-07 | Install a coding CLI | v1 | A CLI that is not installed has an Install button in the CLIs popover; nothing installs until it is pressed. Windows uses winget (`Anthropic.ClaudeCode`, `OpenAI.Codex`, `Anomaly.OpenCode`). Linux uses the system package manager where its official repository has the package, through pkexec so the system asks for the password: pacman on Arch and its derivatives (`openai-codex`, `opencode`), zypper on openSUSE Tumbleweed (the same names). Everything else uses `npm install --global` (`@anthropic-ai/claude-code`, `@openai/codex`, `opencode-ai`); Debian, Ubuntu and Fedora carry none of the three. The exact command is shown before it runs, the installer's output streams into the popover, and health is detected again when it ends. Without winget or npm the popover says what to install. |
+| ST-07 | Install a coding CLI | v1 | A CLI that is not installed has an Install button in the CLIs popover; nothing installs until it is pressed. Windows uses winget (`Anthropic.ClaudeCode`, `OpenAI.Codex`, `Anomaly.OpenCode`); Gemini CLI is not in winget, so it uses npm there. Linux uses the system package manager where its official repository has the package, through pkexec so the system asks for the password: pacman on Arch and its derivatives (`openai-codex`, `opencode`, `gemini-cli`), zypper on openSUSE Tumbleweed (the same names). Everything else uses `npm install --global` (`@anthropic-ai/claude-code`, `@openai/codex`, `opencode-ai`, `@google/gemini-cli`); Debian, Ubuntu and Fedora carry none of them. The exact command is shown before it runs, the installer's output streams into the popover, and health is detected again when it ends. Without winget or npm the popover says what to install. |
 
 ## Watch (WA)
 
@@ -47,7 +47,7 @@ Linux.
 | SR-07 | Hand-off | v1 | Continue in the same worktree with another agent, given the summary and diff. |
 | SR-08 | Open in the agent's terminal UI | v1 | Resume the same session in the agent's own interface where possible. |
 | SR-09 | Mid-turn steering | Later | Add input to a running turn; needs a native adapter. |
-| SR-10 | Continue a conversation from the agent's CLI | v1 | Continue from a CLI, in the Sessions list, lists the conversations Claude Code, Codex and OpenCode keep for this repository (ACP `session/list`, filtered to the repository folder; ones ADE already continued are left out), newest first. Choosing one opens New session with that agent fixed; the session gets its own worktree, the agent loads the conversation (`session/load`, its history shows in the timeline), then the user's message is sent. A conversation the agent cannot load starts fresh, and the timeline says so. |
+| SR-10 | Continue a conversation from the agent's CLI | v1 | Continue from a CLI, in the Sessions list, lists the conversations Claude Code, Codex and OpenCode keep for this repository (ACP `session/list`, filtered to the repository folder; ones ADE already continued are left out), newest first. Gemini CLI does not advertise `session/list`, so the dialog names it as not supported when it is installed. Choosing one opens New session with that agent fixed; the session gets its own worktree, the agent loads the conversation (`session/load`, its history shows in the timeline), then the user's message is sent. A conversation the agent cannot load starts fresh, and the timeline says so. |
 | SR-11 | Usage limit: wait or switch | v1 | When a turn ends because the agent reports a usage limit, a rate limit, an overloaded service or no credit left, the timeline shows a card saying so in words with the agent's own sentence and, when the text gives one, the reset time ("resets at 15:00, in 2 h 13 min"). Detection reads only the error or the short closing message the agent sent, against wording patterns kept as data, so it works for every agent; "Mark as usage limit" covers a message ADE did not recognise and "Not a limit" removes a wrong card. Resume at arms one resume for that session: the time (reset plus a margin, 2 minutes by default) and the message are shown and editable, the header shows "Resumes at 15:02" with Cancel, and at that time ADE sends the message as an ordinary prompt, also with the window closed. A resume that hits the limit again stops and asks, unless up to 3 tries were chosen. A resume whose time passed while ADE was not running is never sent by itself; the card offers Resume now. Continue with another agent lists the other installed agents with their own limit state and shows an editable brief built from stored events, with the files changed in the cut-off turn, then hands the session over in the same worktree. A limit is shown for the agent everywhere: in the CLIs popover, under the agent picker of a new session (Start stays enabled) and on other sessions stopped the same way, with one action to arm them all after a confirmation that lists them. Each stopped session is in Needs you until armed, handed over or dismissed, and one notification is sent per agent and reset window. Out of credit offers no waiting. ADE never asks a usage service and never reads agent credentials; every time shown is "according to the agent". |
 
 ## Generate (GN)
@@ -131,7 +131,7 @@ Linux.
 | --- | --- | --- | --- |
 | TM-01 | Terminal panel | MVP | PTY terminals with tabs and splits, shell choice, scrollback and search, on Windows and Linux. |
 | TM-02 | Terminal per worktree | MVP | New terminals open in the selected session's worktree; selecting a session switches the panel to its terminals. |
-| TM-03 | Agent terminal UI | MVP | Starts Codex, Claude Code or OpenCode in its own terminal interface inside a session worktree. |
+| TM-03 | Agent terminal UI | MVP | Starts Codex, Claude Code, OpenCode or Gemini CLI in its own terminal interface inside a session worktree. |
 | TM-04 | Agent command terminals | MVP | Commands an agent runs through ADE appear live in the timeline and can be opened and killed. |
 | TM-05 | Send to agent | MVP | Selected terminal output attaches to the next prompt. |
 | TM-06 | Process list | MVP | Lists processes ADE started per session and kills the whole tree when the session ends. |
@@ -230,7 +230,7 @@ Linux.
 | SK-02 | Skill library | v1 | Browse and search repository, personal and installed skills. |
 | SK-03 | Skill builder | v1 | Create a skill in a form; ADE writes the `SKILL.md` folder. |
 | SK-04 | Draft a skill with an agent | v1 | Describe it or point at a past session; an agent drafts it. |
-| SK-05 | Skills manager | v1 | Install a skill once and sync it to all three agents. |
+| SK-05 | Skills manager | v1 | Install a skill once and sync it to every agent (Claude Code, Codex, OpenCode and Gemini CLI). |
 
 Node types: agent, command, gate, loop, branch, fan-out, connector, land.
 

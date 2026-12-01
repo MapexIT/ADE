@@ -251,7 +251,7 @@ export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable
             className={cx(inputClass, 'min-h-9')}
           >
             <option value="">Any agent</option>
-            {(['claude-code', 'codex', 'opencode'] as const).map((a) => (
+            {(['claude-code', 'codex', 'opencode', 'gemini'] as const).map((a) => (
               <option key={a} value={a}>
                 {AGENT_LABELS[a]}
               </option>

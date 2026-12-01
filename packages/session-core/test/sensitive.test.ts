@@ -198,6 +198,14 @@ describe('RV-18 automation and agent configuration', () => {
     // A whole-file finding opens the diff at its first added line.
     expect(found[0]!.line).toBe(2);
   });
+
+  it("flags Gemini CLI's instruction file and settings folder", () => {
+    const found = only([file('GEMINI.md', null, 'x\n'), file('.gemini/settings.json', null, '{}\n')], 'agent-config');
+    expect(found.map((f) => [f.title, f.detail])).toEqual([
+      ['Adds GEMINI.md', 'Later sessions read this file as instructions.'],
+      ['Adds .gemini/settings.json', 'Gemini CLI reads its settings, commands, extensions and skills from here.'],
+    ]);
+  });
 });
 
 describe('RV-18 guards switched off', () => {

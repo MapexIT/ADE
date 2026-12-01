@@ -47,7 +47,7 @@ ade/
 | Table | Key columns |
 | --- | --- |
 | `workspaces` | id, root_path, name, created_at, last_opened_at |
-| `agents` | id (`codex`, `claude-code`, `opencode`), path, version, capabilities_json, detected_at |
+| `agents` | id (`codex`, `claude-code`, `opencode`, `gemini`), path, version, capabilities_json, detected_at |
 | `sessions` | id, workspace_id, agent_id, title, state, base_commit, branch, worktree_path, permission_profile, sandbox_state, agent_session_id, work_item_ref, created_at, ended_at |
 | `turns` | id, session_id, index, started_at, ended_at, stop_reason, start_checkpoint, end_checkpoint |
 | `events` | session_id, seq (unique per session), ts, type, payload_json, turn_id |
@@ -76,7 +76,7 @@ ADE's own seam (define it in `packages/acp-client`):
 
 ```ts
 interface AgentRuntime {
-  id: 'codex' | 'claude-code' | 'opencode';
+  id: 'codex' | 'claude-code' | 'opencode' | 'gemini';
   detect(): Promise<AgentInstall | null>;            // path + version, or null when missing
   start(opts: StartOptions): Promise<AgentSession>;  // spawn, initialize, authenticate if needed, session/new
 }
@@ -100,6 +100,7 @@ How each agent is started (one agent process per session, `cwd` = the session wo
 | OpenCode | `opencode acp` from the user's install | Native ACP over stdio, protocol version 1 |
 | Claude Code | the `@agentclientprotocol/claude-agent-acp` package, bundled | Built on the Claude Agent SDK. `VERIFY` its entry point and how it locates Claude Code |
 | Codex | the `@agentclientprotocol/codex-acp` package, bundled | `VERIFY` its entry point and whether it needs the Codex CLI installed |
+| Gemini CLI | `gemini --acp` from the user's install (`@google/gemini-cli` 0.33.0 or newer) | Native ACP over stdio. Older releases only know the deprecated `--experimental-acp`, so ADE reports them as too old. No `session/list` |
 
 ACP facts confirmed on 2026-11-20 (https://agentclientprotocol.com/protocol/overview.md):
 
@@ -166,7 +167,8 @@ The host sandbox (CN-07, `apps/desktop/src/host/containment.ts`) makes a session
 (bubblewrap) and, when chosen, on Windows (WSL2 plus bubblewrap), after a probe proves it; see
 `docs/DECISIONS.md` for exactly what it enforces.
 Known today: Claude Code's sandbox covers shell commands on Linux, macOS and WSL2 and does not exist on
-native Windows; OpenCode has no sandbox. `VERIFY` Codex's sandbox on Windows and Linux and how each adapter
+native Windows; OpenCode has no sandbox; Gemini CLI's own container sandbox (`--sandbox`) is not switched on or
+claimed by ADE. `VERIFY` Codex's sandbox on Windows and Linux and how each adapter
 accepts sandbox and permission-mode settings at launch.
 
 Workspace rules (AP-06) are matched by `packages/session-core/src/rule-advice.ts`, which is chain-safe: a wildcard
@@ -201,7 +203,7 @@ deleted files, renames, binary files and CRLF line endings.
   start, command start, output start, command end with exit code) and OSC 7 (working directory). The parser
   turns the byte stream into command blocks: command text, cwd, start, end, exit code, output range.
 - Plain terminal: same pty, no injection, no blocks, no status bar.
-- Agent terminal UI: a terminal that starts `codex`, `claude` or `opencode` in the session worktree.
+- Agent terminal UI: a terminal that starts `codex`, `claude`, `opencode` or `gemini` in the session worktree.
 - Agent awareness: watch the foreground process name and OSC 9 / OSC 777 notifications to mark a terminal
   as working, waiting or finished. Waiting terminals get the attention ring and join the Needs-you inbox.
 - Status bar segments: location, Git, session, process, ports, resources, usage, work item.

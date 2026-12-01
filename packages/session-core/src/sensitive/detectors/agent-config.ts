@@ -7,11 +7,12 @@ import { basename, type Detector, type RawFinding } from '../model.ts';
  */
 
 const RULES: { globs: string[]; why: string }[] = [
-  { globs: ['**/CLAUDE.md', '**/AGENTS.md', '**/CLAUDE.local.md'], why: 'Later sessions read this file as instructions.' },
+  { globs: ['**/CLAUDE.md', '**/AGENTS.md', '**/CLAUDE.local.md', '**/GEMINI.md'], why: 'Later sessions read this file as instructions.' },
   { globs: ['.claude/**'], why: 'Claude Code reads its settings, hooks, commands and skills from here.' },
   { globs: ['.codex/**'], why: 'Codex reads its configuration from here.' },
   { globs: ['.agents/**'], why: 'Agents read skills and instructions from here.' },
   { globs: ['.opencode/**', 'opencode.json'], why: 'OpenCode reads its configuration, agents and commands from here.' },
+  { globs: ['.gemini/**'], why: 'Gemini CLI reads its settings, commands, extensions and skills from here.' },
   { globs: ['.mcp.json'], why: 'Agents start the MCP servers listed here, with your permissions.' },
   { globs: ['.ade/**'], why: 'ADE reads workflows, skills, setup commands and run configurations from here.' },
   { globs: ['.vscode/tasks.json'], why: 'Editors run these tasks, some of them when the folder opens.' },

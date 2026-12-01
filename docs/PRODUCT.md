@@ -2,8 +2,8 @@
 
 ## What ADE is
 
-ADE is an agent-neutral cockpit for coding agents. The first three agents are Codex, Claude Code and
-OpenCode. The user starts sessions, watches them, steers them, approves what they ask for, reviews their
+ADE is an agent-neutral cockpit for coding agents. It supports four agents: Codex, Claude Code, OpenCode and
+Gemini CLI. The user starts sessions, watches them, steers them, approves what they ask for, reviews their
 changes and lands them. ADE adds terminals, a code runner, a workflow canvas with skills, and connectors to
 Shortcut, GitHub and GitHub Projects.
 
@@ -28,7 +28,7 @@ codebase.
 | Term | Definition |
 | --- | --- |
 | Workspace | A Git repository opened in ADE, with its setup script, run configurations, rules and connectors. |
-| Agent | An installed coding agent (Codex, Claude Code, OpenCode) with version, capabilities, sign-in state. |
+| Agent | An installed coding agent (Codex, Claude Code, OpenCode, Gemini CLI) with version, capabilities, sign-in state. |
 | Session | One conversation with one agent in one worktree. Made of turns. |
 | Turn | One user prompt and everything the agent does until it stops. |
 | Worktree | A Git worktree and branch created for a session from a recorded base commit. |

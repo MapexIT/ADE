@@ -11,6 +11,10 @@ import { git } from '@ade/git';
  * - Codex reads AGENTS.override.md, otherwise AGENTS.md, in the project and in its home (~/.codex or CODEX_HOME).
  * - OpenCode reads AGENTS.md, otherwise CLAUDE.md, in each folder, and ~/.config/opencode/AGENTS.md (otherwise
  *   ~/.claude/CLAUDE.md); nested files when it works in that folder.
+ * - Gemini CLI reads GEMINI.md (its default `context.fileName`) in the workspace and its parent folders,
+ *   ~/.gemini/GEMINI.md for every project, and nested GEMINI.md files when a tool touches that folder. It reads
+ *   AGENTS.md or CLAUDE.md only when GEMINI.md imports them (`@AGENTS.md`) or its settings list them, which ADE
+ *   does not read.
  */
 export interface InstructionInput {
   /** Repository-relative paths (forward slashes) of instruction files that exist. */
@@ -23,7 +27,7 @@ export interface InstructionInput {
   read: (path: string) => string | null;
 }
 
-const ROOT_NAMES = ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'AGENTS.override.md'];
+const ROOT_NAMES = ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', 'AGENTS.override.md', 'GEMINI.md'];
 const norm = (s: string) => s.replace(/\r\n/g, '\n').replace(/\s+$/gm, '').trim();
 
 /** Pure: the files per agent and the problems worth showing. */
@@ -35,6 +39,7 @@ export function resolveInstructions(input: InstructionInput): InstructionStatus 
   const codexOverride = join(input.codexHome, 'AGENTS.override.md');
   const codexAgents = join(input.codexHome, 'AGENTS.md');
   const opencodeHome = join(input.home, '.config', 'opencode', 'AGENTS.md');
+  const geminiHome = join(input.home, '.gemini', 'GEMINI.md');
 
   const claudeProject = ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'].filter(has);
   const claude = [
@@ -57,6 +62,11 @@ export function resolveInstructions(input: InstructionInput): InstructionStatus 
     ...(opencodeProject ? [{ path: opencodeProject, scope: 'project' as const, note: opencodeProject === 'CLAUDE.md' ? 'read because there is no AGENTS.md' : null }] : []),
     ...nestedOf(['AGENTS.md', 'CLAUDE.md']).map((path) => ({ path, scope: 'nested' as const, note: 'when it works in that folder' })),
   ];
+  const gemini = [
+    ...(user(geminiHome) ? [{ path: geminiHome, scope: 'user' as const, note: null }] : []),
+    ...(has('GEMINI.md') ? [{ path: 'GEMINI.md', scope: 'project' as const, note: null }] : []),
+    ...nestedOf(['GEMINI.md']).map((path) => ({ path, scope: 'nested' as const, note: 'when it works in that folder' })),
+  ];
 
   const problems: string[] = [];
   const claudeText = claudeProject.includes('CLAUDE.md') ? input.read('CLAUDE.md') : null;
@@ -65,7 +75,9 @@ export function resolveInstructions(input: InstructionInput): InstructionStatus 
     problems.push('CLAUDE.md and AGENTS.md differ: Claude Code reads CLAUDE.md, while Codex and OpenCode read AGENTS.md. Make them the same, or put "@AGENTS.md" in CLAUDE.md.');
   }
   if (claudeProject.length && !codexProject) problems.push('Codex reads no project instructions: there is no AGENTS.md (it does not read CLAUDE.md).');
-  if (!claudeProject.length && !has('AGENTS.md') && !has('AGENTS.override.md')) problems.push('No agent reads project instructions: there is no CLAUDE.md or AGENTS.md.');
+  const anyOther = claudeProject.length > 0 || has('AGENTS.md') || has('AGENTS.override.md');
+  if (!anyOther && !has('GEMINI.md')) problems.push('No agent reads project instructions: there is no CLAUDE.md or AGENTS.md.');
+  if (anyOther && !has('GEMINI.md')) problems.push('Gemini CLI reads no project instructions: there is no GEMINI.md. Add one that says "@AGENTS.md" (or "@CLAUDE.md").');
   if (has('AGENTS.override.md') && has('AGENTS.md')) problems.push('Codex reads AGENTS.override.md instead of AGENTS.md, but OpenCode reads AGENTS.md: they get different instructions.');
 
   return {
@@ -73,6 +85,7 @@ export function resolveInstructions(input: InstructionInput): InstructionStatus 
       { agentId: 'claude-code', files: claude },
       { agentId: 'codex', files: codex },
       { agentId: 'opencode', files: opencode },
+      { agentId: 'gemini', files: gemini },
     ],
     problems,
   };
@@ -82,12 +95,12 @@ export function resolveInstructions(input: InstructionInput): InstructionStatus 
 export async function instructionStatus(root: string): Promise<InstructionStatus> {
   const listed = (await git(['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root }).catch(() => ''))
     .split('\n')
-    .filter((f) => /(^|\/)(CLAUDE|AGENTS|AGENTS\.override)\.md$/.test(f));
+    .filter((f) => /(^|\/)(CLAUDE|AGENTS|AGENTS\.override|GEMINI)\.md$/.test(f));
   // CLAUDE.local.md is usually ignored, so the root names are checked on disk too.
   const files = [...new Set([...listed, ...ROOT_NAMES.filter((n) => existsSync(join(root, n)))])];
   const home = homedir();
   const codexHome = process.env.CODEX_HOME || join(home, '.codex');
-  const userFiles = [join(home, '.claude', 'CLAUDE.md'), join(codexHome, 'AGENTS.override.md'), join(codexHome, 'AGENTS.md'), join(home, '.config', 'opencode', 'AGENTS.md')].filter((p) => existsSync(p));
+  const userFiles = [join(home, '.claude', 'CLAUDE.md'), join(codexHome, 'AGENTS.override.md'), join(codexHome, 'AGENTS.md'), join(home, '.config', 'opencode', 'AGENTS.md'), join(home, '.gemini', 'GEMINI.md')].filter((p) => existsSync(p));
   return resolveInstructions({
     files,
     userFiles,

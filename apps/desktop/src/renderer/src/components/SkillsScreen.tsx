@@ -18,6 +18,7 @@ const SYNC_LABELS: Record<string, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
   opencode: 'OpenCode',
+  gemini: 'Gemini CLI',
 };
 
 /** Splits a SKILL.md into its description and body for editing. */
@@ -269,8 +270,8 @@ function SkillDetail({
       )}
       {own ? (
         <p className="m-0 text-[12px] text-ink-muted">
-          Syncing copies the skill into ~/.claude/skills (Claude Code) and ~/.agents/skills (Codex and
-          OpenCode), so every session of those agents can use it.
+          Syncing copies the skill into ~/.claude/skills (Claude Code) and ~/.agents/skills (Codex,
+          OpenCode and Gemini CLI), so every session of those agents can use it.
         </p>
       ) : null}
       <pre className="m-0 overflow-auto rounded-[var(--radius)] border border-line bg-surface-sunken p-3 font-mono text-[12px] whitespace-pre-wrap">
