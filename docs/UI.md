@@ -103,7 +103,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | --- | --- | --- |
 | 1 | Main workspace | Sessions list, peek panel (PL-09), timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, compaction card and Fresh start dialog (WA-13), usage limit card, resume chip and Continue with another agent dialog (SR-11), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
-| 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line under each failed check (RV-20), landing actions |
+| 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line and Find the turn under each failed check (RV-20, RV-21), landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
 | 5 | Work items and new session | Shortcut and GitHub items by state, new-session form with a preview of what is sent |
 | 6 | First-run setup | Git, shells, agents, connectors, sandbox state per agent |
@@ -212,6 +212,26 @@ Default to three visible regions at most. Everything else opens on demand and re
   beside "Send failures to the agent". The receipt card adds one line, "The agent says a failure was there before
   the session" with Check it, then "Confirmed for lint: fails on the base too" or "Not confirmed for test: passes
   on the base". No green, amber or red; no new shortcut.
+- Find the turn (RV-21) sits under each failed check in Review's Checks section, below Baseline's line: a ghost
+  button "Find the turn" with a search icon. Pressing it shows the estimate in words ("About 4 runs of pnpm test,
+  about 5 min (the last run took 1 min 20 s). The session is not touched."), the per-workspace checkbox "Run each
+  point twice", Start and Cancel. While running: the turning arc, "Finding the turn: run 2 of about 4, after turn 6"
+  (`aria-live="polite"`, one update per probe) and Cancel; "Queued: another search in this repository runs first"
+  while another search runs. The result is a strip of small squares, one per point, each with a tooltip and an
+  `aria-label` ("After turn 6: passes"): outlined is not run, white-filled passes, white with a diagonal hatch fails,
+  dotted could not run; the culprit square has a violet ring and a text label under it ("Turn 7"). The strip is
+  decoration; the grouped lines beneath carry everything: "Began in turn 7 of 12 (2 failures)", "Began in your edit
+  before turn 5", "Failed before the session", "Came and went: fails after turn 4, passes after turn 6", "Not steady:
+  two runs after turn 6 disagree", "Could not be placed: turns 3 to 4 could not run", "Could not run at turn 3: setup
+  failed (exit 1)", "and 14 more, not followed". Each line is a disclosure (`aria-expanded`, chevron turns in 150 ms)
+  listing the failures and, for a placed one, the turn card: the turn's prompt and the agent's closing message (300
+  characters each), "Files this turn changed that the failure names" or "This turn changed 6 files; none is named
+  by the failure", and Open the turn's changes, Fork from before it, Undo to before it (its own confirmation) and
+  Tell the agent, the one violet action, which fills the message box and sends nothing. A cancelled search reads
+  "Stopped with 3 points known. Continue reuses them." with Continue; a result overtaken by a new turn reads "The
+  session has moved on since. Search again". A session without checkpoints (in place, CN-08) reads "Not supported:
+  this session has no turn checkpoints." Squares fill in 150 ms and the card fades in over 160 ms; both are instant
+  under reduced motion. No new shortcut.
 - Plan task states (PL-08) are an icon plus a word: Blocked a lock, Ready a dashed circle, Queued a clock, Working a
   violet `Spinner`, Needs you a bell on the attention tint, To review an eye, Landed a check. Only the selected card
   and running cards have the violet fill. Cards are real buttons with roving focus: arrow keys, Home and End move

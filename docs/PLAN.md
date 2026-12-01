@@ -398,6 +398,19 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
 - [x] **RV20-T05** `e2e/baseline.spec.ts` against the production build and the development renderer (passing on
       Windows 11), and CI green on Ubuntu.
 
+## Find the turn (RV-21)
+
+- [x] **RV21-T01** Feature row, count, decisions. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **RV21-T02** Contracts (`packages/contracts/src/turn-search.ts`, the `turnsearch.probed` and
+      `turnsearch.finished` events), projection cases and `packages/session-core/src/turn-search.ts`. Done when
+      `packages/session-core/test/turn-search.test.ts` passes.
+- [x] **RV21-T03** `TurnSearchService`: points, probes in the temporary worktree, reuse, cancel, recover. Done when
+      `apps/desktop/test/turn-search.test.ts` passes.
+- [x] **RV21-T04** The panel in Review, the turn card and the four actions. Done when
+      `apps/desktop/test/turn-search-lib.test.ts` passes.
+- [x] **RV21-T05** `e2e/find-the-turn.spec.ts` on the production build and the development renderer (passing on
+      Windows 11), CI green on Windows and Ubuntu.
+
 ## Peek (PL-09)
 
 - [x] **PL09-T01** Feature row PL-09 and the count in `docs/FEATURES.md`, the `VERIFY` answers and decisions in

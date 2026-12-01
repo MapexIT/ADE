@@ -132,7 +132,8 @@ Event mapping (ADE event types in `packages/contracts`): `user.message`, `turn.s
 `receipt.acknowledged` (RV-16, recorded by the host's receipt service), `sensitive.seen` (RV-18, the ids of
 sensitive-change findings the user marked as seen; findings themselves are computed on demand and never stored),
 `baseline.checked` (RV-20, one run of a check at the session's base commit: status, exit code, run id and up to 200
-recognised problems),
+recognised problems), `turnsearch.probed` and `turnsearch.finished` (RV-21, one run of a check at one turn
+checkpoint in Find the turn's temporary worktree, and a finished search's placements),
 and `context.measured`, `context.compacted`, `context.compaction_dismissed`, `context.warned` and
 `context.fresh_start` (WA-13, recorded by the host's context watch and the session service), and `quota.reached`, `quota.resume_armed`, `quota.resume_cancelled` and `quota.resumed`
 (SR-11, recorded by the host's quota watch). Persist every event except raw chunks, which are coalesced into the completed
@@ -368,6 +369,32 @@ fingerprint; added files always new; cut output lists nothing as fixed), `findPr
 and to the baseline (for the per-workspace "Check the base whenever a check fails" setting, key
 `baseline.<workspaceId>`). Requests: `baseline.get`, `baseline.run`, `baseline.cancel`, `baseline.rerunHere`,
 `baseline.prompt`, `baseline.settings.get`, `baseline.settings.set`; topic `baseline.changed`.
+
+## Find the turn (RV-21)
+
+`apps/desktop/src/host/turn-search.ts` (`TurnSearchService`) runs one check on a session's turn checkpoints. Points
+come from the `turns` table: the base commit, then per turn with an end checkpoint "Your edit before turn N" (when the
+start checkpoint's tree differs from the point before) and "After turn N"; points with the same tree as the one before
+are merged (`turnPoints` in `packages/session-core/src/turn-search.ts`; trees are read once with
+`git cat-file --batch-check`). The newest point uses the session's own last run of the check when it started after the
+newest checkpoint and a snapshot of the worktree (objects only, no ref or index) has the same tree; otherwise it is
+probed. Then `nextTurnProbe` picks the median of the widest open range among the failures not placed yet (ties go to
+the earlier point), so one run serves every failure. Failures are the newest run's SM-18 problems keyed by
+fingerprint (never the line), at most 20, or the exit code when nothing is recognised. Each probe checks the point
+out in one detached worktree per workspace under `<userData>/turn-search-tmp/<id>` (`git checkout --detach --force`
+and `git clean -fd`, so installed packages stay), runs the CN-02 copy list and setup on the search's first probe and
+again when the files changed since the previous probe include a dependency manifest or lock file (RV-18's lists),
+runs the check with the session's sandbox wrapper and the 15 minute limit, and records a `turnsearch.probed` event.
+Setup failures, a missing command or folder and timeouts are "could not run"; the search treats that point as
+unknown. A finished search records `turnsearch.finished` with its placements and the newest commit (`headCommit`); a
+newer checkpoint makes it stale. Probes are reused by commit and command key (Baseline's key) across searches and
+sessions; the base point reuses Baseline's `baseline.checked`. One search per workspace at a time (a queue). The copy
+is kept for 30 minutes after its last use, removed at once after a cancel or a failure, removed by `dispose` and
+cleared by `recover`. The session's worktree, branch and checkpoint refs are only read. Settings key
+`turnSearch.<workspaceId>` ("Run each point twice"). Requests: `turnSearch.get`, `turnSearch.estimate`,
+`turnSearch.start`, `turnSearch.cancel`, `turnSearch.card`, `turnSearch.prompt`, `turnSearch.settings.get`,
+`turnSearch.settings.set`; topic `turnSearch.changed`. Renderer: `components/ReviewTurnSearch.tsx` under each failed
+check in `ChecksPanel`, `lib/turn-search.ts` and `lib/turn-search-model.ts`.
 ## 13. Plans (PL-08)
 
 A plan is a YAML file in the checkout's `.ade/plans/`, validated by the zod schema `PlanFile` in
