@@ -61,6 +61,7 @@ in `MotionConfig reducedMotion="user"`, and the CSS tokens drop to 0 ms under `p
 | Indicators | `Tabs` has one underline that slides to the selected tab; the top bar's selected page pill slides with `layoutId` |
 | Press | `Button` scales to 0.97 while pressed (not under reduced motion); cards ease their border and background on hover |
 | Loading | `Spinner` in busy buttons, `Waiting` for loading lines, `Skeleton` (still, fades in after 150 ms) where a pane would otherwise flash empty |
+| Live progress (GN-03, WF-19) | The step at work: `ade-live-edge` (a turning violet edge) on a trajectory node, `ade-step-running` (a breathing glow) on a canvas step, `ade-strip-now` on its strip button, and a flowing connection into it (`ade-flow` in the trajectory, `ade-edge-live` on the canvas). A node that arrives while its graph is on screen grows in (`ade-node-in`, scale 0.92 and fade, 160 ms); a new connection fades in (`ade-edge-in`). State changes ease border, background and opacity in 160 ms. The canvas pans to the step at work in 200 ms. Under reduced motion none of it moves: the live connection is solid and thicker, and the words (Now, Running, Waiting for you) carry the state |
 
 Never animate each streaming token, never animate a property that moves other content (use transform and opacity),
 and do not add other loading animations.
@@ -170,6 +171,22 @@ Default to three visible regions at most. Everything else opens on demand and re
   Needs you. The CLIs popover says "Usage limit reported · resets 15:00 (according to the agent)" under the agent; the
   New session dialog and the composer say "Claude Code reported a usage limit 20 minutes ago (resets 15:00)." under the
   agent picker, and Start stays enabled. Error notices offer "Mark as usage limit…". No new shortcut.
+- Reasoning trajectory (GN-03): inside the reasoning card, a progress line (semibold while live, a polite live region:
+  "Call 4 of 9 · Evaluating: Thought 1, Thought 2", then "Finished · 9 agent calls · chose Refine (8/10)") with the
+  oldest active step's clock beside it, then the graph on `--bg`: nodes 150 x 62 px in columns 36 px apart, each with
+  its kind (Thought, Merge, Refine, Final answer), its label and its state as an icon plus words: Now or Evaluating (violet
+  `Spinner`, accent tint, turning edge, clock), Done or the score (muted check), Chosen (badge check, soft violet ring),
+  Pruned (scissors, dashed border, 50% opacity), Failed (white cross, bold), Stopped (ban sign, dashed). Connections on
+  the chosen path are soft violet and 2 px; others are hairlines. A finished run adds Replay (or Pause), Previous
+  moment, Next moment, a Moment slider and Show the result; the line then starts "Replay, moment 3 of 10". The graph
+  scrolls sideways inside the card when it is wide. No new shortcut.
+- Run position (WF-19): a strip above the run canvas with the line ("Step 3 of 7: Review · 1 m 12 s", a polite live region
+  without the clock) and Follow (`aria-pressed`, "Following" while on), then one button per counted step in reading
+  order: an icon, its number, title and state (Running a violet `Spinner`, Done a check, Approved, Failed and Rejected a
+  white cross in bold on the danger tint, Waiting for you a hand on the attention tint, Skipped a ban sign, Not started a
+  dashed circle, Not reached a circle), with "Attempt 2" when it ran again. On the canvas the running step shows
+  "Running · Attempt 2 · 1 m 12 s", travelled connections are 2 px and untravelled ones 55% opacity. A run elsewhere is
+  one soft violet line (runs list, Observe team, the session preview) or a tooltip line (agent pulse). No new shortcut.
 - Empty states say what the area is for and offer the one obvious next action.
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.
