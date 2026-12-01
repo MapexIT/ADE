@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { agentLabel } from '../lib/format.ts';
 import { shortcut } from '../lib/shortcuts.ts';
+import { peekTarget } from '../lib/peek.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { useTerminals } from '../lib/terminals.ts';
@@ -184,6 +185,7 @@ export function SessionsList() {
                   <li key={s.id} className="relative">
                     <button
                       type="button"
+                      {...peekTarget(s.id)}
                       onClick={() => select(s.id)}
                       aria-current={isSel ? 'true' : undefined}
                       className={cx(

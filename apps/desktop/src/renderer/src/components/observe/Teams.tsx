@@ -4,6 +4,7 @@ import { loopTitle, motionFor, type Team, type TeamAgent, type TeamKind } from '
 import type { CSSProperties } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel } from '../../lib/format.ts';
+import { peekTarget } from '../../lib/peek.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { useTeams } from '../../lib/teams.ts';
 
@@ -57,7 +58,7 @@ function AgentLine({ a }: { a: TeamAgent }) {
   const selectSession = useStore((s) => s.selectSession);
   const set = useStore((s) => s.set);
   return (
-    <li className="flex min-h-7 items-center gap-2 text-[12px]">
+    <li className="flex min-h-7 items-center gap-2 text-[12px]" {...peekTarget(a.sessionId)}>
       <span className="relative inline-flex h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
         <span className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out" style={{ width: `${Math.round(a.intensity * 100)}%` }} />
       </span>

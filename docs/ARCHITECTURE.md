@@ -454,3 +454,16 @@ else leaves the machine.
   Check now and every 3 minutes while visible and focused.
 - **End-to-end**: when `ADE_FAKE_GH_ENTRY` is set, `host/index.ts` runs that script with Electron's Node in place of
   `gh` (`apps/desktop/e2e/fixtures/fake-gh.mjs`, which keeps its state in a JSON file the test edits).
+
+## 15. Peek (PL-09)
+
+Renderer only: no IPC method, event, migration or host code. Any element that stands for a session carries
+`data-peek-session="<id>"` (spread with `peekTarget(id)` from `lib/peek.ts`), and one component,
+`components/peek/PeekRoot.tsx`, mounted once in `App.tsx`, owns the window listeners (Ctrl Shift Space and Esc in the
+capture phase, `focusin` for the follow rule and the chip, `pointerover` for the chip). The panel reads `sessions`,
+`views`, `activity` and `inbox` from the main store and Catch up's items, and writes only through existing methods
+(`sessions.answerPermission` inside the shared approval card, `sessions.prompt`, `sessions.queue`, `sessions.cancel`,
+`catchUp.seen`); it fetches `sessions.changes` (`turnIndex: null`) on open and after each `turn.ended`. Its own state is
+a small Zustand store driven by the pure `peekReducer`; the pinned session is kept per workspace in `localStorage`
+(`ade.peek.pinned.<workspaceId>`, read through `parsePinned`). The first peek of a session in an app run calls
+`loadSession`. Docking sets `--peek-dock` on the root element; App's content container reads it as a right margin.
