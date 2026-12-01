@@ -264,6 +264,27 @@ export class EventStore {
     return this.db.all<{ session_id: string }>('SELECT DISTINCT session_id FROM events WHERE type = ?', type).map((r) => String(r.session_id));
   }
 
+  /** WA-16: the newest `limit` events of a session, oldest first (the primary key serves it). */
+  tail(sessionId: string, limit: number): SessionEvent[] {
+    if (limit <= 0) return [];
+    return this.db
+      .all<{ payload_json: string }>('SELECT payload_json FROM events WHERE session_id = ? ORDER BY seq DESC LIMIT ?', sessionId, limit)
+      .map((r) => JSON.parse(r.payload_json) as SessionEvent)
+      .reverse();
+  }
+
+  /** WA-16: a workspace's sessions that have events, by the time of their newest event, newest first. */
+  latestSessions(workspaceId: string, limit: number): { sessionId: string; lastTs: string }[] {
+    return this.db
+      .all<{ id: string; ts: string | null }>(
+        `SELECT s.id, (SELECT e.ts FROM events e WHERE e.session_id = s.id ORDER BY e.seq DESC LIMIT 1) AS ts
+         FROM sessions s WHERE s.workspace_id = ? AND ts IS NOT NULL ORDER BY ts DESC LIMIT ?`,
+        workspaceId,
+        limit,
+      )
+      .map((r) => ({ sessionId: String(r.id), lastTs: String(r.ts) }));
+  }
+
   lastSeq(sessionId: string): number {
     return this.db.get<{ n: number | null }>('SELECT MAX(seq) AS n FROM events WHERE session_id = ?', sessionId)?.n ?? -1;
   }

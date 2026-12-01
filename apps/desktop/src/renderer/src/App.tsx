@@ -46,6 +46,7 @@ import { runTerminalShortcut, terminalShortcut } from './lib/terminal-shortcuts.
 import { pageForKey, pageForShiftKey } from './lib/pages.ts';
 import { TooltipProvider } from './components/Tooltip.tsx';
 import { useStore } from './lib/store.ts';
+import { streamIntake } from './lib/stream.ts';
 import { onBlockFinished, wireTerminals } from './lib/terminals.ts';
 import { wireRuns } from './lib/runs.ts';
 import { wireWatch } from './lib/watch.ts';
@@ -102,6 +103,8 @@ function useWiring() {
         useStore.getState().selectSession(sessionId);
         useStore.getState().setTab('sessions');
       }),
+      // WA-16: the activity stream folds live events into its own store (lib/stream.ts).
+      host.on('session.event', streamIntake),
     ];
     if (host.connected) void s.init();
     return () => offs.forEach((off) => off());

@@ -436,4 +436,35 @@ To be filled by the WA-15 branch.
 
 ## Activity stream (WA-16)
 
-To be filled by the WA-16 branch.
+The Stream column (`observe/ActivityStream.tsx`, 380 px, hosted by `ObserveScreen`) holds one list of what every
+agent of the workspace did, oldest at the top, newest at the bottom.
+
+- **Header.** "Stream" (13 px semibold) and the count on the right: "42 of 380 lines", or "380 lines" with no filter
+  (reads and searches count only while shown). Under it a group labelled "Show" of six toggle chips (real buttons
+  with `aria-pressed`): All, Edits, Commands, Failures, Needs you, Messages. Then a "Sessions: all" menu button (a
+  Radix dropdown of checkbox items, "All sessions" first, each session by its PL-11 name with its agent), a search
+  box labelled "Filter text" (debounced 150 ms), and the "Reads and searches" switch (`role="switch"`) with "Shown"
+  or "Hidden" written beside it. The chip, sessions and switch are kept per workspace
+  (`ade.observe.streamFilter.<workspaceId>`); the text is not.
+- **Lines.** A `role="list"` labelled "What every agent did", virtualised with fixed 28 px rows (`listitem` with
+  `aria-setsize` and `aria-posinset`). Each row: the time `HH:MM:SS` (local, tabular, muted), the session chip (a
+  button that opens Peek, `peekTarget(sessionId)`, accessible name "Peek at {name}, {agent}": the PL-11 mark, then
+  the name, truncated), a disclosure chevron for a collapsed group ("Show the 6 lines" / "Hide the 6 lines",
+  `aria-expanded`), then one button with the kind icon and the text that opens the session at the item. The full
+  text is in the button's `title`. An expanded group lists its lines as indented rows under it.
+- **States in words, three colours.** Failed lines use white text at full strength with the `CircleAlert` icon and
+  the word in the text ("failed", "exited 1", "stopped with an error"); there is no red. Lines that need the user
+  carry the "Needs you" treatment (a 2 px `border-attention-line` on the left, a faint attention tint, attention
+  text) and the words "Needs you". Other lines are muted.
+- **Following and pausing.** The list follows the newest line. Scrolled up more than 80 px it holds still (it is not
+  re-rendered for new lines) and a button floats at the bottom: "12 new lines · Resume" (counted at most every
+  second), or "Resume following" when nothing new passes the filter. Pressing it, or scrolling back to the bottom,
+  follows again.
+- **Screen readers.** The list is not a live region. One polite, atomic, visually hidden region speaks at most every
+  5 s: while paused, "12 new lines"; while following, only the newest line that needs the user
+  ("Fix login: Asks: Run npm test · Needs you").
+- **Empty and loading.** "Loading what the agents did…" while the backfill loads; "Nothing has happened yet" with no
+  lines; "No lines match" when filters hide everything; "Could not load earlier activity: …" as an alert if the
+  backfill fails (live lines still arrive). When the ring dropped older lines: "Earlier activity is in each session."
+- **Motion.** A new row uses `ade-item-in` once, only while following and only for lines newer than the last render
+  (never for the backfill). The resume button fades with `transition.fast`. Under reduced motion both are instant.
