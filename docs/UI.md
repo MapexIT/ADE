@@ -176,7 +176,7 @@ Default to three visible regions at most. Everything else opens on demand and re
   oldest active step's clock beside it, then the graph on `--bg`: nodes 150 x 62 px in columns 36 px apart, each with
   its kind (Thought, Merge, Refine, Final answer), its label and its state as an icon plus words: Now or Evaluating (violet
   `Spinner`, accent tint, turning edge, clock), Done or the score (muted check), Chosen (badge check, soft violet ring),
-  Pruned (scissors, dashed border, 50% opacity), Failed (white cross, bold), Stopped (ban sign, dashed). Connections on
+  Pruned (scissors, dashed border, no fill, the label muted; dimmed by colour so the words keep 4.5:1), Failed (white cross, bold), Stopped (ban sign, dashed). Connections on
   the chosen path are soft violet and 2 px; others are hairlines. A finished run adds Replay (or Pause), Previous
   moment, Next moment, a Moment slider and Show the result; the line then starts "Replay, moment 3 of 10". The graph
   scrolls sideways inside the card when it is wide. No new shortcut.

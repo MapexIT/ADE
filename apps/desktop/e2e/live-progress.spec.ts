@@ -15,6 +15,8 @@ test('GN-03: a Graph of Thought run shows where it is live, then stays as a reco
   await stubDirectoryPicker(app, repo);
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+  // Screenshots need room for the whole card above the composer.
+  if (process.env.ADE_SHOTS) await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1500, 1400));
 
   // Every reasoning call runs the script, so each takes about 2 s: long enough to see each phase.
   await page.keyboard.press('Control+n');
@@ -35,12 +37,18 @@ test('GN-03: a Graph of Thought run shows where it is live, then stays as a reco
   await expect(now).toBeVisible();
   await expect(now).toHaveAttribute('aria-label', /: (Now|Evaluating)$/);
   await expect(graph.getByRole('listitem')).toHaveCount(3);
-  if (shot('reasoning-live')) await card.screenshot({ path: shot('reasoning-live')! });
+  if (shot('reasoning-live')) {
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: shot('reasoning-live')! });
+  }
 
   // Scores settle on the thoughts; then the merge starts and the left-out thought is pruned while the run goes on.
   await expect(line).toHaveText(/^Call \d of 9 · Merging: Merge the best thoughts/, { timeout: 30_000 });
   await expect(graph.getByRole('listitem', { name: 'Thought 3: Pruned · 5/10' })).toBeVisible();
-  if (shot('reasoning-merging')) await card.screenshot({ path: shot('reasoning-merging')! });
+  if (shot('reasoning-merging')) {
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: shot('reasoning-merging')! });
+  }
 
   // Finished: the line says what it chose, the chosen node says so, nothing is current, and Replay appears.
   await expect(card.getByText('Sent to the agent')).toBeVisible({ timeout: 40_000 });
@@ -48,7 +56,10 @@ test('GN-03: a Graph of Thought run shows where it is live, then stays as a reco
   await expect(graph.locator('li[data-state="chosen"]')).toHaveCount(1);
   await expect(graph.locator('li[aria-current="step"]')).toHaveCount(0);
   await expect(card.getByText('9/9 agent calls · read-only')).toBeVisible();
-  if (shot('reasoning-finished')) await card.screenshot({ path: shot('reasoning-finished')! });
+  if (shot('reasoning-finished')) {
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: shot('reasoning-finished')! });
+  }
 
   // Replay and step through the recorded moments.
   const replay = card.getByRole('group', { name: 'Replay the reasoning' });
@@ -113,6 +124,12 @@ test('WF-19: a workflow run shows the step it is at, live on the strip and the c
   await expect(line).toHaveText('Step 2 of 4: Approve · Waiting for you', { timeout: 30_000 });
   await expect(steps.getByRole('button', { name: 'Step 1 of 4: Plan, Done' })).toBeVisible();
   await expect(page.locator('.react-flow__edge.ade-edge-live')).toHaveCount(1);
+  // Reduced motion: the live connection stops flowing and is solid; the words still say where the run is.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.react-flow__edge.ade-edge-live .react-flow__edge-path')).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('.react-flow__edge.ade-edge-live .react-flow__edge-path')).toHaveCSS('stroke-dasharray', 'none');
+  await expect(line).toHaveText('Step 2 of 4: Approve · Waiting for you');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('complementary', { name: 'Run details' }).getByRole('button', { name: 'Approve and continue' }).click();
 
   // Step 3 runs after the approved gate; Follow can be turned off and on.

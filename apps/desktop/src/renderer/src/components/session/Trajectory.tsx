@@ -36,7 +36,8 @@ const STATE_CLASSES: Record<TrajectoryState, string> = {
   running: 'ade-live-edge border-accent bg-accent-tint',
   done: 'border-line-strong bg-surface-raised',
   failed: 'border-danger-line bg-danger-tint',
-  pruned: 'border-dashed border-line bg-surface opacity-50',
+  // Dimmed by colour, not opacity, so its words keep 4.5:1 contrast.
+  pruned: 'border-dashed border-line bg-transparent',
   chosen: 'border-accent-soft bg-accent-tint ring-1 ring-accent-soft',
   stopped: 'border-dashed border-line-strong bg-surface',
 };
@@ -108,7 +109,7 @@ function GraphNode({ node, now, after }: { node: TrajectoryNode; now: number; af
       <span className="flex items-center gap-1 text-[10px] leading-4 font-semibold tracking-[0.06em] text-ink-muted uppercase" aria-hidden="true">
         {PHASE_WORDS[node.phase] ?? node.phase}
       </span>
-      <span className={cx('truncate text-[12px] leading-4 font-semibold', node.state === 'failed' ? 'text-danger' : 'text-ink')} title={node.label} aria-hidden="true">
+      <span className={cx('truncate text-[12px] leading-4 font-semibold', node.state === 'failed' ? 'text-danger' : node.state === 'pruned' ? 'text-ink-muted' : 'text-ink')} title={node.label} aria-hidden="true">
         {node.label}
       </span>
       <span className={cx('flex items-center gap-1 text-[11px] leading-4', node.state === 'running' || node.state === 'chosen' ? 'text-accent-soft' : 'text-ink-muted', node.state === 'failed' && 'font-semibold text-danger')} aria-hidden="true">
