@@ -14,6 +14,7 @@ import { Field, inputClass, Modal } from './Modal.tsx';
 import { AgentOverrideFields, useAgentOverrides } from './workflows/AgentOverrides.tsx';
 import { SessionLessons, useSessionLessons } from './Lessons.tsx';
 import { preferredAgentId } from '../lib/default-agent.ts';
+import { BULK_LIMIT, parseTaskList } from '@ade/session-core';
 
 const PROFILES: { id: PermissionProfile; hint: string }[] = [
   { id: 'ask', hint: 'Ask before edits and commands.' },
@@ -50,7 +51,10 @@ export function NewSessionDialog() {
   const [inPlaceAllowed, setInPlaceAllowed] = useState(false);
   const [inPlace, setInPlace] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<'agent' | 'workflow' | 'compare'>('agent');
+  const [mode, setMode] = useState<'agent' | 'workflow' | 'compare' | 'tasks'>('agent');
+  /** CO-15: "Many tasks": one task per line, each its own session. */
+  const [tasksText, setTasksText] = useState('');
+  const tasks = useMemo(() => parseTaskList(tasksText), [tasksText]);
   const [compareIds, setCompareIds] = useState<AgentId[]>([]);
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   const [workflowId, setWorkflowId] = useState('');
@@ -68,6 +72,7 @@ export function NewSessionDialog() {
     setTitle(prefill?.title ?? item?.title ?? '');
     setBaseRef(prefill?.baseRef ?? 'HEAD');
     setCompareIds([]);
+    setTasksText('');
     setProfile('ask');
     setBringChanges(false);
     setInPlace(false);
@@ -237,11 +242,23 @@ export function NewSessionDialog() {
           ? 'One conversation with one agent, in its own worktree and branch.'
           : mode === 'compare'
             ? 'The same prompt to two or three agents, each in its own worktree, compared side by side.'
+            : mode === 'tasks'
+            ? 'Paste a list: each line starts its own session, in its own worktree and branch. You review everything before anything starts.'
             : 'A workflow chains agent sessions with checks and gates. Nothing lands until you approve a gate.'
       }
       wide
       footer={
-        mode === 'compare' ? (
+        mode === 'tasks' ? (
+          <>
+            <span className="mr-auto self-center text-ink-muted">
+              {tasks.length === 0 ? 'Write one task per line.' : tasks.length > BULK_LIMIT ? `At most ${BULK_LIMIT} tasks at once.` : 'Next: agent or workflow, prompt template and a preview.'}
+            </span>
+            <Button onClick={() => set({ newSession: null })}>Cancel</Button>
+            <Button icon={<Play className="size-4" aria-hidden="true" />} variant="primary" disabled={tasks.length === 0} onClick={() => set({ newSession: null, bulkStart: { tasks } })}>
+              Continue with {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}…
+            </Button>
+          </>
+        ) : mode === 'compare' ? (
           <>
             {compareDisabledReason ? <span className="mr-auto self-center text-ink-muted">{compareDisabledReason}</span> : null}
             <Button onClick={() => set({ newSession: null })}>Cancel</Button>
@@ -281,9 +298,15 @@ export function NewSessionDialog() {
             { value: 'agent', label: 'One agent' },
             { value: 'compare', label: 'Compare agents' },
             { value: 'workflow', label: 'A workflow' },
+            { value: 'tasks', label: 'Many tasks' },
           ]}
         />
       </div>
+      {mode === 'tasks' ? (
+        <Field label="Tasks, one per line" htmlFor="ns-tasks" hint={`${tasks.length} ${tasks.length === 1 ? 'line' : 'lines'} · blank lines are ignored. Each line becomes its own session with a branch named from the line.`}>
+          <textarea id="ns-tasks" rows={9} value={tasksText} onChange={(e) => setTasksText(e.target.value)} className={cx(inputClass, 'py-2.5 font-mono')} autoFocus />
+        </Field>
+      ) : (
       <div className="grid gap-4 md:grid-cols-[1fr_280px]">
         <div className="flex flex-col gap-4">
           <Field
@@ -506,6 +529,7 @@ export function NewSessionDialog() {
           </div>
         )}
       </div>
+      )}
     </Modal>
   );
 }

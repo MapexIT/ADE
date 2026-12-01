@@ -34,6 +34,17 @@ function followRuns() {
   });
 }
 
+/** The open workspace's workflow runs, kept live (CO-15 bulk progress reads each run's step from here). */
+export function useWorkflowRuns(): Record<string, WorkflowRunView> {
+  const workspaceId = useStore((s) => s.workspaceId);
+  const runs = useRuns((r) => r.runs);
+  useEffect(() => {
+    followRuns();
+    if (workspaceId) void useRuns.getState().load(workspaceId);
+  }, [workspaceId]);
+  return runs;
+}
+
 /** Re-renders on an interval so intensities fade between events. */
 export function useTick(ms: number) {
   const [now, setNow] = useState(() => Date.now());

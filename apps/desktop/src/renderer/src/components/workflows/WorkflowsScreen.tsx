@@ -1,7 +1,7 @@
 import { ClearHistoryButton, DeleteEntryButton } from '../ClearHistoryButton.tsx';
 
 const FINISHED = new Set(['succeeded', 'failed', 'cancelled']);
-import { Copy, FilePlus2, Play, Plus, Save, Undo2, Workflow } from 'lucide-react';
+import { Copy, FilePlus2, ListChecks, Play, Plus, Save, Undo2, Workflow } from 'lucide-react';
 import { Background, Controls, ReactFlow, type ReactFlowInstance } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Badge, Button, cx, EmptyState, PageHeader, palette, SectionLabel } from '@ade/ui';
@@ -263,6 +263,17 @@ export function WorkflowsScreen() {
               Save
             </Button>
           </>
+        ) : null}
+        {summary ? (
+          <Button
+            icon={<ListChecks className="size-4" aria-hidden="true" />}
+            size="dense"
+            disabled={errors.length > 0 || dirty}
+            title={dirty ? 'Save before running' : undefined}
+            onClick={() => setStore({ bulkStart: { workflowId: summary.id } })}
+          >
+            Run for many items…
+          </Button>
         ) : null}
         {summary ? (
           <Button

@@ -20,6 +20,7 @@ import {
   Toasts,
 } from './components/Dialogs.tsx';
 import { NewSessionDialog } from './components/NewSessionDialog.tsx';
+import { BulkStartDialog } from './components/BulkStart.tsx';
 import { ContinueCliDialog } from './components/ContinueCliDialog.tsx';
 import { CompareDialog, HandOffDialog } from './components/ParallelDialogs.tsx';
 import { FreshStartDialog } from './components/session/FreshStartDialog.tsx';
@@ -187,6 +188,7 @@ export function App() {
         ) : null}
       </div>
       <NewSessionDialog />
+      <BulkStartDialog />
       <ContinueCliDialog />
       <CompareDialog />
       <SessionSearchDialog />

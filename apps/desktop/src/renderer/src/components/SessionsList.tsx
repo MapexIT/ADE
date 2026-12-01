@@ -17,6 +17,9 @@ import { Tooltip } from './Tooltip.tsx';
 import { useTerminals } from '../lib/terminals.ts';
 import { useNearlyFull } from '../lib/context.ts';
 import { useArmedResumes, useNow } from '../lib/quota.ts';
+import { BulkRunCards, useBulkProgress } from './BulkStart.tsx';
+import { useBulk } from '../lib/bulk.ts';
+import type { BulkRun } from '@ade/contracts';
 
 const GROUPS: { id: SessionGroup; label: string }[] = [
   { id: 'needs-you', label: 'Needs you' },
@@ -72,9 +75,15 @@ export function SessionsList() {
     return hits.length ? [...new Set(hits.flatMap((o) => o.files))] : null;
   };
 
+  // CO-15: "Only these sessions" on a bulk start card narrows the list to that run's sessions.
+  const bulkFilter = useStore((s) => s.bulkFilter);
+  const filterRun = useBulk((b) => (bulkFilter ? (b.runs[bulkFilter] ?? null) : null));
+  const [onlyIds, setOnlyIds] = useState<Set<string> | null>(null);
+
   const grouped = useMemo(() => {
     const out: Record<SessionGroup, Session[]> = { 'needs-you': [], working: [], ready: [], done: [] };
     for (const s of Object.values(sessions).sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+      if (onlyIds && !onlyIds.has(s.id)) continue;
       const terminalWaiting = waitingTerminals.some((t) => t.sessionId === s.id);
       // SR-11: a session stopped on a usage limit needs the user until a resume is armed; with one armed it waits
       // under Working, not Ready for review.
@@ -83,7 +92,7 @@ export function SessionsList() {
       out[(terminalWaiting || stopped) && groupOf(s.state) !== 'done' ? 'needs-you' : waiting ? 'working' : groupOf(s.state)].push(s);
     }
     return out;
-  }, [sessions, waitingTerminals, inbox, armed]);
+  }, [sessions, waitingTerminals, inbox, armed, onlyIds]);
 
   const detail = (s: Session) => {
     // WA-10: a loop warning is shown only when nothing else needs the user; the session stays under Working.
@@ -143,6 +152,16 @@ export function SessionsList() {
       >
         Continue from a CLI
       </Button>
+      <BulkRunCards />
+      {filterRun ? <BulkFilterIds run={filterRun} onIds={setOnlyIds} /> : null}
+      {bulkFilter && onlyIds ? (
+        <p className="m-0 flex flex-wrap items-center gap-2 text-[12px] text-ink-muted" role="status">
+          Showing the {onlyIds.size} session(s) of one bulk start.
+          <Button size="dense" variant="ghost" onClick={() => (set({ bulkFilter: null }), setOnlyIds(null))}>
+            Show all
+          </Button>
+        </p>
+      ) : null}
       {/* PL-07: shown whenever there are sessions to catch up on later, with or without news. */}
       {Object.keys(sessions).length ? <CatchUpButton /> : null}
       {Object.keys(sessions).length === 0 ? (
@@ -240,4 +259,15 @@ export function SessionsList() {
       })}
     </motion.aside>
   );
+}
+
+/** CO-15: reports the session ids of the filtered bulk run (its sessions, or its workflow runs' step sessions). */
+function BulkFilterIds({ run, onIds }: { run: BulkRun; onIds: (ids: Set<string> | null) => void }) {
+  const progress = useBulkProgress(run);
+  const key = progress.flatMap((p) => p.sessionIds).join(',');
+  useEffect(() => {
+    onIds(new Set(key ? key.split(',') : []));
+    return () => onIds(null);
+  }, [key, onIds]);
+  return null;
 }
