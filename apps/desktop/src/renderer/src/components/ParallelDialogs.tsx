@@ -7,6 +7,7 @@ import { host } from '../lib/bridge.ts';
 import { agentLabel } from '../lib/format.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { preferredAgentId } from '../lib/default-agent.ts';
 
 /**
  * PL-03: the sessions of one compare run side by side: state, changed files with line counts and the last
@@ -104,7 +105,7 @@ export function HandOffDialog() {
   useEffect(() => {
     if (!sessionId) return;
     setNote('');
-    setAgentId(choices[0]?.id ?? '');
+    setAgentId(preferredAgentId(choices));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 

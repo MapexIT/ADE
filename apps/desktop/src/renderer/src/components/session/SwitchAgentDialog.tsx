@@ -8,6 +8,7 @@ import { agentLabel } from '../../lib/format.ts';
 import { fromLocalInput, toLocalInput, useNow } from '../../lib/quota.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { Field, Modal, inputClass } from '../Modal.tsx';
+import { preferredAgent } from '../../lib/default-agent.ts';
 
 /**
  * SR-11: Continue with another agent. Lists the other agents with their own limit state, and shows the brief built
@@ -49,7 +50,11 @@ function SwitchForm({ sessionId, onDone }: { sessionId: string; onDone: () => vo
         if (!live) return;
         setPreview(p);
         setText(p.text);
-        setAgentId(p.agents.find((a) => a.ready && !a.quota)?.agentId ?? p.agents.find((a) => a.ready)?.agentId ?? '');
+        setAgentId(
+          preferredAgent(p.agents.filter((a) => a.ready && !a.quota), (a) => a.agentId)?.agentId ??
+            preferredAgent(p.agents.filter((a) => a.ready), (a) => a.agentId)?.agentId ??
+            '',
+        );
       })
       .catch(() => undefined);
     return () => {
