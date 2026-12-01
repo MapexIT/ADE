@@ -424,6 +424,21 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
 - [x] **PL09-T05** `e2e/peek.spec.ts` against the production build and the development renderer (passing on Windows
       11), and CI green on Ubuntu.
 
+## Worktrees (CN-11)
+
+- [x] **CN11-T01** Feature row CN-11 and the count in `docs/FEATURES.md`; the `VERIFY` answers (shortcut, PowerShell
+      timing, `ss` without root, `runSetup` twice) in `docs/DECISIONS.md`; the page in `docs/UI.md`. Done when
+      `apps/desktop/test/help.test.ts` passes.
+- [x] **CN11-T02** Contracts (`packages/contracts/src/worktrees.ts`) and `packages/session-core/src/worktrees.ts` with
+      the parsers, attribution, verdict and wrong server. Done when `packages/session-core/test/worktrees.test.ts` passes.
+- [x] **CN11-T03** `SystemProbe` for Windows and Linux (`host/system-probe.ts`), and `WorktreesService` view, live and
+      measure. Done when the host test's read-only cases pass on both systems.
+- [x] **CN11-T04** Slim, the needs-setup hook, Remove, Stop, Left behind. Done when `apps/desktop/test/worktrees.test.ts`
+      passes.
+- [x] **CN11-T05** The page, its top bar entry, shortcut, palette entry and attention dot. Done when
+      `apps/desktop/test/shortcuts.test.ts` and `apps/desktop/test/worktrees-lib.test.ts` pass.
+- [x] **CN11-T06** `e2e/worktrees.spec.ts` on the production build and the development renderer (passing on Windows 11),
+      CI green on Windows and Ubuntu.
 ## Stale reads (PL-10)
 
 - [x] **PL10-T01** Feature row PL-10 and the count in `docs/FEATURES.md`; the per-agent `VERIFY` on read locations in

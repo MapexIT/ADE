@@ -112,6 +112,8 @@ export interface AgentSession {
   onPermissionRequest(handler: PermissionHandler): void;
   /** TM-04: stops a command the agent started through `terminal/create` (its whole process tree). */
   killCommand(terminalId: string): Promise<boolean>;
+  /** CN-11: pids of the commands it runs through ADE now. Optional for runtimes without commands. */
+  commandPids?(): number[];
   /** Resolves when the agent process exits, with an error when it crashed. */
   readonly exited: Promise<{ code: number | null; error: string | null }>;
   close(): Promise<void>;

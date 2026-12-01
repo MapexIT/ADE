@@ -15,5 +15,6 @@ export * from './context.ts';
 export * from './pull-requests.ts';
 export * from './quota.ts';
 export * from './baseline.ts';
+export * from './worktrees.ts';
 export * from './turn-search.ts';
 export * from './stale-reads.ts';

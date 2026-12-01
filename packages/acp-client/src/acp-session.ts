@@ -374,6 +374,11 @@ export class AcpAgentSession implements AgentSession {
     this.permissionHandler = handler;
   }
 
+  /** CN-11: the commands this agent runs through ADE right now (`terminal/create`), by pid. */
+  commandPids(): number[] {
+    return [...this.terminals.values()].flatMap((t) => (t.child.pid && t.exitStatus === null ? [t.child.pid] : []));
+  }
+
   async killCommand(terminalId: string): Promise<boolean> {
     const t = this.terminals.get(terminalId);
     if (!t || t.exitStatus !== null || !t.child.pid) return false;

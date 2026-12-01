@@ -58,6 +58,7 @@ const TAB_LABELS: Record<Tab, string> = {
   scorecard: 'Scorecard',
   plan: 'Plan',
   'pull-requests': 'Pull requests',
+  worktrees: 'Worktrees',
 };
 
 const START_STEPS = [

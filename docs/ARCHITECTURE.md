@@ -370,31 +370,6 @@ and to the baseline (for the per-workspace "Check the base whenever a check fail
 `baseline.<workspaceId>`). Requests: `baseline.get`, `baseline.run`, `baseline.cancel`, `baseline.rerunHere`,
 `baseline.prompt`, `baseline.settings.get`, `baseline.settings.set`; topic `baseline.changed`.
 
-## Find the turn (RV-21)
-
-`apps/desktop/src/host/turn-search.ts` (`TurnSearchService`) runs one check on a session's turn checkpoints. Points
-come from the `turns` table: the base commit, then per turn with an end checkpoint "Your edit before turn N" (when the
-start checkpoint's tree differs from the point before) and "After turn N"; points with the same tree as the one before
-are merged (`turnPoints` in `packages/session-core/src/turn-search.ts`; trees are read once with
-`git cat-file --batch-check`). The newest point uses the session's own last run of the check when it started after the
-newest checkpoint and a snapshot of the worktree (objects only, no ref or index) has the same tree; otherwise it is
-probed. Then `nextTurnProbe` picks the median of the widest open range among the failures not placed yet (ties go to
-the earlier point), so one run serves every failure. Failures are the newest run's SM-18 problems keyed by
-fingerprint (never the line), at most 20, or the exit code when nothing is recognised. Each probe checks the point
-out in one detached worktree per workspace under `<userData>/turn-search-tmp/<id>` (`git checkout --detach --force`
-and `git clean -fd`, so installed packages stay), runs the CN-02 copy list and setup on the search's first probe and
-again when the files changed since the previous probe include a dependency manifest or lock file (RV-18's lists),
-runs the check with the session's sandbox wrapper and the 15 minute limit, and records a `turnsearch.probed` event.
-Setup failures, a missing command or folder and timeouts are "could not run"; the search treats that point as
-unknown. A finished search records `turnsearch.finished` with its placements and the newest commit (`headCommit`); a
-newer checkpoint makes it stale. Probes are reused by commit and command key (Baseline's key) across searches and
-sessions; the base point reuses Baseline's `baseline.checked`. One search per workspace at a time (a queue). The copy
-is kept for 30 minutes after its last use, removed at once after a cancel or a failure, removed by `dispose` and
-cleared by `recover`. The session's worktree, branch and checkpoint refs are only read. Settings key
-`turnSearch.<workspaceId>` ("Run each point twice"). Requests: `turnSearch.get`, `turnSearch.estimate`,
-`turnSearch.start`, `turnSearch.cancel`, `turnSearch.card`, `turnSearch.prompt`, `turnSearch.settings.get`,
-`turnSearch.settings.set`; topic `turnSearch.changed`. Renderer: `components/ReviewTurnSearch.tsx` under each failed
-check in `ChecksPanel`, `lib/turn-search.ts` and `lib/turn-search-model.ts`.
 ## 13. Plans (PL-08)
 
 A plan is a YAML file in the checkout's `.ade/plans/`, validated by the zod schema `PlanFile` in
@@ -521,3 +496,54 @@ once, `stale.seen` the user's answers, and both are projected into one card per 
 and after any `session.landed` in the workspace (250 ms to settle), and when the renderer asks (`staleReads.get` with
 `refresh`, at most once in 10 s per session); `staleReads.changed` tells the renderer. `ReviewService.staleWarnings`
 adds the open lines to the land audit entry. No watcher, no `git fetch`, no model.
+
+## 17. Worktrees (CN-11)
+
+`apps/desktop/src/host/worktrees.ts` (`WorktreesService`) serves the Worktrees page. Rows are the checkout (read-only)
+and every session of the workspace whose `worktreePath` exists. Processes and listening ports come from a `SystemProbe`
+(`host/system-probe.ts`) chosen by platform and injected: on Windows one `powershell.exe -NoProfile -NonInteractive`
+call (`Get-CimInstance Win32_Process ... | ConvertTo-Json -Compress`) and `netstat.exe -ano -p TCP` plus `-p TCPv6`; on
+Linux `/proc/<pid>/{stat,cmdline,exe,cwd,status}` read directly and `ss -ltnpH`; elsewhere a probe that answers "Not
+available". End-to-end runs use `FileProbe` (`ADE_FAKE_PROBE`, only with the fake agent). The pure part
+(`packages/session-core/src/worktrees.ts`) parses those outputs, attributes each process to a worktree (descends from a
+process ADE started for the session: the agent, its `terminal/create` commands and the session's terminals; else names
+the folder in its executable or command line; else, on Linux, has its working folder inside it), computes the loss
+verdict from `git status --porcelain -z`, `git rev-list --count HEAD --not --exclude=<branch> --branches --remotes`,
+`session.landed` events and the pull request records, and counts the wrong-server calls from `command.started` and
+`tool.call` (execute) events. Sizes are measured on demand, one at a time, cancellable, yielding every 500 entries:
+symbolic links and junctions are not followed, `.git` is skipped, a file with more than one hard link counts once per
+measurement (device and file id), and the folders `git ls-files --others --ignored --exclude-standard --directory`
+prints are what can be rebuilt. Results are kept in the settings key `worktrees.sizes.<workspaceId>`; the slim mark is
+`worktrees.slimmed.<sessionId>`, which `SessionService.sendNext` reads before a queued prompt to run the setup again
+(files already copied in are left alone). Command lines are redacted (`redactSecrets`), cut at 300 characters and never
+stored. No migration and no session event types: slim and remove write `notice` events and audit entries
+(`worktree.slim`, `worktree.remove`, `worktree.removeLeftover`, `worktree.prune`, `process.stop`). Requests:
+`worktrees.view`, `worktrees.live` (the 5 s poll), `worktrees.attention` (the top bar's dot, reusing a probe up to a
+minute old), `worktrees.measure`, `worktrees.cancelMeasure`, `worktrees.slimPreview`, `worktrees.slim`,
+`worktrees.remove`, `worktrees.stopProcess`, `worktrees.removeLeftover`, `worktrees.prune`, `worktrees.settings.get`,
+`worktrees.settings.set`; topic `worktrees.changed`.
+## 18. Find the turn (RV-21)
+
+`apps/desktop/src/host/turn-search.ts` (`TurnSearchService`) runs one check on a session's turn checkpoints. Points
+come from the `turns` table: the base commit, then per turn with an end checkpoint "Your edit before turn N" (when the
+start checkpoint's tree differs from the point before) and "After turn N"; points with the same tree as the one before
+are merged (`turnPoints` in `packages/session-core/src/turn-search.ts`; trees are read once with
+`git cat-file --batch-check`). The newest point uses the session's own last run of the check when it started after the
+newest checkpoint and a snapshot of the worktree (objects only, no ref or index) has the same tree; otherwise it is
+probed. Then `nextTurnProbe` picks the median of the widest open range among the failures not placed yet (ties go to
+the earlier point), so one run serves every failure. Failures are the newest run's SM-18 problems keyed by
+fingerprint (never the line), at most 20, or the exit code when nothing is recognised. Each probe checks the point
+out in one detached worktree per workspace under `<userData>/turn-search-tmp/<id>` (`git checkout --detach --force`
+and `git clean -fd`, so installed packages stay), runs the CN-02 copy list and setup on the search's first probe and
+again when the files changed since the previous probe include a dependency manifest or lock file (RV-18's lists),
+runs the check with the session's sandbox wrapper and the 15 minute limit, and records a `turnsearch.probed` event.
+Setup failures, a missing command or folder and timeouts are "could not run"; the search treats that point as
+unknown. A finished search records `turnsearch.finished` with its placements and the newest commit (`headCommit`); a
+newer checkpoint makes it stale. Probes are reused by commit and command key (Baseline's key) across searches and
+sessions; the base point reuses Baseline's `baseline.checked`. One search per workspace at a time (a queue). The copy
+is kept for 30 minutes after its last use, removed at once after a cancel or a failure, removed by `dispose` and
+cleared by `recover`. The session's worktree, branch and checkpoint refs are only read. Settings key
+`turnSearch.<workspaceId>` ("Run each point twice"). Requests: `turnSearch.get`, `turnSearch.estimate`,
+`turnSearch.start`, `turnSearch.cancel`, `turnSearch.card`, `turnSearch.prompt`, `turnSearch.settings.get`,
+`turnSearch.settings.set`; topic `turnSearch.changed`. Renderer: `components/ReviewTurnSearch.tsx` under each failed
+check in `ChecksPanel`, `lib/turn-search.ts` and `lib/turn-search-model.ts`.

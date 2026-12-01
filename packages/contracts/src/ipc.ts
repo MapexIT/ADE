@@ -31,6 +31,8 @@ import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context
 import { PrBoard, PrBringInResult, PrChanged, PrChecksPreview, PrCommentsPreview, PrInputs, PrMergePreview, PrRemoteCommits, PrSendResult } from './pull-requests.ts';
 import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
+// CN-11
+import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
 import { TurnCard, TurnSearchChanged, TurnSearchInputs, TurnSearchSettings, TurnSearchView } from './turn-search.ts';
 import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
 
@@ -1152,6 +1154,20 @@ export const hostApi = defineApi({
   'baseline.prompt': method(BaselineInputs.prompt, z.object({ text: z.string() })),
   'baseline.settings.get': method(BaselineInputs.settingsGet, BaselineSettings),
   'baseline.settings.set': method(BaselineInputs.settingsSet, BaselineSettings),
+  // CN-11: the Worktrees page.
+  'worktrees.view': method(WorktreesInputs.view, WorktreesView),
+  'worktrees.live': method(WorktreesInputs.live, WorktreesLive),
+  'worktrees.attention': method(WorktreesInputs.attention, z.object({ attention: z.array(z.string()) })),
+  'worktrees.measure': method(WorktreesInputs.measure, Ok),
+  'worktrees.cancelMeasure': method(WorktreesInputs.cancelMeasure, Ok),
+  'worktrees.slimPreview': method(WorktreesInputs.slimPreview, z.array(SlimPreview)),
+  'worktrees.slim': method(WorktreesInputs.slim, z.object({ freedBytes: z.number().nonnegative(), refused: z.array(z.string()) })),
+  'worktrees.remove': method(WorktreesInputs.remove, z.object({ patchPath: z.string().nullable() })),
+  'worktrees.stopProcess': method(WorktreesInputs.stopProcess, z.object({ stopped: z.array(z.number().int()), refused: z.array(z.string()) })),
+  'worktrees.removeLeftover': method(WorktreesInputs.removeLeftover, Ok),
+  'worktrees.prune': method(WorktreesInputs.prune, z.object({ pruned: z.number().int().nonnegative() })),
+  'worktrees.settings.get': method(WorktreesInputs.settingsGet, WorktreeSettings),
+  'worktrees.settings.set': method(WorktreesInputs.settingsSet, WorktreeSettings),
   /** RV-21: Find the turn: the search over a session's turn checkpoints for one failed check. */
   'turnSearch.get': method(TurnSearchInputs.get, TurnSearchView),
   'turnSearch.estimate': method(TurnSearchInputs.estimate, TurnSearchView),
@@ -1186,6 +1202,7 @@ export const hostTopics = defineTopics({
   /** SR-11: a session's limit or armed resume changed; agent-wide state may have too. */
   'quota.changed': QuotaChanged,
   'baseline.changed': BaselineChanged,
+  'worktrees.changed': WorktreesChanged,
   'turnSearch.changed': TurnSearchChanged,
   'staleReads.changed': StaleReadsChanged,
 });

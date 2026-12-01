@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError } from '@ade/acp-client';
@@ -431,15 +432,49 @@ export class SessionService {
     }
   }
 
-  private async runSetup(session: Session, repoRoot: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  /** CN-11: set by the composition root; true when the session's worktree was slimmed since its last setup. */
+  needsSetup: ((sessionId: string) => boolean) | null = null;
+  /** CN-11: clears the mark once setup ran again. */
+  setupDone: ((sessionId: string) => void) | null = null;
+
+  /** CN-11: setup again on an existing worktree, before a prompt. Files already copied in are left as they are. */
+  private async setupBeforePrompt(sessionId: string): Promise<boolean> {
+    if (this.sending.has(sessionId)) return false;
+    this.sending.add(sessionId);
+    try {
+      const session = this.repos.sessions.require(sessionId);
+      const workspace = this.repos.workspaces.get(session.workspaceId);
+      if (!workspace || !session.worktreePath) return true;
+      this.append(sessionId, { type: 'notice', level: 'info', text: 'This worktree was slimmed, so the workspace setup runs before the next prompt.' });
+      const setup = await this.runSetup(session, workspace.rootPath, true);
+      if (!setup.ok) {
+        this.append(sessionId, { type: 'notice', level: 'error', text: `Setup failed (${setup.message}), so the message was not sent. It stays in the queue; fix the setup and send again.` });
+        return false;
+      }
+      this.setupDone?.(sessionId);
+      return true;
+    } finally {
+      this.sending.delete(sessionId);
+    }
+  }
+
+  /** The agent process and the commands it started through ADE (CN-11 attributes their processes to the worktree). */
+  agentPids(sessionId: string): { agent: number | null; commands: number[] } {
+    const agent = this.live.get(sessionId)?.agent;
+    return { agent: agent?.pid ?? null, commands: agent?.commandPids?.() ?? [] };
+  }
+
+  private async runSetup(session: Session, repoRoot: string, rerun = false): Promise<{ ok: true } | { ok: false; message: string }> {
     const { config, error, exists } = await readWorkspaceConfig(repoRoot);
     if (error) {
       this.append(session.id, { type: 'notice', level: 'error', text: `.ade/workspace.yaml is invalid: ${error}` });
       return { ok: false, message: 'invalid .ade/workspace.yaml' };
     }
     if (!exists) return { ok: true };
-    if (config.copy.length) {
-      const copied = await copyFiles(repoRoot, session.worktreePath!, config.copy);
+    // CN-11: on a second run a file copied in before may have been edited in the worktree; it is never overwritten.
+    const copy = rerun ? config.copy.filter((f) => !existsSync(join(session.worktreePath!, f))) : config.copy;
+    if (copy.length) {
+      const copied = await copyFiles(repoRoot, session.worktreePath!, copy);
       this.append(session.id, { type: 'notice', level: 'info', text: `Copied ${copied.length} file(s) into the worktree.` });
     }
     for (const raw of config.setup) {
@@ -634,6 +669,8 @@ export class SessionService {
     if (live?.turn || this.sending.has(sessionId)) return;
     const session = this.repos.sessions.require(sessionId);
     if (!['starting', 'ready', 'interrupted'].includes(session.state)) return;
+    // CN-11: a slimmed worktree runs the workspace setup before its next prompt; a failure keeps the message queued.
+    if (this.needsSetup?.(sessionId) && this.repos.queue.list(sessionId).length && !(await this.setupBeforePrompt(sessionId))) return;
     const next = this.repos.queue.shift(sessionId);
     if (!next) return;
     this.sending.add(sessionId);
