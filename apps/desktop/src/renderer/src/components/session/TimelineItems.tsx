@@ -14,6 +14,7 @@ import { CommandItem } from './CommandItem.tsx';
 import { LoopItem } from './LoopItem.tsx';
 import { ReceiptItem } from './ReceiptItem.tsx';
 import { FenceItem } from './FenceItem.tsx';
+import { StaleItem } from './StaleItem.tsx';
 import { ReasoningItem } from './ReasoningItem.tsx';
 import { CompactionItem, FreshStartDivider } from './ContextItem.tsx';
 import { ErrorNotice, QuotaItem } from './QuotaItem.tsx';
@@ -259,6 +260,8 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId }: { item
       return <ReceiptItem item={item} sessionId={sessionId} />;
     case 'fence':
       return <FenceItem item={item} sessionId={sessionId} />;
+    case 'stale':
+      return <StaleItem item={item} sessionId={sessionId} />;
     case 'context-compacted':
       return <CompactionItem item={item} sessionId={sessionId} />;
     case 'fresh-start':

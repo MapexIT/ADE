@@ -127,7 +127,7 @@ describe('PL-10 stale reads with the fake agent and real Git', () => {
     // A landing in the workspace recomputes the other sessions by itself.
     await waitFor(() => found(a.id).length > 0);
     await host.staleReads.idle(a.id);
-    const view = await host.handlers['staleReads.get']({ sessionId: a.id });
+    const view = await host.handlers['staleReads.get']({ sessionId: a.id, refresh: false });
     expect(view.entries.map((e) => [e.path, e.source, e.otherSessionId, e.committed])).toEqual([
       ['a.ts', 'landed', b.id, false],
       ['c.ts', 'live', c.id, true],
