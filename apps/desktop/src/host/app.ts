@@ -170,7 +170,8 @@ export function createHost(config: HostConfig) {
   const workItems = new WorkItemService();
   const shortcut = new ShortcutMcpProvider(credentials);
   workItems.register(shortcut);
-  const github = new GitHubCliProvider(credentials);
+  // A stand-in gh (end-to-end runs) answers work items too, so no test lists the real account's issues.
+  const github = config.github ? new GitHubCliProvider(credentials, config.github.run, config.github.gh) : new GitHubCliProvider(credentials);
   if (github.available()) workItems.register(github);
   const workflows = new WorkflowService(
     repos,
