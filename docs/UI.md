@@ -83,7 +83,8 @@ A Dockview workspace with a fixed top bar:
 
 - Top bar: ADE wordmark, workspace switcher, primary tabs (Sessions, Work items, Workflows, Skills, Terminals, Run,
   Review, Observe, Git, Integrate, Scorecard, Plan, Pull requests), Peek button, Needs-you button with a count, command
-  palette (Ctrl K).
+  palette (Ctrl K), and the coding CLIs button ("2/4 ready") whose popover lists Codex, Claude Code, OpenCode and
+  Gemini CLI in that order.
 - The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
   the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): page names go
   first, then the words on the right-hand buttons (their counts stay), then space, and last the workspace name. Words

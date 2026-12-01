@@ -1,15 +1,16 @@
 import { z } from 'zod';
 
 /** Agents ADE knows how to launch. `fake` is the scripted test agent and is never shown in production builds. */
-export const AgentId = z.enum(['codex', 'claude-code', 'opencode', 'fake']);
+export const AgentId = z.enum(['codex', 'claude-code', 'opencode', 'gemini', 'fake']);
 export type AgentId = z.infer<typeof AgentId>;
 
-export const PRODUCT_AGENTS = ['codex', 'claude-code', 'opencode'] as const satisfies readonly AgentId[];
+export const PRODUCT_AGENTS = ['codex', 'claude-code', 'opencode', 'gemini'] as const satisfies readonly AgentId[];
 
 export const AGENT_LABELS: Record<AgentId, string> = {
   codex: 'Codex',
   'claude-code': 'Claude Code',
   opencode: 'OpenCode',
+  gemini: 'Gemini CLI',
   fake: 'Fake agent',
 };
 

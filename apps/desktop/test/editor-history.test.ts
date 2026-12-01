@@ -60,7 +60,18 @@ describe('ED-04 instruction files', () => {
     expect(files('claude-code')).toEqual(['project:CLAUDE.md']);
     expect(files('codex')).toEqual(['project:AGENTS.md', 'nested:packages/a/AGENTS.md']);
     expect(files('opencode')).toEqual(['project:AGENTS.md', 'nested:packages/a/AGENTS.md']);
+    expect(files('gemini')).toEqual([]);
     expect(status.problems[0]).toContain('CLAUDE.md and AGENTS.md differ');
+    expect(status.problems).toContain('Gemini CLI reads no project instructions: there is no GEMINI.md. Add one that says "@AGENTS.md" (or "@CLAUDE.md").');
+  });
+
+  it('lists GEMINI.md for Gemini CLI: project, user and nested', () => {
+    const geminiHome = join('/home/me', '.gemini', 'GEMINI.md');
+    const status = resolveInstructions({ ...base, files: ['AGENTS.md', 'GEMINI.md', 'packages/a/GEMINI.md'], userFiles: [geminiHome], read: () => '@AGENTS.md' });
+    const gemini = status.agents.find((a) => a.agentId === 'gemini')!.files.map((f) => `${f.scope}:${f.path}`);
+    expect(gemini).toEqual([`user:${geminiHome}`, 'project:GEMINI.md', 'nested:packages/a/GEMINI.md']);
+    expect(status.problems.some((p) => p.startsWith('Gemini CLI'))).toBe(false);
+    expect(resolveInstructions({ ...base, files: ['GEMINI.md'], read: () => 'x' }).problems).not.toContain('No agent reads project instructions: there is no CLAUDE.md or AGENTS.md.');
   });
 
   it('knows the fallbacks: AGENTS.md for Claude Code, CLAUDE.md for OpenCode, and the override for Codex', () => {

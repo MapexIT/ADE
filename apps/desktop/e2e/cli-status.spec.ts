@@ -5,7 +5,7 @@ test('ST-07: the coding CLIs button opens their status, and Settings and Help si
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();
 
-  const cli = page.getByRole('button', { name: /^Coding CLIs: \d of 3 ready$/ });
+  const cli = page.getByRole('button', { name: /^Coding CLIs: \d of 4 ready$/ });
   await expect(cli).toBeVisible();
   // Same height as the other buttons in the row.
   const [a, b] = await Promise.all([cli.boundingBox(), page.getByRole('button', { name: /^Needs you/ }).boundingBox()]);
@@ -18,7 +18,7 @@ test('ST-07: the coding CLIs button opens their status, and Settings and Help si
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${process.env.ADE_SHOTS}/cli-status.png` });
   }
-  for (const id of ['codex', 'claude-code', 'opencode']) await expect(pop.getByTestId(`cli-${id}`)).toBeVisible();
+  for (const id of ['codex', 'claude-code', 'opencode', 'gemini']) await expect(pop.getByTestId(`cli-${id}`)).toBeVisible();
   // A missing CLI offers Install (not pressed here: it would install for real) or says why it cannot.
   for (const row of await pop.locator('[data-testid^="cli-"]').all()) {
     if ((await row.textContent())?.includes('Not installed')) await expect(row.getByRole('button', { name: /^Install with / }).or(row.getByText(/was not found/))).toBeVisible();

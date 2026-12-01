@@ -10,6 +10,7 @@ const AGENTS = [
   { id: 'claude-code', label: 'Claude Code' },
   { id: 'codex', label: 'Codex' },
   { id: 'opencode', label: 'OpenCode' },
+  { id: 'gemini', label: 'Gemini CLI' },
 ] as const;
 
 const PROFILES = [

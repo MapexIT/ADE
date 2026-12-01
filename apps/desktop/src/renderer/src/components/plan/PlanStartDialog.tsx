@@ -6,6 +6,7 @@ import { host } from '../../lib/bridge.ts';
 import { PROFILE_LABELS } from '../../lib/format.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
+import { preferredAgentId } from '../../lib/default-agent.ts';
 
 /** Autonomous needs a sandbox the plan cannot promise for every task, so it is not offered here. */
 const PROFILES: { id: PermissionProfile; hint: string }[] = [
@@ -58,10 +59,10 @@ export function PlanStartDialog({ workspaceId, request, onClose }: { workspaceId
     };
   }, [workspaceId, request]);
 
-  // Each task gets its own agent, else a ready one that is not the fake agent.
+  // Each task gets its own agent, else the default: Claude Code when it is ready.
   useEffect(() => {
     if (!previews) return;
-    const fallback = ready.find((a) => a.id !== 'fake')?.id ?? ready[0]?.id;
+    const fallback = preferredAgentId(ready) || undefined;
     setAgentFor((prev) => {
       const next: Record<string, AgentId> = {};
       for (const p of previews) {

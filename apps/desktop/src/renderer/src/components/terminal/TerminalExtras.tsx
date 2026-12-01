@@ -8,6 +8,7 @@ import { runInTerminal } from '../../lib/guards.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { scrollback, seedScrollback, useTerminals } from '../../lib/terminals.ts';
 import { inputClass, Modal } from '../Modal.tsx';
+import { preferredAgentId } from '../../lib/default-agent.ts';
 
 /** SM-09: commands an agent proposed, waiting as pending blocks. Run (Enter on the button) or dismiss. */
 export function SuggestionsBar({ terminal }: { terminal: TerminalInfo }) {
@@ -52,7 +53,7 @@ export function AskBar({ terminal }: { terminal: TerminalInfo }) {
   const [question, setQuestion] = useState('');
   const [working, setWorking] = useState(false);
   useEffect(() => {
-    setAgentId((cur) => (cur && agents.some((a) => a.id === cur) ? cur : (agents.find((a) => a.id !== 'fake')?.id ?? agents[0]?.id ?? '')));
+    setAgentId((cur) => (cur && agents.some((a) => a.id === cur) ? cur : preferredAgentId(agents)));
   }, [agents]);
   if (terminal.kind === 'agent-ui' || !agents.length) return null;
   const ask = async () => {

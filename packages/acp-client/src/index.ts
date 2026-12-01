@@ -4,4 +4,4 @@ export * from './process.ts';
 export * from './mapping.ts';
 export { listAgentSessions, type ListedSession } from './session-list.ts';
 export { AcpAgentSession, AgentAuthRequiredError, ADE_CLIENT_INFO } from './acp-session.ts';
-export { AcpRuntime, claudeSandbox, codexSandbox, CODEX_MODES, createRuntimes, pickModeForProfile, type AdapterLocator, type AgentSandbox } from './runtimes.ts';
+export { AcpRuntime, claudeSandbox, codexSandbox, CODEX_MODES, createRuntimes, olderThan, pickModeForProfile, type AdapterLocator, type AgentSandbox } from './runtimes.ts';

@@ -15,7 +15,7 @@ describe('ST-07 install plans', () => {
     expect(parseOsRelease('ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"')).toEqual({ id: 'opensuse-tumbleweed', idLike: ['opensuse', 'suse'] });
   });
 
-  it('uses winget on Windows for all three', () => {
+  it('uses winget on Windows for the three that publish there', () => {
     const p = planInstall('opencode', env('win32', null, ['winget', 'npm']));
     expect(p).toMatchObject({ manager: 'winget', elevated: false });
     expect('argv' in p && p.argv).toEqual(['winget', 'install', '--id', 'Anomaly.OpenCode', '--exact', '--source', 'winget', '--accept-source-agreements', '--accept-package-agreements', '--disable-interactivity']);
@@ -24,6 +24,19 @@ describe('ST-07 install plans', () => {
 
   it('falls back to npm on Windows without winget', () => {
     expect(planInstall('codex', env('win32', null, ['npm']))).toMatchObject({ manager: 'npm', argv: ['npm', 'install', '--global', '@openai/codex'] });
+  });
+
+  it('installs Gemini CLI with npm on Windows, because winget does not carry it', () => {
+    expect(planInstall('gemini', env('win32', null, ['winget', 'npm']))).toMatchObject({ manager: 'npm', elevated: false, argv: ['npm', 'install', '--global', '@google/gemini-cli'] });
+    const p = planInstall('gemini', env('win32', null, ['winget']));
+    expect(p).toHaveProperty('problem');
+    expect('problem' in p && p.problem).toMatch(/npm was not found/);
+  });
+
+  it('installs Gemini CLI from Arch and Tumbleweed repositories, npm elsewhere', () => {
+    expect(planInstall('gemini', env('linux', 'ID=arch', ['pacman', 'pkexec', 'npm']))).toMatchObject({ manager: 'pacman', argv: ['pkexec', 'pacman', '-S', '--needed', '--noconfirm', 'gemini-cli'] });
+    expect(planInstall('gemini', env('linux', 'ID="opensuse-tumbleweed"', ['zypper', 'pkexec', 'npm']))).toMatchObject({ manager: 'zypper', argv: ['pkexec', 'zypper', '--non-interactive', 'install', 'gemini-cli'] });
+    expect(planInstall('gemini', env('linux', 'ID=ubuntu\nID_LIKE=debian', ['apt', 'pkexec', 'npm']))).toMatchObject({ manager: 'npm', argv: ['npm', 'install', '--global', '@google/gemini-cli'] });
   });
 
   it('uses pacman on Arch and its derivatives where the package exists, npm otherwise', () => {

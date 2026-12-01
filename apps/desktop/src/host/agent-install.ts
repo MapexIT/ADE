@@ -3,7 +3,7 @@
  *
  * The OS package manager is used when its official repository has the package; otherwise npm. Package names were
  * checked (DECISIONS, "Installing coding CLIs"): winget on this machine with `winget show`, npm with `npm view`,
- * Arch and openSUSE through Repology and archlinux.org. Debian, Ubuntu and Fedora have none of the three, so they use npm.
+ * Arch and openSUSE through Repology and archlinux.org. Debian, Ubuntu and Fedora carry none of them, so they use npm.
  * Every command is an argument array; system package managers go through pkexec so the OS asks for the password.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -15,10 +15,12 @@ import { PRODUCT_AGENTS, RpcError, type AgentId, type AgentInstallPlan, type Age
 type ProductAgent = (typeof PRODUCT_AGENTS)[number];
 
 /** Package names per manager; null where that repository does not carry the tool. */
-export const PACKAGES: Record<ProductAgent, { winget: string; npm: string; pacman: string | null; zypper: string | null }> = {
+export const PACKAGES: Record<ProductAgent, { winget: string | null; npm: string; pacman: string | null; zypper: string | null }> = {
   'claude-code': { winget: 'Anthropic.ClaudeCode', npm: '@anthropic-ai/claude-code', pacman: null, zypper: null },
   codex: { winget: 'OpenAI.Codex', npm: '@openai/codex', pacman: 'openai-codex', zypper: 'openai-codex' },
   opencode: { winget: 'Anomaly.OpenCode', npm: 'opencode-ai', pacman: 'opencode', zypper: 'opencode' },
+  // Google publishes no winget package for Gemini CLI, so Windows uses npm.
+  gemini: { winget: null, npm: '@google/gemini-cli', pacman: 'gemini-cli', zypper: 'gemini-cli' },
 };
 
 export interface OsRelease {
@@ -53,7 +55,7 @@ const isTumbleweed = (os: OsRelease | null) => !!os && os.id === 'opensuse-tumbl
 /** Picks how to install `agentId` here, or a reason it cannot be installed. Pure. */
 export function planInstall(agentId: ProductAgent, env: PlanEnv): Plan | { problem: string } {
   const pkg = PACKAGES[agentId];
-  if (env.platform === 'win32' && env.has('winget')) {
+  if (pkg.winget && env.platform === 'win32' && env.has('winget')) {
     return {
       agentId,
       manager: 'winget',
@@ -68,7 +70,9 @@ export function planInstall(agentId: ProductAgent, env: PlanEnv): Plan | { probl
   if (env.has('npm')) return { agentId, manager: 'npm', argv: ['npm', 'install', '--global', pkg.npm], elevated: false };
   return {
     problem:
-      env.platform === 'win32'
+      env.platform === 'win32' && !pkg.winget
+        ? 'npm was not found, and winget does not carry it. Install Node.js, then check again.'
+        : env.platform === 'win32'
         ? 'Neither winget nor npm was found. Install App Installer from the Microsoft Store, or Node.js, then check again.'
         : 'npm was not found and this system’s package manager does not carry it. Install Node.js, then check again.',
   };

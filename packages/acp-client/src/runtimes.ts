@@ -25,6 +25,8 @@ interface Descriptor {
   /** False when the bundled adapter brings its own agent runtime (Claude Code and Codex adapters do). */
   requiresBinary: boolean;
   versionArgs: string[];
+  /** The oldest version whose ACP launch ADE knows (for example the release that added the flag it passes). */
+  minVersion?: string;
   envPolicy: EnvPolicy;
   /** How to start the ACP server for this agent. */
   launch(install: AgentInstallInfo | null, locator: AdapterLocator): { cmd: Command; env: Record<string, string> } | null;
@@ -82,12 +84,13 @@ export function claudeSandbox(_profile: PermissionProfile, platform: NodeJS.Plat
 /** Permission profile -> the agent mode ids that implement it, in preference order (matched by id, not by agent). */
 // Mode ids observed in the M0 probe (docs/spike): Claude Code advertises default, acceptEdits, plan, auto and
 // bypassPermissions; Codex advertises read-only (asks before edits), workspace-write, agent and agent-full-access.
+// Gemini CLI advertises default, autoEdit, yolo and (when plan mode is on) plan (its acpUtils.ts buildAvailableModes).
 // The host's permission policy still enforces the profile, so "ask" and "read-only" may share a mode.
 const PROFILE_MODES: Record<PermissionProfile, string[]> = {
   ask: ['default', 'ask', 'read-only'],
-  'auto-edit': ['acceptEdits', 'workspace-write', 'auto-edit'],
+  'auto-edit': ['acceptEdits', 'workspace-write', 'autoEdit', 'auto-edit'],
   // Never Codex's agent-full-access: it switches Codex's sandbox off (CN-04).
-  autonomous: ['bypassPermissions', 'agent'],
+  autonomous: ['bypassPermissions', 'agent', 'yolo'],
   'read-only': ['plan', 'read-only', 'readonly'],
 };
 
@@ -125,6 +128,8 @@ export class AcpRuntime implements AgentRuntime {
   async launchable(): Promise<{ ok: true } | { ok: false; reason: string }> {
     const install = await this.detect();
     if (this.d.requiresBinary && !install) return { ok: false, reason: `${this.label} is not installed.` };
+    if (this.d.minVersion && install?.version && olderThan(install.version, this.d.minVersion))
+      return { ok: false, reason: `${this.label} ${install.version} is too old to run in ADE: version ${this.d.minVersion} or newer is needed. Update it, then check again.` };
     if (!this.d.launch(install, this.locator)) return { ok: false, reason: `The ${this.label} adapter is not bundled with this build.` };
     return { ok: true };
   }
@@ -171,6 +176,16 @@ export class AcpRuntime implements AgentRuntime {
   }
 }
 
+/** Whether a version string's first `x.y.z` is below `min`. An unreadable version is not treated as old. Pure. */
+export function olderThan(version: string, min: string): boolean {
+  const parse = (v: string) => /(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number) ?? null;
+  const a = parse(version);
+  const b = parse(min);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! < b[i]!;
+  return false;
+}
+
 const nodeLaunch = (locator: AdapterLocator, entry: string | null, args: string[] = []) =>
   entry ? { cmd: { command: locator.nodeCommand().command, args: [...locator.nodeCommand().args, entry, ...args] }, env: locator.nodeEnv() } : null;
 
@@ -188,6 +203,23 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
         return cmd ? { cmd: { command: cmd.command, args: [...cmd.args, 'acp'] }, env: locator.nodeEnv() } : null;
       },
       foreignLaunch: () => ({ command: 'opencode', args: ['acp'] }),
+    },
+    {
+      // Gemini CLI (`@google/gemini-cli`) speaks ACP natively with `--acp` since 0.33.0; older releases only know the
+      // now-deprecated `--experimental-acp`. Sign-in happens in Gemini's own flow; ADE passes its environment through
+      // unread. It has its own sandbox (`--sandbox`, a container), which ADE does not switch on or claim (CN-04).
+      id: 'gemini',
+      binary: 'gemini',
+      requiresBinary: true,
+      versionArgs: ['--version'],
+      minVersion: '0.33.0',
+      envPolicy: { prefixes: ['GEMINI_', 'GOOGLE_'], names: ['CLOUDSDK_CONFIG', 'NO_BROWSER'] },
+      launch: (install) => {
+        if (!install) return null;
+        const cmd = toSpawnable(install.path, locator.nodeCommand().command);
+        return cmd ? { cmd: { command: cmd.command, args: [...cmd.args, '--acp'] }, env: locator.nodeEnv() } : null;
+      },
+      foreignLaunch: () => ({ command: 'gemini', args: ['--acp'] }),
     },
     {
       id: 'claude-code',

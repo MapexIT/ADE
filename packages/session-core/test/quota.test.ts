@@ -37,6 +37,8 @@ describe('detectQuota: kinds', () => {
     ['Claude rate limit', 'Claude is temporarily rate limited.', 'rate'],
     ['HTTP 429', 'API Error: 429 Too Many Requests', 'rate'],
     ['OpenAI rate limit reached', 'Rate limit reached for gpt-5 in organization org-x on tokens per min. Please try again in 40s.', 'rate'],
+    // Gemini CLI's ACP prompt handler turns every HTTP 429 (rate and daily quota alike) into this error, code 429.
+    ['Gemini CLI 429', 'Rate limit exceeded. Try again later.', 'rate'],
     ['overloaded', 'Claude is temporarily overloaded.', 'busy'],
     ['529', 'HTTP 529 (overloaded). Next attempt in 8s.', 'busy'],
     ['service unavailable', 'Service temporarily unavailable', 'busy'],

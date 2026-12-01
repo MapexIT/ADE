@@ -6,6 +6,7 @@ import { host } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { inputClass } from './Modal.tsx';
 import { ExportPickerButton, ImportButton } from './Sharing.tsx';
+import { preferredAgentId } from '../lib/default-agent.ts';
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const LOCATIONS: { id: Skill['location']; label: string }[] = [
@@ -17,6 +18,7 @@ const SYNC_LABELS: Record<string, string> = {
   'claude-code': 'Claude Code',
   codex: 'Codex',
   opencode: 'OpenCode',
+  gemini: 'Gemini CLI',
 };
 
 /** Splits a SKILL.md into its description and body for editing. */
@@ -268,8 +270,8 @@ function SkillDetail({
       )}
       {own ? (
         <p className="m-0 text-[12px] text-ink-muted">
-          Syncing copies the skill into ~/.claude/skills (Claude Code) and ~/.agents/skills (Codex and
-          OpenCode), so every session of those agents can use it.
+          Syncing copies the skill into ~/.claude/skills (Claude Code) and ~/.agents/skills (Codex,
+          OpenCode and Gemini CLI), so every session of those agents can use it.
         </p>
       ) : null}
       <pre className="m-0 overflow-auto rounded-[var(--radius)] border border-line bg-surface-sunken p-3 font-mono text-[12px] whitespace-pre-wrap">
@@ -405,9 +407,7 @@ function SkillDraft({ workspaceId }: { workspaceId: string }) {
   const selectSession = useStore((s) => s.selectSession);
   const upsert = useStore((s) => s.upsertSession);
   const ready = agents.filter((a) => a.health === 'ready');
-  const [agentId, setAgentId] = useState<AgentId | ''>(
-    ready.find((a) => a.id !== 'fake')?.id ?? ready[0]?.id ?? '',
-  );
+  const [agentId, setAgentId] = useState<AgentId | ''>(preferredAgentId(ready));
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [from, setFrom] = useState('');

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { describe, expect, it } from 'vitest';
-import { AcpAgentSession, claudeSandbox, codexSandbox, createRuntimes, pickModeForProfile, type AdapterLocator } from '../src/index.ts';
+import { AcpAgentSession, claudeSandbox, codexSandbox, createRuntimes, olderThan, pickModeForProfile, type AdapterLocator } from '../src/index.ts';
 
 const PROFILES = ['ask', 'read-only', 'auto-edit', 'autonomous'] as const;
 
@@ -33,12 +33,31 @@ describe('agent sandbox pass-through (CN-04, CN-05)', () => {
     });
   });
 
-  it('reports the badge from the runtime: fake and OpenCode are not sandboxed', () => {
+  it('reports the badge from the runtime: fake, OpenCode and Gemini CLI are not sandboxed', () => {
     const runtimes = createRuntimes({ adapterEntry: () => null, nodeCommand: () => ({ command: process.execPath, args: [] }), nodeEnv: () => ({}) } satisfies AdapterLocator, { fakeAgentEntry: FAKE_AGENT_ENTRY });
     expect(runtimes.get('codex')!.sandboxFor('auto-edit', 'linux')).toBe('commands-sandboxed');
     expect(runtimes.get('claude-code')!.sandboxFor('auto-edit', 'win32')).toBe('not-sandboxed');
     expect(runtimes.get('opencode')!.sandboxFor('auto-edit', 'linux')).toBe('not-sandboxed');
+    for (const p of PROFILES) expect(runtimes.get('gemini')!.sandboxFor(p, 'linux')).toBe('not-sandboxed');
     expect(runtimes.get('fake')!.sandboxFor('autonomous', 'linux')).toBe('not-sandboxed');
+  });
+
+  it('maps profiles to the modes Gemini CLI advertises', () => {
+    // Gemini CLI's buildAvailableModes: default, autoEdit, yolo, and plan when plan mode is on.
+    const modes = ['default', 'autoEdit', 'yolo', 'plan'].map((id) => ({ id, name: id, description: null }));
+    expect(pickModeForProfile('ask', modes)).toBe('default');
+    expect(pickModeForProfile('auto-edit', modes)).toBe('autoEdit');
+    expect(pickModeForProfile('autonomous', modes)).toBe('yolo');
+    expect(pickModeForProfile('read-only', modes)).toBe('plan');
+    expect(pickModeForProfile('read-only', modes.slice(0, 3))).toBeNull();
+  });
+
+  it('compares versions for the minimum Gemini CLI that knows --acp', () => {
+    expect(olderThan('0.32.1', '0.33.0')).toBe(true);
+    expect(olderThan('0.33.0', '0.33.0')).toBe(false);
+    expect(olderThan('0.71.1', '0.33.0')).toBe(false);
+    expect(olderThan('1.0.0', '0.33.0')).toBe(false);
+    expect(olderThan('not a version', '0.33.0')).toBe(false);
   });
 
   it('sends the session _meta on session/new', async () => {

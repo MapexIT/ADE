@@ -731,7 +731,7 @@ export const Skill = z.object({
   agentFolder: z.string().nullable(),
   path: z.string(),
   /** SK-05: agents whose user skills folder holds a copy ADE synced. */
-  syncedTo: z.array(z.enum(['claude-code', 'codex', 'opencode'])),
+  syncedTo: z.array(z.enum(['claude-code', 'codex', 'opencode', 'gemini'])),
   problems: z.array(z.string()),
   /** HI-15: who made it, from the `owner` and `owner-machine` metadata an export stamps; null when unknown. */
   owner: SkillOwner.nullable(),
