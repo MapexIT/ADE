@@ -29,3 +29,4 @@ export * from './steps.ts';
 export * from './fleet.ts';
 export * from './stream.ts';
 export * from './bulk.ts';
+export * from './usage.ts';

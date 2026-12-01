@@ -11,6 +11,7 @@ import { reviewActions } from './review.ts';
 import { attempt, useStore } from './store.ts';
 import { fixNewProblems, latestProblems, problemKey, useProblems } from './problems.ts';
 import { useTerminals } from './terminals.ts';
+import { openUsage } from './usage.ts';
 import { useCatchUp } from './catch-up.ts';
 import { peek, usePeek } from './peek.ts';
 import { closePeek, contextNow, openPeek } from '../components/peek/controller.ts';
@@ -111,6 +112,7 @@ export function buildCommands(): Command[] {
     { id: 'sessions.search', title: 'Search sessions', group: 'Session', run: () => s.set({ sessionSearchOpen: true }) },
     { id: 'app.setup', title: 'First-run setup', group: 'App', run: () => s.set({ firstRunOpen: true }) },
     { id: 'app.agents', title: 'Check agents again', group: 'App', run: () => s.refreshAgents(true) },
+    { id: 'app.usage', title: 'Show usage by CLI', group: 'App', run: openUsage },
     { id: 'app.restart-host', title: 'Restart the host process', group: 'App', run: () => void main('main.restartProcess', { which: 'host' }) },
     { id: 'app.restart-pty', title: 'Restart the terminal process', group: 'App', run: () => void main('main.restartProcess', { which: 'pty' }) },
   ];

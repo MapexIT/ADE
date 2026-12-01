@@ -1,5 +1,5 @@
 import * as Popover from '@radix-ui/react-popover';
-import { CircleAlert, CircleCheck, CircleDashed, Download, Hourglass, RefreshCw, SquareTerminal } from 'lucide-react';
+import { Activity, CircleAlert, CircleCheck, CircleDashed, Download, Hourglass, RefreshCw, SquareTerminal } from 'lucide-react';
 import { agentQuotaText } from '@ade/session-core';
 import { useEffect, useState } from 'react';
 import type { AgentId, AgentStatus } from '@ade/contracts';
@@ -7,6 +7,7 @@ import { Button, cx, Waiting } from '@ade/ui';
 import { followInstalls, installAgent, useInstalls } from '../lib/agent-install.ts';
 import { useAgentQuota, useNow } from '../lib/quota.ts';
 import { useStore } from '../lib/store.ts';
+import { openUsage } from '../lib/usage.ts';
 
 const COMMANDS: Partial<Record<AgentId, string>> = { 'claude-code': 'claude', codex: 'codex', opencode: 'opencode', gemini: 'gemini' };
 const MANAGER_LABEL = { winget: 'winget', pacman: 'pacman', zypper: 'zypper', npm: 'npm' } as const;
@@ -59,8 +60,21 @@ export function CliStatus() {
           className="ade-pop z-50 flex w-[22rem] flex-col gap-1 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-2 shadow-[var(--shadow-pop)] backdrop-blur-xl"
           aria-label="Coding CLIs"
         >
-          <div className="flex items-center justify-between px-1 pb-1">
-            <h2 className="m-0 text-[13px] font-semibold">Coding CLIs</h2>
+          <div className="flex items-center justify-between gap-1 px-1 pb-1">
+            <h2 className="m-0 mr-auto text-[13px] font-semibold">Coding CLIs</h2>
+            {/* ST-08: usage per CLI, live, in its own panel. */}
+            <Button
+              size="dense"
+              variant="ghost"
+              data-testid="cli-usage-open"
+              onClick={() => {
+                setOpen(false);
+                openUsage();
+              }}
+              icon={<Activity className="size-3.5" aria-hidden="true" />}
+            >
+              Usage
+            </Button>
             <Button size="dense" variant="ghost" busy={checking} onClick={() => void recheck()} icon={<RefreshCw className="size-3.5" aria-hidden="true" />}>
               Check again
             </Button>

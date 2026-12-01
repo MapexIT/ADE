@@ -1,3 +1,4 @@
+import { UsagePanel } from './components/UsagePanel.tsx';
 import { GitScreen } from './components/GitScreen.tsx';
 import { IntegrateScreen } from './components/IntegrateScreen.tsx';
 import { ScorecardScreen } from './components/ScorecardScreen.tsx';
@@ -216,6 +217,7 @@ export function App() {
       <SubagentDialog />
       <PeekRoot />
       <ConfirmDialog />
+      <UsagePanel />
       <Toasts />
     </div>
     </TooltipProvider>

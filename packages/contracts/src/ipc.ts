@@ -30,6 +30,7 @@ import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStar
 import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
 import { PrBoard, PrBringInResult, PrChanged, PrChecksPreview, PrCommentsPreview, PrInputs, PrMergePreview, PrRemoteCommits, PrSendResult } from './pull-requests.ts';
 import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
+import { UsageInputs, UsageView } from './usage.ts';
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 // CN-11
 import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
@@ -1155,6 +1156,8 @@ export const hostApi = defineApi({
   'quota.switchPreview': method(QuotaInputs.switchPreview, SwitchPreview),
   'quota.settings.get': method(QuotaInputs.settingsGet, QuotaSettings),
   'quota.settings.set': method(QuotaInputs.settingsSet, QuotaSettings),
+  /** ST-08: usage per CLI (today, limit window, live sessions, 7 days), from stored events and live reports. */
+  'usage.get': method(UsageInputs.get, UsageView),
   /** RV-20: checks at the session's base commit, the new-failures prompt and the per-workspace auto setting. */
   'baseline.get': method(BaselineInputs.get, BaselineView),
   'baseline.run': method(BaselineInputs.run, BaselineView),
@@ -1224,6 +1227,8 @@ export const hostTopics = defineTopics({
   'staleReads.changed': StaleReadsChanged,
   /** CO-15: a bulk run changed (an item started, failed, was retried or cancelled); `run` is null once dismissed. */
   'bulk.changed': BulkChanged,
+  /** ST-08: usage per CLI changed; at most twice a second, with the whole view. */
+  'usage.changed': UsageView,
 });
 export type HostTopics = typeof hostTopics;
 

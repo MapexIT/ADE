@@ -158,6 +158,14 @@ the ones with a window size on the host-internal bus topic `context.usage`; `tur
 events into `SessionView.context`. `SessionService.freshStart` restarts the agent like Hand-off but with the same
 agent, then sends the brief the user confirmed as a `user.message` with the origin `fresh-start`.
 
+Usage per CLI (ST-08): `AcpAgentSession.prompt` keeps the prompt response's unstable `usage` (`readTurnTokens`) and
+the session service stores it on `turn.ended.tokens`; every usage report also goes on the host-internal bus topic
+`usage.report` with its cost and any limit window (`readLimitWindow` reads `_meta["_claude/rateLimit"]`).
+`apps/desktop/src/host/usage.ts` (`UsageService`) records a changed window as `usage.window`, folds the usage events of
+the last 7 days with the pure `buildUsage` (`packages/session-core/src/usage.ts`), adds live sessions with their
+context fill from `context.usage`, and publishes the whole `UsageView` as the `usage.changed` topic at most twice a
+second; `usage.get` answers the same view. No table: the totals are derived from stored events.
+
 Usage limit (SR-11): when a prompt fails, `SessionService` stores the error's message and, since the ACP SDK keeps a
 JSON-RPC error's `data` only on `.data`, a "Details:" line with that data (secrets masked). `apps/desktop/src/host/quota-watch.ts`
 (shaped like the loop and context watches) reads, on each `turn.ended`, the turn's error notice, or for a normal end the

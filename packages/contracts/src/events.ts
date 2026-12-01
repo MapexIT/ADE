@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { AgentId, PermissionDecision, PermissionOption, SessionMode, SessionState, Usage } from './entities.ts';
 import { QUOTA_LIMITS, QuotaCancelReason, QuotaConfidence, QuotaKind } from './quota.ts';
+import { LimitWindow, TurnTokens } from './usage.ts';
 import { BaselineProblem, BaselineStatus } from './baseline.ts';
 import { TurnPlacement, TurnProbe, TURN_SEARCH_LIMITS } from './turn-search.ts';
 import { STALE_LIMITS, StaleFoundEntry, StaleSeenEntry } from './stale-reads.ts';
@@ -197,6 +198,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     turnId: z.string(),
     stopReason: z.string(),
     usage: Usage.nullable(),
+    /** ST-08: the turn's token counts from the prompt response; older events have none. */
+    tokens: TurnTokens.nullish(),
   }),
   z.object({ ...base, ...parent, type: z.literal('agent.message.chunk'), messageId: z.string(), text: z.string() }),
   z.object({ ...base, ...parent, type: z.literal('agent.thought.chunk'), messageId: z.string(), text: z.string() }),
@@ -473,6 +476,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('stale.found'), turnId: z.string().nullable(), entries: z.array(StaleFoundEntry).min(1).max(STALE_LIMITS.found) }),
   /** PL-10: the user marked these versions as seen; a newer version of the same file counts again. */
   z.object({ ...base, type: z.literal('stale.seen'), entries: z.array(StaleSeenEntry).min(1).max(STALE_LIMITS.seen) }),
+  /** ST-08: the agent reported a change in one of its plan's limit windows (status, a 5% step of use, or a new reset). */
+  z.object({ ...base, type: z.literal('usage.window'), turnId: z.string().nullable(), limit: LimitWindow }),
   /** PL-11: the session's mark and name. `by` says whether ADE chose it (at creation or backfill) or the user did. */
   z.object({ ...base, type: z.literal('session.identity'), shape: MarkShape, fill: MarkFill, name: SessionCustomName, by: z.enum(['auto', 'user']) }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),

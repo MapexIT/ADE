@@ -312,6 +312,19 @@ Default to three visible regions at most. Everything else opens on demand and re
   ended session's worktree, with the reasons in its tooltip and accessible name and in words on the page. Tell the agent
   is the one violet action. One new shortcut.
 
+- Usage panel (ST-08): a wide `Modal` titled "Usage by CLI", opened from Usage in the CLIs popover header (a ghost
+  button beside Check again), the usage readout in the session header and the palette entry "Show usage by CLI"; no
+  shortcut. One card per CLI (two columns from 1024 px): the name and "2 live sessions now"; the limit line with an
+  hourglass, on the attention tint and semibold only while a limit holds ("Rate limited until 14:20"), with a muted note
+  for what the agent does not report; a small table with Today and the current window ("5-hour window since 13:00")
+  for tokens in, out and cached, cost, turns and sessions, every missing number in muted "Not reported"; Live now
+  (`SessionLabel` with the PL-11 mark, the state in words, "Context 62%" and the thin violet `FillBar`); and "Last 7
+  days, tokens" as seven bars (today `--accent`, other days the accent at 45%, a dashed outline for a day whose turns
+  reported no tokens) with the number above and the day below, a `figure` with `role="img"` and every day in its
+  label, and "Show as a table" (`aria-pressed`) for the same numbers as a table. The cards are a polite live region;
+  bars grow in `--motion` and stand still under reduced motion. The readout is a rounded chip like the context chip,
+  right after it: "Claude Code today: 182k tokens · $1.20" (cost only from an agent that reports it).
+
 ## Keyboard shortcuts
 
 Every shortcut lives in one registry, `apps/desktop/src/renderer/src/lib/shortcuts.ts`. Each entry names its action,
