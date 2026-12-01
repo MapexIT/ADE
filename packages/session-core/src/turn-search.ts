@@ -250,6 +250,12 @@ export function runningLine(v: { runsDone: number; expectedRuns: number; running
   return `Finding the turn: run ${run} of about ${about}${point ? `, ${pointPhrase(point)}` : ''}`;
 }
 
+/** "Could not run at turn 3: setup failed (exit 1)". */
+export function couldNotRunLine(p: Pick<TurnPoint, 'kind' | 'turnIndex'>, reason: string | null): string {
+  const where = p.kind === 'base' || p.turnIndex === null ? 'at the base' : p.kind === 'user-edit' ? `at your edit before turn ${turnNo(p.turnIndex)}` : `at turn ${turnNo(p.turnIndex)}`;
+  return `Could not run ${where}${reason ? `: ${reason}` : ''}`;
+}
+
 export function failureWords(t: BaselineProblem | null): string {
   if (!t) return 'The check fails (exit code; no problems ADE recognises)';
   return `${t.path ?? '(no file)'}${t.line ? `:${t.line}` : ''}  ${t.text}`;

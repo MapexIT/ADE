@@ -2,6 +2,7 @@ import type { BaselineProblem, TurnPoint, TurnProbe } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   changePoints,
+  couldNotRunLine,
   durationWords,
   estimateLine,
   estimateTurnSearch,
@@ -218,6 +219,12 @@ describe('RV-21 words', () => {
     expect(estimateLine({ expectedRuns: 2, expectedMs: null, lastMs: null, command: 'node check.js' })).toBe('About 2 runs of node check.js. The session is not touched.');
     expect(durationWords(400)).toBe('1 s');
     expect(durationWords(7_500_000, true)).toBe('2 h 5 min');
+  });
+
+  it('says where a run could not start', () => {
+    expect(couldNotRunLine({ kind: 'turn-end', turnIndex: 2 }, 'setup failed (exit 1)')).toBe('Could not run at turn 3: setup failed (exit 1)');
+    expect(couldNotRunLine({ kind: 'base', turnIndex: null }, null)).toBe('Could not run at the base');
+    expect(couldNotRunLine({ kind: 'user-edit', turnIndex: 4 }, 'x')).toBe('Could not run at your edit before turn 5: x');
   });
 
   it('says what is running', () => {
