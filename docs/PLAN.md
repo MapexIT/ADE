@@ -408,6 +408,6 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
       entries and `data-peek-session` on the Sessions list, Pull requests, Plan, Integrate and Observe. Done when
       `apps/desktop/test/shortcuts.test.ts` passes.
 - [x] **PL09-T04** Pin and dock (`--peek-dock`), kept per workspace across page switches and restarts.
-- [ ] **PL09-T05** `e2e/peek.spec.ts` against the production build and the development renderer (passing on Windows
+- [x] **PL09-T05** `e2e/peek.spec.ts` against the production build and the development renderer (passing on Windows
       11), and CI green on Ubuntu.
 
