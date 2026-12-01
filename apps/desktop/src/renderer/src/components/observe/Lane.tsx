@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { agentLabel } from '../../lib/format.ts';
 import { sameLane, stopAt, stopText, trackStops, type TrackStop } from '../../lib/fleet.ts';
 import { peekTarget } from '../../lib/peek.ts';
+import { SessionMarkOf } from '../SessionMark.tsx';
 import { Orb, PHASE_STYLE } from './visuals.tsx';
 
 /**
@@ -51,12 +52,9 @@ export function LaneButton({ children, strong, onClick, label }: { children: Rea
   );
 }
 
-/**
- * The spot for the session's identity mark (shape and monogram), built in parallel to WA-15. When `SessionMark`
- * lands, render it here; nothing else in the lane needs to change.
- */
-function LaneIdentity(_: { sessionId: string }) {
-  return null;
+/** PL-11: the session's identity mark (shape and monogram), so lanes are told apart without colour hue. */
+function LaneIdentity({ sessionId }: { sessionId: string }) {
+  return <SessionMarkOf sessionId={sessionId} />;
 }
 
 function LaneOrb({ phase, quiet }: { phase: ActivityPhase; quiet: boolean }) {
