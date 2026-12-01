@@ -82,7 +82,7 @@ and do not add other loading animations.
 A Dockview workspace with a fixed top bar:
 
 - Top bar: ADE wordmark, workspace switcher, primary tabs (Sessions, Work items, Workflows, Skills, Terminals, Run,
-  Review, Observe, Git, Integrate, Scorecard, Plan, Pull requests), Peek button, Needs-you button with a count, command
+  Review, Observe, Git, Integrate, Scorecard, Plan, Pull requests, Worktrees), Peek button, Needs-you button with a count, command
   palette (Ctrl K), and the coding CLIs button ("2/4 ready") whose popover lists Codex, Claude Code, OpenCode and
   Gemini CLI in that order.
 - The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
@@ -113,6 +113,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | 10 | Scorecard | Per-agent outcomes in this repository (sessions, landed out of ended with a thin violet bar, the steering each needed), agent by area matrix in violet shades, compare runs, the sessions that needed the most steering, and an evidence panel on the right listing the sessions behind a number |
 | 11 | Plan | Plans in `.ade/plans/` on the left (New plan, Draft with an agent); the tasks in waves or as a list in the middle, with the header line ("3 of 9 landed · 2 working · 1 needs you · 3 blocked"), Save, Start wave per wave and the collision forecast on each card ("Shares 4 files with T3", Run T3 first, Show files); the selected task on the right with Start task, its attempts, its evidence (each check as Passes, Fails, Out of date, Not run or Check not found) and its fields (PL-08) |
 | 12 | Pull requests | A header with "Checked 2 minutes ago" (or "Could not reach GitHub · last checked 14:02"), Check now and, with two or more, "Send failing checks to their sessions (3)"; "From your sessions": one row per pull request with the title and number (a button that opens the session in Review), its state, "Stacked on #12", the session and agent, `branch -> base`, "Checks: 5 pass · 1 fails · 2 running", the review ("Approved by alice", "No review yet (3 days)"), each failing check with "Fails on main too", "New in this pull request" or "Not compared" (and "Sent in turn 6"), and "Next:" with the one next step and its button, then Open session, Open in Review and Open on GitHub; a "Finished" fold; "Waiting for your review" and "Your pull requests with a review" below (RV-19) |
+| 13 | Worktrees | The page header (Measure all, Refresh, Cancel measuring while one runs), then the totals line ("7 worktrees · 14.2 GB, of which 11.8 GB can be rebuilt · 38 GB free on this drive · 9 processes · 3 ports", a polite live region), Show (All, Idle for 7 days, Ended, With processes) and Sort by (Size, Idle time, Name); the reasons for the attention dot in words on the attention tint; "2 selected" with Slim selected, Measure selected and Clear selection; then two panes in `SplitPane`: the table of worktrees on the left (Your checkout first and read-only, then one row per session: tick box, title with the agent and branch and its state in words, the size with a 4 px bar, processes and port chips, what removing it would lose, "Idle 3 days", and Slim, Remove and a menu with Open in Sessions, Open terminal here and Peek), Left behind folded under it; the selected row on the right in four sections: What would be lost, Folders, Processes (Stop, Stop all) and Ports (the wrong-server lines with Tell the agent) (CN-11) |
 
 ## Component rules
 
@@ -229,6 +230,22 @@ Default to three visible regions at most. Everything else opens on demand and re
   buttons. Rows' title buttons take arrow keys, Home and End (standard navigation); Enter opens the session in Review.
   No single-letter action keys.
 
+- Worktrees (CN-11): every state is a word with an icon, never colour alone: Not measured, Measuring (a violet
+  `Spinner`), Waiting to be measured, Measured 4 min ago, Not available; Nothing to lose (a muted check), Kept elsewhere
+  (a cloud), Only here (an archive box, semibold ink), Never removed for the checkout; Started by ADE, Runs from this
+  folder, Working folder is here; Idle 3 days, In use. The size bar is 4 px: violet for your work, white at 30% for what
+  can be rebuilt, with the figures as text beside it; it grows to its width in 160 ms (transform only) when a
+  measurement lands. A removed row fades out in 140 ms. The page enters with `pageIn`. Under reduced motion none of it
+  moves. The list is a table with column headers; each row's title is a `button` (`aria-pressed`) carrying
+  `data-peek-session`, and its actions are separate buttons. Slim shows a preview of the ignored folders of 1 MB or more
+  with their sizes and the total, then one confirmation; Remove and Remove folder say what is lost, and work that
+  exists only here (or a verdict that is not available, or a folder without a session) needs two presses: the button
+  arms as "Remove and lose this work" for 4 seconds. Stop confirms with the process name and the session; the agent's
+  own process reads "End the session instead" and is disabled. The Worktrees tab carries a violet dot when free space is
+  below the threshold (10 GB, per machine), when a port answers from another worktree, or when a process runs in an
+  ended session's worktree, with the reasons in its tooltip and accessible name and in words on the page. Tell the agent
+  is the one violet action. One new shortcut.
+
 ## Keyboard shortcuts
 
 Every shortcut lives in one registry, `apps/desktop/src/renderer/src/lib/shortcuts.ts`. Each entry names its action,
@@ -264,6 +281,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl Shift S | Go to Scorecard | Anywhere | Scorecard tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift P | Go to Plan | Anywhere | Plan tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift G | Go to Pull requests | Anywhere | Pull requests tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift D | Go to Worktrees | Anywhere | Worktrees tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |

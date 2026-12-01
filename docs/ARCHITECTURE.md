@@ -368,6 +368,32 @@ fingerprint; added files always new; cut output lists nothing as fixed), `findPr
 and to the baseline (for the per-workspace "Check the base whenever a check fails" setting, key
 `baseline.<workspaceId>`). Requests: `baseline.get`, `baseline.run`, `baseline.cancel`, `baseline.rerunHere`,
 `baseline.prompt`, `baseline.settings.get`, `baseline.settings.set`; topic `baseline.changed`.
+
+## Worktrees (CN-11)
+
+`apps/desktop/src/host/worktrees.ts` (`WorktreesService`) serves the Worktrees page. Rows are the checkout (read-only)
+and every session of the workspace whose `worktreePath` exists. Processes and listening ports come from a `SystemProbe`
+(`host/system-probe.ts`) chosen by platform and injected: on Windows one `powershell.exe -NoProfile -NonInteractive`
+call (`Get-CimInstance Win32_Process ... | ConvertTo-Json -Compress`) and `netstat.exe -ano -p TCP` plus `-p TCPv6`; on
+Linux `/proc/<pid>/{stat,cmdline,exe,cwd,status}` read directly and `ss -ltnpH`; elsewhere a probe that answers "Not
+available". End-to-end runs use `FileProbe` (`ADE_FAKE_PROBE`, only with the fake agent). The pure part
+(`packages/session-core/src/worktrees.ts`) parses those outputs, attributes each process to a worktree (descends from a
+process ADE started for the session: the agent, its `terminal/create` commands and the session's terminals; else names
+the folder in its executable or command line; else, on Linux, has its working folder inside it), computes the loss
+verdict from `git status --porcelain -z`, `git rev-list --count HEAD --not --exclude=<branch> --branches --remotes`,
+`session.landed` events and the pull request records, and counts the wrong-server calls from `command.started` and
+`tool.call` (execute) events. Sizes are measured on demand, one at a time, cancellable, yielding every 500 entries:
+symbolic links and junctions are not followed, `.git` is skipped, a file with more than one hard link counts once per
+measurement (device and file id), and the folders `git ls-files --others --ignored --exclude-standard --directory`
+prints are what can be rebuilt. Results are kept in the settings key `worktrees.sizes.<workspaceId>`; the slim mark is
+`worktrees.slimmed.<sessionId>`, which `SessionService.sendNext` reads before a queued prompt to run the setup again
+(files already copied in are left alone). Command lines are redacted (`redactSecrets`), cut at 300 characters and never
+stored. No migration and no session event types: slim and remove write `notice` events and audit entries
+(`worktree.slim`, `worktree.remove`, `worktree.removeLeftover`, `worktree.prune`, `process.stop`). Requests:
+`worktrees.view`, `worktrees.live` (the 5 s poll), `worktrees.attention` (the top bar's dot, reusing a probe up to a
+minute old), `worktrees.measure`, `worktrees.cancelMeasure`, `worktrees.slimPreview`, `worktrees.slim`,
+`worktrees.remove`, `worktrees.stopProcess`, `worktrees.removeLeftover`, `worktrees.prune`, `worktrees.settings.get`,
+`worktrees.settings.set`; topic `worktrees.changed`.
 ## 13. Plans (PL-08)
 
 A plan is a YAML file in the checkout's `.ade/plans/`, validated by the zod schema `PlanFile` in
