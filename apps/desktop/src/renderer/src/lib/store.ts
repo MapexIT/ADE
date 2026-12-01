@@ -52,6 +52,14 @@ export interface NewSessionPrefill {
   compare?: boolean;
 }
 
+/** CO-15: what the bulk start dialog opens with: chosen work items, task lines, or a workflow to run for many. */
+export interface BulkStartRequest {
+  workItems?: WorkItem[];
+  tasks?: string[];
+  /** Opened from a workflow ("Run for many items…"): Run with Workflow and this one chosen. */
+  workflowId?: string;
+}
+
 interface State {
   workspaces: Workspace[];
   workspaceId: string | null;
@@ -98,6 +106,10 @@ interface State {
   /** Set by the editor; follow mode never replaces a file with unsaved changes. */
   editorDirty: boolean;
   newSession: NewSessionPrefill | null;
+  /** CO-15: the bulk start dialog. */
+  bulkStart: BulkStartRequest | null;
+  /** CO-15: the sessions list shows only this bulk run's sessions. */
+  bulkFilter: string | null;
   paletteOpen: boolean;
   helpOpen: boolean;
   inboxOpen: boolean;
@@ -226,6 +238,8 @@ export const useStore = create<State & Actions>((set, get) => ({
   startingRun: null,
   runsVersion: 0,
   newSession: null,
+  bulkStart: null,
+  bulkFilter: null,
   paletteOpen: false,
   helpOpen: false,
   inboxOpen: false,

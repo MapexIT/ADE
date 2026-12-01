@@ -23,3 +23,4 @@ export * from './turn-search.ts';
 export * from './trajectory.ts';
 export * from './worktrees.ts';
 export * from './stale-reads.ts';
+export * from './bulk.ts';

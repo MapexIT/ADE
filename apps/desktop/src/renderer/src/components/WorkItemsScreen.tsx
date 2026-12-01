@@ -7,6 +7,9 @@ import { attempt, useStore } from '../lib/store.ts';
 import { inputClass } from './Modal.tsx';
 import { BoardView } from './BoardView.tsx';
 import { ConnectionGuide } from './ConnectionGuide.tsx';
+import { isTerminal } from '@ade/session-core';
+import { clickItem, columnState, emptySelection, keepListed, toggleColumn, type Selection } from '../lib/bulk-select.ts';
+import { ItemTick, SelectionBar } from './BulkStart.tsx';
 
 type Column = { items: WorkItem[] | null; error: string | null };
 const ROLES: { role: WorkItemRole; title: string; empty: string }[] = [
@@ -73,6 +76,26 @@ export function WorkItemsScreen() {
     for (const s of Object.values(sessions)) if (s.workItemRef) m.set(s.workItemRef, (m.get(s.workItemRef) ?? 0) + 1);
     return m;
   }, [sessions]);
+  // CO-15: items with a session in progress say so and stay unticked by "Select all".
+  const busy = useMemo(() => {
+    const m = new Set<string>();
+    for (const s of Object.values(sessions)) if (s.workItemRef && !isTerminal(s.state)) m.add(s.workItemRef);
+    return m;
+  }, [sessions]);
+
+  // CO-15: ticked items, by reference (an item in two columns is one item).
+  const [sel, setSel] = useState<Selection>(emptySelection);
+  const byRef = useMemo(() => {
+    const m = new Map<string, WorkItem>();
+    for (const c of Object.values(columns)) for (const i of c.items ?? []) if (!m.has(i.ref)) m.set(i.ref, i);
+    return m;
+  }, [columns]);
+  const loaded = Object.values(columns).every((c) => c.items !== null);
+  useEffect(() => {
+    // A new search, source or refresh drops ticks on items no longer listed (only once every column has loaded).
+    if (loaded) setSel((cur) => keepListed(cur, new Set(byRef.keys())));
+  }, [byRef, loaded]);
+  const selected = [...sel.keys].flatMap((ref) => (byRef.get(ref) ? [byRef.get(ref)!] : []));
 
   const repos = useMemo(() => {
     const set = new Set<string>();
@@ -147,11 +170,25 @@ export function WorkItemsScreen() {
         ) : (
           <div className="grid gap-4 lg:h-full lg:grid-cols-3">
             {ROLES.map(({ role, title, empty }) => (
-              <RoleColumn key={role} title={title} empty={empty} column={columns[role]} filter={filter} byTeam={role === 'team'} linked={linked} />
+              <RoleColumn
+                key={role}
+                title={title}
+                empty={empty}
+                column={columns[role]}
+                filter={filter}
+                byTeam={role === 'team'}
+                linked={linked}
+                busy={busy}
+                sel={sel}
+                onSel={setSel}
+              />
             ))}
           </div>
         )}
       </div>
+      {view === 'list' ? (
+        <SelectionBar count={selected.length} onClear={() => setSel(emptySelection)} onStart={() => useStore.getState().set({ bulkStart: { workItems: selected } })} />
+      ) : null}
     </div>
   );
 }
@@ -164,6 +201,9 @@ function RoleColumn({
   filter,
   byTeam,
   linked,
+  busy,
+  sel,
+  onSel,
 }: {
   title: string;
   empty: string;
@@ -171,6 +211,9 @@ function RoleColumn({
   filter: (items: WorkItem[]) => WorkItem[];
   byTeam: boolean;
   linked: Map<string, number>;
+  busy: ReadonlySet<string>;
+  sel: Selection;
+  onSel: (next: (cur: Selection) => Selection) => void;
 }) {
   const items = column.items ? filter(column.items) : null;
   const groups = useMemo(() => {
@@ -181,13 +224,23 @@ function RoleColumn({
     }
     return [...m.entries()];
   }, [items, byTeam]);
+  /** The column's items in the order they are shown, for shift-click ranges and Select all. */
+  const order = useMemo(() => groups.flatMap(([, list]) => list.map((i) => i.ref)), [groups]);
+  const state = columnState(sel, order, busy);
 
   return (
     <section aria-label={title} className="flex min-h-0 flex-col gap-3 rounded-[var(--radius)] bg-surface-sunken p-3">
-      <h2 className="m-0 text-[14px] font-semibold">
-        {title}
-        {items ? <span className="font-normal text-ink-muted"> · {items.length}</span> : null}
-      </h2>
+      <div className="flex items-center gap-2">
+        <h2 className="m-0 text-[14px] font-semibold">
+          {title}
+          {items ? <span className="font-normal text-ink-muted"> · {items.length}</span> : null}
+        </h2>
+        {order.length ? (
+          <Button size="dense" variant="ghost" className="ml-auto" aria-label={state === 'all' ? `Clear the selection in ${title}` : `Select all in ${title}`} onClick={() => onSel((cur) => toggleColumn(cur, order, busy))}>
+            {state === 'all' ? 'Clear column' : 'Select all'}
+          </Button>
+        ) : null}
+      </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 lg:overflow-y-auto">
         {items === null ? (
           <Waiting>Loading…</Waiting>
@@ -204,7 +257,15 @@ function RoleColumn({
                 {name} · {list.length}
               </h3>
               {list.map((i) => (
-                <ItemCard key={i.ref} item={i} sessions={linked.get(i.ref) ?? 0} detail={byTeam ? i.state : (i.source === 'github' ? repoOf(i) : i.group)} />
+                <ItemCard
+                  key={i.ref}
+                  item={i}
+                  sessions={linked.get(i.ref) ?? 0}
+                  detail={byTeam ? i.state : i.source === 'github' ? repoOf(i) : i.group}
+                  inProgress={busy.has(i.ref)}
+                  checked={sel.keys.has(i.ref)}
+                  onTick={(shift) => onSel((cur) => clickItem(cur, i.ref, order, shift))}
+                />
               ))}
             </section>
           ))
@@ -214,14 +275,30 @@ function RoleColumn({
   );
 }
 
-function ItemCard({ item, sessions, detail }: { item: WorkItem; sessions: number; detail: string | null }) {
+function ItemCard({
+  item,
+  sessions,
+  detail,
+  inProgress,
+  checked,
+  onTick,
+}: {
+  item: WorkItem;
+  sessions: number;
+  detail: string | null;
+  inProgress: boolean;
+  checked: boolean;
+  onTick: (shift: boolean) => void;
+}) {
   const set = useStore((s) => s.set);
   return (
-    <article className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface p-3">
+    <article className={cx('flex flex-col gap-2 rounded-[var(--radius)] border bg-surface p-3', checked ? 'border-accent' : 'border-line')}>
       <div className="flex items-center gap-2">
+        <ItemTick item={item} checked={checked} onClick={onTick} />
         <span className="font-mono text-[12px] text-ink-muted">{item.ref}</span>
         {sessions ? <Badge tone="accent">{sessions} session(s)</Badge> : null}
       </div>
+      {inProgress ? <span className="text-[12px] text-ink-muted">Already has a session in progress</span> : null}
       <span className="font-semibold">{item.title}</span>
       {detail ? <span className="text-[12px] text-ink-muted">{detail}</span> : null}
       <div className="flex flex-wrap gap-2">
