@@ -55,7 +55,7 @@ test('M7-T05: suggested and drafted commands run from pending blocks; guard rail
   // SM-14: a destructive suggestion asks first.
   await page.keyboard.press('Control+1');
   await page.getByLabel('Message Fake agent').fill('say ```sh\\ngit reset --hard HEAD\\n```');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: /^Send to (?!agent$)/ }).click();
   await expect(page.getByText('Turn 2 · finished')).toBeVisible();
   await page.keyboard.press('Control+5');
   await suggestions.getByRole('button', { name: 'Run' }).click();

@@ -1,3 +1,4 @@
+import { SessionLabel } from '../SessionMark.tsx';
 import type { LossVerdict, WorktreeRow as Row } from '@ade/contracts';
 import { AGENT_LABELS } from '@ade/contracts';
 import { lossVerdictText } from '@ade/session-core';
@@ -103,9 +104,13 @@ export function WorktreeTableRow({
         >
           <span className="flex w-full min-w-0 items-center gap-1.5 font-semibold">
             {checkout ? <FolderGit2 className="size-4 shrink-0 text-accent-soft" aria-hidden="true" /> : <Bot className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}
-            <span className="min-w-0 truncate" title={row.title}>
-              {row.title}
-            </span>
+            {row.sessionId ? (
+              <SessionLabel sessionId={row.sessionId} fallback={row.title} />
+            ) : (
+              <span className="min-w-0 truncate" title={row.title}>
+                {row.title}
+              </span>
+            )}
           </span>
           <span className="w-full break-words text-[12px] text-ink-muted">
             {checkout ? 'Read-only here' : [row.agentId ? AGENT_LABELS[row.agentId] : null, row.branch, stateText(row, now), idle, row.needsSetup ? 'Setup runs before the next prompt' : null].filter(Boolean).join(' · ')}

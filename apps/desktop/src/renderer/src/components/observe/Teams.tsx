@@ -1,3 +1,5 @@
+import { SessionLabel } from '../SessionMark.tsx';
+import { useSessionIdentities } from '../../lib/session-identity.ts';
 import { BrainCircuit, CircleStop, Columns2, Hourglass, MessagesSquare, Repeat2, User, Workflow, type LucideIcon } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
 import { loopTitle, motionFor, type Team, type TeamAgent, type TeamKind } from '@ade/session-core';
@@ -63,7 +65,8 @@ function AgentLine({ a }: { a: TeamAgent }) {
         <span className="h-full rounded-full bg-accent transition-[width] duration-[var(--motion-slow)] ease-[var(--ease)]" style={{ width: `${Math.round(a.intensity * 100)}%` }} />
       </span>
       <button type="button" onClick={() => (selectSession(a.sessionId), set({ tab: 'sessions' }))} className="min-w-0 flex-1 truncate text-left hover:underline" title={a.label}>
-        {a.label}
+        {/* PL-11: a session's own agent shows its mark and name; read-only reasoners keep their label. */}
+        {a.kind === 'reasoner' ? a.label : <SessionLabel sessionId={a.sessionId} fallback={a.label} />}
       </button>
       <span className="shrink-0 text-ink-muted">{a.kind === 'reasoner' ? 'read-only' : agentLabel(a.agentId as never)}</span>
       {a.quietMs ? (
@@ -142,7 +145,7 @@ export function LoopingAgents() {
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {looping.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-2 text-[12px]">
-            <span className="min-w-0 truncate font-semibold">{a.title}</span>
+            <SessionLabel sessionId={a.id} fallback={a.title} nameClassName="font-semibold" />
             <span className="min-w-0 flex-1 truncate text-ink-muted">{loopTitle(a.loop)}</span>
             <Button size="dense" icon={<MessagesSquare className="size-4" aria-hidden="true" />} onClick={() => (selectSession(a.id), set({ tab: 'sessions' }))}>
               Open
@@ -197,6 +200,7 @@ export function AgentPulse() {
   const setTab = useStore((s) => s.setTab);
   const runs = useRuns((r) => r.runs);
   const views = useStore((s) => s.views);
+  const names = useSessionIdentities();
   const agents = teams.flatMap((t) => t.agents);
   if (!agents.length) return null;
   const working = agents.filter((a) => a.intensity > 0).length;
@@ -217,7 +221,9 @@ export function AgentPulse() {
     x += 6;
   }
   const width = Math.min(150, x);
-  const title = [`${summary}.`, ...where, 'Open Observe.'].join('\n');
+  // PL-11: which sessions are working, by name.
+  const named = [...new Set(agents.filter((a) => a.kind !== 'reasoner' && a.intensity > 0).map((a) => names.get(a.sessionId)?.name ?? a.label))];
+  const title = [`${summary}.`, ...(named.length ? [`Working: ${named.join(', ')}`] : []), ...where, 'Open Observe.'].join('\n');
   return (
     <button type="button" onClick={() => setTab('observe')} aria-label={summary} title={title} className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line px-2 hover:bg-surface-raised md:flex">
       <svg width={width} height={16} aria-hidden="true" className="overflow-visible">

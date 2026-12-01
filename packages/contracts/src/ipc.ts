@@ -36,6 +36,7 @@ import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from 
 import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
 import { TurnCard, TurnSearchChanged, TurnSearchInputs, TurnSearchSettings, TurnSearchView } from './turn-search.ts';
 import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
+import { SetSessionIdentity } from './session-identity.ts';
 import { BulkChanged, BulkInputs, BulkRun, BulkStartInput } from './bulk.ts';
 
 const Id = z.string().min(1).max(200);
@@ -819,6 +820,8 @@ export const hostApi = defineApi({
     Ok,
   ),
   'sessions.setMode': method(z.object({ sessionId: Id, modeId: z.string().min(1) }), Ok),
+  /** PL-11: rename a session or change its mark. */
+  'sessions.setIdentity': method(SetSessionIdentity, Session),
   'sessions.changes': method(z.object({ sessionId: Id, turnIndex: z.number().int().nullable() }), z.array(FileChange)),
   /**
    * WA-12: the sub-agents of Claude Code running as a CLI in a terminal, from the transcripts Claude Code writes for
