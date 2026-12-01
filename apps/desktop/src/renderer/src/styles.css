@@ -870,3 +870,50 @@ header[data-fit='4'] nav[data-fit-tight] {
   border-left: 3px double var(--accent-soft);
   margin-left: 3px;
 }
+
+/* WA-15 Fleet board: lanes glide to a new place (200 ms) and fade in once; marks sit on the track's top edge. */
+.ade-lane-row {
+  transition: transform var(--motion-slow) var(--ease);
+  animation: ade-lane-in var(--motion) var(--ease) both;
+}
+@keyframes ade-lane-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+.ade-lane-track {
+  /* The axis's "now": a 1 px violet line at the right edge of every track. */
+  box-shadow: inset -1px 0 0 var(--accent);
+}
+.ade-lane-active {
+  box-shadow:
+    0 0 0 1px var(--bg),
+    0 0 0 2px var(--ink);
+}
+.ade-lane-mark {
+  color: var(--bg);
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+.ade-lane-mark:hover,
+.ade-lane-mark-on {
+  background: var(--accent-soft);
+  box-shadow:
+    0 0 0 1.5px var(--bg),
+    0 0 0 3px var(--accent-soft);
+}
+.ade-lane-quiet-orb {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  border: 2px dashed var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ade-lane-row {
+    transition: none;
+    animation: none;
+  }
+}

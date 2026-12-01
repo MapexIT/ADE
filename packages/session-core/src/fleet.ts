@@ -41,10 +41,20 @@ export interface Lane {
   attention: LaneAttention | null;
   /** The status line's first part, with its time ("Running pnpm test · 0:42", "Waiting for you: Run npm test · 3 min"). */
   status: string;
+  /** The status line without its time ("Running pnpm test"), for the table's "Doing now". */
+  doing: string;
+  /** The status line's time ("0:42", "3 min", "2 min ago", "resumes at 15:02"), for the table's "For". */
+  when: string | null;
   /** What the status time counts from, or null when the line has no time. */
   since: number | null;
   /** "Turn 2 · Plan 3/5 · Context 41%". */
   meta: string;
+  /** "Turn 2" or "No turns yet". */
+  turn: string;
+  /** "Plan 3/5" or "Plan not reported". */
+  plan: string;
+  /** "Context 41%" or "Context not reported". */
+  context: string;
   /** The current phase, for the orb (waiting while a request is open). */
   phase: ActivityPhase;
   lastHeardAt: number | null;
@@ -214,8 +224,54 @@ export function laneParts(segments: readonly PhaseSegment[], from: number, to: n
     if (prev && prev.phase === s.phase && pf <= prev.to) prev.to = Math.max(prev.to, pt);
     else out.push({ phase: s.phase, from: pf, to: pt });
   }
-  if (out.length <= Math.max(1, maxParts)) return out;
-  return mergeDown(out, Math.max(1, maxParts));
+  const max = Math.max(1, maxParts);
+  if (out.length <= max) return out;
+  const packed = pack(out, (to - from) / max);
+  return packed.length <= max ? packed : mergeDown(packed, max);
+}
+
+/**
+ * A linear first pass for busy lanes: runs of touching parts each shorter than half a slot (`window / maxParts`)
+ * are packed into slots, each drawn as the phase that took most of its time. Long parts stay as they are.
+ */
+function pack(parts: LanePart[], slot: number): LanePart[] {
+  const out: LanePart[] = [];
+  let run: { from: number; to: number; time: Partial<Record<ActivityPhase, number>> } | null = null;
+  const flush = () => {
+    if (!run) return;
+    let phase: ActivityPhase = 'working';
+    let most = -1;
+    for (const [p, t] of Object.entries(run.time) as [ActivityPhase, number][]) {
+      if (t > most) {
+        most = t;
+        phase = p;
+      }
+    }
+    push({ phase, from: run.from, to: run.to });
+    run = null;
+  };
+  const push = (p: LanePart) => {
+    const prev = out[out.length - 1];
+    if (prev && prev.phase === p.phase && p.from <= prev.to) prev.to = Math.max(prev.to, p.to);
+    else out.push(p);
+  };
+  for (const p of parts) {
+    const len = p.to - p.from;
+    if (len >= slot / 2) {
+      flush();
+      push({ ...p });
+      continue;
+    }
+    if (run && p.from <= run.to && p.to - run.from <= slot) {
+      run.to = Math.max(run.to, p.to);
+      run.time[p.phase] = (run.time[p.phase] ?? 0) + len;
+    } else {
+      flush();
+      run = { from: p.from, to: p.to, time: { [p.phase]: len } };
+    }
+  }
+  flush();
+  return out;
 }
 
 function mergeDown(parts: LanePart[], maxParts: number): LanePart[] {
@@ -308,48 +364,56 @@ export function buildLane(input: LaneInput): Lane {
 
   let group: LaneGroup;
   let attention: LaneAttention | null = null;
-  let status: string;
+  let doing: string;
+  let when: string | null = null;
   let since: number | null = null;
   const quota = view?.quota;
 
   if (waiting) {
     group = 'waiting';
     since = (asked[0] ? Date.parse(asked[0].createdAt) : NaN) || (a?.phase === 'waiting' ? a.phaseSince : null) || lastHeardAt || now;
-    status = `Waiting for you${requestTitle ? `: ${requestTitle}` : ''} · ${spanWords(now - since)}`;
+    doing = `Waiting for you${requestTitle ? `: ${requestTitle}` : ''}`;
+    when = spanWords(now - since);
   } else if (quota?.reached && !(s.state === 'working' || s.state === 'starting' || s.state === 'queued')) {
     group = 'attention';
     attention = 'limit';
     const at = quota.armed ? Date.parse(quota.armed.at) : NaN;
-    status = `Stopped on a usage limit${Number.isFinite(at) ? ` · resumes at ${(input.timeText ?? hhmm)(at)}` : ''}`;
+    doing = 'Stopped on a usage limit';
+    when = Number.isFinite(at) ? `resumes at ${(input.timeText ?? hhmm)(at)}` : null;
   } else if (live && a?.loop) {
     group = 'attention';
     attention = 'loop';
     since = a.loop.since;
-    status = `May be looping: ${loopTitle(a.loop)} · ${spanWords(now - since)}`;
+    doing = `May be looping: ${loopTitle(a.loop)}`;
+    when = spanWords(now - since);
   } else if (quietMs !== null) {
     group = 'attention';
     attention = 'quiet';
     since = lastHeardAt;
-    status = `Quiet for ${Math.floor(quietMs / 60_000)} min · was ${PHASE_WORDS[a!.phase]}`;
+    doing = `Quiet for ${Math.floor(quietMs / 60_000)} min`;
+    when = `was ${PHASE_WORDS[a!.phase]}`;
   } else if (live && input.reasoning) {
     group = 'working';
-    status = `Reasoning: ${input.reasoning}`;
+    doing = `Reasoning: ${input.reasoning}`;
   } else if (s.state === 'starting') {
     group = 'working';
     since = a?.startedAt ?? created;
-    status = `Starting the agent · ${laneClock(now - since)}`;
+    doing = 'Starting the agent';
+    when = laneClock(now - since);
   } else if (s.state === 'working') {
     group = 'working';
     since = a?.phaseSince ?? a?.startedAt ?? created;
-    status = `${a?.now ?? 'Working'} · ${laneClock(now - since)}`;
+    doing = a?.now ?? 'Working';
+    when = laneClock(now - since);
   } else if (s.state === 'queued') {
     group = 'queued';
-    status = 'Queued: waiting for a free slot';
+    doing = 'Queued: waiting for a free slot';
   } else if (ended(s.state)) {
     group = 'done';
     since = (s.endedAt ? Date.parse(s.endedAt) : NaN) || lastHeardAt || created;
     const word = s.state === 'interrupted' ? 'Interrupted' : s.state === 'landed' ? 'Landed' : 'Discarded';
-    status = `${word} · ${agoWords(now - since)}`;
+    doing = word;
+    when = agoWords(now - since);
   } else if (a?.outcome) {
     group = 'done';
     since = a.outcome.at;
@@ -363,16 +427,19 @@ export function buildLane(input: LaneInput): Lane {
           : /error|fail/i.test(r)
             ? `Turn ${n} stopped with an error`
             : `Turn ${n} ended: ${r.replace(/_/g, ' ')}`;
-    status = `${words} · ${agoWords(now - since)}`;
+    doing = words;
+    when = agoWords(now - since);
   } else {
     group = 'done';
     since = lastHeardAt ?? created;
-    status = `Ready · ${agoWords(now - since)}`;
+    doing = 'Ready';
+    when = agoWords(now - since);
   }
 
   const turns = Math.max(a?.turns ?? 0, view?.turnCount ?? 0);
+  const turn = turns ? `Turn ${turns}` : 'No turns yet';
   const plan = a?.plan.total ? `Plan ${a.plan.done}/${a.plan.total}` : 'Plan not reported';
-  const meta = `${turns ? `Turn ${turns}` : 'No turns yet'} · ${plan} · ${contextText(view?.context)}`;
+  const context = contextText(view?.context);
 
   const maxMarks = input.maxMarks ?? MAX_LANE_MARKS;
   const inWindow: LaneMark[] = [];
@@ -391,9 +458,14 @@ export function buildLane(input: LaneInput): Lane {
     state: s.state,
     group,
     attention,
-    status,
+    status: when ? `${doing} · ${when}` : doing,
+    doing,
+    when,
     since,
-    meta,
+    meta: `${turn} · ${plan} · ${context}`,
+    turn,
+    plan,
+    context,
     phase,
     lastHeardAt,
     quietMs,

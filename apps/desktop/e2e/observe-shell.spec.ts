@@ -26,7 +26,7 @@ test('OB-T00: Observe has Board, Agents and Teams views and a Stream column, kep
   await expect(views.getByRole('tab')).toHaveText(['Board', 'Agents', 'Teams']);
   // The board is the default view.
   await expect(views.getByRole('tab', { name: 'Board' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tabpanel', { name: 'Board view' })).toContainText('The board arrives with WA-15.');
+  await expect(page.getByRole('tabpanel', { name: 'Board view' }).getByRole('region', { name: 'Fleet board' })).toBeVisible();
   // The overview numbers stay above the views.
   await expect(page.getByRole('region', { name: 'Overview' })).toBeVisible();
 
