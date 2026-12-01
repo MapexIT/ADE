@@ -792,7 +792,7 @@ export function createHost(config: HostConfig) {
       await sessions.setMode(sessionId, modeId);
       return { ok: true };
     },
-    'sessions.setIdentity': (input) => sessions.setIdentity(input),
+    'sessions.setIdentity': async (input) => sessions.setIdentity(input),
     'sessions.changes': ({ sessionId, turnIndex }) => review.changes(sessionId, turnIndex),
     'subagents.cliTranscript': ({ cwd }) => {
       knownFolder(cwd);

@@ -1,3 +1,5 @@
+import { useSendGuardSetting } from '../lib/session-identity.ts';
+import { SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Hourglass, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -290,6 +292,8 @@ export function SettingsDialog() {
   const [ruleAdvice, setRuleAdvice] = useState<RuleAdviceSettings>({ enabled: true, threshold: 3 });
   const [lessonAdvice, setLessonAdvice] = useState(true);
   const [autoWatch, setAutoWatchState] = useState(true);
+  // PL-11: ask "Sending to" right after a session switch.
+  const [sendGuardOn, setSendGuardOn] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -322,6 +326,7 @@ export function SettingsDialog() {
       setLessonAdvice(parsed.success ? parsed.data.enabled : true);
     });
     void host.call('settings.get', { key: AUTO_WATCH_SETTING }).then((v) => setAutoWatchState(v.value !== false));
+    void host.call('settings.get', { key: SEND_GUARD_SETTING }).then((v) => setSendGuardOn(v.value !== false));
     void main('main.credentials.status', {}).then(setCreds);
     void host.call('settings.get', { key: 'connectors.shareWithAgents' }).then((v) => setShare(v.value === true));
     void host.call('settings.get', { key: 'workflows.autoTriggers' }).then((v) => setAutoTriggers(v.value === true));
@@ -348,6 +353,7 @@ export function SettingsDialog() {
     if (platform() === 'win32') await attempt(() => host.call('settings.set', { key: 'agents.claudeNoConsoleWindows', value: claudeNoConsoles }));
     await attempt(() => host.call('settings.set', { key: 'app.keepRunningInBackground', value: keepRunning }));
     if (await attempt(() => host.call('settings.set', { key: AUTO_WATCH_SETTING, value: autoWatch }))) setAutoWatch(autoWatch);
+    if (await attempt(() => host.call('settings.set', { key: SEND_GUARD_SETTING, value: sendGuardOn }))) useSendGuardSetting.getState().put(sendGuardOn);
     toast('Settings saved.');
     if (workspaceId) useStore.getState().refreshRuleAdvice(workspaceId);
     if (workspaceId) useStore.getState().refreshLessonAdvice(workspaceId);
@@ -368,6 +374,13 @@ export function SettingsDialog() {
           <Field label="Maximum minutes per turn" htmlFor="set-mins">
             <input id="set-mins" type="number" min={1} value={limits.maxTurnMinutes} onChange={(e) => setLimits({ ...limits, maxTurnMinutes: Number(e.target.value) })} className={inputClass} />
           </Field>
+          <label className="flex min-h-11 items-start gap-2">
+            <input type="checkbox" checked={sendGuardOn} onChange={(e) => setSendGuardOn(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+            <span>
+              Confirm before sending right after switching session
+              <span className="block text-[12px] text-ink-muted">Within 2 seconds of a switch, or when a message was started in another session, the composer asks once more and names the session. Enter sends, Escape cancels.</span>
+            </span>
+          </label>
           <label className="flex min-h-11 items-start gap-2">
             <input type="checkbox" checked={loops.enabled} onChange={(e) => setLoops({ ...loops, enabled: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
