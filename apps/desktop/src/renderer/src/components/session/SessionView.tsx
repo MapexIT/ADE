@@ -25,7 +25,10 @@ import { ContextChip } from './ContextChip.tsx';
 import { StaleChip } from './StaleChip.tsx';
 import { QuotaChip } from './QuotaChip.tsx';
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
-import { SessionSubagents, SubagentsToggle } from './SubagentPanel.tsx';
+import { SubagentsToggle } from './SubagentPanel.tsx';
+import { NowStrip } from './NowStrip.tsx';
+import { SessionSidePanes } from './StepsPane.tsx';
+import { useStepsUi } from '../../lib/steps.ts';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -215,6 +218,7 @@ function Timeline({ sessionId }: { sessionId: string }) {
     const index = items.findIndex((i) => i.key === focus.key);
     if (index < 0) return;
     stick.current = false;
+    useStepsUi.getState().setFollowing(sessionId, false);
     virtualizer.scrollToIndex(index, { align: 'center' });
     setMarked(focus.key);
     const timer = setTimeout(() => setMarked(null), 2400);
@@ -222,6 +226,15 @@ function Timeline({ sessionId }: { sessionId: string }) {
     // Only a new request scrolls; items arriving later do not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus?.seq, sessionId]);
+  // WA-14: Follow in the Now strip scrolls to the newest item and sticks there again.
+  const followRequest = useStepsUi((u) => (u.followRequest?.sessionId === sessionId ? u.followRequest.seq : null));
+  useEffect(() => {
+    if (followRequest === null) return;
+    stick.current = true;
+    setMarked(null);
+    if (items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followRequest]);
 
   if (!items.length) {
     return (
@@ -237,6 +250,7 @@ function Timeline({ sessionId }: { sessionId: string }) {
       onScroll={(e) => {
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        useStepsUi.getState().setFollowing(sessionId, stick.current);
       }}
     >
       <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
@@ -555,9 +569,10 @@ export function SessionView() {
         <div className="flex min-w-0 flex-1 flex-col">
           <PlanPanel sessionId={memoSession.id} />
           <Timeline sessionId={memoSession.id} />
+          <NowStrip session={memoSession} />
           <Composer session={memoSession} />
         </div>
-        <SessionSubagents session={memoSession} />
+        <SessionSidePanes session={memoSession} />
       </div>
     </main>
   );
