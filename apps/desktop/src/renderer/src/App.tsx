@@ -51,6 +51,7 @@ import { wireWatch } from './lib/watch.ts';
 import { wireComparisons } from './lib/comparisons.ts';
 import { FanOutDialog } from './components/terminal/Comparison.tsx';
 import { recordBlock } from './lib/problems.ts';
+import { useWindowTitle } from './lib/session-identity.ts';
 
 // SM-11: every finished terminal command goes into the searchable history. SM-18: the same (single) listener reads
 // the block for problems; a second onBlockFinished registration would replace this one.
@@ -147,6 +148,7 @@ function useShortcuts() {
 export function App() {
   useWiring();
   useShortcuts();
+  useWindowTitle();
   const tab = useStore((s) => s.tab);
   return (
     <TooltipProvider delayDuration={300} skipDelayDuration={200}>

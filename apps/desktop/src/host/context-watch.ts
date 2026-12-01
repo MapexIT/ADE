@@ -39,6 +39,8 @@ export interface ContextWatchDeps {
   /** Read at every report, so a change in Settings applies at once. */
   settings(): ContextSettings;
   session(sessionId: string): Session | null;
+  /** PL-11: the name the session shows (defaults to its title). */
+  name?(session: Session): string;
   sessions(workspaceId: string): Session[];
   /** The session's stored events of the given types, in order. */
   events(sessionId: string, types?: readonly SessionEvent['type'][]): SessionEvent[];
@@ -166,7 +168,7 @@ export class ContextWatch {
       else {
         this.deps.record(sessionId, { type: 'context.warned', turnId: a.turnId, used: a.used, size: a.size, percent: a.percent }, a.turnId);
         if (this.deps.settings().notify) {
-          this.deps.bus.emit('notify', { sessionId, title: 'A session is nearly out of context', body: `${session.title}: context ${a.percent}% full` });
+          this.deps.bus.emit('notify', { sessionId, title: 'A session is nearly out of context', body: `${this.deps.name?.(session) ?? session.title}: context ${a.percent}% full` });
         }
       }
     }

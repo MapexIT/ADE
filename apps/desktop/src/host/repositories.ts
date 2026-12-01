@@ -13,6 +13,8 @@ import {
   type Run,
   type RunConfig,
   type Session,
+  type SessionEventOf,
+  type SessionIdentity,
   type SessionState,
   type Turn,
   type Workspace,
@@ -79,7 +81,16 @@ export class SessionRepo {
     workItemRef: str(r.work_item_ref),
     createdAt: String(r.created_at),
     endedAt: str(r.ended_at),
+    ...this.identity(String(r.id)),
   });
+
+  /** PL-11: the latest `session.identity` event, so no column is needed. Sessions from before PL-11 have none until backfilled. */
+  private identity(id: string): { identity?: SessionIdentity } {
+    const row = this.db.get<{ payload_json: string }>("SELECT payload_json FROM events WHERE session_id = ? AND type = 'session.identity' ORDER BY seq DESC LIMIT 1", id);
+    if (!row) return {};
+    const e = JSON.parse(row.payload_json) as SessionEventOf<'session.identity'>;
+    return { identity: { shape: e.shape, fill: e.fill, name: e.name } };
+  }
 
   insert(s: Session): void {
     this.db.run(
