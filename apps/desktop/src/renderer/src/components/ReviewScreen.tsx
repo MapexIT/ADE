@@ -1,3 +1,5 @@
+import { SessionLabel } from './SessionMark.tsx';
+import { sessionNameNow } from '../lib/session-identity.ts';
 import { Archive, Check, Columns2, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel } from '@ade/ui';
@@ -294,6 +296,7 @@ export function ReviewScreen() {
     session.inPlace
       ? ask({
           title: `Keep ${files.length} file(s) in your checkout?`,
+          sessionId: session.id,
           body: withWarning('The selected changes stay where they are, uncommitted. Every other file the session changed goes back to the snapshot taken when it started. The session then ends.'),
           confirmLabel: 'Keep changes',
           onConfirm: () =>
@@ -301,6 +304,7 @@ export function ReviewScreen() {
         })
       : ask({
       title: mode === 'apply' ? `Apply ${files.length} file(s) to your checkout?` : `Commit ${files.length} file(s) on ${session.branch}?`,
+      sessionId: session.id,
       body: withWarning(
         mode === 'apply'
           ? 'The selected changes are written into your checkout as uncommitted changes. The session then ends and its worktree stays until you discard it.'
@@ -314,7 +318,11 @@ export function ReviewScreen() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title={`Review: ${session.title}`}
+        title={
+          <span className="flex min-w-0 items-center gap-2">
+            Review: <SessionLabel session={session} size="md" />
+          </span>
+        }
         meta={
           <>
             <Badge>{agentLabel(session.agentId)}</Badge>
@@ -556,7 +564,8 @@ export function ReviewScreen() {
                   variant="danger"
                   onClick={() =>
                     ask({
-                      title: 'Discard this session?',
+                      title: `Discard ${sessionNameNow(session.id, 'this session')}?`,
+                      sessionId: session.id,
                       body: session.inPlace
                         ? 'Every file in your checkout goes back to the snapshot taken when the session started, and the agent is stopped. The final patch is kept for 30 days in the app data folder.'
                         : 'The worktree and the branch are deleted and the agent is stopped. The final patch is kept for 30 days in the app data folder.',

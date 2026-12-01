@@ -1,3 +1,4 @@
+import { SessionLabel } from '../SessionMark.tsx';
 import type { WorktreePort, WorktreeProcess, WorktreeRow, WorktreesView } from '@ade/contracts';
 import { bytesText, lossSentence, worktreeAgo, wrongServerLine, wrongServerPrompt } from '@ade/session-core';
 import { Button, EmptyState, SectionLabel } from '@ade/ui';
@@ -61,8 +62,8 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto">
       <div className="border-b border-line px-4 py-3">
-        <h2 className="m-0 truncate text-[16px] font-semibold" title={row.title}>
-          {row.title}
+        <h2 className="m-0 flex min-w-0 text-[16px] font-semibold" title={row.title}>
+          {row.sessionId ? <SessionLabel sessionId={row.sessionId} fallback={row.title} size="md" /> : <span className="truncate">{row.title}</span>}
         </h2>
         <p className="m-0 truncate font-mono text-[12px] text-ink-muted" title={row.path}>
           {row.path}

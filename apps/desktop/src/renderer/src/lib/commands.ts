@@ -1,4 +1,5 @@
-import { isLive, openItems } from '@ade/session-core';
+import { identitiesOf } from './session-identity.ts';
+import { isLive, isTerminal, openItems } from '@ade/session-core';
 import { redirectLoop } from './loops.ts';
 import { canFreshStart, openFreshStart } from './context.ts';
 import { askForProof, receiptsOf } from './receipts.ts';
@@ -21,6 +22,8 @@ export interface Command {
   title: string;
   group: 'Workspace' | 'Session' | 'Navigate' | 'Terminal' | 'App';
   shortcut?: string;
+  /** PL-11: a command about one session shows its mark. */
+  sessionId?: string;
   run: () => void | Promise<void>;
 }
 
@@ -43,6 +46,19 @@ export function buildCommands(): Command[] {
       run: () => s.selectWorkspace(w.id),
     })),
     { id: 'session.new', title: 'New session', group: 'Session', shortcut: keysOf('session.new').label, run: () => s.set({ newSession: {} }) },
+    // PL-11: open any session that has not ended by its name; the palette shows its mark.
+    ...Object.values(s.sessions)
+      .filter((x) => !isTerminal(x.state) && x.id !== session?.id)
+      .map((x) => ({
+        id: `session.open.${x.id}`,
+        title: `Open session ${identitiesOf(s.sessions).get(x.id)?.name ?? x.title}`,
+        group: 'Session' as const,
+        sessionId: x.id,
+        run: () => {
+          s.selectSession(x.id);
+          s.setTab('sessions');
+        },
+      })),
     { id: 'inbox.open', title: 'Open the Needs-you inbox', group: 'Navigate', shortcut: keysOf('inbox.open').label, run: () => s.set({ inboxOpen: true }) },
     // PL-07: what moved in each session since you last looked.
     {

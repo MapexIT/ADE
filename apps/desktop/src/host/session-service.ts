@@ -26,13 +26,8 @@ import {
   type SessionState,
   type Turn,
 } from '@ade/contracts';
-<<<<<<< HEAD
-import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, revParse, slugify, snapshot } from '@ade/git';
-import { assignMark, ChunkCoalescer, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
-=======
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
-import { ChunkCoalescer, isLive, isTerminal, nextState, type SessionTrigger } from '@ade/session-core';
->>>>>>> origin/main
+import { assignMark, ChunkCoalescer, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';

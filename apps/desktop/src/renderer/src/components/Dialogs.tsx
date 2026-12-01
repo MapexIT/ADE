@@ -1,3 +1,4 @@
+import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Hourglass, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
@@ -69,7 +70,7 @@ export function CommandPalette() {
                     }}
                     className="flex min-h-9 cursor-pointer items-center gap-3 rounded-[var(--radius-small)] px-3 data-[selected=true]:bg-accent-tint"
                   >
-                    <PaletteIcon group={c.group} />
+                    {c.sessionId ? <SessionMarkOf sessionId={c.sessionId} /> : <PaletteIcon group={c.group} />}
                     <span className="flex-1">{c.title}</span>
                     {c.shortcut ? <Kbd>{c.shortcut}</Kbd> : null}
                   </Command.Item>
@@ -212,7 +213,12 @@ export function InboxDialog() {
                 <Icon className={cx('mt-0.5 size-4 shrink-0', PR_KINDS.has(it.kind) ? 'text-accent-soft' : 'text-ink-muted')} aria-hidden="true" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="font-semibold">{it.title}</span>
-                  <span className="truncate text-ink-muted">{it.sub}</span>
+                  {/* PL-11: whose request it is, by mark and name. */}
+                  {it.sessionId && it.kind !== 'terminal' ? (
+                    <SessionLabel sessionId={it.sessionId} fallback={it.sub} className="text-ink-muted" />
+                  ) : (
+                    <span className="truncate text-ink-muted">{it.sub}</span>
+                  )}
                 </span>
                 <Badge tone={PR_KINDS.has(it.kind) ? 'accent' : 'neutral'} className="shrink-0">
                   {kind.label}
