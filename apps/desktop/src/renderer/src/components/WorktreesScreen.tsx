@@ -38,6 +38,25 @@ export function WorktreesScreen() {
 
   useEffect(() => followWorktrees(), []);
 
+  // The low-space threshold for the dot: one setting per machine.
+  const [lowSpaceGb, setLowSpaceGb] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    void host
+      .call('worktrees.settings.get', {})
+      .then((v) => live && setLowSpaceGb(v.lowSpaceGb))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  const saveLowSpace = (gb: number) =>
+    void attempt(async () => {
+      const v = await host.call('worktrees.settings.set', { settings: { lowSpaceGb: gb } });
+      setLowSpaceGb(v.lowSpaceGb);
+      if (workspaceId) await useWorktrees.getState().load(workspaceId);
+    });
+
   const reload = () => {
     if (!workspaceId) return;
     setLoading(true);
@@ -123,6 +142,24 @@ export function WorktreesScreen() {
             <p className="m-0 min-w-0 flex-1 text-ink" aria-live="polite" data-testid="worktrees-totals">
               {totalsLine(view)}
             </p>
+            <label className="flex items-center gap-2 text-[12px] text-ink-muted">
+              Warn below
+              <input
+                type="number"
+                min={0}
+                max={100000}
+                step={1}
+                value={lowSpaceGb ?? ''}
+                onChange={(e) => setLowSpaceGb(e.target.value === '' ? null : Number(e.target.value))}
+                onBlur={(e) => {
+                  const gb = Number(e.target.value);
+                  if (Number.isFinite(gb) && gb >= 0) saveLowSpace(gb);
+                }}
+                className={`${inputClass} min-h-9 w-20`}
+                aria-describedby="worktrees-low-space-hint"
+              />
+              <span id="worktrees-low-space-hint">GB free</span>
+            </label>
             <label className="flex items-center gap-2 text-[12px] text-ink-muted">
               Show
               <select value={filter} onChange={(e) => setFilter(e.target.value as WorktreeFilter)} className={`${inputClass} min-h-9`}>
