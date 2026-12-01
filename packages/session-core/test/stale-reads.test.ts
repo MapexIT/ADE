@@ -1,4 +1,4 @@
-import type { NewSessionEvent, SessionEvent, StaleRead } from '@ade/contracts';
+import type { DistributiveOmit, NewSessionEvent, SessionEvent, StaleRead } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
 import { applyEvent, emptyView, projectSession } from '../src/projection.ts';
 import {
@@ -26,7 +26,7 @@ import {
 } from '../src/stale-reads.ts';
 
 let seq = 0;
-const ev = (e: NewSessionEvent): SessionEvent => ({ ...e, sessionId: 's', seq: seq++, ts: new Date(1_700_000_000_000 + seq * 1000).toISOString() }) as SessionEvent;
+const ev = (e: DistributiveOmit<NewSessionEvent, 'sessionId'>): SessionEvent => ({ ...e, sessionId: 's', seq: seq++, ts: new Date(1_700_000_000_000 + seq * 1000).toISOString() }) as SessionEvent;
 const started = (index: number) => ev({ type: 'turn.started', turnId: `t${index}`, index });
 const ended = (index: number) => ev({ type: 'turn.ended', turnId: `t${index}`, stopReason: 'end_turn', usage: null });
 const call = (id: string, kind: 'read' | 'search' | 'edit' | 'execute', locations: string[]) =>
