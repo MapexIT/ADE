@@ -55,6 +55,7 @@ import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
 import { BaselineService } from './baseline.ts';
+import { TurnSearchService } from './turn-search.ts';
 import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
@@ -384,6 +385,18 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'baseline-tmp'),
   });
   void baseline.recover();
+  // RV-21: Find the turn, the check on the session's turn checkpoints in a temporary worktree; results are events.
+  mkdirSync(join(config.userData, 'turn-search-tmp'), { recursive: true });
+  const turnSearch = new TurnSearchService({
+    repos,
+    bus,
+    checks,
+    record: (sessionId, event) => sessions.record(sessionId, event),
+    resolveCommand,
+    sandbox: () => sessions.sandbox,
+    tmpRoot: join(config.userData, 'turn-search-tmp'),
+  });
+  void turnSearch.recover();
   // ChecksService holds one listener; the receipts and the baseline both hear every finished run of the checks.
   checks.onResults = (sessionId, results) => {
     void receipts.onChecks(sessionId, results).catch(() => undefined);
@@ -575,7 +588,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       repos.settings.set(key, value);
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
@@ -1155,6 +1168,17 @@ export function createHost(config: HostConfig) {
     'baseline.prompt': ({ sessionId }) => baseline.prompt(sessionId),
     'baseline.settings.get': ({ workspaceId }) => baseline.settings(workspaceId),
     'baseline.settings.set': ({ workspaceId, settings }) => baseline.saveSettings(workspaceId, settings),
+    'turnSearch.get': ({ sessionId, configId }) => turnSearch.get(sessionId, configId),
+    'turnSearch.estimate': ({ sessionId, configId }) => turnSearch.get(sessionId, configId),
+    'turnSearch.start': ({ sessionId, configId }) => turnSearch.start(sessionId, configId),
+    'turnSearch.cancel': async ({ sessionId, configId }) => {
+      await turnSearch.cancel(sessionId, configId);
+      return { ok: true as const };
+    },
+    'turnSearch.card': ({ sessionId, configId, placement }) => turnSearch.card(sessionId, configId, placement),
+    'turnSearch.prompt': ({ sessionId, configId, placement }) => turnSearch.prompt(sessionId, configId, placement),
+    'turnSearch.settings.get': ({ workspaceId }) => turnSearch.settings(workspaceId),
+    'turnSearch.settings.set': ({ workspaceId, settings }) => turnSearch.saveSettings(workspaceId, settings),
     'sensitive.list': ({ sessionId }) => sensitive.list(sessionId),
     'sensitive.seen': ({ sessionId, ids }) => sensitive.seen(sessionId, ids),
     'sensitive.settings.get': ({ workspaceId }) => sensitive.settings(workspaceId),
@@ -1301,6 +1325,7 @@ export function createHost(config: HostConfig) {
     skills,
     integrate,
     baseline,
+    turnSearch,
     fences,
     catchUp,
     plans,
@@ -1334,6 +1359,7 @@ export function createHost(config: HostConfig) {
       await workflows.dispose();
       await integrate.dispose();
       await baseline.dispose();
+      await turnSearch.dispose();
       await sessions.shutdown();
       db.close();
     },
