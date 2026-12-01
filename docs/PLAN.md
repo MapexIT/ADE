@@ -505,7 +505,21 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 
 ## Activity stream (WA-16)
 
-To be filled by the WA-16 branch.
+- [x] **WA16-T01** Decisions and VERIFY answers (timeline item keys, deleted history, Badge tones) in
+      `docs/DECISIONS.md`. Done when they are recorded.
+- [x] **WA16-T02** `StreamEntry`, `StreamKind`, `STREAM_LIMITS` in `packages/contracts/src/observe.ts`; the pure
+      fold `streamStep`, `collapse`, `matches` and `compareEntries` in `packages/session-core/src/stream.ts`. Done when
+      `packages/session-core/test/stream.test.ts` passes (one test per wording row, item keys exist in
+      `projectSession`, collapse, filters, entries validate).
+- [x] **WA16-T03** `observe.recent` (`host/observe-stream.ts`, `events.tail` and `events.latestSessions` in
+      `host/repositories.ts`, one handler in `host/app.ts`). Done when `apps/desktop/test/observe-stream.test.ts`
+      passes (two fake-agent sessions, 30 stored sessions, another workspace, deleted history, zod output).
+- [x] **WA16-T04** `lib/stream.ts` (own store, 250 ms commits, backfill merge, ring, pause, filters per workspace),
+      one `host.on('session.event', streamIntake)` in `App.tsx`, `observe/ActivityStream.tsx` with chips, session
+      menu, text box, "Reads and searches", collapse, pause and "N new lines · Resume", the PL-11 mark on each line.
+      Done when `apps/desktop/test/stream-lib.test.ts` passes.
+- [x] **WA16-T05** Open the session at the line through `timelineFocus`; `e2e/activity-stream.spec.ts`. Done when it
+      and `e2e/observe-shell.spec.ts` pass on the production build and against the development renderer.
 ## Bulk start (CO-15)
 
 - [x] **CO15-T01** Feature row CO-15 and the count in `docs/FEATURES.md`. Done when `apps/desktop/test/help.test.ts`

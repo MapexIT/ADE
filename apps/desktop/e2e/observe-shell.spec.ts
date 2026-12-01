@@ -46,7 +46,7 @@ test('OB-T00: Observe has Board, Agents and Teams views and a Stream column, kep
   await stream.click();
   await expect(stream).toHaveAttribute('aria-pressed', 'true');
   const column = page.getByRole('complementary', { name: 'Activity stream' });
-  await expect(column).toContainText('The stream arrives with WA-16.');
+  await expect(column.getByRole('heading', { name: 'Stream' })).toBeVisible();
   await views.getByRole('tab', { name: 'Board' }).click();
   await expect(column).toBeVisible();
   await views.getByRole('tab', { name: 'Teams' }).click();
