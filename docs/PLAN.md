@@ -474,7 +474,20 @@ To be filled by the WA-14 branch.
 
 ## Fleet board (WA-15)
 
-To be filled by the WA-15 branch.
+- [x] **WA15-T01** Decisions and the `VERIFY` answers (9: loading cost of `sessions.get`; 10: `Badge` tones) in
+      `docs/DECISIONS.md`; the WA-15 row in `docs/FEATURES.md` no longer says "In progress".
+- [x] **WA15-T02** `Activity.marks` (capped at 600) and `MAX_SEGMENTS` 1,500 in `packages/session-core/src/observe.ts`;
+      the pure fold in `packages/session-core/src/fleet.ts` (`laneParts`, `buildLane`, `sortLanes`, `fleetSummary`,
+      `sharedFiles`, `laneSessions` and the words). Done when `packages/session-core/test/fleet.test.ts` and
+      `observe.test.ts` pass.
+- [x] **WA15-T03** `components/observe/FleetBoard.tsx` (summary, shared files, window, axis, virtualised lanes,
+      legend) and `components/observe/Lane.tsx` (canvas track, marks, keyboard path, tooltip, actions), the lane
+      block in `styles.css`. Done when `apps/desktop/test/fleet-lib.test.ts` passes (with the `ADE_BENCH=1` bench).
+- [x] **WA15-T04** The table view, Answer and Peek through the existing peek controller, the window and the table
+      kept per workspace (`lib/fleet.ts`), the PL-11 session mark on each lane label, and the host case in
+      `apps/desktop/test/host.test.ts` (a fake-agent run folded into a waiting lane, then a finished one).
+- [x] **WA15-T05** `e2e/fleet-board.spec.ts` (three fake agents) on the production build and the development renderer
+      (passing on Windows 11), `e2e/observe-shell.spec.ts` updated for the real board, CI green on Ubuntu.
 
 ## Activity stream (WA-16)
 

@@ -382,7 +382,48 @@ To be filled by the WA-14 branch.
 
 ## Fleet board (WA-15)
 
-To be filled by the WA-15 branch.
+The Board tab (Observe's default) is a `section` labelled "Fleet board". From the top:
+
+- **Summary**, 13 px, a polite live region that changes at most every 5 s: "8 agents: 5 working, 2 waiting for you,
+  1 quiet · 34 tool calls and commands in the last 5 minutes" (singulars "1 agent", "1 tool call or command", "no
+  tool calls or commands"; the window words follow the window). "Showing 24 of n sessions" under it beyond 24.
+- **Touched by more than one agent:** up to five file buttons ("README.md (2)", `aria-expanded`); choosing one opens
+  a list of the sessions and what each did ("edited 3 times and read once"). Not rendered when there are none.
+- **Window** (a group labelled "Time window" of three toggle buttons with `aria-pressed`: Last 5 minutes, Last 15
+  minutes, Last hour) and, on the right, **Show as table** / **Show as board**.
+- **Axis**: a 280 px spacer, then four to six local time labels on round minutes (`HH:MM:SS` for 5 minutes) and
+  "now" in violet at the right edge; every track has a 1 px violet line on its right edge.
+- **Lanes**, 56 px, 6 px apart, in a virtualised list labelled "Agents". Each is a `section` named
+  "{title}, {agent}, {status line}". Row one: the orb (hollow and dashed when quiet), the PL-11 session mark, the
+  title and the agent badge in a 280 px column, then the 20 px track on `bg-surface-sunken`. Row two: the status
+  line in ink and the meta in muted text ("Running pnpm test · 0:42 · Turn 1 · Plan 2/4 · Context 18%"), then 24 px
+  buttons: **Answer** (waiting lanes only, the attention style), **Peek**, **Open**. A waiting lane has
+  `border-attention-line bg-attention-tint` and a semibold status.
+- **Track**: parts in `PHASE_STYLE` shades (grey starting and working, light violet thinking, white writing, violet
+  tool, deep violet command, striped pale violet waiting), idle time left empty; the newest part of a busy lane
+  carries `ade-live-edge`. Marks are 12 px white discs with an 8 px glyph on the top edge (cross: failed; hand:
+  approval asked; tick: turn ended; loop: may be looping); "+3 earlier" at the left edge when more than 40 fall in
+  the window. Choosing a mark opens Peek.
+- **Keyboard and pointer**: the track is one tab stop ("Phases of {title}"); Left and Right move between parts and
+  marks in time order, Home and End jump, Enter on a mark opens Peek, Escape hides the tooltip. The active part gets
+  a white ring. Pointing anywhere on the track shows the same tooltip: "Running a command · 14:02:10 to 14:03:31 ·
+  1 min 21 s" or "Command failed: pnpm test exited 1 · 14:03:31" ("to now" for the open part). A visually hidden
+  polite region repeats it while the track has focus.
+- **Legend** under the lanes: the seven phases and the four marks, in words.
+- **Table** (the text equivalent): Session, Agent, State, Doing now, For, Turn, Plan, Context, Last heard from
+  ("just now", "12 s ago", "Quiet for 4 min"), Actions. Waiting rows have the attention tint.
+- **Empty**: with no sessions, "No agents to observe yet" and New session; with sessions but none in the window,
+  "No agent was active in the last 5 minutes".
+
+Status line wording: "Waiting for you: {request} · 3 min", "Stopped on a usage limit · resumes at 15:02", "May be
+looping: {loop} · 2 min", "Quiet for 4 min · was Thinking", "Reasoning: …", "Starting the agent · 0:07",
+"{now} · 0:42", "Queued: waiting for a free slot", "Finished turn 3 · 2 min ago" (or "Turn 3 cancelled", "Turn 3
+stopped with an error"), "Interrupted · …", "Landed · …", "Discarded · …". Anything not reported reads "Plan not
+reported" or "Context not reported".
+
+Motion: tracks are redrawn once a second with no tween; lanes fade in once (160 ms) and glide to a new place
+(200 ms); a lane changes group at most once every 2 s; under reduced motion lanes jump and the live edge and the orbs
+stand still.
 
 ## Activity stream (WA-16)
 
