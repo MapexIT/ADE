@@ -1,23 +1,26 @@
-import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, SectionLabel, Tabs } from '@ade/ui';
 import {
   emptyActivity,
   isBusy,
   phaseTotals,
   rateBuckets,
   type Activity,
-  type FeedKind,
 } from '@ade/session-core';
 import type { Session } from '@ade/contracts';
-import { Activity as ActivityIcon, ArrowRight, Bot, CircleAlert, Coins, FileCode, FilePen, Files, GitCompareArrows, Hand, ListChecks, MessageSquare, Play, Plus, ReceiptText, Repeat2, Search, SquareTerminal, Timer, User, Wrench, type LucideIcon } from 'lucide-react';
+import { Activity as ActivityIcon, ArrowRight, Coins, FileCode, FilePen, Files, GitCompareArrows, Hand, Plus, ScrollText, Search, SquareTerminal, Timer, Wrench, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { meter, transition } from '../../lib/motion.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { agentLabel } from '../../lib/format.ts';
 import { useStore } from '../../lib/store.ts';
 import { peekTarget } from '../../lib/peek.ts';
-import { AnimatedNumber, DrawnCheck, Orb, PHASE_STYLE, PhaseBar, Sparkline, useSteadyPhase } from './visuals.tsx';
+import { AnimatedNumber, DrawnCheck, FEED_ICONS, Orb, PHASE_STYLE, PhaseBar, Sparkline, useSteadyPhase } from './visuals.tsx';
 import { AgentTeams, LoopingAgents, QuietAgents } from './Teams.tsx';
 import { useTeams } from '../../lib/teams.ts';
+import { FleetBoard } from './FleetBoard.tsx';
+import { ActivityStream } from './ActivityStream.tsx';
+import { observeStorage, observeViewKey, OBSERVE_VIEWS, parseObserveView, parseStreamOpen, serialiseStreamOpen, streamOpenKey, type ObserveView } from '../../lib/observe-view.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 const LIVE_STATES = new Set<Session['state']>(['queued', 'starting', 'working', 'waiting-on-user']);
 const MAX_SESSIONS = 24;
@@ -45,22 +48,6 @@ const clockTime = (ms: number) => {
 // WA-13: ACP agents report how full their context is, not token counts; only counted tokens are summed here.
 const tokens = (a: Activity) => (a.usage && (a.usage.inputTokens !== null || a.usage.outputTokens !== null) ? (a.usage.inputTokens ?? 0) + (a.usage.outputTokens ?? 0) : null);
 
-const FEED_ICONS: Record<FeedKind, LucideIcon> = {
-  you: User,
-  message: MessageSquare,
-  tool: Wrench,
-  'tool-failed': CircleAlert,
-  command: SquareTerminal,
-  'command-failed': CircleAlert,
-  approval: Hand,
-  plan: ListChecks,
-  turn: Play,
-  state: Bot,
-  notice: CircleAlert,
-  loop: Repeat2,
-  receipt: ReceiptText,
-};
-
 /** WA-07: every agent session in the workspace, live, with what it is doing and what it did. */
 export function ObserveScreen() {
   const now = useNow();
@@ -71,6 +58,8 @@ export function ObserveScreen() {
   const loadSession = useStore((s) => s.loadSession);
   const [selected, setSelected] = useState<string | null>(null);
   const teams = useTeams(1000);
+  const { view, setView, streamOpen, setStreamOpen } = useObserveLayout(workspaceId);
+  const viewLabel = OBSERVE_VIEWS.find((v) => v.value === view)?.label ?? 'Board';
 
   // Live sessions first, then the most recent.
   const list = useMemo(
@@ -149,45 +138,109 @@ export function ObserveScreen() {
 
       <LoopingAgents />
       <QuietAgents teams={teams} />
-      <section aria-label="Teams" className="flex max-h-[42%] shrink-0 flex-col gap-2 overflow-auto">
-        <SectionLabel>Agent teams · who started them, and how hard they work</SectionLabel>
-        <AgentTeams teams={teams} />
-      </section>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,420px)_1fr]">
-        <section aria-label="Agents" className="flex min-h-0 flex-col gap-2.5 overflow-auto pr-1">
-          <AnimatePresence initial={false}>
-            {list.map((s) => (
-              <motion.div
-                key={s.id}
-                layout
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={transition.slow}
-              >
-                <AgentCard
-                  session={s}
-                  activity={activity[s.id] ?? emptyActivity()}
+      {/* OB-T00: the view switch and the Stream toggle. */}
+      <div className="flex shrink-0 items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <Tabs label="Observe view" value={view} onChange={setView} items={OBSERVE_VIEWS} size="dense" />
+        </div>
+        <Tooltip label="Stream" description={streamOpen ? 'Close the live list of what every agent did' : 'Open a live list of what every agent did, beside this view'}>
+          <Button
+            size="dense"
+            variant={streamOpen ? 'secondary' : 'ghost'}
+            aria-pressed={streamOpen}
+            icon={<ScrollText className="size-4" aria-hidden="true" />}
+            onClick={() => setStreamOpen(!streamOpen)}
+            className="mb-1"
+          >
+            Stream
+          </Button>
+        </Tooltip>
+      </div>
+
+      <div className="flex min-h-0 flex-1 gap-4">
+        <div role="tabpanel" aria-label={`${viewLabel} view`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {view === 'board' ? (
+            <FleetBoard />
+          ) : view === 'teams' ? (
+            <section aria-label="Teams" className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto">
+              <SectionLabel>Agent teams · who started them, and how hard they work</SectionLabel>
+              <AgentTeams teams={teams} />
+            </section>
+          ) : (
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,420px)_1fr]">
+              <section aria-label="Agents" className="flex min-h-0 flex-col gap-2.5 overflow-auto pr-1">
+                <AnimatePresence initial={false}>
+                  {list.map((s) => (
+                    <motion.div
+                      key={s.id}
+                      layout
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={transition.slow}
+                    >
+                      <AgentCard
+                        session={s}
+                        activity={activity[s.id] ?? emptyActivity()}
+                        now={now}
+                        selected={current?.id === s.id}
+                        onSelect={() => setSelected(s.id)}
+                      />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </section>
+              {current ? (
+                <Detail
+                  key={current.id}
+                  session={current}
+                  activity={activity[current.id] ?? emptyActivity()}
                   now={now}
-                  selected={current?.id === s.id}
-                  onSelect={() => setSelected(s.id)}
                 />
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </section>
-        {current ? (
-          <Detail
-            key={current.id}
-            session={current}
-            activity={activity[current.id] ?? emptyActivity()}
-            now={now}
-          />
-        ) : null}
+              ) : null}
+            </div>
+          )}
+        </div>
+        <AnimatePresence initial={false}>
+          {streamOpen ? (
+            <motion.aside
+              key="stream"
+              aria-label="Activity stream"
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 16 }}
+              transition={transition.slow}
+              className="flex w-[380px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface"
+            >
+              <ActivityStream />
+            </motion.aside>
+          ) : null}
+        </AnimatePresence>
       </div>
     </div>
   );
+}
+
+/** OB-T00: the open Observe view and the Stream column, kept per workspace. */
+function useObserveLayout(workspaceId: string | null) {
+  // Choices made in this window win over storage, so a refused write still changes the view.
+  const [picked, setPicked] = useState<Record<string, { view?: ObserveView; streamOpen?: boolean }>>({});
+  const ws = workspaceId ?? '';
+  const view = picked[ws]?.view ?? parseObserveView(observeStorage.read(observeViewKey(ws)));
+  const streamOpen = picked[ws]?.streamOpen ?? parseStreamOpen(observeStorage.read(streamOpenKey(ws)));
+  return {
+    view,
+    streamOpen,
+    setView: (v: ObserveView) => {
+      observeStorage.write(observeViewKey(ws), v);
+      setPicked((p) => ({ ...p, [ws]: { ...p[ws], view: v } }));
+    },
+    setStreamOpen: (open: boolean) => {
+      observeStorage.write(streamOpenKey(ws), serialiseStreamOpen(open));
+      setPicked((p) => ({ ...p, [ws]: { ...p[ws], streamOpen: open } }));
+    },
+  };
 }
 
 function Kpi({

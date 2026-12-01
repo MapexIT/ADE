@@ -454,6 +454,31 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
 - [x] **PL10-T05** `e2e/stale-reads.spec.ts` against the production build and the development renderer (passing on
       Windows 11), and CI green on Ubuntu.
 
+## Observability groundwork (OB-T00)
+
+Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on it in parallel.
+
+- [x] **OB-T00** Host transient batcher (`host/transient-batcher.ts`: chunks and command output merged per 50 ms per
+      session, a session's pending chunks published before its next stored event), one renderer store update per
+      frame (`flushEvents` in `lib/store.ts`, `applyActivityAll` in `session-core/src/observe.ts`), the Observe shell
+      (Board, Agents, Teams and the Stream column, with the `FleetBoard.tsx` and `ActivityStream.tsx` placeholders),
+      the three feature rows and the count, `ID_TAB`, empty `steps.ts`, `fleet.ts`, `stream.ts` and
+      `contracts/observe.ts` already exported, and one headed section per feature in PLAN, UI, ARCHITECTURE and
+      DECISIONS. Done when `apps/desktop/test/transient-batcher.test.ts`, `store-batch.test.ts`,
+      `batching-host.test.ts` and `observe-view.test.ts` pass, and `e2e/observe-shell.spec.ts`, `observe.spec.ts`,
+      `teams.spec.ts`, `peek.spec.ts` and `m1-m2.spec.ts` pass on the production build and the development renderer.
+
+## Live steps (WA-14)
+
+To be filled by the WA-14 branch.
+
+## Fleet board (WA-15)
+
+To be filled by the WA-15 branch.
+
+## Activity stream (WA-16)
+
+To be filled by the WA-16 branch.
 ## Bulk start (CO-15)
 
 - [x] **CO15-T01** Feature row CO-15 and the count in `docs/FEATURES.md`. Done when `apps/desktop/test/help.test.ts`

@@ -18,4 +18,5 @@ export * from './baseline.ts';
 export * from './worktrees.ts';
 export * from './turn-search.ts';
 export * from './stale-reads.ts';
+export * from './observe.ts';
 export * from './bulk.ts';

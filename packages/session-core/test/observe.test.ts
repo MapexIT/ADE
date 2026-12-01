@@ -1,6 +1,6 @@
 import type { NewSessionEvent, SessionEvent } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
-import { activityFrom, applyActivity, emptyActivity, phaseTotals, rateBuckets } from '../src/observe.ts';
+import { activityFrom, applyActivity, applyActivityAll, emptyActivity, phaseTotals, rateBuckets } from '../src/observe.ts';
 
 const T0 = Date.parse('2026-11-22T10:00:00.000Z');
 let seq = 0;
@@ -245,5 +245,22 @@ describe('RV-16 receipts in the activity feed', () => {
       ['receipt', 'Receipt: all checks passed'],
       ['receipt', 'Receipt marked as checked'],
     ]);
+  });
+});
+
+describe('OB-T00 applyActivityAll', () => {
+  it('equals folding one event at a time, for the whole turn and from a middle state', () => {
+    expect(applyActivityAll(emptyActivity(), turn)).toEqual(turn.reduce(applyActivity, emptyActivity()));
+    const middle = turn.slice(0, 6).reduce(applyActivity, emptyActivity());
+    expect(applyActivityAll(middle, turn.slice(6))).toEqual(turn.slice(6).reduce(applyActivity, middle));
+  });
+
+  it('does not change its input and returns it unchanged for an empty batch', () => {
+    const before = turn.slice(0, 5).reduce(applyActivity, emptyActivity());
+    const snapshot = structuredClone(before);
+    const after = applyActivityAll(before, turn.slice(5));
+    expect(before).toEqual(snapshot);
+    expect(after).not.toBe(before);
+    expect(applyActivityAll(before, [])).toBe(before);
   });
 });

@@ -139,6 +139,18 @@ and `context.measured`, `context.compacted`, `context.compaction_dismissed`, `co
 (SR-11, recorded by the host's quota watch). Persist every event except raw chunks, which are coalesced into the completed
 message before storage.
 
+Delivery to the renderer (OB-T00): host subscribers (loop watch, context watch, Telegram and the rest) see every
+event on the bus, chunks included. On the way to the renderer `host/index.ts` passes them through
+`TransientBatcher` (`host/transient-batcher.ts`): `agent.message.chunk` and `agent.thought.chunk` merge by session,
+type, message id and `parentToolCallId`, `command.output` by session and terminal, keeping the first chunk's `seq`
+and `ts`; pending events go out every 50 ms, at once when a merged text passes 16,000 characters, and always
+before the next stored event of the same session (stored events are never delayed or merged, and other sessions are
+not flushed by them). In the renderer `onEvent` (`lib/store.ts`) keeps the load buffering at push time and queues
+the rest; `flushEvents` runs on the next animation frame, with a 250 ms timer armed as well because a hidden,
+minimised or occluded window gets no frames, and folds the queue in one `set` (`applyEvent` per event into the
+view, `applyActivityAll` once per session), then runs the per-event side effects (follow the agent, suggestions,
+rule and lesson advice, the turn list) in order.
+
 Context gauge (WA-13): `AgentSession.onUsage` hands every ACP `usage_update` to the session service, which publishes
 the ones with a window size on the host-internal bus topic `context.usage`; `turn.ended` also stores the last one in
 `Usage.contextUsed` and `Usage.contextSize`. `apps/desktop/src/host/context-watch.ts` folds them with the pure
@@ -547,3 +559,15 @@ cleared by `recover`. The session's worktree, branch and checkpoint refs are onl
 `turnSearch.start`, `turnSearch.cancel`, `turnSearch.card`, `turnSearch.prompt`, `turnSearch.settings.get`,
 `turnSearch.settings.set`; topic `turnSearch.changed`. Renderer: `components/ReviewTurnSearch.tsx` under each failed
 check in `ChecksPanel`, `lib/turn-search.ts` and `lib/turn-search-model.ts`.
+
+## 19. Live steps (WA-14)
+
+To be filled by the WA-14 branch.
+
+## 20. Fleet board (WA-15)
+
+To be filled by the WA-15 branch.
+
+## 21. Activity stream (WA-16)
+
+To be filled by the WA-16 branch.

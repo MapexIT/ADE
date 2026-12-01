@@ -18,6 +18,14 @@ describe('WA-08 intensity', () => {
     expect(intensity([NOW - 60_000], NOW)).toBe(0);
   });
 
+  it('OB-T00: a stream the host merges to 20 events a second (or the renderer folds per frame) still reads very busy', () => {
+    // 50 ms batches for 10 s: the most a streaming agent produces after batching.
+    const merged = intensity(Array.from({ length: 200 }, (_, i) => NOW - i * 50), NOW);
+    expect(merged).toBeGreaterThan(0.99);
+    // A slow agent that sends two chunks a second is not merged at all and is still clearly busy.
+    expect(intensity(Array.from({ length: 20 }, (_, i) => NOW - i * 500), NOW)).toBeGreaterThan(0.8);
+  });
+
   it('maps intensity to faster, brighter motion', () => {
     const calm = motionFor(0);
     const hot = motionFor(1);

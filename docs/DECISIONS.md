@@ -752,6 +752,80 @@ Standing notes from the user:
   vanished can only be discarded. Default: no action on the row.
 - **Worktrees: sizes are apparent sizes (CN-11).** Bytes are file lengths (`lstat().size`), not blocks on disk, which
   Windows does not report; sparse and compressed files read larger than they cost. Default: keep.
+- **The agent pulse opens Observe on the board (OB-T00).** Clicking the top bar pulse goes to Observe, which now opens
+  on its last view (Board by default), not on the team constellations. Should the pulse switch to Teams? Default: no;
+  the board (WA-15) shows who is working, and Teams is one click away.
+
+## Observability (OB-T00, WA-14, WA-15, WA-16)
+
+### Groundwork (OB-T00)
+
+- **Merging is per key, not only for neighbours.** Chunks merge by session, type, message id and sub-agent; command
+  output by session and terminal; the merged events go out in the order their first chunk arrived. The timeline is
+  the same as with every chunk, because `applyEvent` appends to the item with that message id or terminal and item
+  order is first-arrival order either way (checked by `apps/desktop/test/batching-host.test.ts` with four fake-agent
+  sessions streaming thoughts, replies and command output at once). Within one 50 ms batch the activity phase can
+  end on a different stream when two streams interleave; the next event corrects it.
+- **Order with stored events.** A stored event of a session flushes that session's pending chunks first, so the
+  RV-16 guarantee holds on the renderer side too: chunks, then the coalesced `agent.message`, then the next
+  `tool.call`. Other sessions are not flushed. `dispose()` flushes; the host's shutdown disposes the batcher first.
+- **Renderer queue and loads.** The load buffering in `onEvent` runs at push time, unchanged. Events that wait for
+  the frame when a load of their session starts are not folded onto the loaded view (the host's answer includes
+  them; before batching they were folded into the view the load then replaced, so nothing changes). A session
+  dropped before the frame (workspace switch, deleted history) is not brought back by a late event.
+- **Measured effect.** With four fake-agent sessions (each: a 60-word thought, a 300-line command, a 120-word reply,
+  a read and a 40-word reply, chunks of 8 characters, 1 ms apart), 710 transient events on the bus became 144 to
+  the renderer, about a fifth. The renderer bench (`ADE_BENCH=1`, `store-batch.test.ts`: 8 sessions, 40 chunks a
+  second each for 10 s, 3,280 events) folds per frame in 117 ms with 600 store updates, against 143 ms with 3,280
+  updates per event; the saving is mostly in React work, since every `set` re-renders every subscriber, and grows
+  with the size of `Activity` (a long session's 400 segments and two minutes of event times are cloned once per
+  frame, not once per chunk). Measured on Windows 11.
+- **Feature rows ahead of the build.** WA-14, WA-15 and WA-16 are in `docs/FEATURES.md` with phase `v1` and end with
+  "In progress: not built yet (OB-T00 laid the groundwork)." Each feature branch removes that sentence from its own
+  row when it ships. The help centre's search test now uses queries that only the intended feature matches
+  ("usage limit wait or switch", "peek shortcut", "stale reads chip"), because the new rows mention usage limits,
+  Peek and stale reads.
+- **Placeholders and seams.** `components/observe/FleetBoard.tsx` (WA-15) and `components/observe/ActivityStream.tsx`
+  (WA-16) are placeholders that their features replace; `ObserveScreen` owns the tabs and the Stream column's open
+  state. `FEED_ICONS` moved to `observe/visuals.tsx`. `packages/session-core/src/steps.ts`, `fleet.ts`, `stream.ts`
+  and `packages/contracts/src/observe.ts` exist empty and are already exported from the package indexes.
+- ~~**`intensity()` after batching (VERIFY 5).**~~ No retune. `intensity` sums events decayed with a 4 s half-life,
+  so a steady rate of `r` events a second weighs about `6 r` against `BUSY_RATE = 6`: 1 event a second already
+  reads about 0.6, 2 a second about 0.85, and the most a merged stream can send (20 a second) reads above 0.99, as before. A
+  slow agent (under 20 chunks a second) is not merged at all. Unit test in `packages/session-core/test/teams.test.ts`;
+  `e2e/teams.spec.ts` still sees the busy teams and the header wave.
+- ~~**`requestAnimationFrame` in a hidden Electron window (VERIFY 6).**~~ Measured on Windows 11 with Electron 45.4.1
+  in a bare window (no ADE, no automation): minimised, hidden (`BrowserWindow.hide`), moved off screen or covered by
+  another window, the document is `hidden`, no animation frame comes in 2 s, and a 250 ms interval fires 2 or 3 times
+  in 2 s (timers in hidden pages are throttled). On the machine measured even a shown window was reported hidden,
+  as Chromium's occlusion tracking counts the whole desktop as covered when it is locked, so the visible baseline
+  was taken under Playwright instead: 60 frames a second. Playwright keeps windows "visible" even when hidden or
+  minimised, so the e2e runs exercise the frame path. One minimised sample under Playwright read `visible` with a
+  single frame, so the visibility state alone cannot be trusted: `scheduleFlush` asks for a frame when visible and
+  always arms the 250 ms timer too, and whichever comes first flushes and cancels the other. With PL-05 (window
+  closed, app running) there is no renderer: the host batcher publishes to no port, and a reopened window loads
+  every session from the database. `VERIFY` on Linux (X11 and Wayland); the design does not depend on the answer.
+- ~~**Cost of zod validation per `session.event` (VERIFY 7).**~~ Measured in Node 24 (V8, as in the renderer) against
+  the topic's `SessionEvent` union: 0.1 to 0.4 µs per parse for an 8-character chunk, a 4,000-character chunk, 40
+  lines of command output and an edit tool call with a 400-line diff. With batching that is at most about 160
+  parses a second for eight streaming agents. No `session.events` array topic is needed.
+- ~~**Where Peek persists its pin (VERIFY 11).**~~ Renderer `localStorage`, key `ade.peek.pinned.<workspaceId>`, read
+  and written through a storage wrapper that never throws (`components/peek/PeekRoot.tsx`, keys and parsing in
+  `lib/peek.ts`). Observe uses the same mechanism: `ade.observe.view.<workspaceId>` and
+  `ade.observe.stream.<workspaceId>` (`lib/observe-view.ts`). WA-15's window choice and WA-16's filters should do
+  the same.
+
+### Live steps (WA-14)
+
+To be filled by the WA-14 branch.
+
+### Fleet board (WA-15)
+
+To be filled by the WA-15 branch.
+
+### Activity stream (WA-16)
+
+To be filled by the WA-16 branch.
 
 ## References
 

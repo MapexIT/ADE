@@ -9,6 +9,7 @@ import { createHost, defaultAdapterEntry } from './app.ts';
 import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
 import { FileProbe } from './system-probe.ts';
+import { TransientBatcher } from './transient-batcher.ts';
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
 
 const parent = process.parentPort;
@@ -47,7 +48,10 @@ const broadcast: Publish = (topic, payload) => {
   }
 };
 
-host.bus.on('session.event', (e) => broadcast('session.event', e));
+// OB-T00: chunks and command output are merged per 50 ms per session on their way to the renderer; host
+// subscribers still see every chunk on the bus.
+const batcher = new TransientBatcher((e) => broadcast('session.event', e));
+host.bus.on('session.event', (e) => batcher.push(e));
 host.bus.on('session.changed', (e) => {
   broadcast('session.changed', e);
   reportBackground();
@@ -130,6 +134,7 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
       .catch((err: Error) => [{ name: 'host', ok: false, detail: err.message }])
       .then((checks) => parent.postMessage({ type: 'smoke-result', checks }));
   } else if (msg?.type === 'shutdown') {
+    batcher.dispose();
     void host.dispose().finally(() => process.exit(0));
   }
 });
