@@ -31,6 +31,8 @@ interface FakeSession {
   agents: string[];
   /** WA-12: background commands by task id: their tool call, command and timers. */
   background: Map<string, { toolCallId: string; command: string; timers: ReturnType<typeof setTimeout>[] }>;
+  /** ST-08: token counts the current prompt's response reports, set by a `tokens` step. */
+  turnTokens?: { inputTokens: number; outputTokens: number; cachedReadTokens?: number; totalTokens: number } | null;
 }
 
 const agentMeta = { claudeCode: { toolName: 'Agent' } };
@@ -276,6 +278,27 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         case 'usage':
           await send(client, s, { sessionUpdate: 'usage_update', used: step.used ?? 1200, size: step.size ?? 200000, cost: { amount: 0.01, currency: 'USD' } });
           break;
+        case 'tokens':
+          s.turnTokens = {
+            inputTokens: step.input,
+            outputTokens: step.output,
+            ...(step.cached !== null ? { cachedReadTokens: step.cached } : {}),
+            totalTokens: step.input + step.output + (step.cached ?? 0),
+          };
+          break;
+        case 'cost':
+          await send(client, s, { sessionUpdate: 'usage_update', used: 1200, size: 200000, cost: { amount: step.usd, currency: 'USD' } });
+          break;
+        case 'ratelimit':
+          await send(client, s, {
+            sessionUpdate: 'usage_update',
+            used: 1200,
+            size: 200000,
+            _meta: {
+              '_claude/rateLimit': { status: step.status, rateLimitType: step.window, utilization: step.utilization, resetsAt: Math.round(Date.now() / 1000) + step.minutes * 60 },
+            },
+          });
+          break;
         case 'run': {
           const toolCallId = randomUUID();
           const line = [step.command, ...step.args].join(' ');
@@ -450,10 +473,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       if (!s) throw new RequestError(-32002, 'Unknown session');
       s.cancelled = false;
       s.agents = [];
+      s.turnTokens = null;
       for (const block of params.prompt) s.history.push({ sessionUpdate: 'user_message_chunk', content: block });
       try {
         const stopReason = await run(client, s, parseScript(promptText(params.prompt)));
-        return { stopReason };
+        // ST-08: ACP's unstable `PromptResponse.usage`, as the real adapters send it.
+        return s.turnTokens ? ({ stopReason, usage: s.turnTokens } as { stopReason: StopReason }) : { stopReason };
       } finally {
         s.cancel = null;
         persist(s);

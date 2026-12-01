@@ -20,6 +20,11 @@
  *   env <NAME>                      say whether an environment variable is set
  *   usage [<used> <size>]           report usage and cost: `used` tokens in a `size` context window
  *                                   (1200 of 200000 without numbers)
+ *   tokens <in> <out> [<cached>]    the prompt response reports these token counts (ST-08, `PromptResponse.usage`)
+ *   cost <usd>                      report usage with this cumulative cost in US dollars
+ *   ratelimit <status> <window> <utilization> <minutes>
+ *                                   report a limit window the way claude-agent-acp does (`_meta["_claude/rateLimit"]`),
+ *                                   resetting in <minutes>; status is allowed, allowed_warning or rejected
  *   mode <id>                       switch to a mode
  *   whichmodel                      say which model the session uses
  *   run <command> [args...]         run a command through the client's terminal (`terminal/create`) and report it
@@ -67,6 +72,10 @@ export type Step =
   | { op: 'mcp' }
   /** WA-13: without numbers, 1200 of 200000. */
   | { op: 'usage'; used?: number; size?: number }
+  /** ST-08: token counts for the prompt response, a cumulative cost, a limit window. */
+  | { op: 'tokens'; input: number; output: number; cached: number | null }
+  | { op: 'cost'; usd: number }
+  | { op: 'ratelimit'; status: string; window: string; utilization: number; minutes: number }
   | { op: 'mode'; id: string }
   | { op: 'whichmodel' }
   /** TM-04: asks the client to run a command and waits for it to exit. */
@@ -197,6 +206,21 @@ export function parseScript(text: string): Step[] {
       case 'usage': {
         const [used, size] = arg ? arg.split(/\s+/).map(Number) : [];
         steps.push(used !== undefined && size !== undefined && Number.isFinite(used) && Number.isFinite(size) ? { op: 'usage', used, size } : { op: 'usage' });
+        break;
+      }
+      case 'tokens': {
+        const [input, output, cached] = arg.split(/\s+/).map(Number);
+        if (Number.isFinite(input) && Number.isFinite(output)) steps.push({ op: 'tokens', input: input!, output: output!, cached: Number.isFinite(cached) ? cached! : null });
+        break;
+      }
+      case 'cost': {
+        const usd = Number(arg);
+        if (Number.isFinite(usd)) steps.push({ op: 'cost', usd });
+        break;
+      }
+      case 'ratelimit': {
+        const [status = 'allowed', window = 'five_hour', utilization = '0', minutes = '60'] = arg.split(/\s+/);
+        steps.push({ op: 'ratelimit', status, window, utilization: Number(utilization) || 0, minutes: Number(minutes) || 60 });
         break;
       }
       case 'mode':

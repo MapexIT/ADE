@@ -621,6 +621,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     }
     case 'quota.resume_armed':
     case 'quota.resumed':
+    case 'usage.window':
     case 'fence.set':
     case 'sensitive.seen':
     case 'baseline.checked':
