@@ -27,6 +27,7 @@ describe('help centre content', () => {
     expect(searchFeatures(areas, 'tm-01').map((f) => f.id)).toEqual(['TM-01']);
     expect(searchFeatures(areas, 'baseline').map((f) => f.id)).toEqual(['RV-20']);
     expect(searchFeatures(areas, 'peek').map((f) => f.id)).toEqual(['PL-09']);
+    expect(searchFeatures(areas, 'stale reads').map((f) => f.id)).toEqual(['PL-10']);
     expect(searchFeatures(areas, '')).toHaveLength(areas.flatMap((a) => a.features).length);
   });
 

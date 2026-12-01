@@ -68,6 +68,7 @@ host.bus.on('pullRequests.changed', (e) => broadcast('pullRequests.changed', e))
 host.bus.on('quota.changed', (e) => broadcast('quota.changed', e));
 host.bus.on('baseline.changed', (e) => broadcast('baseline.changed', e));
 host.bus.on('worktrees.changed', (e) => broadcast('worktrees.changed', e));
+host.bus.on('staleReads.changed', (e) => broadcast('staleReads.changed', e));
 host.bus.on('notify', (e) => {
   broadcast('notify', e);
   parent.postMessage({ type: 'notify', ...e });

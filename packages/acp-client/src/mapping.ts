@@ -198,6 +198,8 @@ export function mapSessionUpdate(update: SessionUpdate, fallbackMessageId: strin
           title: update.title ?? null,
           status: update.status ?? null,
           content: update.content ? mapToolContent(update.content) : null,
+          // PL-10: Claude Code and OpenCode often send a read's file only in an update, once the input is known.
+          ...(update.locations ? { locations: update.locations.map((l) => (l.line ? `${l.path}:${l.line}` : l.path)) } : {}),
           ...fields,
           ...(background ? { background } : {}),
         },

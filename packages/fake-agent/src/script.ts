@@ -5,6 +5,8 @@
  *   say <text>                      stream an agent message
  *   think <text>                    stream a thought
  *   read <path>                     tool call (kind read) that completes
+ *   readlate <path>                 the same, with the location only in the update (as Claude Code and OpenCode send it)
+ *   blindread <path>                a read tool call with no location (an agent that does not report reads)
  *   edit <path> <content>           write a file in cwd and report a diff tool call
  *   delete <path>                   delete a file in cwd
  *   touch <path> <content>          write a file in cwd and report nothing (like a command that writes files)
@@ -43,6 +45,9 @@ export type Step =
   | { op: 'say'; text: string }
   | { op: 'think'; text: string }
   | { op: 'read'; path: string }
+  /** PL-10: the location arrives in a `tool_call_update`, or never. */
+  | { op: 'readlate'; path: string }
+  | { op: 'blindread'; path: string }
   | { op: 'edit'; path: string; content: string }
   | { op: 'delete'; path: string }
   /** RV-16: writes a file without reporting it. */
@@ -140,6 +145,10 @@ export function parseScript(text: string): Step[] {
         break;
       case 'read':
         steps.push({ op: 'read', path: arg });
+        break;
+      case 'readlate':
+      case 'blindread':
+        steps.push({ op: head, path: arg });
         break;
       case 'edit':
       case 'touch':
