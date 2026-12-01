@@ -1,4 +1,4 @@
-import { TRANSIENT_EVENTS, type NewSessionEvent, type SessionEvent } from '@ade/contracts';
+import { TRANSIENT_EVENTS, type DistributiveOmit, type NewSessionEvent, type SessionEvent } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
 import { projectSession } from '../src/projection.ts';
 import {
@@ -18,7 +18,7 @@ import {
 const T0 = Date.parse('2026-12-01T10:00:00.000Z');
 let seq = 0;
 const iso = (secs: number) => new Date(T0 + secs * 1000).toISOString();
-const ev = (secs: number, e: Omit<NewSessionEvent, 'sessionId'>): SessionEvent => ({ ...e, sessionId: 's1', seq: seq++, ts: iso(secs) }) as SessionEvent;
+const ev = (secs: number, e: DistributiveOmit<NewSessionEvent, 'sessionId'>): SessionEvent => ({ ...e, sessionId: 's1', seq: seq++, ts: iso(secs) }) as SessionEvent;
 
 const start = (secs: number, index = 0, turnId = `t${index}`) => ev(secs, { type: 'turn.started', turnId, index });
 const end = (secs: number, stopReason = 'end_turn', turnId = 't0') => ev(secs, { type: 'turn.ended', turnId, stopReason, usage: null });

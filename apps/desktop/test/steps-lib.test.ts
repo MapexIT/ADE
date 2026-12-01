@@ -1,4 +1,4 @@
-import type { NewSessionEvent, SessionEvent } from '@ade/contracts';
+import type { DistributiveOmit, NewSessionEvent, SessionEvent } from '@ade/contracts';
 import { applyStepAll, emptySteps, stepsFrom, type Step } from '@ade/session-core';
 import { describe, expect, it } from 'vitest';
 import {
@@ -149,7 +149,7 @@ describe('fold budget (WA-14)', () => {
     const batches: SessionEvent[][][] = [];
     for (let s = 0; s < 8; s++) {
       let seq = 0;
-      const ev = (ms: number, e: Omit<NewSessionEvent, 'sessionId'>) => ({ ...e, sessionId: `s${s}`, seq: seq++, ts: new Date(T0 + ms).toISOString() }) as SessionEvent;
+      const ev = (ms: number, e: DistributiveOmit<NewSessionEvent, 'sessionId'>) => ({ ...e, sessionId: `s${s}`, seq: seq++, ts: new Date(T0 + ms).toISOString() }) as SessionEvent;
       const frames: SessionEvent[][] = [[ev(0, { type: 'turn.started', turnId: 't', index: 0 })]];
       for (let i = 0; i < 1200; i++) {
         const ms = i * 50;
