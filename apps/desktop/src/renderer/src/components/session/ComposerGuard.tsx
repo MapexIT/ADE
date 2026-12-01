@@ -6,6 +6,7 @@ import type { Session } from '@ade/contracts';
 import { sendGuard, type SendGuardReason } from '@ade/session-core';
 import { transition } from '../../lib/motion.ts';
 import { useSendGuardEnabled } from '../../lib/session-identity.ts';
+import { useStore } from '../../lib/store.ts';
 import { SessionLabel } from '../SessionMark.tsx';
 
 /**
@@ -14,7 +15,7 @@ import { SessionLabel } from '../SessionMark.tsx';
  * the inline "Sending to" step that one more Enter confirms and Escape cancels.
  */
 
-/** A session created this recently and then shown is the one the user means; selecting it is not a switch. */
+/** The newest session, created this recently and then shown, is the one the user just started; showing it is not a switch. */
 const JUST_CREATED_MS = 10_000;
 
 export type SendMode = 'send' | 'interrupt';
@@ -31,7 +32,8 @@ export function useSendGuard(session: Pick<Session, 'id' | 'createdAt'>) {
     shown.current = session.id;
     const now = Date.now();
     const created = Date.parse(session.createdAt);
-    switchedAt.current = Number.isFinite(created) && now - created < JUST_CREATED_MS ? null : now;
+    const newest = Object.values(useStore.getState().sessions).every((s) => s.createdAt <= session.createdAt);
+    switchedAt.current = newest && Number.isFinite(created) && now - created < JUST_CREATED_MS ? null : now;
     setPending(null);
   }, [session.id, session.createdAt]);
 

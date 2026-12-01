@@ -6,7 +6,7 @@ import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts
 
 async function sendTurn(page: Page, script: string, n: number) {
   await page.getByLabel('Message Fake agent').fill(script);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: /^Send to / }).click();
   await expect(page.getByText(`Turn ${n} · finished`)).toBeVisible({ timeout: 30_000 });
 }
 

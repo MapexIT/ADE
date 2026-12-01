@@ -43,7 +43,7 @@ test('PL-07: a session that moved while another was on screen shows a dot and ap
     // On screen for more than 1.5 seconds: seen up to the end of its first turn.
     await page.waitForTimeout(2000);
     await page.getByLabel('Message Fake agent').fill('sleep 3000\nsay second');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^Send to / }).click();
     await list.getByText('Session B', { exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Session B' })).toBeVisible();
 
@@ -66,7 +66,7 @@ test('PL-07: a session that moved while another was on screen shows a dot and ap
 
     // A session on screen never shows news: Session B's own new turn does not raise the count.
     await page.getByLabel('Message Fake agent').fill('say third');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: /^Send to / }).click();
     await expect(page.getByText('Turn 2 · finished')).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(3000);
     await expect(catchUp).toBeVisible();

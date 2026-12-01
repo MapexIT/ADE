@@ -13,7 +13,7 @@ async function open(page: Page, prompt: string, title: string) {
 async function send(page: Page, text: string, turn: number) {
   const box = page.getByRole('textbox', { name: 'Message Fake agent' });
   await box.fill(text);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: /^Send to / }).click();
   await expect(page.getByText(`Turn ${turn} · finished`)).toBeVisible();
 }
 
