@@ -184,7 +184,7 @@ describe('skills (SK-01 to SK-05)', () => {
       id: 'personal:my-notes',
       enabled: true,
     });
-    expect(synced.syncedTo).toEqual(['claude-code', 'codex', 'opencode']);
+    expect(synced.syncedTo).toEqual(['claude-code', 'codex', 'opencode', 'gemini']);
     expect(existsSync(join(home, '.claude', 'skills', 'my-notes', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(home, '.agents', 'skills', 'my-notes', 'SKILL.md'))).toBe(true);
     // Synced copies are not listed again as installed.

@@ -7,23 +7,26 @@ import { parse, stringify } from 'yaml';
 /**
  * Where each agent discovers skills (verified in M0/M6, see docs/DECISIONS.md):
  * Claude Code reads `.claude/skills`, Codex reads `.agents/skills`, OpenCode reads `.opencode/skills` (and the
- * other two). User-level folders are used by the skills manager (SK-05).
+ * other two), Gemini CLI reads `.gemini/skills` and its `.agents/skills` alias (Gemini CLI 0.33+ docs, cli/skills.md).
+ * User-level folders are used by the skills manager (SK-05).
  */
 export const PROJECT_SKILL_DIRS: Record<AgentId, string> = {
   'claude-code': join('.claude', 'skills'),
   codex: join('.agents', 'skills'),
   opencode: join('.opencode', 'skills'),
+  gemini: join('.agents', 'skills'),
   fake: join('.agents', 'skills'),
 };
 
-type SyncAgent = 'claude-code' | 'codex' | 'opencode';
-const SYNC_AGENTS: SyncAgent[] = ['claude-code', 'codex', 'opencode'];
+type SyncAgent = 'claude-code' | 'codex' | 'opencode' | 'gemini';
+const SYNC_AGENTS: SyncAgent[] = ['claude-code', 'codex', 'opencode', 'gemini'];
 
-/** User-level skill folders. Codex and OpenCode both read `~/.agents/skills`. */
+/** User-level skill folders. Codex, OpenCode and Gemini CLI all read `~/.agents/skills`. */
 export const userSkillDirs = (home: string): Record<SyncAgent, string> => ({
   'claude-code': join(home, '.claude', 'skills'),
   codex: join(home, '.agents', 'skills'),
   opencode: join(home, '.agents', 'skills'),
+  gemini: join(home, '.agents', 'skills'),
 });
 
 const MARK = 'ade-managed';
@@ -301,7 +304,7 @@ export class SkillService {
   }
 
   /**
-   * SK-05: install once, sync to all three agents' user folders. Only folders ADE created (marked with a
+   * SK-05: install once, sync to every agent's user folder. Only folders ADE created (marked with a
    * `.ade-managed` file) are ever replaced or removed; a skill the user installed by hand is never touched.
    */
   async sync(repoRoot: string | null, id: string, enabled: boolean): Promise<Skill> {
