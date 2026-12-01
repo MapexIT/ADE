@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { CommandBlock, Problem } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
 import { BlockBuilder, MAX_OUTPUT } from '../src/blocks.ts';
-import { rejoinConptyWraps, stripAnsi } from '../src/parser.ts';
+import { rejoinConptyWraps, settleConptyRepaints, ShellIntegrationParser, stripAnsi } from '../src/parser.ts';
 import {
   commandKey,
   countRows,
@@ -458,5 +458,56 @@ describe('block builder', () => {
     expect(block.truncated).toBe(true);
     expect(block.output).toHaveLength(MAX_OUTPUT);
     expect(block.output.endsWith('TAIL')).toBe(true);
+  });
+});
+
+describe('ConPTY repaints in block output (real capture, Windows 11, node-pty 1.1.0, PowerShell 5.1)', () => {
+  const REPO: PathContext = { cwd: 'C:/work/demo-repo', root: 'C:\\work\\demo-repo' };
+  const replay = (chunks: string[]): CommandBlock[] => {
+    const parser = new ShellIntegrationParser();
+    const builder = new BlockBuilder();
+    for (const chunk of chunks) for (const e of parser.feed(chunk)) builder.push(e);
+    return builder.blocks;
+  };
+  const lines = (output: string) => output.split(/\r?\n/).filter((l) => l !== '');
+
+  it('a re-run whose output starts with a screen redraw holds only its own lines, so the comparison is right', () => {
+    // `node problems.mjs` twice; before the second run's output ConPTY redraws the screen, which still shows the
+    // first run. Taken as output, both runs' problems ended up in the second block (SM-18 showed "2 new, 0 fixed").
+    const chunks = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'conpty-repaint-rerun.json'), 'utf8')) as string[];
+    const [first, second] = replay(chunks);
+    expect(lines(first?.output ?? '')).toEqual(['src/a.ts(1,1): error TS2322: Type mismatch.', 'src/b.ts(2,5): error TS2304: Cannot find name foo.']);
+    expect(lines(second?.output ?? '')).toEqual(['src/b.ts(9,5): error TS2304: Cannot find name foo.', 'src/c.ts(3,1): error TS1005: Semicolon expected.']);
+    const before = extractProblems(first?.output ?? '', REPO).problems;
+    const after = extractProblems(second?.output ?? '', REPO).problems;
+    const { rows, fixed } = diffProblems(before, after);
+    expect(countRows(rows, fixed)).toEqual({ total: 2, new: 1, still: 1, fixed: 1 });
+  });
+
+  const frame = (rows: string[], end = '\x1b[9;1H') => `\x1b[?25l\x1b[H${rows.map((r) => `${r}\x1b[K`).join('\r\n')}\r\n\x1b[K${end}\x1b[?25h`;
+  const echo = { prompt: 'PS C:\\repo> ', command: 'npm test' };
+
+  it('a redraw that shows the command line keeps only the rows below it', () => {
+    const raw = `one\r\n${frame(['PS C:\\repo> old', 'old output', 'PS C:\\repo> npm test', 'one', 'two'])}three\r\n`;
+    expect(settleConptyRepaints(raw, echo)).toBe('one\r\ntwo\r\nthree\r\n');
+  });
+
+  it('finds a command line that wraps over two rows', () => {
+    const raw = frame(['old output', 'PS C:\\repo> npm t', 'est', 'one']);
+    expect(settleConptyRepaints(raw, echo)).toBe('one\r\n');
+  });
+
+  it('a redraw of output longer than the screen adds only the rows not captured yet', () => {
+    const raw = `l1\r\nl2\r\nl3\r\n${frame(['l2', 'l3', 'l4'])}l5\r\n`;
+    expect(settleConptyRepaints(raw, echo)).toBe('l1\r\nl2\r\nl3\r\nl4\r\nl5\r\n');
+  });
+
+  it('a cursor left mid-row keeps the last row open', () => {
+    const raw = `${frame(['PS C:\\repo> npm test', 'Loading'], '\x1b[2;8H')}... done\r\n`;
+    expect(settleConptyRepaints(raw, echo)).toBe('Loading... done\r\n');
+  });
+
+  it('leaves output without a complete frame alone', () => {
+    for (const raw of ['plain\r\ntext\r\n', '\x1b[H\x1b[2Jcleared\r\n', 'a\x1b[3;1Hb', '\x1b[1mbold\x1b[m\r\n']) expect(settleConptyRepaints(raw, echo)).toBe(stripAnsi(raw));
   });
 });

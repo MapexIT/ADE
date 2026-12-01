@@ -149,6 +149,80 @@ export function rejoinConptyWraps(text: string): string {
   return out;
 }
 
+/**
+ * SM-18, SM-20: ConPTY (Windows) sometimes redraws the whole screen in the middle of a command, for example when the
+ * terminal is resized: it hides the cursor, homes it (`ESC[?25l ESC[H`), writes every row followed by `ESC[K` and CRLF,
+ * then puts the cursor back and shows it (`ESC[<row>;<col>H ESC[?25h`). Verified on Windows 11 with node-pty 1.1.0 and
+ * Windows PowerShell 5.1 (fixture test/fixtures/conpty-repaint-rerun.json). Such a frame repeats whatever was on
+ * screen, including earlier prompts and the previous command's output, so taken as output it puts those lines into
+ * the block. This turns raw block output into plain text with each frame resolved:
+ * - if the block's own command line (`prompt` + `command`) is on the redrawn screen, the rows below it are the whole
+ *   block so far and replace what was captured before the frame;
+ * - otherwise the screen holds only this block's output (it is longer than the screen): the rows that repeat the end
+ *   of what was captured are dropped and only rows after them are added.
+ * Only complete frames with both ends are touched, so output on other platforms passes through as `stripAnsi` would.
+ */
+// eslint-disable-next-line no-control-regex
+const CONPTY_FRAME = /(?:\x1b\[\?25l)?\x1b\[H((?:(?!\x1b\[\d+;\d+H\x1b\[\?25h)[\s\S])*?)\x1b\[(\d+);(\d+)H\x1b\[\?25h/g;
+export function settleConptyRepaints(raw: string, echo: { prompt: string; command: string }): string {
+  if (!raw.includes('\x1b[H')) return stripAnsi(raw);
+  const promptLine = (stripAnsi(echo.prompt).split(/\r?\n/).pop() ?? '').trim();
+  const command = echo.command.trim();
+  let out = '';
+  let last = 0;
+  for (const m of raw.matchAll(CONPTY_FRAME)) {
+    out += stripAnsi(raw.slice(last, m.index));
+    last = m.index + m[0].length;
+    const rows = stripAnsi(m[1] ?? '')
+      .split('\n')
+      .map((r) => r.replace(/\r/g, '').trimEnd());
+    while (rows.length > 0 && rows[rows.length - 1] === '') rows.pop();
+    const echoEnd = findEcho(rows, promptLine, command);
+    let kept: string[];
+    if (echoEnd !== -1) {
+      kept = rows.slice(echoEnd + 1);
+      out = '';
+    } else {
+      const before = out.split('\n').map((l) => l.replace(/\r/g, '').trimEnd());
+      if (before.length > 0 && before[before.length - 1] === '') before.pop();
+      kept = rows.slice(overlap(before, rows));
+      if (out !== '' && !out.endsWith('\n')) out += '\r\n';
+    }
+    if (kept.length === 0) continue;
+    // The cursor goes back to the first column after a finished line; anywhere else the last row is still open.
+    out += kept.join('\r\n') + (m[3] === '1' ? '\r\n' : '');
+  }
+  return out + stripAnsi(raw.slice(last));
+}
+
+/** Index of the last row holding the command line, which may wrap over several rows; -1 when it is not on screen. */
+function findEcho(rows: string[], promptLine: string, command: string): number {
+  if (command === '') return -1;
+  for (let k = rows.length - 1; k >= 0; k--) {
+    const row = rows[k] ?? '';
+    if (promptLine === '') {
+      if (row.endsWith(command)) return k;
+      continue;
+    }
+    if (!row.startsWith(promptLine)) continue;
+    let text = row;
+    let j = k;
+    while (!text.endsWith(command) && text.length < promptLine.length + command.length + 1 && j + 1 < rows.length) text += rows[++j] ?? '';
+    if (text.endsWith(command)) return j;
+  }
+  return -1;
+}
+
+/** How many of the screen's first rows repeat the end of what was already captured. */
+function overlap(before: string[], rows: string[]): number {
+  for (let n = Math.min(before.length, rows.length); n > 0; n--) {
+    let same = true;
+    for (let i = 0; i < n && same; i++) same = before[before.length - n + i] === rows[i];
+    if (same) return n;
+  }
+  return 0;
+}
+
 export function stripAnsi(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-Z\\-_]/g, '');

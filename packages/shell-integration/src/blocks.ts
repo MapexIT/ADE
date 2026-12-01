@@ -1,5 +1,5 @@
 import type { CommandBlock } from '@ade/contracts';
-import { rejoinConptyWraps, stripAnsi, type ShellEvent } from './parser.ts';
+import { rejoinConptyWraps, settleConptyRepaints, stripAnsi, type ShellEvent } from './parser.ts';
 
 export const MAX_OUTPUT = 256 * 1024;
 
@@ -14,6 +14,9 @@ export class BlockBuilder {
   private inOutput = false;
   private typed = '';
   private inPrompt = false;
+  /** The prompt as printed (between OSC 133 A and B), to find the command line in a ConPTY repaint. */
+  private prompt = '';
+  private currentPrompt = '';
   private nextId = 1;
   readonly blocks: CommandBlock[] = [];
 
@@ -52,6 +55,7 @@ export class BlockBuilder {
         this.integrated = true;
         this.inPrompt = true;
         this.typed = '';
+        this.prompt = '';
         return;
       case 'command-start':
         this.integrated = true;
@@ -75,6 +79,7 @@ export class BlockBuilder {
           truncated: false,
         };
         this.inOutput = true;
+        this.currentPrompt = this.prompt;
         this.commandLine = null;
         this.onBlock(this.current);
         return;
@@ -87,7 +92,7 @@ export class BlockBuilder {
           this.current = null; // some shells report a blank line as a command
           return;
         }
-        const done: CommandBlock = { ...this.current, endedAt: this.now(), exitCode: event.exitCode, output: stripAnsi(rejoinConptyWraps(this.current.output)) };
+        const done: CommandBlock = { ...this.current, endedAt: this.now(), exitCode: event.exitCode, output: settleConptyRepaints(rejoinConptyWraps(this.current.output), { prompt: this.currentPrompt, command: this.current.command }) };
         this.blocks.push(done);
         this.current = null;
         this.onBlock(done);
@@ -101,7 +106,9 @@ export class BlockBuilder {
             this.current.output = next.slice(next.length - MAX_OUTPUT);
             this.current.truncated = true;
           } else this.current.output = next;
-        } else if (!this.inPrompt) {
+        } else if (this.inPrompt) {
+          if (this.prompt.length < 4096) this.prompt += event.text;
+        } else {
           this.typed += event.text;
         }
         return;

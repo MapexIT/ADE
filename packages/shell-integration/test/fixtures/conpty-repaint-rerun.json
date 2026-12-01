@@ -1,0 +1,20 @@
+[
+ "\u001b[?9001h\u001b[?1004h",
+ "\u001b[?25l\u001b[2J\u001b[m\u001b[H\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\u001b[H\u001b]0;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\u0007\u001b[?25h",
+ "\u001b[?25l\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[H\u001b[?25h",
+ "\u001b]7;file://localhost/C:/work/demo-repo\u0007\u001b]133;A\u0007PS C:\\work\\demo-repo> \u001b]133;B\u0007",
+ "\u001b[?25l",
+ "\u001b[93mnode \u001b[37mproblems.mjs\u001b[?25h",
+ "\u001b[m\u001b]633;E;node problems.mjs\u0007",
+ "\r\n\u001b]133;C\u0007",
+ "src/a.ts(1,1): error TS2322: Type mismatch.\r\n",
+ "src/b.ts(2,5): error TS2304: Cannot find name foo.\r\n\u001b]133;D;1\u0007\u001b]7;file://localhost/C:/work/demo-repo\u0007\u001b]133;A\u0007PS C:\\work\\demo-repo> \u001b]133;B\u0007",
+ "\u001b[?25l",
+ "\u001b[93mnode \u001b[37mproblems.mjs\u001b[?25h\u001b]633;E;node problems.mjs\u0007",
+ "\u001b[m\r\n\u001b]133;C\u0007",
+ "\u001b[?25l\u001b[HPS C:\\work\\demo-repo> \u001b[93mnode \u001b[37mproblems.mjs\u001b[K\u001b[m\r\nsrc/a.ts(1,1): error TS2322: Type mismatch.\u001b[K\r\nsrc/b.ts(2,5): error TS2304: Cannot find name foo.\u001b[K\r\nPS C:\\work\\demo-repo> \u001b[93mnode \u001b[37mproblems.mjs\u001b[K\u001b[m\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[7;1H\u001b[?25h",
+ "src/b.ts(9,5): error TS2304: Cannot find name foo.\r\nsrc/c.ts(3,1): error TS1005: Semicolon expected.\r\n",
+ "\u001b]133;D;1\u0007\u001b]7;file://localhost/C:/work/demo-repo\u0007\u001b]133;A\u0007PS C:\\work\\demo-repo> \u001b]133;B\u0007",
+ "\u001b[?25l\u001b[HPS C:\\work\\demo-repo> \u001b[93mnode \u001b[37mproblems.mjs\u001b[K\u001b[m\r\nsrc/a.ts(1,1): error TS2322: Type mismatch.\u001b[K\r\nsrc/b.ts(2,5): error TS2304: Cannot find name foo.\u001b[K\r\nPS C:\\work\\demo-repo> \u001b[93mnode \u001b[37mproblems.mjs\u001b[K\u001b[m\r\nsrc/b.ts(9,5): error TS2304: Cannot find name foo.\u001b[K\r\nsrc/c.ts(3,1): error TS1005: Semicolon expected.\u001b[K\r\nPS C:\\work\\demo-repo>\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[10;21H\u001b[?25h",
+ "\u001b[?25l\u001b[HPS C:\\work\\demo-repo> \u001b[93mnode \u001b[37mproblems.mjs\u001b[K\u001b[m\r\nsrc/a.ts(1,1): error TS2322: Type mismatch.\u001b[K\r\nsrc/b.ts(2,5): error TS2304: Cannot find name foo.\u001b[K\r\nPS C:\\work\\demo-repo> \u001b[93mnode \u001b[37mproblems.mjs\u001b[K\u001b[m\r\nsrc/b.ts(9,5): error TS2304: Cannot find name foo.\u001b[K\r\nsrc/c.ts(3,1): error TS1005: Semicolon expected.\u001b[K\r\nPS C:\\work\\demo-repo>\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\r\n\u001b[K\u001b[10;21H\u001b[?25h"
+]
