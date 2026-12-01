@@ -6,7 +6,7 @@ import { liveDuration } from '../../lib/format.ts';
 
 /** Node size and gaps of the trajectory graph, in px. Fixed, so a node never moves once it is placed. */
 const W = 150;
-const H = 62;
+const H = 66;
 const COL_GAP = 36;
 const ROW_GAP = 10;
 /** How long each moment shows during a replay. Pacing only; every transition inside stays at 160 ms. */
@@ -105,13 +105,13 @@ function GraphNode({ node, now, after }: { node: TrajectoryNode; now: number; af
       style={{ left: node.column * (W + COL_GAP), top: node.row * (H + ROW_GAP), width: W, height: H }}
       data-state={node.state}
     >
-      <span className="flex items-center gap-1 text-[10px] font-semibold tracking-[0.06em] text-ink-muted uppercase" aria-hidden="true">
+      <span className="flex items-center gap-1 text-[10px] leading-4 font-semibold tracking-[0.06em] text-ink-muted uppercase" aria-hidden="true">
         {PHASE_WORDS[node.phase] ?? node.phase}
       </span>
-      <span className={cx('truncate text-[12px] font-semibold', node.state === 'failed' ? 'text-danger' : 'text-ink')} title={node.label} aria-hidden="true">
+      <span className={cx('truncate text-[12px] leading-4 font-semibold', node.state === 'failed' ? 'text-danger' : 'text-ink')} title={node.label} aria-hidden="true">
         {node.label}
       </span>
-      <span className={cx('flex items-center gap-1 text-[11px]', node.state === 'running' || node.state === 'chosen' ? 'text-accent-soft' : 'text-ink-muted', node.state === 'failed' && 'font-semibold text-danger')} aria-hidden="true">
+      <span className={cx('flex items-center gap-1 text-[11px] leading-4', node.state === 'running' || node.state === 'chosen' ? 'text-accent-soft' : 'text-ink-muted', node.state === 'failed' && 'font-semibold text-danger')} aria-hidden="true">
         <StateIcon state={node.state} evaluating={node.evaluating} />
         <span className="truncate">{words}</span>
         {clock ? <span className="ml-auto font-mono tabular-nums">{clock}</span> : null}
@@ -172,14 +172,18 @@ export function Trajectory({ steps, plannedCalls, outcome }: { steps: ReasoningS
     }
   }, [finished]);
 
-  const shownSteps = cursor === null ? steps : stepsAsOf(steps, moments[cursor]!);
+  const shownSteps = useMemo(() => (cursor === null ? steps : stepsAsOf(steps, moments[cursor]!)), [steps, moments, cursor]);
   const shownOutcome = cursor === null ? outcome : null;
   const traj = useMemo(() => buildTrajectory(shownSteps, plannedCalls, shownOutcome), [shownSteps, plannedCalls, shownOutcome]);
+  const full = useMemo(() => buildTrajectory(steps, plannedCalls, outcome), [steps, plannedCalls, outcome]);
   const clockNow = cursor === null ? now : moments[cursor]!;
   if (!steps.length && finished) return null;
 
-  const width = Math.max(W, traj.columns * W + Math.max(0, traj.columns - 1) * COL_GAP);
-  const height = Math.max(H, traj.rows * H + Math.max(0, traj.rows - 1) * ROW_GAP);
+  // A replay keeps the finished graph's size, so the card never changes height (and the timeline never jumps) while it plays.
+  const cols = Math.max(traj.columns, cursor === null ? 0 : full.columns);
+  const rows = Math.max(traj.rows, cursor === null ? 0 : full.rows);
+  const width = Math.max(W, cols * W + Math.max(0, cols - 1) * COL_GAP);
+  const height = Math.max(H, rows * H + Math.max(0, rows - 1) * ROW_GAP);
   const pos = new Map(traj.nodes.map((n) => [n.id, { x: n.column * (W + COL_GAP), y: n.row * (H + ROW_GAP) }]));
   const pruned = new Set(traj.nodes.filter((n) => n.state === 'pruned').map((n) => n.id));
   const oldest = traj.active.reduce<number | null>((m, n) => (n.activeSince !== null && (m === null || n.activeSince < m) ? n.activeSince : m), null);
