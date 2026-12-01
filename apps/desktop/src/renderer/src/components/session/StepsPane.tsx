@@ -322,7 +322,7 @@ function Pane({ session }: { session: Session }) {
           tabIndex={0}
           aria-activedescendant={selected ? rowId(sessionId, selected) : undefined}
           onKeyDown={onKeyDown}
-          className="min-h-0 flex-1 overflow-auto px-1 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+          className="min-h-40 flex-1 overflow-auto px-1 py-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
         >
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
             {virtualizer.getVirtualItems().map((v) => {
@@ -392,7 +392,7 @@ function Pane({ session }: { session: Session }) {
               max={replaySteps.length - 1}
               value={replay.cursor ?? replaySteps.length - 1}
               onChange={(e) => dispatch({ type: 'seek', index: Number(e.target.value) })}
-              className="flex-1 accent-[var(--accent)]"
+              className="min-w-0 flex-1 accent-[var(--accent)]"
               aria-valuetext={`Step ${(replay.cursor ?? replaySteps.length - 1) + 1} of ${replaySteps.length}`}
             />
           </label>
