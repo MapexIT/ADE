@@ -59,5 +59,15 @@ test('OB-T00: Observe has Board, Agents and Teams views and a Stream column, kep
   await expect(page.getByRole('complementary', { name: 'Activity stream' })).toBeVisible();
   await page.getByRole('button', { name: 'Stream' }).click();
   await expect(page.getByRole('complementary', { name: 'Activity stream' })).toHaveCount(0);
+
+  // WA-16: the column has its own close button, and overlays the view in a narrow window.
+  await page.getByRole('button', { name: 'Stream' }).click();
+  const reopened = page.getByRole('complementary', { name: 'Activity stream' });
+  await expect(reopened).toHaveAttribute('data-layout', 'beside');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 800));
+  await expect(reopened).toHaveAttribute('data-layout', 'overlay');
+  await reopened.getByRole('button', { name: 'Hide this column' }).click();
+  await expect(page.getByRole('complementary', { name: 'Activity stream' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stream' })).toHaveAttribute('aria-pressed', 'false');
   await app.close();
 });

@@ -44,3 +44,14 @@ export const observeStorage = {
     }
   },
 };
+
+/** WA-16: below this window width the Stream column overlays the view instead of squeezing it. */
+export const STREAM_OVERLAY_BELOW = 1200;
+/** WA-16: below this window width a docked (pinned) Peek and the Stream column do not both fit. */
+export const STREAM_WITH_PEEK_BELOW = 1400;
+
+/** How the Stream column is laid out for a window width: beside the view, or over it. */
+export const streamLayout = (windowWidth: number): 'beside' | 'overlay' => (windowWidth < STREAM_OVERLAY_BELOW ? 'overlay' : 'beside');
+
+/** The Stream column closes itself when Peek is docked and the window is too narrow for both. */
+export const streamMustClose = (windowWidth: number, peekDocked: boolean): boolean => peekDocked && windowWidth < STREAM_WITH_PEEK_BELOW;

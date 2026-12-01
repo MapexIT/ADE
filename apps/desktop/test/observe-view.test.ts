@@ -28,3 +28,21 @@ describe('Observe view choice (OB-T00)', () => {
     expect(() => observeStorage.write(observeViewKey('w1'), 'teams')).not.toThrow();
   });
 });
+
+describe('Stream column on narrow windows (WA-16)', () => {
+  it('overlays the view below 1,200 px and sits beside it from 1,200 px', async () => {
+    const { streamLayout } = await import('../src/renderer/src/lib/observe-view.ts');
+    expect(streamLayout(1199)).toBe('overlay');
+    expect(streamLayout(960)).toBe('overlay');
+    expect(streamLayout(1200)).toBe('beside');
+    expect(streamLayout(1920)).toBe('beside');
+  });
+
+  it('closes only when Peek is docked and the window is under 1,400 px', async () => {
+    const { streamMustClose } = await import('../src/renderer/src/lib/observe-view.ts');
+    expect(streamMustClose(1399, true)).toBe(true);
+    expect(streamMustClose(1000, true)).toBe(true);
+    expect(streamMustClose(1400, true)).toBe(false);
+    expect(streamMustClose(1000, false)).toBe(false);
+  });
+});
