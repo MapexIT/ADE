@@ -35,6 +35,7 @@ import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from 
 import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
 import { TurnCard, TurnSearchChanged, TurnSearchInputs, TurnSearchSettings, TurnSearchView } from './turn-search.ts';
 import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
+import { BulkChanged, BulkInputs, BulkRun, BulkStartInput } from './bulk.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -240,6 +241,8 @@ export const CreateSessionInput = z.object({
   continueFrom: z.string().min(1).max(300).optional(),
   /** ED-05: the first-prompt lessons to send; left out, every enabled one is sent. */
   lessonIds: z.array(Id).max(50).optional(),
+  /** CO-15: the branch a bulk start previewed; `-2`, `-3` is added when it is taken. Left out, it is named from the title. */
+  branch: z.string().regex(/^agent\/[a-z0-9][a-z0-9-]{0,99}$/).optional(),
 });
 export type CreateSessionInput = z.input<typeof CreateSessionInput>;
 
@@ -1182,6 +1185,12 @@ export const hostApi = defineApi({
   'staleReads.diff': method(StaleReadsInputs.diff, StaleDiff),
   'staleReads.seen': method(StaleReadsInputs.seen, StaleReadsView),
   'staleReads.prompt': method(StaleReadsInputs.prompt, StalePrompt),
+  /** CO-15: one session or workflow run per item, each through the normal start path; failures do not stop the rest. */
+  'bulk.start': method(BulkStartInput, BulkRun),
+  'bulk.list': method(BulkInputs.list, z.array(BulkRun)),
+  'bulk.retry': method(BulkInputs.retry, BulkRun),
+  'bulk.cancelQueued': method(BulkInputs.cancelQueued, BulkRun),
+  'bulk.dismiss': method(BulkInputs.dismiss, Ok),
 });
 export type HostApi = typeof hostApi;
 
@@ -1205,6 +1214,8 @@ export const hostTopics = defineTopics({
   'worktrees.changed': WorktreesChanged,
   'turnSearch.changed': TurnSearchChanged,
   'staleReads.changed': StaleReadsChanged,
+  /** CO-15: a bulk run changed (an item started, failed, was retried or cancelled); `run` is null once dismissed. */
+  'bulk.changed': BulkChanged,
 });
 export type HostTopics = typeof hostTopics;
 

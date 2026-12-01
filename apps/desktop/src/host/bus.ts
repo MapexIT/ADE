@@ -1,4 +1,4 @@
-import type { AgentInstallState, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
+import type { AgentInstallState, BulkChanged, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
   'session.event': SessionEvent;
@@ -27,6 +27,8 @@ export interface HostEvents {
   'worktrees.changed': { workspaceId: string };
   /** PL-10: a session's stale reads changed; the chip, card and Review line reload them. */
   'staleReads.changed': StaleReadsChanged;
+  /** CO-15: a bulk run changed; `run` is null once dismissed. */
+  'bulk.changed': BulkChanged;
 }
 
 type Listener<T> = (payload: T) => void;
