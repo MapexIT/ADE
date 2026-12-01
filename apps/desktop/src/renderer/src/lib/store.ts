@@ -24,6 +24,8 @@ export interface ConfirmSpec {
   body: string;
   confirmLabel: string;
   danger?: boolean;
+  /** PL-11: the session this acts on, shown with its mark at the top of the dialog. */
+  sessionId?: string;
   onConfirm: () => void | Promise<void>;
 }
 

@@ -22,15 +22,17 @@ import {
   ReasoningSettings,
   redactSecrets,
   type Session,
+  type SetSessionIdentity,
   type SessionState,
   type Turn,
 } from '@ade/contracts';
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
-import { ChunkCoalescer, isLive, isTerminal, nextState, type SessionTrigger } from '@ade/session-core';
+import { assignMark, ChunkCoalescer, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';
 import { readWorkspaceConfig, toArgv } from './workspace-config.ts';
+import { sessionName } from './session-names.ts';
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
 
 /** CN-07: the host sandbox as the session service needs it (implemented by `ContainmentService`). */
@@ -209,7 +211,7 @@ export class SessionService {
         items.push({
           id: requestId,
           sessionId,
-          sessionTitle: session.title,
+          sessionTitle: sessionName(this.repos, session),
           kind: p.info.kind === 'think' ? 'question' : 'permission',
           title: p.info.title,
           createdAt: new Date().toISOString(),
@@ -222,7 +224,7 @@ export class SessionService {
       items.push({
         id: `interrupted:${s.id}`,
         sessionId: s.id,
-        sessionTitle: s.title,
+        sessionTitle: sessionName(this.repos, s),
         kind: reason?.startsWith('Setup') ? 'setup-failed' : 'interrupted',
         title: reason ?? 'The session was interrupted',
         createdAt: s.createdAt,
@@ -246,6 +248,41 @@ export class SessionService {
       this.setState(s, 'interrupted', 'ADE was closed while the session was running');
     }
     setImmediate(() => this.maybeDequeue());
+  }
+
+  /**
+   * PL-11: gives every session from before session identity a mark, oldest first, avoiding the marks of the live
+   * sessions of its workspace. Runs once at start; afterwards every session has its `session.identity` event.
+   */
+  backfillIdentities(): number {
+    let added = 0;
+    for (const workspace of this.repos.workspaces.list()) {
+      const all = this.repos.sessions.list(workspace.id).reverse();
+      const missing = all.filter((s) => !s.identity);
+      if (!missing.length) continue;
+      const held = all.filter((s) => s.identity);
+      for (const s of missing) {
+        const mark = assignMark(liveMarks(held, workspace.id), s.id);
+        this.append(s.id, { type: 'session.identity', shape: mark.shape, fill: mark.fill, name: null, by: 'auto' });
+        held.push({ ...s, identity: { ...mark, name: null } });
+        added++;
+      }
+    }
+    return added;
+  }
+
+  /** PL-11: Rename and Change mark. Fields left out keep their value; an empty name goes back to the derived one. */
+  setIdentity(input: SetSessionIdentity): Session {
+    const session = this.repos.sessions.get(input.sessionId);
+    if (!session) throw new RpcError('not_found', 'Unknown session');
+    const current = session.identity ?? { ...assignMark(liveMarks(this.repos.sessions.list(session.workspaceId), session.workspaceId, session.id), session.id), name: null };
+    const name = input.name === undefined ? current.name : input.name?.trim() ? input.name.trim() : null;
+    const next = { shape: input.shape ?? current.shape, fill: input.fill ?? current.fill, name };
+    this.append(session.id, { type: 'session.identity', ...next, by: 'user' });
+    this.audit(session, 'session.identity', { ...next });
+    const updated = this.repos.sessions.require(session.id);
+    this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
+    return updated;
   }
 
   async create(input: CreateSessionInput, extra: { compareGroup?: string } = {}): Promise<Session> {
@@ -303,9 +340,12 @@ export class SessionService {
       workItemRef: input.workItemRef ?? null,
       createdAt: new Date().toISOString(),
       endedAt: null,
+      // PL-11: a mark no other live session of this workspace has, while one is free.
+      identity: { ...assignMark(liveMarks(this.repos.sessions.list(workspace.id), workspace.id), id), name: null },
     };
     this.repos.sessions.insert(session);
     this.append(id, { type: 'session.state_changed', from: null, to: state, reason: state === 'queued' ? 'Waiting for a free slot' : null });
+    this.append(id, { type: 'session.identity', shape: session.identity!.shape, fill: session.identity!.fill, name: null, by: 'auto' });
     // GN-01: a reasoned first prompt is not queued: it is reasoned about once the agent is ready, then sent.
     // ED-05: standing notes go after the user's own words, in a block of their own.
     const notes = this.lessonNotes?.(workspace.id, input.lessonIds) ?? null;
@@ -416,7 +456,7 @@ export class SessionService {
       const setup = await this.runSetup(session, workspace.rootPath);
       if (!setup.ok) {
         this.fire(sessionId, 'crashed', `Setup failed: ${setup.message}`);
-        this.notify(sessionId, 'Setup failed', session.title);
+        this.notify(sessionId, 'Setup failed', sessionName(this.repos, session));
         return;
       }
       if (opts.bringChanges) {
@@ -658,7 +698,7 @@ export class SessionService {
       signal.addEventListener('abort', () => this.decide(sessionId, info.requestId, { outcome: 'cancelled' }, 'system', null), { once: true });
       if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
       else this.refreshInbox();
-      this.notify(sessionId, info.kind === 'think' ? 'The agent has a question' : 'The agent needs your approval', info.title);
+      this.notify(sessionId, info.kind === 'think' ? 'The agent has a question' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
     });
   }
 
@@ -688,7 +728,7 @@ export class SessionService {
     live.pending.clear();
     this.repos.turns.closeDangling(sessionId, 'crashed');
     this.append(sessionId, { type: 'notice', level: 'error', text: `The agent stopped unexpectedly: ${error.slice(0, 1000)}` });
-    if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'Session failed', this.repos.sessions.require(sessionId).title);
+    if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'Session failed', sessionName(this.repos, this.repos.sessions.require(sessionId)));
   }
 
   // ---------------------------------------------------------------- turns
@@ -783,8 +823,8 @@ export class SessionService {
 
     const queued = this.repos.queue.list(sessionId).length;
     if (queued === 0) {
-      if (stopReason === 'error') this.notify(sessionId, 'Turn failed', session.title);
-      else if (stopReason !== 'cancelled') this.notify(sessionId, 'Session finished a turn', session.title);
+      if (stopReason === 'error') this.notify(sessionId, 'Turn failed', sessionName(this.repos, session));
+      else if (stopReason !== 'cancelled') this.notify(sessionId, 'Session finished a turn', sessionName(this.repos, session));
     }
     await this.sendNext(sessionId);
   }
@@ -905,7 +945,7 @@ export class SessionService {
       const list = fresh.slice(0, 10).join(', ') + (fresh.length > 10 ? ` and ${fresh.length - 10} more` : '');
       this.append(sessionId, { type: 'notice', level: 'warning', text: `Overlap: "${other.title}" also changed ${list}. Landing both may conflict.` });
       this.append(other.id, { type: 'notice', level: 'warning', text: `Overlap: "${session.title}" also changed ${list}. Landing both may conflict.` });
-      this.notify(sessionId, 'Two sessions changed the same files', `${session.title} and ${other.title}: ${list}`);
+      this.notify(sessionId, 'Two sessions changed the same files', `${sessionName(this.repos, session)} and ${sessionName(this.repos, other)}: ${list}`);
     }
   }
 

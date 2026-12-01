@@ -643,6 +643,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'session.landed':
     case 'session.discarded':
     case 'run.finished':
+    case 'session.identity':
       return v;
   }
 }

@@ -508,3 +508,19 @@ To be filled by the WA-16 branch.
       passes.
 - [x] **CO15-T05** `e2e/bulk-start.spec.ts` against the production build (fake agent, fake `gh`), checked in the
       development renderer too (passing on Windows 11), and CI green on Ubuntu.
+
+## Session identity (PL-11)
+
+- [x] **PL11-T01** Feature row PL-11 and the count in `docs/FEATURES.md`. Done when `apps/desktop/test/help.test.ts`
+      passes.
+- [x] **PL11-T02** Contracts (`packages/contracts/src/session-identity.ts`, the `session.identity` event, the optional
+      `identity` on `Session`, `sessions.setIdentity`) and the pure mark, monogram, name and send-guard functions
+      (`packages/session-core/src/session-mark.ts`, `send-guard.ts`). Done when
+      `packages/session-core/test/session-mark.test.ts` passes.
+- [x] **PL11-T03** Host: a mark at creation, the backfill at start, Rename and Change mark, names in notifications and
+      Needs you. Done when `apps/desktop/test/session-identity.test.ts` passes.
+- [x] **PL11-T04** `SessionMark`, `SessionLabel`, the Rename popover, the composer target and "Sending to" step, the
+      Settings switch and the window title, and the mark on every surface that names a session.
+- [x] **PL11-T05** `e2e/session-identity.spec.ts` against the production build (three sessions, distinct marks and
+      names in the list, header and composer, the guard after a quick switch, Rename), checked in the development
+      renderer too (passing on Windows 11), and CI green on Ubuntu.

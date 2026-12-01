@@ -1,3 +1,5 @@
+import { SessionLabel } from '../SessionMark.tsx';
+import { sessionNameNow } from '../../lib/session-identity.ts';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs } from '@ade/ui';
 import {
   emptyActivity,
@@ -301,7 +303,7 @@ function AgentCard({
       {...peekTarget(session.id)}
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={`${session.title}, ${agentLabel(session.agentId)}, ${PHASE_STYLE[phase].label}`}
+      aria-label={`${sessionNameNow(session.id, session.title)}, ${agentLabel(session.agentId)}, ${PHASE_STYLE[phase].label}`}
       className={cx(
         'flex w-full flex-col gap-2.5 rounded-[var(--radius-card)] border bg-surface p-3 text-left',
         busy && 'ade-live-edge',
@@ -312,7 +314,7 @@ function AgentCard({
     >
       <div className="flex w-full items-center gap-2.5">
         <Orb phase={phase} />
-        <span className="min-w-0 flex-1 truncate font-semibold text-ink">{session.title}</span>
+        <SessionLabel session={session} className="flex-1" nameClassName="font-semibold text-ink" />
         <span className="flex items-center gap-1 text-[12px] text-ink-muted tabular-nums">
           <Timer className="size-3.5" aria-hidden="true" />
           {clockTime(elapsedMs)}
@@ -388,7 +390,9 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
       <header className="flex flex-wrap items-center gap-3">
         <Orb phase={phase} size={18} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className="m-0 truncate text-[16px] font-semibold tracking-[-0.01em]">{session.title}</h2>
+          <h2 className="m-0 flex min-w-0 text-[16px] font-semibold tracking-[-0.01em]">
+            <SessionLabel session={session} size="md" />
+          </h2>
           <span className="text-[12px] text-ink-muted">
             {agentLabel(session.agentId)} · {a.turns ? `turn ${a.turns}` : 'not started'} ·{' '}
             {PHASE_STYLE[phase].label}

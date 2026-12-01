@@ -17,6 +17,8 @@ import { reasoningLine, runOfSession, useRuns, useTick } from '../../lib/teams.t
 import { runLine } from '../../lib/run-progress.ts';
 import { attempt, EMPTY, useStore } from '../../lib/store.ts';
 import { ApprovalCard, TimelineRow } from '../session/TimelineItems.tsx';
+import { SessionLabel } from '../SessionMark.tsx';
+import { useSessionIdentities } from '../../lib/session-identity.ts';
 import { usageLine } from '../session/SessionView.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 import { closePeek, openPeek } from './controller.ts';
@@ -107,6 +109,7 @@ function Header({ session, pinned, canPin }: { session: Session; pinned: boolean
   const sessions = useStore((s) => s.sessions);
   const inbox = useStore((s) => s.inbox);
   const groups = useMemo(() => peekOrder(Object.values(sessions), inbox), [sessions, inbox]);
+  const names = useSessionIdentities();
   const notSandboxed = session.sandboxState === 'not-sandboxed';
   const pinReason = 'The window is too narrow to pin';
   return (
@@ -116,10 +119,10 @@ function Header({ session, pinned, canPin }: { session: Session; pinned: boolean
           <Menu.Trigger asChild>
             <button
               type="button"
-              aria-label={`${session.title}. Peek at another session`}
+              aria-label={`${names.get(session.id)?.name ?? session.title}. Peek at another session`}
               className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-[var(--radius)] px-1 text-left text-[16px] font-semibold text-ink hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <span className="truncate">{session.title}</span>
+              <SessionLabel session={session} size="md" />
               <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
             </button>
           </Menu.Trigger>
@@ -141,7 +144,7 @@ function Header({ session, pinned, canPin }: { session: Session; pinned: boolean
                       onSelect={() => openPeek(s.id, null)}
                       className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
                     >
-                      <span className={cx('truncate', s.id === session.id && 'font-semibold')}>{s.title}</span>
+                      <SessionLabel sessionId={s.id} fallback={s.title} nameClassName={cx(s.id === session.id && 'font-semibold')} />
                       <span className="shrink-0 text-[12px] text-ink-muted">{s.state}</span>
                     </Menu.Item>
                   ))}
@@ -409,6 +412,7 @@ function MessageBox({ session }: { session: Session }) {
   const ended = session.state === 'landed' || session.state === 'discarded';
   const agent = agentLabel(session.agentId);
   const id = `peek-message-${session.id}`;
+  const targetName = useSessionIdentities().get(session.id)?.name ?? session.title;
 
   if (ended) return <p className="m-0 border-t border-line px-4 py-3 text-ink-muted">This session has ended.</p>;
 
@@ -442,6 +446,11 @@ function MessageBox({ session }: { session: Session }) {
 
   return (
     <div className="flex shrink-0 flex-col gap-2 border-t border-line px-4 py-3">
+      {/* PL-11: the target, as in the composer. */}
+      <span className="flex min-w-0 items-center gap-2" data-testid="peek-target">
+        <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">To</span>
+        <SessionLabel session={session} nameClassName="font-semibold" />
+      </span>
       <label htmlFor={id} className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
         Message {agent}
       </label>
@@ -466,6 +475,7 @@ function MessageBox({ session }: { session: Session }) {
           disabled={!draft.trim()}
           busy={sending}
           onClick={send}
+          aria-label={`${busy ? 'Queue message for' : 'Send to'} ${targetName}`}
           icon={busy ? <ListPlus className="size-4" aria-hidden="true" /> : <SendHorizontal className="size-4" aria-hidden="true" />}
         >
           {busy ? 'Queue message' : 'Send'}
