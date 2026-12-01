@@ -6,6 +6,7 @@ import { host } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { inputClass } from './Modal.tsx';
 import { ExportPickerButton, ImportButton } from './Sharing.tsx';
+import { preferredAgentId } from '../lib/default-agent.ts';
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const LOCATIONS: { id: Skill['location']; label: string }[] = [
@@ -406,9 +407,7 @@ function SkillDraft({ workspaceId }: { workspaceId: string }) {
   const selectSession = useStore((s) => s.selectSession);
   const upsert = useStore((s) => s.upsertSession);
   const ready = agents.filter((a) => a.health === 'ready');
-  const [agentId, setAgentId] = useState<AgentId | ''>(
-    ready.find((a) => a.id !== 'fake')?.id ?? ready[0]?.id ?? '',
-  );
+  const [agentId, setAgentId] = useState<AgentId | ''>(preferredAgentId(ready));
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [from, setFrom] = useState('');

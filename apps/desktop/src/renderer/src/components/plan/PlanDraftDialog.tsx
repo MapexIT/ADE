@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
+import { preferredAgentId } from '../../lib/default-agent.ts';
 
 /**
  * PL-08 Draft with an agent: the goal goes to one agent once, read-only (every permission request is refused). A
@@ -24,7 +25,7 @@ export function PlanDraftDialog({ workspaceId, open, onClose, onDraft }: { works
     setBusy(false);
   }, [open]);
   useEffect(() => {
-    setAgentId((cur) => (cur && ready.some((a) => a.id === cur) ? cur : (ready.find((a) => a.id !== 'fake')?.id ?? ready[0]?.id ?? '')));
+    setAgentId((cur) => (cur && ready.some((a) => a.id === cur) ? cur : preferredAgentId(ready)));
   }, [ready]);
 
   const ask = async () => {
