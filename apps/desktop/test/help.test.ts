@@ -23,11 +23,11 @@ describe('help centre content', () => {
 
   it('searches every word across ID, name and description', () => {
     expect(searchFeatures(areas, 'reject note').map((f) => f.id)).toEqual(['AP-03']);
-    expect(searchFeatures(areas, 'usage limit switch').map((f) => f.id)).toEqual(['SR-11']);
+    expect(searchFeatures(areas, 'usage limit wait or switch').map((f) => f.id)).toEqual(['SR-11']);
     expect(searchFeatures(areas, 'tm-01').map((f) => f.id)).toEqual(['TM-01']);
     expect(searchFeatures(areas, 'baseline').map((f) => f.id)).toEqual(['RV-20']);
-    expect(searchFeatures(areas, 'peek').map((f) => f.id)).toEqual(['PL-09']);
-    expect(searchFeatures(areas, 'stale reads').map((f) => f.id)).toEqual(['PL-10']);
+    expect(searchFeatures(areas, 'peek shortcut').map((f) => f.id)).toEqual(['PL-09']);
+    expect(searchFeatures(areas, 'stale reads chip').map((f) => f.id)).toEqual(['PL-10']);
     expect(searchFeatures(areas, '')).toHaveLength(areas.flatMap((a) => a.features).length);
   });
 
@@ -46,5 +46,8 @@ describe('help centre content', () => {
     expect(tabFor('SR-11')).toBe('sessions');
     expect(tabFor('PL-09')).toBe('sessions');
     expect(tabFor('CN-11')).toBe('worktrees');
+    expect(tabFor('WA-14')).toBe('sessions');
+    expect(tabFor('WA-15')).toBe('observe');
+    expect(tabFor('WA-16')).toBe('observe');
   });
 });

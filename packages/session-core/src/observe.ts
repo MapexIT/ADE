@@ -190,6 +190,23 @@ function touch(a: Activity, paths: string[], kind: ToolKind) {
  */
 export function applyActivity(prev: Activity, e: SessionEvent): Activity {
   const a: Activity = structuredClone(prev);
+  foldInto(a, e);
+  return a;
+}
+
+/**
+ * OB-T00: folds a batch of events into the activity with one clone for the whole batch. Same result as
+ * `events.reduce(applyActivity, prev)`; the input is not changed.
+ */
+export function applyActivityAll(prev: Activity, events: readonly SessionEvent[]): Activity {
+  if (!events.length) return prev;
+  const a: Activity = structuredClone(prev);
+  for (const e of events) foldInto(a, e);
+  return a;
+}
+
+/** Folds one event into `a` in place. */
+function foldInto(a: Activity, e: SessionEvent): void {
   const at = Date.parse(e.ts) || Date.now();
   a.startedAt ??= at;
   a.lastEventAt = at;
@@ -392,11 +409,9 @@ export function applyActivity(prev: Activity, e: SessionEvent): Activity {
     default:
       break;
   }
-  return a;
 }
 
-export const activityFrom = (events: SessionEvent[]): Activity =>
-  events.reduce(applyActivity, emptyActivity());
+export const activityFrom = (events: readonly SessionEvent[]): Activity => applyActivityAll(emptyActivity(), events);
 
 /** Events per bucket over the last `windowMs`, oldest first, for a sparkline that keeps moving with time. */
 export function rateBuckets(times: number[], now: number, buckets = 24, windowMs = RATE_WINDOW_MS): number[] {

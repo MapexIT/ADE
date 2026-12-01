@@ -24,6 +24,8 @@ test('GN-01 + WA-08: a session starts with a generation method; its reasoning ag
   const pulse = page.getByRole('button', { name: /agents? working in \d+ teams?/ });
   await expect(pulse).toBeVisible({ timeout: 30_000 });
   await pulse.click();
+  // OB-T00: Observe opens on the board; the constellations are under Teams.
+  await page.getByRole('tab', { name: 'Teams' }).click();
   const teams = page.getByRole('list', { name: 'Agent teams' });
   const reasoning = teams.getByRole('listitem', { name: 'Team: Graph of Thought' });
   await expect(reasoning).toBeVisible({ timeout: 30_000 });

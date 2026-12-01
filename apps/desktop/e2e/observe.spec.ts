@@ -31,6 +31,9 @@ test('WA-07: Observe follows an agent live, through tools and an approval, to it
   await page.keyboard.press('Control+8');
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('button', { name: 'Observe' })).toHaveAttribute('aria-current', 'page');
+  // OB-T00: Observe opens on the board; the cards and the detail are under Agents.
+  await expect(page.getByRole('tab', { name: 'Board' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Agents' }).click();
 
   // The agent stops at the approval: the card and the overview say so.
   const card = page.getByRole('button', { name: /^Observed task, Fake agent/ });

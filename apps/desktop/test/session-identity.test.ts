@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
+import type { Session } from '@ade/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { sessionName } from '../src/host/session-names.ts';
@@ -49,7 +50,7 @@ const key = (s: { identity?: { shape: string; fill: string } }) => `${s.identity
 describe('PL-11 session identity', () => {
   it('gives each new session its own mark, stored as an event and kept across a restart', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
-    const created = [];
+    const created: Session[] = [];
     for (const p of ['say one', 'say two', 'say three']) created.push(await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: text(p), permissionProfile: 'ask' }));
     expect(new Set(created.map(key)).size).toBe(3);
     for (const s of created) {

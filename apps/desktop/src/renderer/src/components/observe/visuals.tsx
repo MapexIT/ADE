@@ -1,5 +1,6 @@
 import { cx } from '@ade/ui';
-import type { ActivityPhase, PhaseSegment } from '@ade/session-core';
+import type { ActivityPhase, FeedKind, PhaseSegment } from '@ade/session-core';
+import { Bot, CircleAlert, Hand, ListChecks, MessageSquare, Play, ReceiptText, Repeat2, SquareTerminal, User, Wrench, type LucideIcon } from 'lucide-react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { DURATION, EASE_OUT, meter } from '../../lib/motion.ts';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -15,6 +16,23 @@ export const PHASE_STYLE: Record<ActivityPhase, { label: string; color: string; 
   waiting: { label: 'Waiting for you', color: '#ddd6fe', striped: true },
   idle: { label: 'Idle', color: '#24242a' },
   stopped: { label: 'Stopped', color: '#24242a' },
+};
+
+/** One icon per kind of feed line (WA-07's feed; WA-16's stream reuses it). */
+export const FEED_ICONS: Record<FeedKind, LucideIcon> = {
+  you: User,
+  message: MessageSquare,
+  tool: Wrench,
+  'tool-failed': CircleAlert,
+  command: SquareTerminal,
+  'command-failed': CircleAlert,
+  approval: Hand,
+  plan: ListChecks,
+  turn: Play,
+  state: Bot,
+  notice: CircleAlert,
+  loop: Repeat2,
+  receipt: ReceiptText,
 };
 
 const ORB_MODE: Record<ActivityPhase, 'busy' | 'waiting' | 'idle' | 'stopped'> = {

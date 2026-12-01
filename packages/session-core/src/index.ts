@@ -25,4 +25,7 @@ export * from './worktrees.ts';
 export * from './stale-reads.ts';
 export * from './session-mark.ts';
 export * from './send-guard.ts';
+export * from './steps.ts';
+export * from './fleet.ts';
+export * from './stream.ts';
 export * from './bulk.ts';
