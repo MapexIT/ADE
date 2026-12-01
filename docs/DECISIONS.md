@@ -885,7 +885,58 @@ Standing notes from the user:
 
 ### Fleet board (WA-15)
 
-To be filled by the WA-15 branch.
+- **The track is a canvas, the rest is DOM.** A lane's parts (at most 120) are drawn on one canvas per lane, redrawn
+  when the lane changes (once a second between phase changes), so 24 lanes cost 24 elements instead of about 2,900.
+  The marks stay real buttons on the track's edge and the whole track is one keyboard stop whose arrow keys walk the
+  parts and marks in time order with a tooltip, instead of 120 tab stops per lane. Marks are `tabIndex=-1` buttons
+  for the pointer and are reached with the arrows. The table view is the full text equivalent.
+- **Lanes are rebuilt centrally, not subscribed one by one.** The spec had each lane subscribe to its own slices.
+  Instead `FleetBoard` rebuilds every lane on the shared 1 s tick and at once when a short signature changes (state,
+  phase, "now" line, loop flag, open requests, usage limit, mark count per session); lanes are memoised on their
+  content. Streamed chunks change none of those fields, so between ticks a streaming agent re-renders nothing at
+  all, which is cheaper than per-lane subscriptions to `Activity` (a new object every frame while streaming).
+  Measured with the production build and with the development renderer on Windows 11: eight fake agents streaming
+  thoughts, replies and command output (chunks 12 ms apart), 301 animation frames in 5 s (60 a second), slowest frame
+  17 ms, no long task. The bench (`ADE_BENCH=1`, `fleet-lib.test.ts`): `buildLane` for 24 sessions with 1,500
+  segments and 600 marks each over the last hour, 4 ms in total.
+- **Packing before merging.** `laneParts` first packs runs of touching parts shorter than half a slot
+  (`window / 120`) into slots drawn as the phase that took most of their time, then merges the shortest part into
+  its longer touching neighbour with a min-heap. Without the first pass the bench took 7.7 ms. A part with no touching
+  neighbour joins the nearer one only when no touching pair is left, so a short step after a long idle gap never
+  paints the gap.
+- **Order is steady.** A lane changes group at most once every 2 s (`holdGroups`), and recency is compared in 10 s
+  steps starting from the order on screen, so agents that are all busy keep their places instead of swapping every
+  second. Groups: waiting for you (longest wait first), quiet, looping or stopped on a usage limit (longest first),
+  working, queued, then the rest (most recent first).
+- **The wait comes from the request.** The host re-stamps every Needs-you item with the current time whenever it
+  rebuilds the list (`createdAt: new Date()` in `session-service.ts`), so a lane's wait is counted from the
+  activity's `phaseSince` (the `permission.requested` event) and the item's time is only a last resort.
+- **Shared files count active sessions only.** "Touched by more than one agent" counts sessions that are starting,
+  working or waiting for you (criterion 7 says live sessions; a queued one has touched nothing). Paths are made
+  relative to each session's worktree (case-insensitively, so a Windows drive letter in either case matches) since
+  every session works in its own folder. The spec's e2e expected README.md with 3; with the third session finished
+  it reads 2.
+- **Usage limit and loop lanes** go to the attention group with the quiet ones; the summary names them ("1 may be
+  looping", "1 stopped on a usage limit"). Finished, ready and ended sessions read "idle" in the summary. Every loop
+  finding (warning and severe) adds a mark; `counts.loops` still counts warnings only.
+- **Lane height.** 56 px holds two rows only with compact 24 px buttons, so the lane uses its own `LaneButton`
+  (a real `button`) rather than the 36 px dense `Button`.
+- **The summary's count** covers tool calls and commands started inside the chosen window, and says so ("in the last
+  hour"). Because it changes at most every 5 s, it can trail the lanes by up to 5 s right after Observe opens.
+- **Session mark.** Each lane label shows the PL-11 mark (`SessionMarkOf`) between the orb and the title.
+- ~~**Cost of `sessions.get` for 24 long sessions (VERIFY 9).**~~ Measured on Windows 11 (Node 24, host test harness):
+  24 sessions of 5,000 stored events each (tool calls, 400-character replies and commands with 2 KB of output; 84 MB
+  as JSON) take 0.6 s to read through `sessions.get`, 0.17 s to validate against the `SessionEvent` schema and 1.2 s
+  to fold into activity and timeline views, plus the structured clone across the port. That is two to three seconds
+  the first time Observe opens on such a workspace; ordinary workspaces (a few hundred events per session) are well
+  under 100 ms. Unchanged by WA-15, which loads only sessions not loaded yet, once each. Follow-up proposed, not
+  built: a host-side `observe.activity` request that returns each session's folded `Activity` (it is pure and
+  serialisable), so Observe need not load full event lists.
+- ~~**`Badge` tones `danger` and `ok` (VERIFY 10).**~~ Palette-conforming: `danger` is a white text on `--danger-tint`
+  (`#1f1f24`) with a `--danger-line` (`#e4e4e7`) border and semibold weight; `ok` is `--ok` (`--accent-soft`, light
+  violet) on `--accent-tint` with a violet border (`packages/ui/src/tokens.css`, `components.tsx`). The board uses
+  only the neutral badge.
+- **Competitors (VERIFY 12).** Not checked; nothing in the board depends on it.
 
 ### Activity stream (WA-16)
 
