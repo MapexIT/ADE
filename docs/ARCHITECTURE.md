@@ -610,7 +610,35 @@ at 20 merged events a second for 60 s fold within the 150 ms budget.
 
 ## 20. Fleet board (WA-15)
 
-To be filled by the WA-15 branch.
+Renderer only; no host code, no event, topic, request or table. The board reads `sessions`, `activity`, `views` and
+`inbox` from the store like the rest of Observe.
+
+- **Data.** `Activity` (`packages/session-core/src/observe.ts`) gains `marks`: one entry per tool call, command,
+  failure, approval asked, turn end and loop warning, appended where the feed is written, capped at `MAX_MARKS`
+  (600). `MAX_SEGMENTS` is 1,500, enough for an hour of a busy agent. Both stay in memory.
+- **Fold.** `packages/session-core/src/fleet.ts` is pure. `laneSessions` picks the lanes (live, or heard from inside
+  the window; at most 24, live first). `buildLane` gives one `Lane`: the status line in parts (`doing`, `when`),
+  turn, plan and context words, the group (`waiting`, `attention` with a reason, `working`, `queued`, `done`), the
+  parts and marks in the window and the times of the tool calls and commands. It reuses `quietFor` (WA-09),
+  `loopTitle` (WA-10), the context fold (WA-13) and the quota view (SR-11); the GN-03 reasoning line is passed in.
+  `laneParts` clips segments to the window, leaves idle and stopped time blank, packs runs of parts shorter than
+  half a slot (`window / 120`) into slots drawn as their main phase, and then absorbs the shortest part into its
+  longer touching neighbour (a min-heap) until at most 120 remain. `sortLanes` orders by group, then by wait
+  (longest first) or by recency in 10 s steps, stably. `fleetSummary` and `sharedFiles` (paths made relative to each
+  session's worktree, active sessions only) complete it.
+- **Board.** `components/observe/FleetBoard.tsx` rebuilds every lane on a 1 s tick (`useTick`) and at once when a
+  short signature string changes (each session's state, phase, "now" line, loop flag, pending request count, usage
+  limit flag and mark count), so streamed chunks re-render nothing. A lane may change group at most once every 2 s
+  (`holdGroups`), and sorting starts from the order on screen so busy lanes keep their places. The summary changes at
+  most every 5 s; shared files are recomputed on a 5 s tick. Lanes are rows of a `@tanstack/react-virtual` list keyed
+  by session id; a row glides to a new place with a CSS transform transition (200 ms).
+- **Lane.** `components/observe/Lane.tsx` is memoised (`sameLane`). The track is a canvas redrawn when the lane
+  changes, with the device pixel ratio, `PHASE_STYLE` colours and a striped pattern for waiting; marks are buttons on
+  its top edge; the track itself is one keyboard stop whose arrow keys walk parts and marks (`trackStops`) and show
+  a tooltip in a portal. Answer and Peek call the PL-09 peek controller (`peek({ type: 'open' })`); Open selects the
+  session and switches to Sessions. The label shows the PL-11 mark (`SessionMarkOf`).
+- **Kept per workspace.** `ade.observe.window.<workspaceId>` and `ade.observe.table.<workspaceId>` in renderer
+  storage through `observeStorage` (`lib/fleet.ts`), as OB-T00 does for the Observe view.
 
 ## 21. Activity stream (WA-16)
 

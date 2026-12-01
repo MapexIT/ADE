@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { NeedsYouItem, SessionEvent, SessionState } from '@ade/contracts';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
-import { projectSession } from '@ade/session-core';
+import { activityFrom, buildLane, fleetSummary, projectSession } from '@ade/session-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { removeTemp } from './cleanup.ts';
@@ -102,6 +102,35 @@ describe('host with the fake agent', () => {
     expect(detail.session.state).toBe('ready');
     const audit = await host.handlers['audit.list']({ workspaceId: ws.id });
     expect(audit.some((a) => a.action === 'permission.decided' && a.actor === 'user')).toBe(true);
+  });
+
+  it('WA-15: stored fake-agent events fold into a lane that waits for you, then one that finished', async () => {
+    let inbox: NeedsYouItem[] = [];
+    host.bus.on('inbox.changed', (i) => (inbox = i));
+    const { session } = await openAndStart('think Looking around\nread README.md\nask npm test\nsay done');
+    await waitFor(() => state(session.id) === 'waiting-on-user');
+    const lane = (now = Date.now()) => {
+      const events = host.repos.events.list(session.id);
+      return buildLane({ session: host.repos.sessions.require(session.id), activity: activityFrom(events), view: projectSession(events), inbox, now, windowMs: 5 * 60_000 });
+    };
+    const waiting = lane();
+    expect(waiting.group).toBe('waiting');
+    expect(waiting.status).toMatch(/^Waiting for you: Run npm test · /);
+    expect(waiting.waitingRequestTitle).toBe('Run npm test');
+    expect(waiting.marks.map((m) => m.kind)).toContain('approval');
+    // The read and the asked command were tool calls: both count in the summary.
+    expect(waiting.actionTimes.length).toBeGreaterThanOrEqual(2);
+    expect(fleetSummary([waiting], 5 * 60_000, Date.now())).toMatch(/^1 agent: 1 waiting for you · [2-9] tool calls and commands in the last 5 minutes$/);
+    expect(waiting.parts.some((p) => p.phase === 'waiting')).toBe(true);
+
+    const req = host.repos.events.list(session.id).find((e) => e.type === 'permission.requested');
+    const allow = req?.type === 'permission.requested' ? req.options.find((o) => o.kind === 'allow_once')! : null;
+    await host.handlers['sessions.answerPermission']({ sessionId: session.id, requestId: req?.type === 'permission.requested' ? req.requestId : '', optionId: allow!.optionId });
+    await waitFor(() => state(session.id) === 'ready');
+    const done = lane();
+    expect(done.group).toBe('done');
+    expect(done.status).toMatch(/^Finished turn 1 · (just now|\d+ s ago)$/);
+    expect(done.marks.map((m) => m.kind)).toContain('turn-end');
   });
 
   it('M3 gate: two turns edit two files, per-turn diff, undo turn 2, land one file, discard keeps a patch', async () => {

@@ -33,6 +33,16 @@ export type FeedKind =
   | 'loop'
   | 'receipt';
 
+/** WA-15: what a fleet-board mark stands for. `tool` and `command` are counted, not drawn. */
+export type MarkKind = 'tool' | 'command' | 'failed' | 'approval' | 'turn-end' | 'loop';
+
+/** WA-15: one moment on the fleet board's time axis. In memory only, like the rest of `Activity`. */
+export interface ActivityMark {
+  at: number;
+  kind: MarkKind;
+  text: string;
+}
+
 export interface FeedEntry {
   id: number;
   at: number;
@@ -77,6 +87,8 @@ export interface Activity {
   /** WA-10: the latest loop warning of the running turn, until the turn ends or the user dismisses it. */
   loop: (LoopFinding & { since: number }) | null;
   feed: FeedEntry[];
+  /** WA-15: failures, approvals asked, turn ends, loop warnings, tool calls and commands, oldest first (`MAX_MARKS`). */
+  marks: ActivityMark[];
   /** Internal: open tool calls and commands, so the phase falls back correctly when one finishes. */
   open: { tools: Record<string, { title: string; kind: ToolKind }>; commands: Record<string, string> };
   /** Internal: paths already counted per tool call, so an update carrying the same diff is not counted twice. */
@@ -86,7 +98,10 @@ export interface Activity {
 }
 
 export const RATE_WINDOW_MS = 120_000;
-const MAX_SEGMENTS = 400;
+/** WA-15: enough phase segments to draw an hour of a busy agent on the fleet board. */
+export const MAX_SEGMENTS = 1500;
+/** WA-15: marks kept per session, for the board's marks and its "tool calls and commands" count. */
+export const MAX_MARKS = 600;
 const MAX_FEED = 80;
 
 export const emptyActivity = (): Activity => ({
@@ -119,6 +134,7 @@ export const emptyActivity = (): Activity => ({
   lastMessage: null,
   loop: null,
   feed: [],
+  marks: [],
   open: { tools: {}, commands: {} },
   toolPaths: {},
   turnStartedAt: null,
@@ -174,6 +190,19 @@ function settle(a: Activity, at: number) {
 function feed(a: Activity, at: number, kind: FeedKind, text: string) {
   a.feed.push({ id: a.nextFeedId++, at, kind, text });
   if (a.feed.length > MAX_FEED) a.feed.splice(0, a.feed.length - MAX_FEED);
+}
+
+function mark(a: Activity, at: number, kind: MarkKind, text: string) {
+  a.marks.push({ at, kind, text });
+  if (a.marks.length > MAX_MARKS) a.marks.splice(0, a.marks.length - MAX_MARKS);
+}
+
+/** WA-15: how a turn ended, in words ("Turn 3 finished", "Turn 3 cancelled", "Turn 3 stopped with an error"). */
+export function turnEndText(turn: number, stopReason: string): string {
+  if (stopReason === 'end_turn') return `Turn ${turn} finished`;
+  if (stopReason === 'cancelled') return `Turn ${turn} cancelled`;
+  if (/error|fail/i.test(stopReason)) return `Turn ${turn} stopped with an error`;
+  return `Turn ${turn} ended: ${stopReason.replace(/_/g, ' ')}`;
 }
 
 function touch(a: Activity, paths: string[], kind: ToolKind) {
@@ -244,6 +273,7 @@ function foldInto(a: Activity, e: SessionEvent): void {
       setPhase(a, 'idle', at);
       a.now = null;
       feed(a, at, 'turn', `Turn finished (${e.stopReason.replace(/_/g, ' ')})`);
+      mark(a, at, 'turn-end', turnEndText(Math.max(1, a.turns), e.stopReason));
       break;
     case 'agent.thought.chunk':
     case 'agent.thought':
@@ -284,6 +314,8 @@ function foldInto(a: Activity, e: SessionEvent): void {
         a.now = title;
       } else if (e.status === 'failed') a.counts.toolsFailed++;
       feed(a, at, e.status === 'failed' ? 'tool-failed' : 'tool', e.title);
+      mark(a, at, 'tool', excerpt(e.title));
+      if (e.status === 'failed') mark(a, at, 'failed', `Tool call failed: ${excerpt(e.title)}`);
       break;
     }
     case 'tool.update': {
@@ -300,6 +332,7 @@ function foldInto(a: Activity, e: SessionEvent): void {
         if (e.status === 'failed') {
           a.counts.toolsFailed++;
           feed(a, at, 'tool-failed', `Failed: ${e.title ?? open?.title ?? 'tool call'}`);
+          mark(a, at, 'failed', `Tool call failed: ${excerpt(e.title ?? open?.title ?? 'tool call')}`);
         }
         if (a.phase === 'tool') settle(a, at);
       } else if (e.status === 'in_progress' && open) {
@@ -314,6 +347,7 @@ function foldInto(a: Activity, e: SessionEvent): void {
       setPhase(a, 'command', at);
       a.now = `Running ${excerpt(e.command, 60)}`;
       feed(a, at, 'command', `$ ${excerpt(e.command, 100)}`);
+      mark(a, at, 'command', `$ ${excerpt(e.command, 100)}`);
       break;
     case 'command.output':
       break;
@@ -328,6 +362,7 @@ function foldInto(a: Activity, e: SessionEvent): void {
         failed ? 'command-failed' : 'command',
         `${cmd} ${e.killed ? 'was stopped' : `exited ${e.exitCode ?? e.signal ?? '?'}`}`,
       );
+      if (failed) mark(a, at, 'failed', `Command failed: ${cmd} ${e.killed ? 'was stopped' : `exited ${e.exitCode ?? e.signal ?? '?'}`}`);
       if (a.phase === 'command') settle(a, at);
       break;
     }
@@ -336,6 +371,7 @@ function foldInto(a: Activity, e: SessionEvent): void {
       setPhase(a, 'waiting', at);
       a.now = `Waiting for you: ${excerpt(e.title, 80)}`;
       feed(a, at, 'approval', `Asks: ${excerpt(e.title, 100)}`);
+      mark(a, at, 'approval', `Asked for approval: ${excerpt(e.title, 100)}`);
       break;
     case 'permission.decided':
       feed(
@@ -386,6 +422,7 @@ function foldInto(a: Activity, e: SessionEvent): void {
         since: a.loop?.since ?? at,
       };
       if (e.level === 'warning') a.counts.loops++;
+      mark(a, at, 'loop', `May be looping: ${excerpt(loopTitle(e))}`);
       feed(a, at, 'loop', excerpt(loopTitle(e)));
       break;
     case 'loop.dismissed':
