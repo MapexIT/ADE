@@ -55,6 +55,7 @@ import { RULE_HISTORY_EVENTS, RuleAdviceService } from './rule-advice.ts';
 import { homedir } from 'node:os';
 import { IntegrateService } from './integrate.ts';
 import { BaselineService } from './baseline.ts';
+import { StaleReadsService } from './stale-reads.ts';
 import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
@@ -385,6 +386,14 @@ export function createHost(config: HostConfig) {
   });
   void baseline.recover();
   // ChecksService holds one listener; the receipts and the baseline both hear every finished run of the checks.
+  // PL-10: files each agent read that changed elsewhere; finds and Seen answers are `stale.*` session events.
+  const staleReads = new StaleReadsService({
+    repos,
+    bus,
+    record: (sessionId, event) => sessions.record(sessionId, event),
+    caseInsensitive: process.platform === 'win32',
+  });
+  review.staleWarnings = (sessionId) => staleReads.landWarnings(sessionId);
   checks.onResults = (sessionId, results) => {
     void receipts.onChecks(sessionId, results).catch(() => undefined);
     baseline.onChecks(sessionId, results);
@@ -1155,6 +1164,10 @@ export function createHost(config: HostConfig) {
     'baseline.prompt': ({ sessionId }) => baseline.prompt(sessionId),
     'baseline.settings.get': ({ workspaceId }) => baseline.settings(workspaceId),
     'baseline.settings.set': ({ workspaceId, settings }) => baseline.saveSettings(workspaceId, settings),
+    'staleReads.get': ({ sessionId, refresh }) => staleReads.get(sessionId, refresh),
+    'staleReads.diff': ({ sessionId, path }) => staleReads.diff(sessionId, path),
+    'staleReads.seen': ({ sessionId, paths }) => staleReads.seen(sessionId, paths),
+    'staleReads.prompt': ({ sessionId }) => staleReads.prompt(sessionId),
     'sensitive.list': ({ sessionId }) => sensitive.list(sessionId),
     'sensitive.seen': ({ sessionId, ids }) => sensitive.seen(sessionId, ids),
     'sensitive.settings.get': ({ workspaceId }) => sensitive.settings(workspaceId),
@@ -1301,6 +1314,7 @@ export function createHost(config: HostConfig) {
     skills,
     integrate,
     baseline,
+    staleReads,
     fences,
     catchUp,
     plans,
@@ -1327,6 +1341,7 @@ export function createHost(config: HostConfig) {
       lessons.dispose();
       receipts.dispose();
       fences.dispose();
+      staleReads.dispose();
       plans.dispose();
       telegram.dispose();
       await lsp.dispose();
