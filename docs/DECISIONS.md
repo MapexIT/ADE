@@ -963,9 +963,11 @@ Standing notes from the user:
 - **Pause state lives in the stream store** (`paused`, `pausedAfter`); the unseen count is derived from lines with
   a newer id that pass the filter.
 - **Session names.** Lines show the PL-11 mark and name (`SessionMarkOf`, `sessionNameNow`), as everywhere else.
-- **Not built (open question).** The column does not overlay the view below 1,200 px, has no close button of its
-  own, and does not close itself when Peek is docked under 1,400 px: all three need `ObserveScreen.tsx`, which owns
-  the column and its open state and was outside this branch. The Stream button closes it.
+- **Narrow windows (built after WA-16).** Below 1,200 px window width the column overlays the view
+  (`streamLayout` in `lib/observe-view.ts`); it has its own "Hide this column" button (not "Close the stream",
+  whose name would also match the Stream toggle); and when Peek is docked (pinned) and the window is under
+  1,400 px it closes itself, with one toast per app run (`streamMustClose`). Reopening it while Peek stays docked
+  in a narrow window closes it again.
 - **The feed and the stream phrase events twice.** `Activity.feed` (Observe's per-session feed) keeps its wording;
   it should later be rebuilt on `streamStep` so the two cannot drift.
 - ~~**Timeline item keys (VERIFY 3).**~~ Read from `projection.ts`: `user:{seq}`, `agent-message:{messageId}`,

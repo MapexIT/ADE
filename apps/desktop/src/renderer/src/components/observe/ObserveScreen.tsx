@@ -9,7 +9,7 @@ import {
   type Activity,
 } from '@ade/session-core';
 import type { Session } from '@ade/contracts';
-import { Activity as ActivityIcon, ArrowRight, Coins, FileCode, FilePen, Files, GitCompareArrows, Hand, Plus, ScrollText, Search, SquareTerminal, Timer, Wrench, type LucideIcon } from 'lucide-react';
+import { Activity as ActivityIcon, ArrowRight, Coins, FileCode, FilePen, Files, GitCompareArrows, Hand, Plus, ScrollText, Search, SquareTerminal, Timer, Wrench, X, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { meter, transition } from '../../lib/motion.ts';
 import { useEffect, useMemo, useState } from 'react';
@@ -21,7 +21,8 @@ import { AgentTeams, LoopingAgents, QuietAgents } from './Teams.tsx';
 import { useTeams } from '../../lib/teams.ts';
 import { FleetBoard } from './FleetBoard.tsx';
 import { ActivityStream } from './ActivityStream.tsx';
-import { observeStorage, observeViewKey, OBSERVE_VIEWS, parseObserveView, parseStreamOpen, serialiseStreamOpen, streamOpenKey, type ObserveView } from '../../lib/observe-view.ts';
+import { observeStorage, observeViewKey, OBSERVE_VIEWS, parseObserveView, parseStreamOpen, serialiseStreamOpen, streamLayout, streamMustClose, streamOpenKey, type ObserveView } from '../../lib/observe-view.ts';
+import { usePeek } from '../../lib/peek.ts';
 import { Tooltip } from '../Tooltip.tsx';
 
 const LIVE_STATES = new Set<Session['state']>(['queued', 'starting', 'working', 'waiting-on-user']);
@@ -62,6 +63,19 @@ export function ObserveScreen() {
   const teams = useTeams(1000);
   const { view, setView, streamOpen, setStreamOpen } = useObserveLayout(workspaceId);
   const viewLabel = OBSERVE_VIEWS.find((v) => v.value === view)?.label ?? 'Board';
+  const windowWidth = useWindowWidth();
+  const peekDocked = usePeek((p) => p.pinned);
+  const overlay = streamLayout(windowWidth) === 'overlay';
+
+  // WA-16: a docked Peek and the Stream column do not both fit a narrow window; close the column and say so once.
+  useEffect(() => {
+    if (!streamOpen || !streamMustClose(windowWidth, peekDocked)) return;
+    setStreamOpen(false);
+    if (!streamClosedForPeekToldOnce) {
+      streamClosedForPeekToldOnce = true;
+      useStore.getState().toast('Stream closed: the window is too narrow for it beside the docked Peek.');
+    }
+  }, [streamOpen, windowWidth, peekDocked, setStreamOpen]);
 
   // Live sessions first, then the most recent.
   const list = useMemo(
@@ -160,7 +174,7 @@ export function ObserveScreen() {
         </Tooltip>
       </div>
 
-      <div className="flex min-h-0 flex-1 gap-4">
+      <div className="relative flex min-h-0 flex-1 gap-4">
         <div role="tabpanel" aria-label={`${viewLabel} view`} className="flex min-h-0 min-w-0 flex-1 flex-col">
           {view === 'board' ? (
             <FleetBoard />
@@ -213,8 +227,23 @@ export function ObserveScreen() {
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 16 }}
               transition={transition.slow}
-              className="flex w-[380px] shrink-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface"
+              data-layout={overlay ? 'overlay' : 'beside'}
+              className={cx(
+                'flex w-[380px] max-w-full shrink-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface',
+                overlay && 'absolute inset-y-0 right-0 z-20 shadow-[0_8px_32px_rgb(0_0_0/0.6)]',
+              )}
             >
+              <div className="flex shrink-0 justify-end px-1 pt-1">
+                <Tooltip label="Hide this column">
+                  <Button
+                    size="dense"
+                    variant="ghost"
+                    aria-label="Hide this column"
+                    icon={<X className="size-4" aria-hidden="true" />}
+                    onClick={() => setStreamOpen(false)}
+                  />
+                </Tooltip>
+              </div>
               <ActivityStream />
             </motion.aside>
           ) : null}
@@ -222,6 +251,20 @@ export function ObserveScreen() {
       </div>
     </div>
   );
+}
+
+/** WA-16: the toast about closing the stream for a docked Peek is shown once per app run. */
+let streamClosedForPeekToldOnce = false;
+
+/** The window's inner width, kept up to date on resize. */
+function useWindowWidth() {
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return width;
 }
 
 /** OB-T00: the open Observe view and the Stream column, kept per workspace. */
