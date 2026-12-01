@@ -1,6 +1,6 @@
 # Features
 
-197 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
+198 features in 17 areas. Phase is `MVP`, `v1` or `Later`. MVP features have acceptance criteria; build
 nothing from `v1` or `Later` until the MVP gate in `docs/PLAN.md` has passed. MVP platforms are Windows and
 Linux.
 
@@ -15,6 +15,7 @@ Linux.
 | ST-05 | Shared MCP servers | v1 | Define MCP servers once per workspace; every session receives them. |
 | ST-06 | Prompt library | Later | Saved prompts and task templates. |
 | ST-07 | Install a coding CLI | v1 | A CLI that is not installed has an Install button in the CLIs popover; nothing installs until it is pressed. Windows uses winget (`Anthropic.ClaudeCode`, `OpenAI.Codex`, `Anomaly.OpenCode`); Gemini CLI is not in winget, so it uses npm there. Linux uses the system package manager where its official repository has the package, through pkexec so the system asks for the password: pacman on Arch and its derivatives (`openai-codex`, `opencode`, `gemini-cli`), zypper on openSUSE Tumbleweed (the same names). Everything else uses `npm install --global` (`@anthropic-ai/claude-code`, `@openai/codex`, `opencode-ai`, `@google/gemini-cli`); Debian, Ubuntu and Fedora carry none of them. The exact command is shown before it runs, the installer's output streams into the popover, and health is detected again when it ends. Without winget or npm the popover says what to install. |
+| ST-08 | Usage per CLI | v1 | A Usage panel (Usage in the CLIs popover, the readout beside the context chip, and the command palette) shows one card per installed CLI with what it reported to ADE on this machine: for today and for its current limit window, tokens in, out and cached, cost (only from an agent that reports it), turns and sessions; the sessions running now with their context fill; the limit status in words ("Rate limited until 14:20", "Within the 5-hour limit · 34% used · resets 18:00", "No limit reached today", "Limit windows not reported by Codex"); and the last 7 days as a small bar chart in violet shades with a table view. A number an agent does not report reads "Not reported", never 0, and totals with unreported turns read "at least". The numbers update while agents work (pushed at most twice a second) and are derived from stored events, so they survive a restart. Counts come only from ACP: each turn's prompt response usage, the cost on usage reports, limit windows Claude Code attaches to them, and limits a turn stopped on (SR-11). ADE never asks a usage service, never reads credentials or the CLIs' own files, and nothing leaves the machine. Work done in a CLI outside ADE is not counted. |
 
 ## Watch (WA)
 
