@@ -134,6 +134,9 @@ export interface ReasoningStepView {
   status: 'running' | 'done' | 'failed';
   score: number | null;
   detail: string | null;
+  /** When the step started and ended (ms since the epoch, from the events' timestamps); null when not reported. */
+  startedAt: number | null;
+  endedAt: number | null;
 }
 
 /** Live output kept per command in the view; the stored tail replaces it when the command exits. */
@@ -423,7 +426,8 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     case 'reasoning.step': {
       const { stepId, phase, label, parents, status, score, detail } = event;
-      const step: ReasoningStepView = { stepId, phase, label, parents, status, score, detail };
+      const at_ = Date.parse(event.ts);
+      const ts = Number.isFinite(at_) ? at_ : null;
       v.items =
         replaceWhere(
           v.items,
@@ -431,6 +435,9 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
           (i) => {
             const r = i as Extract<TimelineItem, { kind: 'reasoning' }>;
             const at = r.steps.findIndex((x) => x.stepId === stepId);
+            // Timing comes from the events themselves: a step starts with its first report and ends with a done or failed one.
+            const startedAt = at === -1 ? ts : (r.steps[at]!.startedAt ?? ts);
+            const step: ReasoningStepView = { stepId, phase, label, parents, status, score, detail, startedAt, endedAt: status === 'running' ? null : ts };
             const steps = at === -1 ? [...r.steps, step] : r.steps.map((x, n) => (n === at ? step : x));
             return { ...r, steps, calls: steps.filter((x) => x.phase !== 'select' && x.phase !== 'resample').length };
           },
