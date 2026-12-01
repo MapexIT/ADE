@@ -870,3 +870,27 @@ header[data-fit='4'] nav[data-fit-tight] {
   border-left: 3px double var(--accent-soft);
   margin-left: 3px;
 }
+
+/* WA-14 Live steps: the Now strip fades between steps (opacity only); the Steps pane's duration bars grow. */
+@keyframes ade-now-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ade-now-fade {
+  animation: ade-now-fade 160ms var(--ease);
+}
+.ade-step-bar {
+  transition: width 200ms var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ade-now-fade {
+    animation: none;
+  }
+  .ade-step-bar {
+    transition: none;
+  }
+}
