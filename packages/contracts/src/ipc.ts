@@ -31,6 +31,7 @@ import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context
 import { PrBoard, PrBringInResult, PrChanged, PrChecksPreview, PrCommentsPreview, PrInputs, PrMergePreview, PrRemoteCommits, PrSendResult } from './pull-requests.ts';
 import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
+import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1150,6 +1151,11 @@ export const hostApi = defineApi({
   'baseline.prompt': method(BaselineInputs.prompt, z.object({ text: z.string() })),
   'baseline.settings.get': method(BaselineInputs.settingsGet, BaselineSettings),
   'baseline.settings.set': method(BaselineInputs.settingsSet, BaselineSettings),
+  /** PL-10: files the agent read that changed elsewhere, the difference, Seen and the drafted message (never sent). */
+  'staleReads.get': method(StaleReadsInputs.get, StaleReadsView),
+  'staleReads.diff': method(StaleReadsInputs.diff, StaleDiff),
+  'staleReads.seen': method(StaleReadsInputs.seen, StaleReadsView),
+  'staleReads.prompt': method(StaleReadsInputs.prompt, StalePrompt),
 });
 export type HostApi = typeof hostApi;
 
@@ -1170,6 +1176,7 @@ export const hostTopics = defineTopics({
   /** SR-11: a session's limit or armed resume changed; agent-wide state may have too. */
   'quota.changed': QuotaChanged,
   'baseline.changed': BaselineChanged,
+  'staleReads.changed': StaleReadsChanged,
 });
 export type HostTopics = typeof hostTopics;
 

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AgentId, PermissionDecision, PermissionOption, SessionMode, SessionState, Usage } from './entities.ts';
 import { QUOTA_LIMITS, QuotaCancelReason, QuotaConfidence, QuotaKind } from './quota.ts';
 import { BaselineProblem, BaselineStatus } from './baseline.ts';
+import { STALE_LIMITS, StaleFoundEntry, StaleSeenEntry } from './stale-reads.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -222,6 +223,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     title: z.string().nullable(),
     status: ToolStatus.nullable(),
     content: z.array(ToolContent).nullable(),
+    /** PL-10: the call's locations when an update replaces them (agents often send them once the input is known). */
+    locations: z.array(z.string()).optional(),
     /** WA-12: the sub-agent's task once its input is complete; the first report can come before it. */
     subagent: SubagentLaunch.optional(),
     /** WA-12: the call turned out to start background work, or a later report filled in more about it. */
@@ -452,6 +455,10 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('quota.resume_cancelled'), reachedSeq: z.number().int().nonnegative(), reason: QuotaCancelReason }),
   /** SR-11: the armed resume was sent as an ordinary prompt; `attempt` counts from 1. */
   z.object({ ...base, type: z.literal('quota.resumed'), reachedSeq: z.number().int().nonnegative(), attempt: z.number().int().positive() }),
+  /** PL-10: files the agent read have changed elsewhere; recorded the first time each version is found. */
+  z.object({ ...base, type: z.literal('stale.found'), turnId: z.string().nullable(), entries: z.array(StaleFoundEntry).min(1).max(STALE_LIMITS.found) }),
+  /** PL-10: the user marked these versions as seen; a newer version of the same file counts again. */
+  z.object({ ...base, type: z.literal('stale.seen'), entries: z.array(StaleSeenEntry).min(1).max(STALE_LIMITS.seen) }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
