@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AgentId, PermissionDecision, PermissionOption, SessionMode, SessionState, Usage } from './entities.ts';
 import { QUOTA_LIMITS, QuotaCancelReason, QuotaConfidence, QuotaKind } from './quota.ts';
 import { BaselineProblem, BaselineStatus } from './baseline.ts';
+import { TurnPlacement, TurnProbe, TURN_SEARCH_LIMITS } from './turn-search.ts';
 import { STALE_LIMITS, StaleFoundEntry, StaleSeenEntry } from './stale-reads.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
@@ -390,6 +391,17 @@ export const SessionEvent = z.discriminatedUnion('type', [
     problems: z.array(BaselineProblem).max(200),
     cut: z.boolean(),
     durationMs: z.number().int().nonnegative(),
+  }),
+  /** RV-21: one run of a check at one turn checkpoint (or the base) in Find the turn's temporary worktree. */
+  z.object({ ...base, ...TurnProbe.shape, type: z.literal('turnsearch.probed'), configId: z.string(), commandKey: z.string().max(500) }),
+  /** RV-21: a search ended; `headCommit` is the newest checkpoint it searched, so a newer turn makes it stale. */
+  z.object({
+    ...base,
+    type: z.literal('turnsearch.finished'),
+    configId: z.string(),
+    commandKey: z.string().max(500),
+    headCommit: z.string().max(64),
+    placements: z.array(TurnPlacement).max(TURN_SEARCH_LIMITS.targets),
   }),
   /**
    * WA-13: how full the agent's context window is, from its usage reports: at each turn end, and at most once per

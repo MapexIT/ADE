@@ -17,6 +17,8 @@ export interface HostEvents {
   'pullRequests.changed': PrChanged;
   /** RV-20: a base run started, moved on or finished; Review reloads the session's baseline. */
   'baseline.changed': BaselineChanged;
+  /** RV-21: a search over a session's turn checkpoints started, probed a point or ended. */
+  'turnSearch.changed': { sessionId: string; configId: string };
   /** WA-13: an agent's usage report with a context window size, as it arrives (during a turn too). Host-internal. */
   'context.usage': { sessionId: string; turnId: string | null; used: number; size: number };
   /** SR-11: a session's usage limit or armed resume changed. */
