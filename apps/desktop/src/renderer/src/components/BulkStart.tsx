@@ -27,6 +27,7 @@ import { runProgress } from '../lib/run-progress.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { useWorkflowRuns } from '../lib/teams.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { SessionLabel } from './SessionMark.tsx';
 import { AgentOverrideFields, useAgentOverrides } from './workflows/AgentOverrides.tsx';
 
 /** Profiles a bulk start offers. Autonomous needs a sandbox per session, so it is started one at a time. */
@@ -557,9 +558,14 @@ function BulkRunCard({ run }: { run: BulkRun }) {
             const target = p.sessionIds.at(-1);
             return (
               <li key={item.key} className="flex flex-col gap-1 rounded-[var(--radius-small)] border border-line bg-surface p-2">
-                <span className="truncate font-semibold" title={item.title}>
-                  {item.title}
-                </span>
+                {/* PL-11: the session's mark and name once it exists; the item's title until then. */}
+                {target && !item.runId ? (
+                  <SessionLabel sessionId={target} fallback={item.title} nameClassName="font-semibold" />
+                ) : (
+                  <span className="truncate font-semibold" title={item.title}>
+                    {item.title}
+                  </span>
+                )}
                 <span className={cx('text-[12px]', p.phase === 'failed' || p.phase === 'needs-you' ? 'text-attention' : 'text-ink-muted')}>{p.words}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {p.canRetry ? (

@@ -34,7 +34,7 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   await sc.getByRole('button', { name: 'Use CoT Self-Consistency' }).click();
   await expect(method).toHaveValue('cot-sc');
   await page.getByLabel('Message Fake agent').fill('say FINAL APPROACH: patch the parser');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: /^Send to (?!agent$)/ }).click();
   const run = page.getByRole('region', { name: 'Reasoning: CoT Self-Consistency' });
   await expect(run.getByText('Sent to the agent')).toBeVisible({ timeout: 30_000 });
   await expect(run.getByText('2/2 agent calls · read-only')).toBeVisible();
@@ -68,7 +68,7 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   // Move the goal box with the keyboard.
   await page.getByRole('button', { name: /^Move Goal/ }).focus();
   await page.keyboard.press('Shift+ArrowDown');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('button', { name: /^Send to (?!agent$)/ }).click();
   await expect(session.getByText('from the goal box', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(session.getByText('left out', { exact: true })).toHaveCount(0);
   const goal = page.getByRole('region', { name: 'Text box: Goal' });

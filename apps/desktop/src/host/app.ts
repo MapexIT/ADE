@@ -12,6 +12,7 @@ import { SensitiveService } from './sensitive.ts';
 import { AgentInstaller } from './agent-install.ts';
 import { AgentService, detectRunConfigs, FileService, WorkspaceService } from './services.ts';
 import { SessionService, type HostPaths } from './session-service.ts';
+import { sessionName } from './session-names.ts';
 import { readWorkspaceConfig } from './workspace-config.ts';
 import type { McpServerSpec } from '@ade/acp-client';
 import { listWorkflows } from './workflows.ts';
@@ -206,6 +207,7 @@ export function createHost(config: HostConfig) {
       return parsed.success ? parsed.data : LoopSettings.parse({});
     },
     session: (sessionId) => repos.sessions.get(sessionId),
+    name: (s) => sessionName(repos, s),
     audit: (entry) => repos.audit.append(entry),
     refreshInbox: () => sessions.refreshInbox(),
   });
@@ -219,6 +221,7 @@ export function createHost(config: HostConfig) {
       return parsed.success ? parsed.data : ReceiptSettings.parse({});
     },
     session: (sessionId) => repos.sessions.get(sessionId),
+    name: (s) => sessionName(repos, s),
     turns: (sessionId) => repos.turns.list(sessionId),
     receiptEvents: (sessionId) => repos.events.listOfTypes(sessionId, RECEIPT_EVENTS),
     git: { changedFiles, diffPatch, ignoredPaths },
@@ -229,6 +232,7 @@ export function createHost(config: HostConfig) {
     bus,
     record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
     session: (sessionId) => repos.sessions.get(sessionId),
+    name: (s) => sessionName(repos, s),
     sessions: (workspaceId) => repos.sessions.list(workspaceId),
     turns: (sessionId) => repos.turns.list(sessionId),
     fenceEvents: (sessionId) => repos.events.listOfTypes(sessionId, FENCE_EVENTS),
@@ -522,6 +526,7 @@ export function createHost(config: HostConfig) {
     record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
     settings: contextSettings,
     session: (sessionId) => repos.sessions.get(sessionId),
+    name: (s) => sessionName(repos, s),
     sessions: (workspaceId) => repos.sessions.list(workspaceId),
     events: (sessionId, types) => (types ? repos.events.listOfTypes(sessionId, types) : repos.events.list(sessionId)),
     changedFiles: async (sessionId) => {
@@ -787,6 +792,7 @@ export function createHost(config: HostConfig) {
       await sessions.setMode(sessionId, modeId);
       return { ok: true };
     },
+    'sessions.setIdentity': async (input) => sessions.setIdentity(input),
     'sessions.changes': ({ sessionId, turnIndex }) => review.changes(sessionId, turnIndex),
     'subagents.cliTranscript': ({ cwd }) => {
       knownFolder(cwd);
@@ -1384,6 +1390,7 @@ export function createHost(config: HostConfig) {
   };
 
   sessions.recover();
+  sessions.backfillIdentities();
   workflows.recover();
   void review.prunePatches();
 

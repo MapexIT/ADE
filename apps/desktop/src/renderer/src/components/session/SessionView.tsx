@@ -26,6 +26,10 @@ import { StaleChip } from './StaleChip.tsx';
 import { QuotaChip } from './QuotaChip.tsx';
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
 import { SessionSubagents, SubagentsToggle } from './SubagentPanel.tsx';
+import { IdentityPicker } from './IdentityPicker.tsx';
+import { ComposerTarget, SendConfirm, useSendGuard } from './ComposerGuard.tsx';
+import { SessionLabel } from '../SessionMark.tsx';
+import { useSessionIdentity } from '../../lib/session-identity.ts';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -51,7 +55,10 @@ export function SessionHeader({ session }: { session: Session }) {
   return (
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
     <div className="flex flex-wrap items-center gap-2 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-4 py-3">
-      <h1 className="m-0 text-[16px] font-semibold">{session.title}</h1>
+      {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
+      <h1 className="m-0 flex min-w-0 text-[16px] font-semibold" data-testid="session-header-name">
+        <SessionLabel session={session} size="md" />
+      </h1>
       <Badge tone={stateTone(session.state)} className="font-semibold">
         {STATE_LABELS[session.state]}
       </Badge>
@@ -105,6 +112,7 @@ export function SessionHeader({ session }: { session: Session }) {
       <Button size="dense" variant="ghost" disabled={ended || isLive(session.state)} title={isLive(session.state) ? 'Wait for the turn to finish' : undefined} onClick={() => set({ handOffSessionId: session.id })} icon={<ArrowRightLeft className="size-4" aria-hidden="true" />}>
         Hand off
       </Button>
+      <IdentityPicker session={session} />
       <SubagentsToggle session={session} />
       <OpenInAgentUi session={session} ended={ended} />
       <Button size="dense" variant="ghost" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />}>
@@ -282,6 +290,10 @@ export function Composer({ session }: { session: Session }) {
   const method = composer.reasoning.method;
   const slash = !board && text.startsWith('/') && !text.includes(' ') ? (view?.commands ?? []).filter((c) => `/${c.name}`.startsWith(text)) : [];
   const label = `Message ${agentLabel(session.agentId)}`;
+  // PL-11: the composer always names its target, and asks first right after a switch.
+  const targetName = useSessionIdentity(session.id)?.name ?? session.title;
+  const guard = useSendGuard(session);
+  const noteDraft = guard.noteDraft;
   const boxes = useComposer((c) => c.boards[session.workspaceId]);
   const draft = board ? boardPrompt(boxes ?? []) : text;
   const empty = !draft.trim() && !attachments.length;
@@ -299,6 +311,7 @@ export function Composer({ session }: { session: Session }) {
     if (!pending || pending.sessionId !== session.id) return;
     useStore.getState().set({ composerDraft: null });
     setText(pending.text);
+    noteDraft('', pending.text);
     if (useComposer.getState().states[session.id]?.mode === 'board') updateComposer(session.id, (s) => ({ ...s, mode: 'chat' }));
     requestAnimationFrame(() => {
       const box = document.getElementById(`composer-${session.id}`);
@@ -307,11 +320,12 @@ export function Composer({ session }: { session: Session }) {
         box.setSelectionRange(box.value.length, box.value.length);
       }
     });
-  }, [composerDraft, session.id, updateComposer]);
+  }, [composerDraft, session.id, updateComposer, noteDraft]);
 
-  const send = async (mode: 'send' | 'interrupt') => {
+  const send = async (mode: 'send' | 'interrupt', confirmed = false) => {
     const content: PromptBlock[] = textPrompt(draft, attachments);
     if (!content.length) return;
+    if (!confirmed && !guard.check(mode)) return;
     const all = content.map((b) => ('text' in b ? b.text : '')).join('\n');
     sendChecked(all, async () => {
       // Interrupting sends the words as written: reasoning first would leave the agent idle meanwhile.
@@ -325,12 +339,29 @@ export function Composer({ session }: { session: Session }) {
       if (ok) {
         // The board stays as it is so it can be reused; the chat box is cleared.
         if (!board) setText('');
+        guard.sent();
         takeAttachments(session.id);
       }
     });
   };
 
+  const confirmSend = () => {
+    const mode = guard.confirm();
+    if (mode) void send(mode, true);
+  };
+
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // PL-11: while "Sending to" is open, Enter confirms and Escape cancels; neither does anything else.
+    if (guard.pending && e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      confirmSend();
+      return;
+    }
+    if (guard.pending && e.key === 'Escape') {
+      e.preventDefault();
+      guard.cancel();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       if (slash[0] && text !== `/${slash[0].name}`) setText(`/${slash[0].name} `);
@@ -346,13 +377,7 @@ export function Composer({ session }: { session: Session }) {
   return (
     <div className="flex flex-col gap-2 border-t border-line bg-surface px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        {board ? (
-          <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">{label}</span>
-        ) : (
-          <label htmlFor={`composer-${session.id}`} className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
-            {label}
-          </label>
-        )}
+        <ComposerTarget session={session} htmlFor={board ? undefined : `composer-${session.id}`} />
         <div role="radiogroup" aria-label="Prompt style" className="ml-auto flex gap-0.5 rounded-[var(--radius)] border border-line bg-surface-sunken p-0.5">
           {(
             [
@@ -389,12 +414,16 @@ export function Composer({ session }: { session: Session }) {
           ))}
         </div>
       ) : null}
+      {guard.pending ? (
+        <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={guard.cancel} />
+      ) : null}
       {board ? (
         <div
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
               e.preventDefault();
-              if (!empty && !waitForReasoning) void send('send');
+              if (guard.pending) confirmSend();
+              else if (!empty && !waitForReasoning) void send('send');
             }
           }}
         >
@@ -406,7 +435,11 @@ export function Composer({ session }: { session: Session }) {
           id={`composer-${session.id}`}
           rows={2}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          aria-label={`${label} in ${targetName}`}
+          onChange={(e) => {
+            guard.noteDraft(text, e.target.value);
+            setText(e.target.value);
+          }}
           onKeyDown={onKey}
           placeholder={busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.'}
           className="w-full resize-y rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
@@ -471,7 +504,7 @@ export function Composer({ session }: { session: Session }) {
               >
                 Cancel turn
               </Button>
-              <Button size="dense" onClick={() => void send('interrupt')} disabled={empty} title={method !== 'io' ? 'Sends your words as written, without reasoning first' : undefined} icon={<Zap className="size-4" aria-hidden="true" />}>
+              <Button size="dense" onClick={() => void send('interrupt')} disabled={empty} aria-label={`Interrupt and send to ${targetName}`} title={method !== 'io' ? 'Sends your words as written, without reasoning first' : undefined} icon={<Zap className="size-4" aria-hidden="true" />}>
                 Interrupt and send
               </Button>
               <Button
@@ -479,6 +512,7 @@ export function Composer({ session }: { session: Session }) {
                 variant="primary"
                 onClick={() => void send('send')}
                 disabled={empty || waitForReasoning}
+                aria-label={`Queue message for ${targetName}`}
                 aria-keyshortcuts={shortcut(board ? 'composer.send-board' : 'composer.send').aria}
                 icon={<ListPlus className="size-4" aria-hidden="true" />}
               >
@@ -491,6 +525,7 @@ export function Composer({ session }: { session: Session }) {
               variant="primary"
               onClick={() => void send('send')}
               disabled={empty || waitForReasoning}
+              aria-label={`Send to ${targetName}`}
               aria-keyshortcuts={shortcut(board ? 'composer.send-board' : 'composer.send').aria}
               title={
                 waitForReasoning

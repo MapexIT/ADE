@@ -31,6 +31,8 @@ export interface FenceDeps {
   /** `SessionService.record`: stores and publishes an event. */
   record(sessionId: string, event: EventInput, turnId?: string | null): unknown;
   session(sessionId: string): Session | null;
+  /** PL-11: the name the session shows (defaults to its title). */
+  name?(session: Session): string;
   /** Every session of a workspace, for overlaps. */
   sessions(workspaceId: string): Session[];
   turns(sessionId: string): Turn[];
@@ -257,7 +259,7 @@ export class FenceService {
     this.changeCache.delete(session.id);
     if (!watch.notified) {
       watch.notified = true;
-      this.deps.bus.emit('notify', { sessionId: session.id, title: `${session.title} changed files outside its fence`, body: nameList(fresh) });
+      this.deps.bus.emit('notify', { sessionId: session.id, title: `${this.deps.name?.(session) ?? session.title} changed files outside its fence`, body: nameList(fresh) });
     }
   }
 

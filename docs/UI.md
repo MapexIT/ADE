@@ -267,6 +267,17 @@ Default to three visible regions at most. Everything else opens on demand and re
   Review shows "2 files this agent read have changed since." with a "See stale reads" link above Land on the attention
   tint; landing is not blocked. No new shortcut and no status colours.
 
+- Session identity (PL-11): `components/SessionMark.tsx` is the only way a session is named on screen. `SessionMark` is
+  a small badge (sunken surface, violet border at 45%, radius small): the 11 px shape (14 px at size `md`) and the
+  monogram in JetBrains Mono, 10 px semibold (11 px at `md`), in ink. Solid fills with `--accent`; outline and half
+  stroke `--accent-soft` at 1.5 px, half fills the left half with `--accent`. `SessionLabel` is mark, name (truncated),
+  then agent and branch in muted ink when asked; size `md` in the session header, Peek header, Review and Observe
+  detail headings, `sm` everywhere else. The composer's first line is "TO" (11 px uppercase muted) and the label; the
+  "Sending to" step is an attention-tint row with an attention-line border above the box, rising 4 px over 160 ms
+  (still under reduced motion), with Cancel and Send; Enter sends and Escape cancels from the box. Rename (ghost, shapes
+  icon) in the session header opens a 24rem popover: the preview, Name, a Fill segmented radio group (Solid, Outline,
+  Half) and a four-column Shape radio grid whose cells say "In use" for a mark another live session holds. The window
+  title is "<name> · ADE" on the Sessions and Review pages. No new shortcut.
 - Bulk start (CO-15): every work item card (Assigned to me and Board) starts with a real tick box labelled "Select
   <ref> <title>"; Shift-click ticks the range from the last item clicked; a ticked card gets the violet border. Each
   column header has a dense ghost "Select all" (it becomes "Clear column" once every selectable item is ticked); items

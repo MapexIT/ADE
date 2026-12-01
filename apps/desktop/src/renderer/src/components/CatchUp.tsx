@@ -1,3 +1,4 @@
+import { SessionLabel } from './SessionMark.tsx';
 import type { AgentId, CatchUpItem } from '@ade/contracts';
 import { newsCountText, sinceText, STATE_LABELS } from '@ade/session-core';
 import { Button, cx } from '@ade/ui';
@@ -259,8 +260,8 @@ function CatchUpDialog() {
               )}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h3 className="m-0 text-[14px] font-semibold text-ink">
-                  {item.title}
+                <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-[14px] font-semibold text-ink">
+                  <SessionLabel sessionId={item.sessionId} fallback={item.title} />
                   <span className="font-normal text-ink-muted">
                     {' '}
                     · {agentName(item.agentId)} · {STATE_LABELS[item.state]}
