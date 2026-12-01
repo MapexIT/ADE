@@ -36,6 +36,7 @@ import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, Workt
 import { TurnCard, TurnSearchChanged, TurnSearchInputs, TurnSearchSettings, TurnSearchView } from './turn-search.ts';
 import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
 import { BulkChanged, BulkInputs, BulkRun, BulkStartInput } from './bulk.ts';
+import { StreamRecent } from './observe.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -784,6 +785,8 @@ export const hostApi = defineApi({
 
   'sessions.list': method(z.object({ workspaceId: Id }), z.array(Session)),
   'sessions.get': method(z.object({ sessionId: Id }), SessionDetail),
+  /** WA-16: the newest stored lines of the workspace's activity stream (the backfill when the stream opens). */
+  'observe.recent': method(z.object({ workspaceId: Id }), StreamRecent),
   'sessions.create': method(CreateSessionInput, Session),
   /** HI-13: deletes ended (landed or discarded) sessions and their stored history; all ended ones without ids. */
   'sessions.deleteEnded': method(z.object({ workspaceId: Id, sessionIds: z.array(Id).min(1).max(500).optional() }), z.object({ deleted: z.array(Id) })),
