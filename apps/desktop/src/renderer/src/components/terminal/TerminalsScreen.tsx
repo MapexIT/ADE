@@ -1,4 +1,4 @@
-import { History, Plus, RotateCcw, SquareTerminal } from 'lucide-react';
+import { History, Plus, RotateCcw, SquareTerminal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { AgentId, ShellKind, TerminalInfo } from '@ade/contracts';
@@ -17,6 +17,7 @@ import { WatchControl } from './WatchControl.tsx';
 
 import { AGENT_COMMANDS } from '../../lib/agent-ui.ts';
 import { SubagentsButton } from './SubagentsButton.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** SM-03: each segment hides when it has no data. */
 export function StatusBar({ terminal }: { terminal: TerminalInfo }) {
@@ -222,9 +223,11 @@ export function TerminalsScreen() {
               <SubagentsButton terminal={current} />
               <IdleWatch terminal={current} />
               <SavedCommands terminalId={current.id} disabled={current.exited || current.kind === 'agent-ui'} />
-              <Button size="dense" variant="ghost" onClick={() => void close(current.id)}>
-                Close terminal
-              </Button>
+              <Tooltip label="Close terminal" description="Ends the shell and anything running in it">
+                <Button size="dense" variant="ghost" className="w-9 px-0" aria-label="Close terminal" onClick={() => void close(current.id)}>
+                  <X className="size-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             </div>
             <SuggestionsBar terminal={current} />
             <AskBar terminal={current} />
