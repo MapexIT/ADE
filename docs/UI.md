@@ -344,3 +344,28 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | R | Reject | Needs you | Reject button on an approval | `components/Dialogs.tsx` |
 | Delete / Backspace | Delete the selected step | Workflow canvas | Delete step button in the step settings | `components/workflows/NodeSettings.tsx` |
 | Delete / Backspace | Delete the selected connection | Workflow canvas | Delete connection button in the connection settings | `components/workflows/EdgeSettings.tsx` |
+
+## Observe views (OB-T00)
+
+Observe keeps the overview numbers, then the looping and quiet agents, at the top. Under them a `Tabs` row
+labelled "Observe view" switches between **Board** (the default; WA-15, `observe/FleetBoard.tsx`), **Agents**
+(the cards and the selected agent's detail, as before) and **Teams** (the team constellations at full height, as
+before). At the right end of the row a **Stream** button (a real `button` with `aria-pressed`, ghost when closed,
+secondary when open, with a tooltip saying what it does and no shortcut) opens a 380 px column on the right,
+labelled "Activity stream", beside whichever view is open (WA-16, `observe/ActivityStream.tsx`). The column fades
+and slides in by 16 px with `transition.slow`; under reduced motion it appears at once. The open view and the
+Stream column are kept per workspace in renderer storage (`lib/observe-view.ts`, the same mechanism as Peek's pin).
+Until WA-15 and WA-16 land, the board reads "The board arrives with WA-15." and the column "The stream arrives with
+WA-16."
+
+## Live steps (WA-14)
+
+To be filled by the WA-14 branch.
+
+## Fleet board (WA-15)
+
+To be filled by the WA-15 branch.
+
+## Activity stream (WA-16)
+
+To be filled by the WA-16 branch.
