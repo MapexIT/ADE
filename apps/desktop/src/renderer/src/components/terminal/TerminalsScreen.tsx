@@ -1,3 +1,4 @@
+import { SessionLabel, SessionMarkOf } from '../SessionMark.tsx';
 import { History, Plus, RotateCcw, SquareTerminal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
@@ -179,6 +180,7 @@ export function TerminalsScreen() {
                 )}
               >
                 <span className="font-semibold">{t.title}</span>
+                {t.sessionId ? <SessionLabel sessionId={t.sessionId} className="text-[12px]" /> : null}
                 {attention[t.id] ? (
                   <span className={cx('text-ink', attention[t.id]!.reason === 'failed' && 'font-semibold')}>{attention[t.id]!.text}</span>
                 ) : (
@@ -217,6 +219,8 @@ export function TerminalsScreen() {
           <>
             <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-1.5">
               <span className="font-semibold">{current.title}</span>
+              {/* PL-11: the session this terminal belongs to, by its mark and name. */}
+              {current.sessionId ? <SessionLabel sessionId={current.sessionId} className="text-[12px]" nameClassName="text-ink" /> : null}
               <Badge>{current.smart ? 'Smart' : current.kind === 'agent-ui' ? 'Agent UI' : 'Plain · no blocks, no status bar'}</Badge>
               <span className="truncate font-mono text-[12px] text-ink-muted">{current.cwd}</span>
               <span className="ml-auto" />
@@ -272,6 +276,7 @@ export function TerminalPanel() {
                 attention[t.id] && 'attention-ring rounded-t-[var(--radius-small)] border-2 font-semibold',
               )}
             >
+              {t.sessionId ? <SessionMarkOf sessionId={t.sessionId} className="mr-1.5 align-middle" /> : null}
               {t.title}
               {attention[t.id] ? ` · ${attention[t.id]!.text}` : t.agentState === 'waiting' ? ' · waiting' : ''}
             </button>

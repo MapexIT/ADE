@@ -1,3 +1,4 @@
+import { SessionLabel } from './SessionMark.tsx';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Button, cx } from '@ade/ui';
 import type { ReactNode } from 'react';
@@ -75,8 +76,20 @@ export function ConfirmDialog() {
         </>
       }
     >
+      {confirm?.sessionId ? <ConfirmTarget sessionId={confirm.sessionId} /> : null}
       <p className="m-0 text-ink">{confirm?.body}</p>
     </Modal>
+  );
+}
+
+/** PL-11: names the session a Land or Discard confirmation acts on. */
+function ConfirmTarget({ sessionId }: { sessionId: string }) {
+  const session = useStore((s) => s.sessions[sessionId]);
+  return (
+    <p className="m-0 mb-3 flex min-w-0 items-center gap-2" data-testid="confirm-target">
+      <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">Session</span>
+      <SessionLabel session={session ?? null} sessionId={sessionId} details nameClassName="font-semibold text-ink" />
+    </p>
   );
 }
 

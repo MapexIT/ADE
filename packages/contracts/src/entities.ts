@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SessionIdentity } from './session-identity.ts';
 
 /** Agents ADE knows how to launch. `fake` is the scripted test agent and is never shown in production builds. */
 export const AgentId = z.enum(['codex', 'claude-code', 'opencode', 'gemini', 'fake']);
@@ -151,6 +152,8 @@ export const Session = z.object({
   workItemRef: z.string().nullable(),
   createdAt: z.string(),
   endedAt: z.string().nullable(),
+  /** PL-11: the session's mark and custom name, from its latest `session.identity` event. Older sessions have none until backfilled. */
+  identity: SessionIdentity.optional(),
 });
 export type Session = z.infer<typeof Session>;
 

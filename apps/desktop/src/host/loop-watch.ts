@@ -13,6 +13,8 @@ export interface LoopWatchDeps {
   /** Read at every finding, so a change in Settings applies at once. */
   settings(): LoopSettings;
   session(sessionId: string): Session | null;
+  /** PL-11: the name the session shows (defaults to its title). */
+  name?(session: Session): string;
   audit(entry: { workspaceId: string; sessionId: string; actor: string; action: string; detail: Record<string, unknown> }): void;
   refreshInbox(): void;
 }
@@ -102,7 +104,7 @@ export class LoopWatch {
     this.deps.refreshInbox();
     if (!this.notified.has(turnId)) {
       this.notified.add(turnId);
-      this.deps.bus.emit('notify', { sessionId, title: 'An agent may be going round in circles', body: `${session.title}: ${loopTitle(finding)}` });
+      this.deps.bus.emit('notify', { sessionId, title: 'An agent may be going round in circles', body: `${this.deps.name?.(session) ?? session.title}: ${loopTitle(finding)}` });
     }
     if (finding.level !== 'severe' || !this.deps.settings().stopTurn) return;
     this.deps.record(
@@ -117,7 +119,7 @@ export class LoopWatch {
       action: 'loop.turn_stopped',
       detail: { pattern: finding.pattern, subject: finding.subject, count: finding.count },
     });
-    this.deps.bus.emit('notify', { sessionId, title: 'ADE stopped a looping turn', body: `${session.title}: ${loopTitle(finding)}` });
+    this.deps.bus.emit('notify', { sessionId, title: 'ADE stopped a looping turn', body: `${this.deps.name?.(session) ?? session.title}: ${loopTitle(finding)}` });
     void this.deps.cancel(sessionId).catch(() => undefined);
   }
 }

@@ -88,7 +88,10 @@ test('CN-11: measure, slim with setup before the next prompt, a port from anothe
     await page.getByRole('menuitem', { name: 'Open in Sessions' }).click();
     await expect(page.getByRole('heading', { name: 'Fix login' })).toBeVisible();
     await page.getByLabel('Message Fake agent').fill('say Again.');
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: /^Send to (?!agent$)/ }).click();
+    // PL-11: just switched to this session, so the composer may ask once more.
+    const confirmSend = page.getByRole('button', { name: /^Confirm send to/ });
+    if (await confirmSend.isVisible().catch(() => false)) await confirmSend.click();
     await expect(page.getByText('Again.', { exact: true })).toBeVisible();
     await expect(page.getByText('This worktree was slimmed, so the workspace setup runs before the next prompt.')).toBeVisible();
     expect(readFileSync(join(fixLogin, 'node_modules', 'setup-ran.txt'), 'utf8')).toBe('x');
