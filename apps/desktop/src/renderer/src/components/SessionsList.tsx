@@ -128,6 +128,7 @@ export function SessionsList() {
       </Tooltip>
       <Button
         variant="ghost"
+        className="justify-start!"
         onClick={() => set({ sessionSearchOpen: true })}
         icon={<Search className="size-4" aria-hidden="true" />}
       >
@@ -135,6 +136,7 @@ export function SessionsList() {
       </Button>
       <Button
         variant="ghost"
+        className="justify-start!"
         onClick={() => set({ cliSessionsOpen: true })}
         icon={<History className="size-4" aria-hidden="true" />}
       >
