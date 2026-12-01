@@ -151,8 +151,8 @@ export function InboxDialog() {
   const attention = useTerminals((t) => t.attention);
   const sessions = useStore((s) => s.sessions);
   const [index, setIndex] = useState(0);
-  const items: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string }[] = [
-    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null })),
+  const items: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean }[] = [
+    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
@@ -216,7 +216,7 @@ export function InboxDialog() {
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="font-semibold">{it.title}</span>
                   {/* PL-11: whose request it is, by mark and name. */}
-                  {it.sessionId && it.kind !== 'terminal' ? (
+                  {it.sessionId && it.named ? (
                     <SessionLabel sessionId={it.sessionId} fallback={it.sub} className="text-ink-muted" />
                   ) : (
                     <span className="truncate text-ink-muted">{it.sub}</span>
