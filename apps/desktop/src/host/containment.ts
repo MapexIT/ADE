@@ -24,12 +24,13 @@ export const AGENT_STATE_DIRS = [
   '.config/opencode',
   '.local/share/opencode',
   '.local/state/opencode',
+  '.gemini',
   '.cache',
   '.npm',
 ];
 
 /** Environment passed into WSL. Everything else (PATH, HOME, Windows variables) stays on the Windows side. */
-const WSL_PASS = /^(ADE_|ANTHROPIC_|OPENAI_|CLAUDE_|CODEX_|OPENCODE_)/;
+const WSL_PASS = /^(ADE_|ANTHROPIC_|OPENAI_|CLAUDE_|CODEX_|OPENCODE_|GEMINI_|GOOGLE_)/;
 
 export interface BubblewrapOptions {
   /** Paths the process may write to, bound read-write at the same place. Missing paths are skipped. */
@@ -232,7 +233,7 @@ const WSL_PROBE_SCRIPT = [
   `bwrap "$@" /bin/sh -c 'touch ./ok; touch "$1" 2>/dev/null; exit 0' sh "$d" || { echo "bwrapfailed"; exit 6; }`,
   'if [ -e "$d" ]; then rm -f "$d"; echo "leaked"; exit 5; fi',
   'echo "home=$HOME"',
-  'for c in claude-agent-acp codex-acp opencode node; do command -v "$c" >/dev/null 2>&1 && echo "has=$c"; done',
+  'for c in claude-agent-acp codex-acp opencode gemini node; do command -v "$c" >/dev/null 2>&1 && echo "has=$c"; done',
   'exit 0',
 ].join('\n');
 
@@ -277,6 +278,7 @@ const WSL_COMMANDS: Partial<Record<AgentId, string>> = {
   'claude-code': 'claude-agent-acp',
   codex: 'codex-acp',
   opencode: 'opencode',
+  gemini: 'gemini',
   fake: 'node',
 };
 
