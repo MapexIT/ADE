@@ -231,8 +231,10 @@ function PeekChip() {
       if (!el.isConnected || !eligible(sessionId)) return;
       const r = el.getBoundingClientRect();
       const at = chipPlacement(r, { width: window.innerWidth, height: window.innerHeight });
+      // Never over the top bar, so every page tab and control stays visible and clickable.
+      const barBottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
       current = el;
-      setChip({ sessionId, left: at.left, top: at.top, el });
+      setChip({ sessionId, left: at.left, top: Math.max(at.top, barBottom + 4), el });
     };
     const hideSoon = () => {
       showTimer = clear(showTimer);
