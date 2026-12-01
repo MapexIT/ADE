@@ -608,6 +608,8 @@ export class SessionService {
     // only reports with both `used` and `size`.
     agent.onUsage?.((u) => {
       if (this.live.get(sessionId) !== live) return;
+      // ST-08: a limit window the agent reported goes to the usage service.
+      if (u.limit) this.bus.emit('usage.report', { sessionId, turnId: live.turn?.id ?? null, limit: u.limit });
       const window = u.contextUsed !== null && u.contextSize !== null;
       if (!window && u.costUsd === null) return;
       this.bus.emit('context.usage', {
@@ -815,7 +817,7 @@ export class SessionService {
       this.inBackground(this.afterTurn(sessionId));
     }
     if (endCommit) this.append(sessionId, { type: 'checkpoint.created', turnId: turn.id, ref: endCommit, at: 'end' }, turn.id);
-    this.append(sessionId, { type: 'turn.ended', turnId: turn.id, stopReason, usage: live.agent.usage }, turn.id);
+    this.append(sessionId, { type: 'turn.ended', turnId: turn.id, stopReason, usage: live.agent.usage, tokens: live.agent.turnTokens ?? null }, turn.id);
     live.turn = null;
     const state = this.repos.sessions.require(sessionId).state;
     if (state === 'waiting-on-user') this.fire(sessionId, 'user-answered');

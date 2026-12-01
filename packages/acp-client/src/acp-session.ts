@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { Readable, Writable } from 'node:stream';
-import type { AgentCapabilities, PermissionDecision, PromptBlock, SessionMode } from '@ade/contracts';
+import type { AgentCapabilities, PermissionDecision, PromptBlock, SessionMode, TurnTokens } from '@ade/contracts';
 import {
   client as acpClient,
   ndJsonStream,
@@ -18,7 +18,7 @@ import {
 } from '@agentclientprotocol/sdk';
 import { redactSecrets } from './env.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
-import { mapSessionUpdate, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
+import { mapSessionUpdate, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
 import type { AgentEvent, AgentSession, McpServerSpec, PermissionHandler, StartOptions, StopReason } from './types.ts';
 
@@ -124,6 +124,13 @@ export class AcpAgentSession implements AgentSession {
     return this.lastUsage;
   }
 
+  private lastTokens: TurnTokens | null = null;
+
+  /** ST-08: the token counts of the last prompt response, or null when the agent sent none. */
+  get turnTokens(): TurnTokens | null {
+    return this.lastTokens;
+  }
+
   /** Spawns the agent, runs `initialize`, then `session/new` (or `session/load` when resuming). */
   static async start(cmd: Command, env: Record<string, string>, opts: StartOptions): Promise<AcpAgentSession> {
     const spec = opts.wrapper ? opts.wrapper.wrap(cmd, { cwd: opts.cwd, env }) : { cmd, cwd: opts.cwd, env };
@@ -178,8 +185,10 @@ export class AcpAgentSession implements AgentSession {
       .onNotification('session/update', ({ params }) => {
         const update = params.update;
         if (update.sessionUpdate === 'tool_call') currentMessage = this.nextMessageId();
-        const usage = readUsage(update);
-        if (usage) {
+        const read = readUsage(update);
+        if (read) {
+          // The cost is cumulative per conversation; an update without one (Claude Code's mid-turn reports) keeps it.
+          const usage = read.costUsd === null && this.lastUsage?.costUsd != null ? { ...read, costUsd: this.lastUsage.costUsd } : read;
           this.lastUsage = usage;
           for (const l of this.usageListeners) l(usage);
         }
@@ -388,10 +397,12 @@ export class AcpAgentSession implements AgentSession {
   }
 
   async prompt(content: PromptBlock[]): Promise<StopReason> {
+    this.lastTokens = null;
     const res = await this.connection.agent.request('session/prompt', {
       sessionId: this.agentSessionId,
       prompt: toAcpContent(content, this.capabilities.promptEmbeddedContext),
     });
+    this.lastTokens = readTurnTokens(res);
     return res.stopReason;
   }
 

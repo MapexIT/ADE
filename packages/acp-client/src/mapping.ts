@@ -1,4 +1,4 @@
-import type { BackgroundStart, PromptBlock, SubagentLaunch, ToolContent, ToolKind } from '@ade/contracts';
+import type { BackgroundStart, LimitWindow, PromptBlock, SubagentLaunch, ToolContent, ToolKind, TurnTokens } from '@ade/contracts';
 import type { ContentBlock, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk';
 import type { AgentEvent } from './types.ts';
 
@@ -232,6 +232,8 @@ export interface UsageSnapshot {
   contextUsed: number | null;
   /** WA-13: the context window size (`size`). */
   contextSize: number | null;
+  /** ST-08: a plan limit window the agent reported with this update (from its `_meta`), or null. */
+  limit?: LimitWindow | null;
 }
 
 /**
@@ -243,5 +245,75 @@ export function readUsage(update: SessionUpdate): UsageSnapshot | null {
   if (update.sessionUpdate !== 'usage_update') return null;
   const cost = update.cost && update.cost.currency === 'USD' ? update.cost.amount : null;
   const valid = Number.isFinite(update.used) && update.used >= 0 && Number.isFinite(update.size) && update.size > 0;
-  return { inputTokens: null, outputTokens: null, costUsd: cost, contextUsed: valid ? update.used : null, contextSize: valid ? update.size : null };
+  const limit = readLimitWindow(update._meta);
+  return {
+    inputTokens: null,
+    outputTokens: null,
+    costUsd: cost,
+    contextUsed: valid ? update.used : null,
+    contextSize: valid ? update.size : null,
+    ...(limit ? { limit } : {}),
+  };
+}
+
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+
+/**
+ * ST-08: the turn's token counts from ACP's unstable `PromptResponse.usage` (`inputTokens`, `outputTokens`,
+ * `cachedReadTokens`, `cachedWriteTokens`, `thoughtTokens`, `totalTokens`), as the agent sent them. Claude Code,
+ * Codex, OpenCode and Gemini CLI all send it (docs/DECISIONS.md). Null when the response has none.
+ */
+export function readTurnTokens(response: unknown): TurnTokens | null {
+  const u = (response as { usage?: unknown } | null)?.usage;
+  if (!u || typeof u !== 'object') return null;
+  const r = u as Record<string, unknown>;
+  const tokens: TurnTokens = {
+    input: count(r.inputTokens),
+    output: count(r.outputTokens),
+    cachedRead: count(r.cachedReadTokens),
+    cachedWrite: count(r.cachedWriteTokens),
+    thought: count(r.thoughtTokens),
+    total: count(r.totalTokens),
+  };
+  return Object.values(tokens).some((v) => v !== null) ? tokens : null;
+}
+
+/**
+ * ST-08: limit windows that adapters attach to `usage_update._meta`, by meta key. Only claude-agent-acp sends one
+ * (`_claude/rateLimit`, the Agent SDK's `SDKRateLimitInfo`: `status`, `resetsAt` in epoch seconds, `rateLimitType`,
+ * `utilization`); the key is the adapter's, so any agent that sent it would be read the same way.
+ */
+const LIMIT_META_KEYS = ['_claude/rateLimit'] as const;
+
+/** Lengths of the window ids ADE knows, in minutes; others stay unknown. */
+const WINDOW_MINUTES: Record<string, number> = {
+  five_hour: 300,
+  seven_day: 10_080,
+  seven_day_opus: 10_080,
+  seven_day_sonnet: 10_080,
+  seven_day_overage_included: 10_080,
+};
+
+export function readLimitWindow(meta: unknown): LimitWindow | null {
+  if (!meta || typeof meta !== 'object') return null;
+  for (const key of LIMIT_META_KEYS) {
+    const info = (meta as Record<string, unknown>)[key];
+    if (!info || typeof info !== 'object') continue;
+    const i = info as Record<string, unknown>;
+    const status = i.status === 'allowed' ? 'allowed' : i.status === 'allowed_warning' ? 'warning' : i.status === 'rejected' ? 'rejected' : null;
+    if (!status) continue;
+    const window = typeof i.rateLimitType === 'string' && i.rateLimitType.length > 0 && i.rateLimitType.length <= 60 ? i.rateLimitType : 'limit';
+    const resets = count(i.resetsAt);
+    const used = count(i.utilization);
+    return {
+      window,
+      minutes: WINDOW_MINUTES[window] ?? null,
+      status,
+      // A fraction of the window (Claude Code 2.x's schema text: "usually 0-1 ... above 1 when usage runs past").
+      utilization: used === null ? null : Math.min(1, used),
+      // Epoch seconds; a value in milliseconds is taken as it is.
+      resetsAt: resets === null || resets === 0 ? null : new Date(resets < 1e12 ? resets * 1000 : resets).toISOString(),
+    };
+  }
+  return null;
 }

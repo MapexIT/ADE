@@ -551,3 +551,17 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **PL11-T05** `e2e/session-identity.spec.ts` against the production build (three sessions, distinct marks and
       names in the list, header and composer, the guard after a quick switch, Rename), checked in the development
       renderer too (passing on Windows 11), and CI green on Ubuntu.
+
+## Usage per CLI (ST-08)
+
+- [x] **ST08-T01** Feature row ST-08 and the count in `docs/FEATURES.md`; what each CLI reports (Step 1) in
+  `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **ST08-T02** Contracts (`packages/contracts/src/usage.ts`, `turn.ended.tokens`, the `usage.window` event,
+  `usage.get` and `usage.changed`), `readTurnTokens` and `readLimitWindow` in `acp-client`, fake agent steps `tokens`,
+  `cost` and `ratelimit`, and the pure fold `packages/session-core/src/usage.ts`. Done when
+  `packages/session-core/test/usage.test.ts` and `packages/acp-client/test/usage-mapping.test.ts` pass.
+- [x] **ST08-T03** `UsageService` (`host/usage.ts`) over the host bus with the throttled `usage.changed` push. Done when
+  `apps/desktop/test/usage.test.ts` passes (fake agent: tokens, cost, windows, a usage limit, a restart).
+- [x] **ST08-T04** The Usage panel, the CLIs popover button, the readout beside the context chip and the palette entry.
+  Done when `e2e/usage.spec.ts` passes against the production build and the development renderer (passing on
+  Windows 11).

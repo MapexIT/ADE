@@ -1,3 +1,4 @@
+import type { LimitWindow, UsageView } from '@ade/contracts';
 import type { AgentInstallState, BulkChanged, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
@@ -25,6 +26,10 @@ export interface HostEvents {
    * the throttled `session.usage` topic.
    */
   'context.usage': { sessionId: string; turnId: string | null; used: number | null; size: number | null; costUsd: number | null };
+  /** ST-08: a plan limit window an agent reported with a usage report (Claude Code's `_claude/rateLimit`). Host-internal. */
+  'usage.report': { sessionId: string; turnId: string | null; limit: LimitWindow };
+  /** ST-08: usage per CLI changed (throttled to twice a second by the usage service). */
+  'usage.changed': UsageView;
   /** SR-11: a session's usage limit or armed resume changed. */
   'quota.changed': { sessionId: string };
   /** CN-11: a measurement finished or a worktree action ended; the page reloads. */

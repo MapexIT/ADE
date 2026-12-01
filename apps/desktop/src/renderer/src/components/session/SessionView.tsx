@@ -22,6 +22,7 @@ import { ReasoningPicker } from './ReasoningPicker.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { FenceChip } from './FenceChip.tsx';
 import { ContextChip } from './ContextChip.tsx';
+import { UsageReadout } from '../UsagePanel.tsx';
 import { StaleChip } from './StaleChip.tsx';
 import { QuotaChip } from './QuotaChip.tsx';
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
@@ -95,6 +96,7 @@ export function SessionHeader({ session }: { session: Session }) {
       </Badge>
       <FenceChip session={session} />
       <ContextChip session={session} />
+      <UsageReadout agentId={session.agentId} />
       <StaleChip session={session} />
       <QuotaChip session={session} />
       {session.inPlace ? (
