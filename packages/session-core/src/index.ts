@@ -26,3 +26,4 @@ export * from './stale-reads.ts';
 export * from './steps.ts';
 export * from './fleet.ts';
 export * from './stream.ts';
+export * from './bulk.ts';
