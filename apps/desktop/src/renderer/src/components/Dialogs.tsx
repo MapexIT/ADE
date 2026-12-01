@@ -662,7 +662,7 @@ export function FirstRunDialog() {
               )}
               <Badge tone={a.health === 'ready' ? 'ok' : 'attention'}>{a.health === 'ready' ? 'Ready' : a.health === 'needs-sign-in' ? 'Needs sign-in' : 'Not installed'}</Badge>
               {a.health === 'not-installed' ? (
-                <Button icon={<Download className="size-4" aria-hidden="true" />} size="dense" onClick={() => void main('main.openExternal', { url: a.id === 'opencode' ? 'https://opencode.ai/docs/' : a.id === 'codex' ? 'https://developers.openai.com/codex/cli' : 'https://code.claude.com/docs/en/setup' })}>
+                <Button icon={<Download className="size-4" aria-hidden="true" />} size="dense" onClick={() => void main('main.openExternal', { url: a.id === 'opencode' ? 'https://opencode.ai/docs/' : a.id === 'gemini' ? 'https://geminicli.com/docs/get-started/installation/' : a.id === 'codex' ? 'https://developers.openai.com/codex/cli' : 'https://code.claude.com/docs/en/setup' })}>
                   Get {a.label}
                 </Button>
               ) : null}

@@ -671,6 +671,8 @@ export function createHost(config: HostConfig) {
         [...runtimes.values()].map(async (rt) => {
           try {
             const listed = await rt.listSessions(workspace.rootPath, baseEnv);
+            // Rule 6: an installed agent that does not advertise `session/list` (Gemini CLI) is named as not supported.
+            if (listed === null && (await rt.launchable()).ok) return { sessions: [], problem: { agentId: rt.id, message: 'Not supported: it does not list its conversations over ACP.' } };
             return { sessions: (listed ?? []).filter((x) => !known.has(x.sessionId)).map((x) => ({ agentId: rt.id, ...x })), problem: null };
           } catch (err) {
             return { sessions: [], problem: { agentId: rt.id, message: (err as Error).message.slice(0, 300) } };

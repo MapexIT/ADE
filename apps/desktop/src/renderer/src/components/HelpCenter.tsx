@@ -201,8 +201,8 @@ export function HelpCenter() {
                 ))}
                 <li className="flex items-center gap-2 p-1 text-ink-muted">
                   <Bot className="size-4 text-accent-soft" aria-hidden="true" />
-                  ADE has no agent of its own: it supervises Codex, Claude Code and OpenCode, signed in
-                  through their own flows.
+                  ADE has no agent of its own: it supervises Codex, Claude Code, OpenCode and Gemini CLI,
+                  signed in through their own flows.
                 </li>
               </ol>
             )}

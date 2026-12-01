@@ -14,6 +14,7 @@ const when = (iso: string | null) => {
 
 /**
  * SR-10: lists the conversations Claude Code, Codex and OpenCode keep for this repository (ACP `session/list`).
+ * Gemini CLI does not advertise `session/list` (it has `loadSession` only), so it is shown as not supported.
  * Choosing one opens New session with that agent, where the user writes the next message.
  */
 export function ContinueCliDialog() {
