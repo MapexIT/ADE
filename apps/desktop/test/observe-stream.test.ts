@@ -64,7 +64,7 @@ function storedSession(workspaceId: string, id: string, state: SessionState = 'l
     branch: null,
     worktreePath: null,
     permissionProfile: 'ask',
-    sandboxState: 'none',
+    sandboxState: 'not-sandboxed',
     containment: 'none',
     inPlace: false,
     compareGroup: null,
@@ -72,7 +72,7 @@ function storedSession(workspaceId: string, id: string, state: SessionState = 'l
     workItemRef: null,
     createdAt: new Date().toISOString(),
     endedAt: null,
-  } as Session;
+  };
   host.repos.sessions.insert(s);
   return s;
 }
