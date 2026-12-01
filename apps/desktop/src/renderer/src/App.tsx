@@ -93,6 +93,8 @@ function useWiring() {
         }
       }),
       host.on('session.event', (e) => useStore.getState().onEvent(e)),
+      // WA-14: live context and cost for the Now strip.
+      host.on('session.usage', (u) => useStore.getState().onUsage(u)),
       host.on('session.changed', ({ session }) => useStore.getState().upsertSession(session)),
       host.on('inbox.changed', (inbox) => useStore.setState({ inbox })),
       onMain('focus.inbox', () => useStore.getState().set({ inboxOpen: true })),

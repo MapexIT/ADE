@@ -3,13 +3,14 @@
  * port directly (they bypass main). Notifications go to main through the parent port.
  */
 import type { MessagePortMain } from 'electron';
-import { AgentId, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret } from '@ade/contracts';
+import { AgentId, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
 import { join } from 'node:path';
 import { createHost, defaultAdapterEntry } from './app.ts';
 import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
 import { FileProbe } from './system-probe.ts';
 import { TransientBatcher } from './transient-batcher.ts';
+import { UsageThrottle } from './usage-throttle.ts';
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
 
 const parent = process.parentPort;
@@ -52,6 +53,9 @@ const broadcast: Publish = (topic, payload) => {
 // subscribers still see every chunk on the bus.
 const batcher = new TransientBatcher((e) => broadcast('session.event', e));
 host.bus.on('session.event', (e) => batcher.push(e));
+// WA-14: live usage (context and cost) during a turn, at most once a second per session.
+const usage = new UsageThrottle<SessionUsage>((u) => broadcast('session.usage', u));
+host.bus.on('context.usage', (u) => usage.push({ sessionId: u.sessionId, used: u.used, size: u.size, costUsd: u.costUsd, at: new Date().toISOString() }));
 host.bus.on('session.changed', (e) => {
   broadcast('session.changed', e);
   reportBackground();
@@ -135,6 +139,7 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
       .then((checks) => parent.postMessage({ type: 'smoke-result', checks }));
   } else if (msg?.type === 'shutdown') {
     batcher.dispose();
+    usage.dispose();
     void host.dispose().finally(() => process.exit(0));
   }
 });

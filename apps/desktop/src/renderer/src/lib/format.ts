@@ -2,6 +2,13 @@ import { AGENT_LABELS, type AgentId, type PromptBlock, type SandboxState, type T
 
 export const agentLabel = (id: AgentId) => AGENT_LABELS[id];
 
+/** Removes terminal colour and cursor sequences so output reads as plain text (TM-04 cards, WA-14's tail). */
+// eslint-disable-next-line no-control-regex
+const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
+export const plainOutput = (s: string) => s.replace(ANSI, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+/** WA-14: only the colour and cursor sequences removed; carriage returns are kept. */
+export const stripAnsi = (s: string) => s.replace(ANSI, '');
+
 export const SANDBOX_LABELS: Record<SandboxState, string> = {
   sandboxed: 'Sandboxed',
   'commands-sandboxed': 'Commands sandboxed',
