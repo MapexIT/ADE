@@ -65,7 +65,7 @@ test('AP-09: a repeated approval becomes a rehearsed rule that answers the next 
   // The rule answers the next request; the chain is still asked about.
   const box = page.getByRole('textbox', { name: 'Message Fake agent' });
   await box.fill(['ask npm test', 'ask npm test && rm -rf build', 'say Done.'].join('\n'));
-  await page.getByRole('button', { name: /^Send to / }).click();
+  await page.getByRole('button', { name: /^Send to (?!agent$)/ }).click();
   await expect(page.getByText(/Allow once · by a workspace rule/)).toBeVisible();
   await expect(pending).toContainText('npm test && rm -rf build');
   await pending.getByRole('button', { name: 'Reject', exact: true }).click();
