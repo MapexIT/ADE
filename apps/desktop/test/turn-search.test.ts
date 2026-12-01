@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Session, TurnSearchView } from '@ade/contracts';
@@ -16,13 +16,13 @@ let workspaceId: string;
 let disposed: boolean;
 
 /**
- * Fails with one tsc-style problem when marker.txt says "broken". When the flag file outside the repository exists,
- * it first writes `started` next to it and waits a minute (for the cancel test).
+ * Fails with one tsc-style problem when marker.txt says "broken". With ADE_TURN_TEST_SLOW=1 in its environment it first
+ * writes `started.txt` in its own folder and waits a minute (for the cancel test). The signal stays inside the folder
+ * the check runs in: on Linux the session's sandbox (bubblewrap) gives every run a private /tmp and makes the rest of
+ * the file system read-only, so a flag file next to the test's temp folder is neither seen nor writable there.
  */
-const check = (flagDir: string) => `const f = require('fs');
-const p = require('path');
-const flag = ${JSON.stringify(join(flagDir, 'slow'))};
-if (f.existsSync(flag)) { f.writeFileSync(${JSON.stringify(join(flagDir, 'started'))}, '1'); setTimeout(() => process.exit(1), 60000); }
+const CHECK = `const f = require('fs');
+if (process.env.ADE_TURN_TEST_SLOW === '1') { f.writeFileSync('started.txt', '1'); setTimeout(() => process.exit(1), 60000); }
 else {
   const t = f.existsSync('marker.txt') ? f.readFileSync('marker.txt', 'utf8') : '';
   if (t.includes('broken')) { console.log('src/marker.ts(3,1): error TS9999: the marker is broken'); process.exit(1); }
@@ -37,7 +37,7 @@ async function makeRepo() {
   await git(['init', '-q', '-b', 'main'], { cwd: repo });
   await git(['config', 'user.name', 'T'], { cwd: repo });
   await git(['config', 'user.email', 't@example.invalid'], { cwd: repo });
-  writeFileSync(join(repo, 'check.js'), check(root));
+  writeFileSync(join(repo, 'check.js'), CHECK);
   writeFileSync(join(repo, 'marker.txt'), 'ok\n');
   await git(['add', '-A'], { cwd: repo });
   await git(['commit', '-q', '-m', 'init'], { cwd: repo });
@@ -50,6 +50,7 @@ async function makeRepo() {
 }
 
 afterEach(async () => {
+  delete process.env.ADE_TURN_TEST_SLOW;
   if (!disposed) await host.dispose();
   removeTemp(root);
 });
@@ -181,18 +182,19 @@ describe('RV-21 find the turn', () => {
     const configId = await makeRepo();
     const s = await session(six(2));
     await host.handlers['checks.run']({ sessionId: s.id });
-    writeFileSync(join(root, 'slow'), '1');
+    process.env.ADE_TURN_TEST_SLOW = '1';
+    const tmp = join(userData, 'turn-search-tmp');
     await host.handlers['turnSearch.start']({ sessionId: s.id, configId });
-    await waitFor(() => existsSync(join(root, 'started')));
+    await waitFor(() => readdirSync(tmp).some((d) => existsSync(join(tmp, d, 'started.txt'))));
     expect((await host.handlers['turnSearch.get']({ sessionId: s.id, configId })).state).toBe('running');
     await host.handlers['turnSearch.cancel']({ sessionId: s.id, configId });
     const stopped = await host.handlers['turnSearch.get']({ sessionId: s.id, configId });
     expect(stopped.state).toBe('cancelled');
     expect(host.repos.events.listOfTypes(s.id, ['turnsearch.finished'])).toHaveLength(0);
-    expect(readdirSync(join(userData, 'turn-search-tmp'))).toEqual([]);
+    expect(readdirSync(tmp)).toEqual([]);
     expect(await worktrees()).toBe(2);
 
-    rmSync(join(root, 'slow'));
+    delete process.env.ADE_TURN_TEST_SLOW;
     const before = probed(s.id).length;
     await host.handlers['turnSearch.start']({ sessionId: s.id, configId });
     const v = await finished(s.id, configId);
