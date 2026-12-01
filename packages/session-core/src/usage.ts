@@ -287,6 +287,7 @@ export function usageReadout(u: Pick<CliUsage, 'agentId' | 'today'>): string {
   const t = u.today;
   const tokens = t.input === null && t.output === null ? `tokens ${NOT_REPORTED.toLowerCase()}` : `${tokenFigure((t.input ?? 0) + (t.output ?? 0) + (t.cached ?? 0), t.partialTokens)} tokens`;
   const parts = [tokens];
-  if (t.cost !== null) parts.push(costFigure(t));
+  // Cost only for an agent that reports it: an agent that never does would otherwise read "$0.00" on a quiet day.
+  if (USAGE_REPORTING[u.agentId].cost && t.cost !== null) parts.push(costFigure(t));
   return `${AGENT_LABELS[u.agentId]} today: ${parts.join(' · ')}`;
 }
