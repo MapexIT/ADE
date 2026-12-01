@@ -161,7 +161,7 @@ function Header({ session, pinned, canPin }: { session: Session; pinned: boolean
         {' · '}
         {STATE_LABELS[session.state]}
         {' · '}
-        <span className={notSandboxed ? 'font-semibold text-ink' : undefined}>{SANDBOX_LABELS[session.sandboxState]}</span>
+        <span className={cx('whitespace-nowrap', notSandboxed && 'font-semibold text-ink')}>{SANDBOX_LABELS[session.sandboxState]}</span>
       </p>
       <div className="flex flex-wrap gap-1.5">
         <Tooltip label={pinned ? 'Unpin' : 'Pin'} description={canPin ? 'Keep the peek beside the page across pages and restarts' : pinReason}>
@@ -310,7 +310,7 @@ function Latest({ sessionId }: { sessionId: string }) {
   }, [shown]);
   return (
     <section aria-label="Latest" className="flex min-h-24 flex-1 flex-col pt-3">
-      <div className="px-4">
+      <div className="border-b border-line px-4 pb-1.5">
         <SectionLabel>Latest</SectionLabel>
       </div>
       <div
@@ -319,7 +319,7 @@ function Latest({ sessionId }: { sessionId: string }) {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
         }}
-        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 [&_pre]:max-w-full [&_pre]:overflow-x-auto"
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pt-2 [&_pre]:max-w-full [&_pre]:overflow-x-auto"
       >
         {shown.earlier ? (
           <p className="m-0 flex flex-wrap items-center gap-2 py-1.5 text-[12px] text-ink-muted">
