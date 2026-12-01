@@ -1,3 +1,4 @@
+import { useSessionIdentity } from '../../lib/session-identity.ts';
 import { Eye } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export function PeekRoot() {
   const width = useWindowWidth();
   const panel = panelWidth(width);
   const docked = pinned && open && width >= DOCK_MIN_WIDTH;
-  const title = useStore((s) => (sessionId ? s.sessions[sessionId]?.title : undefined));
+  const title = useSessionIdentity(sessionId)?.name;
 
   // The dock: the page content narrows by the panel's width, in one step.
   useEffect(() => {

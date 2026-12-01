@@ -18,6 +18,7 @@ import { StaleItem } from './StaleItem.tsx';
 import { ReasoningItem } from './ReasoningItem.tsx';
 import { CompactionItem, FreshStartDivider } from './ContextItem.tsx';
 import { ErrorNotice, QuotaItem } from './QuotaItem.tsx';
+import { SessionLabel } from '../SessionMark.tsx';
 
 export const TOOL_KIND_LABELS: Record<string, string> = {
   read: 'Read',
@@ -139,6 +140,8 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
   const rejectOptions = item.options.filter((o) => o.kind.startsWith('reject'));
   return (
     <section aria-label={isQuestion ? 'Question from the agent' : 'Approval request'} className="flex flex-col gap-2.5 rounded-[var(--radius)] border-2 border-attention-line bg-attention-tint p-3">
+      {/* PL-11: which session asks, by its mark and name, so an approval is never given to the wrong one. */}
+      <SessionLabel sessionId={sessionId} fallback="Session" className="text-[12px] text-ink-muted" nameClassName="font-semibold text-ink" />
       <div className="font-semibold text-attention">
         {session ? agentLabel(session.agentId) : 'The agent'} {isQuestion ? 'asks' : 'asks to'}: {item.title}
       </div>
