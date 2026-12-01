@@ -470,7 +470,21 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 
 ## Live steps (WA-14)
 
-To be filled by the WA-14 branch.
+- [x] **WA14-T01** Decisions and the `VERIFY` answers (agents' thoughts and tool call lifecycles, `tool_call_update`
+      content, timeline keys, usage reports and cost, the Background work pane, `Badge` tones) in `docs/DECISIONS.md`.
+- [x] **WA14-T02** `packages/session-core/src/steps.ts` (the pure fold, `applyStepAll` with copy-on-write, the
+      3,000-step cap) and the key builders exported from `projection.ts`. Done when
+      `packages/session-core/test/steps.test.ts` passes.
+- [x] **WA14-T03** Optional `startedAt` on stored `agent.message` and `agent.thought` (coalescer and session service),
+      cost-only reports on the host bus, the `session.usage` topic and `host/usage-throttle.ts`. Done when
+      `apps/desktop/test/usage-throttle.test.ts` and `steps-host.test.ts` pass.
+- [x] **WA14-T04** Store slices `steps` and `liveUsage` (folded in `flushEvents` and `loadSession`), `lib/steps.ts`,
+      `components/session/NowStrip.tsx` and its compact first line in Peek. Done when
+      `apps/desktop/test/steps-lib.test.ts` passes.
+- [x] **WA14-T05** `components/session/StepsPane.tsx`: turns, filters, keyboard selection into `timelineFocus`, Replay,
+      and sharing the column with the Background work pane.
+- [x] **WA14-T06** The fake agent's `slow <ms> <path>` step and `e2e/live-steps.spec.ts` on the production build and
+      the development renderer.
 
 ## Fleet board (WA-15)
 
