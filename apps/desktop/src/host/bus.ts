@@ -20,10 +20,14 @@ export interface HostEvents {
   'baseline.changed': BaselineChanged;
   /** RV-21: a search over a session's turn checkpoints started, probed a point or ended. */
   'turnSearch.changed': { sessionId: string; configId: string };
-  /** WA-13: an agent's usage report with a context window size, as it arrives (during a turn too). Host-internal. */
-  'context.usage': { sessionId: string; turnId: string | null; used: number; size: number };
-  /** ST-08: every usage report as it arrives (cost so far, a limit window). Host-internal. */
-  'usage.report': { sessionId: string; turnId: string | null; costUsd: number | null; limit: LimitWindow | null };
+  /**
+   * WA-13: an agent's usage report, as it arrives (during a turn too). `used` and `size` are both set or both null
+   * (WA-14: a report with only a cost); `costUsd` is null when no cost in USD was sent. Published to the renderer as
+   * the throttled `session.usage` topic.
+   */
+  'context.usage': { sessionId: string; turnId: string | null; used: number | null; size: number | null; costUsd: number | null };
+  /** ST-08: a plan limit window an agent reported with a usage report (Claude Code's `_claude/rateLimit`). Host-internal. */
+  'usage.report': { sessionId: string; turnId: string | null; limit: LimitWindow };
   /** ST-08: usage per CLI changed (throttled to twice a second by the usage service). */
   'usage.changed': UsageView;
   /** SR-11: a session's usage limit or armed resume changed. */

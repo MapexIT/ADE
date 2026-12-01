@@ -32,8 +32,8 @@ const UTILIZATION_STEP = 0.05;
 const CHUNK = 400;
 
 /**
- * ST-08: usage per CLI. Subscribes to the host bus (stored session events, the live `context.usage` and
- * `usage.report` reports, session and limit changes), folds stored events of the last 7 days with the pure
+ * ST-08: usage per CLI. Subscribes to the host bus (stored session events, the live `context.usage` reports and
+ * the limit windows on `usage.report`, session and limit changes), folds stored events of the last 7 days with the pure
  * `buildUsage`, and pushes the whole view as `usage.changed` at most every `throttleMs` (500 ms: twice a second).
  * Totals come from stored events only (no table of their own), so they survive a restart unchanged. Limit windows
  * an agent reports are recorded as `usage.window` events when they change. Nothing here leaves the machine.
@@ -64,6 +64,8 @@ export class UsageService {
         this.schedule();
       }),
       deps.bus.on('context.usage', (u) => {
+        // WA-14 also publishes reports with only a cost; the context fill needs both numbers.
+        if (u.used === null || u.size === null) return;
         this.context.set(u.sessionId, { used: u.used, size: u.size });
         this.schedule();
       }),
@@ -140,8 +142,7 @@ export class UsageService {
     return u?.contextUsed != null && u.contextSize != null ? { used: u.contextUsed, size: u.contextSize } : null;
   }
 
-  private onReport(sessionId: string, turnId: string | null, limit: LimitWindow | null) {
-    if (!limit) return;
+  private onReport(sessionId: string, turnId: string | null, limit: LimitWindow) {
     const s = this.deps.session(sessionId);
     if (!s) return;
     const key = `${s.agentId}\u0000${sessionId}`;

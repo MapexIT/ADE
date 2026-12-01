@@ -5,6 +5,7 @@
  *   say <text>                      stream an agent message
  *   think <text>                    stream a thought
  *   read <path>                     tool call (kind read) that completes
+ *   slow <ms> <path>                a read tool call reported in progress that completes after <ms> (WA-14)
  *   readlate <path>                 the same, with the location only in the update (as Claude Code and OpenCode send it)
  *   blindread <path>                a read tool call with no location (an agent that does not report reads)
  *   edit <path> <content>           write a file in cwd and report a diff tool call
@@ -50,6 +51,8 @@ export type Step =
   | { op: 'say'; text: string }
   | { op: 'think'; text: string }
   | { op: 'read'; path: string }
+  /** WA-14: a read that stays in progress for `ms`. */
+  | { op: 'slow'; ms: number; path: string }
   /** PL-10: the location arrives in a `tool_call_update`, or never. */
   | { op: 'readlate'; path: string }
   | { op: 'blindread'; path: string }
@@ -155,6 +158,11 @@ export function parseScript(text: string): Step[] {
       case 'read':
         steps.push({ op: 'read', path: arg });
         break;
+      case 'slow': {
+        const [ms = '0', ...path] = arg.split(/\s+/);
+        if (path.length) steps.push({ op: 'slow', ms: Number(ms) || 0, path: path.join(' ') });
+        break;
+      }
       case 'readlate':
       case 'blindread':
         steps.push({ op: head, path: arg });

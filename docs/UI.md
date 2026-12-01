@@ -402,7 +402,46 @@ WA-16."
 
 ## Live steps (WA-14)
 
-To be filled by the WA-14 branch.
+**Now strip** (`components/session/NowStrip.tsx`), a section labelled "Now" between the timeline and the message
+box, on `bg-surface-sunken` with a top `border-line`, 12 px text. It is not rendered for a session that has never
+run (it shows "Starting the agent" while the first start is under way). Three rows:
+
+1. The step line, 13 px semibold, after the `Orb` at 12 px: `Step 14 · Editing app.ts:42 · 0:12`. The running
+   step's words carry `ade-shimmer`. Wording: `Thinking`, `Writing a reply`, `Reading` / `Editing` / `Deleting` /
+   `Moving` / `Searching` / `Fetching {file}`, the agent's own title for other tools, `Running {command}`,
+   `Sub-agent: {type} · {task}`, `Waiting for you: {request}` (the clock then counts the wait). Between steps
+   `Working · 0:02`; during a reasoning run `Reasoning: {GN-03 line}`; past the WA-09 threshold ` · quiet for 4 min`
+   is added; after the turn `Turn 3 finished · 27 steps · 4 min 12 s` (or `cancelled`, `stopped with an error`). On
+   the right, muted: `Plan 2 of 5: Patch it` (left out without a plan) and usage: `Context 62% · $0.42`,
+   `Context 62%`, `$0.42` or `Usage not reported`, with the tooltip "As the agent last reported it."
+2. `Before: Read package.json · 2 s · Done` (and the step's result when it has one), then the buttons **Hide output**
+   / **Show output** (kept per workspace, `ade.steps.output.<workspaceId>`), **Steps** (`aria-pressed`, opens the
+   pane) and **Follow** (`aria-pressed` while the timeline sticks to the newest item; pressing it scrolls there and
+   follows again). No shortcut.
+3. The tail: up to three lines of what the step is producing (a running command's output, or the thought or reply
+   being written), monospace 12 px, each truncated, `aria-hidden` because the timeline card holds the same text.
+   Sampled four times a second.
+
+A visually hidden polite live region says `Step {n}: {words}` and changes only when the step changes. Peek's Now
+section shows the step line alone (no orb, no shimmer). The words fade in over 160 ms when the step changes
+(opacity only); under reduced motion nothing moves.
+
+**Steps pane** (`components/session/StepsPane.tsx`), a 360 px section labelled "Steps" beside the timeline, where
+the Background work pane opens; when both are open they share a 44% column as two stacked halves that scroll on
+their own. Header: "Steps", the count (`12 of 27 steps`, or `27 steps`), Close, and filter radio buttons `All`,
+`Edits`, `Commands`, `Failed`, `Waited for you`. The list is a listbox (arrow keys, Home, End, Enter; choosing a
+step scrolls the timeline to it and marks it), virtualised, one fold per turn (a 40 px button: `Turn 3 · 27 steps ·
+4 min 12 s · Finished`, or `Turn 3 · 14 steps so far · 2 min 5 s`), the newest open. A turn that lost steps to the
+cap says "Earlier steps are in the timeline." A 28 px row: number, kind icon (with its word for screen readers),
+the step's words, its state in words (Running, Done, Failed, Waiting for you, Cut off), the result (`exit 1 · 42
+lines`, `+12 −3`, the first line of a failure, `waited 1 min 4 s`) and the duration (`under 1 s`, `2 s`, `duration
+not recorded`). Under the words a 2 px bar shows the step's share of the turn's longest step: violet while running
+or waiting, white at 60% when done, grey when cut off, with the waited part striped. A sub-agent launch reads
+`Sub-agent: Explore · Map the auth module · 6 steps` and has **Show sub-agent**. At the bottom, for the selected
+step's finished turn (or the newest finished turn): **Replay** / **Stop**, **Previous**, **Next**, a slider labelled
+`Step 14 of 27`, and **Show the latest**, which ends the replay and follows again. Empty: "No steps yet. They appear
+as the agent works." Rows fade in once with `ade-item-in`; bars grow over 200 ms; under reduced motion both are
+instant.
 
 ## Fleet board (WA-15)
 

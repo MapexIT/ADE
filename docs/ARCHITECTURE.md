@@ -570,7 +570,43 @@ check in `ChecksPanel`, `lib/turn-search.ts` and `lib/turn-search-model.ts`.
 
 ## 19. Live steps (WA-14)
 
-To be filled by the WA-14 branch.
+`packages/session-core/src/steps.ts` folds session events into steps, purely: `emptySteps`, `applyStep`,
+`applyStepAll` (one copy-on-write draft per batch: arrays, maps and each step are copied the first time the batch
+changes them, so unchanged steps keep their identity and a batch of chunks for an open step returns the same fold),
+`stepsFrom`, `currentStep`, `previousStep`, `openTurn` and `stepLine`. Rules: `turn.started` opens a turn and
+`turn.ended` closes it and its open steps (`done` for `end_turn`, otherwise `cut-off`); `session.state_changed` to
+`interrupted` does the same. A chunk opens a `thinking` or `writing` step for its stream (the main agent, or the
+sub-agent named by `parentToolCallId`) unless that stream's open text step has the same message id; the stored
+message closes it, and a stored message with no open step (a reopened session) is one closed step from its
+`startedAt`, or from `ts` with `startKnown: false`. `tool.call` opens a step of its kind (`execute` is a command,
+`think` thinking, `switch_mode` and `other` a tool, a call with `subagent` a sub-agent); a call already completed or
+failed opens and closes at once; `tool.update` refreshes the title and target and closes it. `command.started`
+joins the open tool step that lists its terminal, or else the newest open command step without one (the fake agent
+calls `terminal/create` before reporting the terminal); otherwise it is its own step, closed by `command.exited`,
+which also sets the result. `permission.requested` makes the matching tool step wait, or opens an `approval` step;
+`permission.decided` adds the wait to `waitedMs`. Main-agent steps are numbered from 1 per turn; sub-agent steps
+have `n = 0` and count on their launch step (`childSteps`). Events outside a turn are not steps. The newest 3,000
+steps are kept (`MAX_STEPS`); older turns keep their `StepTurn` and `cut`. `itemKey` uses the key builders now
+exported from `projection.ts` (`textItemKey`, `toolItemKey`, `commandItemKey`, `permissionItemKey`, `turnItemKey`).
+
+Stored events: `agent.message` and `agent.thought` have an optional `startedAt`, the time the coalescer
+(`ChunkCoalescer.push(..., at)`) saw the first chunk; the session service passes the arrival time and writes it on
+flush. Nothing else is stored and there is no migration.
+
+Live usage: `AgentSession.onUsage` reports go on the host bus as `context.usage` with `used`, `size` (both or neither)
+and `costUsd`, also when only a cost was sent; `ContextWatch` ignores reports without a window. `host/index.ts`
+publishes them to the renderer as the `session.usage` topic (`SessionUsage` in `contracts/src/events.ts`) through
+`UsageThrottle` (`host/usage-throttle.ts`): at most one per second per session, trailing value wins.
+
+Renderer: `lib/store.ts` keeps `steps` (folded with `applyStepAll` beside `applyActivityAll` in `flushEvents`, and
+from `stepsFrom` in `loadSession`) and `liveUsage` (`onUsage`, subscribed in `App.tsx`). `lib/steps.ts` has the
+words, `tailLines`, `tailSource`, the filters, `replayReducer`, `diffStat` (memoised, `matchLines` up to 2,000 lines
+per side), `useSecond` (one shared one-second ticker for every clock) and `useStepsUi` (pane open, the timeline's
+follow state and follow requests, Hide output). `NowStrip` subscribes with selectors that return the current step
+object (stable while it does not change); its tail samples the store every 250 ms. `StepsPane` is virtualised
+(`@tanstack/react-virtual`, 40 px turn rows, 28 px step rows, memoised rows). Only the selected session's strip is
+mounted; every other loaded session costs the fold alone. Measured (`steps-lib.test.ts`, `ADE_BENCH=1`): 8 sessions
+at 20 merged events a second for 60 s fold within the 150 ms budget.
 
 ## 20. Fleet board (WA-15)
 

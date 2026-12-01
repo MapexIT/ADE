@@ -604,12 +604,21 @@ export class SessionService {
     if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
     agent.onEvent((e) => this.onAgentEvent(sessionId, live, e));
     // WA-13: usage reports go to the context watch as they arrive; the last one is also stored with the turn end.
+    // WA-14: a report with only a cost goes out too, for the live usage in the Now strip; the context watch reads
+    // only reports with both `used` and `size`.
     agent.onUsage?.((u) => {
       if (this.live.get(sessionId) !== live) return;
-      // ST-08: every report, also without a window size, for the usage panel (cost, limit windows).
-      this.bus.emit('usage.report', { sessionId, turnId: live.turn?.id ?? null, costUsd: u.costUsd, limit: u.limit ?? null });
-      if (u.contextUsed === null || u.contextSize === null) return;
-      this.bus.emit('context.usage', { sessionId, turnId: live.turn?.id ?? null, used: u.contextUsed, size: u.contextSize });
+      // ST-08: a limit window the agent reported goes to the usage service.
+      if (u.limit) this.bus.emit('usage.report', { sessionId, turnId: live.turn?.id ?? null, limit: u.limit });
+      const window = u.contextUsed !== null && u.contextSize !== null;
+      if (!window && u.costUsd === null) return;
+      this.bus.emit('context.usage', {
+        sessionId,
+        turnId: live.turn?.id ?? null,
+        used: window ? u.contextUsed : null,
+        size: window ? u.contextSize : null,
+        costUsd: u.costUsd,
+      });
     });
     agent.onPermissionRequest((info, signal) => this.onPermissionRequest(sessionId, live, info, signal));
     void agent.exited.then((exit) => {
@@ -637,9 +646,13 @@ export class SessionService {
   private flush(sessionId: string, live: LiveSession, stream?: string | null) {
     for (const m of stream === undefined ? live.coalescer.flush() : live.coalescer.flushStream(stream)) {
       const parent = m.parentToolCallId ? { parentToolCallId: m.parentToolCallId } : {};
+      // WA-14: when the first chunk arrived, so the step's duration can be rebuilt from the log.
+      const started = m.startedAt ? { startedAt: m.startedAt } : {};
       this.append(
         sessionId,
-        m.kind === 'message' ? { type: 'agent.message', messageId: m.messageId, text: m.text, ...parent } : { type: 'agent.thought', messageId: m.messageId, text: m.text, ...parent },
+        m.kind === 'message'
+          ? { type: 'agent.message', messageId: m.messageId, text: m.text, ...parent, ...started }
+          : { type: 'agent.thought', messageId: m.messageId, text: m.text, ...parent, ...started },
         live.turn?.id ?? null,
       );
     }
@@ -647,7 +660,7 @@ export class SessionService {
 
   private onAgentEvent(sessionId: string, live: LiveSession, e: AgentEvent) {
     if (e.type === 'agent.message.chunk' || e.type === 'agent.thought.chunk') {
-      live.coalescer.push(e.type === 'agent.message.chunk' ? 'message' : 'thought', e.messageId, e.text, e.parentToolCallId ?? null);
+      live.coalescer.push(e.type === 'agent.message.chunk' ? 'message' : 'thought', e.messageId, e.text, e.parentToolCallId ?? null, new Date().toISOString());
       this.emitTransient(sessionId, e);
       return;
     }

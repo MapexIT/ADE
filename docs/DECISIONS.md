@@ -833,7 +833,70 @@ Standing notes from the user:
 
 ### Live steps (WA-14)
 
-To be filled by the WA-14 branch.
+- ~~**Whether each agent streams thoughts and in-progress tool calls (VERIFY 1).**~~ Read on 2026-12-01 from the
+  installed `claude-agent-acp` 0.109 and `codex-acp` 2.8 and from the default branches of OpenCode and Gemini CLI on
+  GitHub (nothing run, nothing signed in). **Claude Code** sends `agent_thought_chunk` only for non-empty thinking
+  text (`dist/sdk-to-acp.js`, `thinking` / `thinking_delta`); recent models default to omitted thinking display, so
+  thinking steps appear only when the user has it on (`CLAUDE_CODE_THINKING_DISPLAY=summarized`, which ADE does not
+  set). Tool calls start `pending` and end `completed` / `failed` in a later update (`tool-calls/renderer.js`), so
+  they have a real duration. **Codex** sends reasoning deltas and summary deltas (`createReasoningDeltaEvent`); the
+  summary is off for API-key accounts and models without reasoning efforts. Commands, web search and image
+  generation go `in_progress` then `completed` / `failed`; `view_image` and history replay are sent completed only.
+  **OpenCode** (`packages/cli/src/acp/translate.ts`, `tool.ts`; the ACP code moved there from
+  `packages/opencode/src/acp/`) sends a thought chunk for every reasoning delta and tool calls `pending`, then
+  `in_progress`, then `completed` / `failed`. **Gemini CLI** (`packages/cli/src/acp/acpSession.ts`) sends thoughts
+  as `**subject**\ndescription` summaries (and uses thought chunks for retry notices); a call that needs approval
+  starts `pending` and goes straight to `completed`, one without approval starts `in_progress`; history replay is
+  completed only. So every agent gives real tool durations live; a call announced already completed is one step that
+  opens and closes at once and reads "under 1 s". The fold needs nothing agent-specific (rule 6).
+- **No real agent uses `terminal/create` today.** None of the four adapters calls the client's `terminal/create`;
+  each runs commands itself. Claude Code (only when the client advertises `_meta.terminal_output`, which ADE does
+  not) and Codex put a `{ type: 'terminal' }` block on the first `tool_call` whose id is the agent's own tool call
+  id, not an ADE terminal. So command steps of real agents are their execute tool calls; joining `command.started`
+  matters for the fake agent and any future agent that uses client terminals. Because the fake agent (like the ACP
+  flow) calls `terminal/create` before it reports the terminal in the call's content, a command joins the newest
+  open command tool step without a terminal when no step lists it yet.
+- ~~**`tool_call_update.content`: replace or append (VERIFY 2).**~~ Replace. ACP SDK 2.8
+  (`dist/v1/schema/types.gen.d.ts`, `ToolCallUpdate`): `content` "Replace the content collection." and `locations`
+  "Replace the locations collection." `applyEvent` already replaces both (`event.content ?? t.content`), so the step
+  result and the edit line counts read the projection's content as it is.
+- ~~**Timeline item keys (VERIFY 3).**~~ `projection.ts` now exports `textItemKey`, `toolItemKey`, `commandItemKey`,
+  `permissionItemKey` and `turnItemKey` and uses them itself; `steps.ts` uses the same builders, and a unit test and
+  the host test check that every step's `itemKey` is an item of `projectSession(events)`. WA-16 should use them too.
+- ~~**`usage_update` frequency and cost per agent (VERIFY 4).**~~ **Claude Code** sends usage without cost on stream
+  `message_start` / `message_delta` of top-level messages when the token total changes, and once per prompt (at the
+  SDK `result`) with `cost: { amount: total_cost_usd, currency: 'USD' }`, the cumulative session cost
+  (`dist/v1/acp-agent.js`). **Codex** never sends a cost; one report per `thread/tokenUsage/updated` (how often Codex
+  emits it is not in the adapter, still `VERIFY` on a real run). **OpenCode** sends one report per prompt with the
+  session's cost plus its sub-agents' (`turn.ts` `sendUsageUpdate`). **Gemini CLI** sends no cost, one report per
+  model response, so several per prompt. So the strip's cost is the session total so far, shown for Claude Code and
+  OpenCode only, and changes at most once a turn; context changes during the turn for Claude Code and Gemini CLI. A
+  cost-only report now reaches the bus as `context.usage` with `used` and `size` null; `ContextWatch.onUsage` returns
+  early for those, so it still sees exactly the reports it saw before (covered by the existing context tests).
+- ~~**Where the Background work pane's open state lives and how it sizes (VERIFY 8).**~~ In the main store,
+  `subagents: { sessionId, source, cwd, selected } | null` (`lib/store.ts`), set by `SubagentsToggle` in the session
+  header; `SessionSubagents` renders an `aside` 44% wide (320 to 640 px) in the flex row beside the timeline. The
+  Steps pane keeps its own open state in `useStepsUi.paneOpen` (one session at a time) and `SessionSidePanes` hosts
+  both: side by side is never used; with both open they stack in one 44% column (360 to 640 px), each half
+  scrolling on its own. Show sub-agent sets `subagents.selected` to the launch call's id, which is the sub-agent's
+  id in `SubagentState`.
+- ~~**`Badge` tones `danger` and `ok` (VERIFY 10).**~~ Palette-conforming: `danger` is white text on `--danger-tint`
+  (`#1f1f24`) with a white outline, `ok` is `--accent-soft` on `--accent-tint` (`packages/ui/src/tokens.css`,
+  `components.tsx`). The Steps pane uses neither; its states are words in white, muted white or soft violet.
+- **Events outside a turn are not steps.** History an agent replays during `session/load` and anything recorded
+  between turns has no turn to number it in; the timeline still shows it.
+- **Live usage before the first report.** The strip shows usage from `session.usage` when one arrived in this run;
+  otherwise what the stored events say (the WA-13 context fold and the last turn's cost), so a reopened session
+  does not read "Usage not reported" when it had reported.
+- **Replay walks one turn.** The selected step's turn, or the newest finished one; it selects each step 600 ms apart
+  (scrolling the timeline through `timelineFocus`), stops on the last step, and Show the latest returns to
+  following. Previous and Next are labelled "Previous step" and "Next step" for assistive technology.
+- **`plainOutput` moved** from `components/session/CommandItem.tsx` to `lib/format.ts` (re-exported from the
+  component), so `lib/steps.ts` can use the same ANSI rule without importing a component. The tail additionally keeps
+  only what follows a carriage return inside a line, so a redrawn progress bar shows its last state.
+- **The e2e "Before" check.** The fake agent writes a reply after every `run` step, so while it waits for approval
+  the step before is that reply, not the command. `e2e/live-steps.spec.ts` checks that "Before" names the read while
+  the command runs, and only that a "Before" line is present during the wait.
 
 ### Fleet board (WA-15)
 

@@ -23,6 +23,7 @@ import { usageLine } from '../session/SessionView.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 import { closePeek, openPeek } from './controller.ts';
 import { peekMotion } from './motion.ts';
+import { NowLine } from '../session/NowStrip.tsx';
 
 /** Sessions loaded by a peek in this app run: the first peek of each always loads its whole history. */
 const loadedThisRun = new Set<string>();
@@ -255,7 +256,10 @@ function Now({ session }: { session: Session }) {
       <section aria-label="Now" className="flex flex-col gap-1">
         <p className="m-0 flex items-center gap-2 text-ink">
           <Spinner className="text-accent" />
-          <span className="min-w-0 truncate">{activity?.now ?? STATE_LABELS[session.state]}</span>
+          {/* WA-14: the Now strip's first line, compact. */}
+          <span className="min-w-0 flex-1 truncate">
+            <NowLine session={session} compact />
+          </span>
         </p>
         <p className="m-0 text-[12px] text-ink-muted">{extra.join(' · ')}</p>
         {reasoning ? <p className="m-0 text-[12px] text-accent-soft">Reasoning: {reasoning}</p> : null}

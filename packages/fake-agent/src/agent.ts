@@ -150,6 +150,14 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
           await send(client, s, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
           break;
         }
+        case 'slow': {
+          const toolCallId = randomUUID();
+          await send(client, s, { sessionUpdate: 'tool_call', toolCallId, title: `Read ${step.path}`, kind: 'read', status: 'in_progress', locations: [{ path: step.path }] });
+          await sleep(s, step.ms);
+          if (s.cancelled) return 'cancelled';
+          await send(client, s, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' });
+          break;
+        }
         case 'readlate':
         case 'blindread': {
           const toolCallId = randomUUID();

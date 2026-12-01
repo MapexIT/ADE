@@ -195,6 +195,16 @@ export const emptyView = (): SessionView => ({
   lastSeq: -1,
 });
 
+/**
+ * The timeline item keys other folds point at (WA-14 steps, `timelineFocus`). Shared so a step's `itemKey` can never
+ * drift from the item `applyEvent` makes.
+ */
+export const textItemKey = (kind: 'agent-message' | 'agent-thought', messageId: string) => `${kind}:${messageId}`;
+export const toolItemKey = (toolCallId: string) => `tool:${toolCallId}`;
+export const commandItemKey = (terminalId: string) => `cmd:${terminalId}`;
+export const permissionItemKey = (requestId: string) => `perm:${requestId}`;
+export const turnItemKey = (turnId: string) => `turn:${turnId}`;
+
 function replaceWhere(items: TimelineItem[], pred: (i: TimelineItem) => boolean, map: (i: TimelineItem) => TimelineItem) {
   // Search from the end: updates almost always target recent items.
   for (let i = items.length - 1; i >= 0; i--) {
@@ -226,7 +236,7 @@ function upsertText(
     (i) => ({ ...(i as Extract<TimelineItem, { kind: typeof kind }>), text: mode === 'append' ? (i as { text: string }).text + text : text, streaming: mode === 'append' }),
   );
   if (updated) return updated;
-  return [...items, { kind, key: `${kind}:${messageId}`, messageId, text, streaming: mode === 'append' }];
+  return [...items, { kind, key: textItemKey(kind, messageId), messageId, text, streaming: mode === 'append' }];
 }
 
 /**
@@ -268,7 +278,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'turn.started':
       v.turnCount = Math.max(v.turnCount, event.index + 1);
       v.activeTurnId = event.turnId;
-      v.items = [...v.items, { kind: 'turn', key: `turn:${event.turnId}`, turnId: event.turnId, index: event.index, stopReason: null }];
+      v.items = [...v.items, { kind: 'turn', key: turnItemKey(event.turnId), turnId: event.turnId, index: event.index, stopReason: null }];
       return v;
     case 'turn.ended': {
       v.activeTurnId = null;
@@ -307,7 +317,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'tool.call': {
       const item: TimelineItem = {
         kind: 'tool-call',
-        key: `tool:${event.toolCallId}`,
+        key: toolItemKey(event.toolCallId),
         toolCallId: event.toolCallId,
         title: event.title,
         toolKind: event.kind,
@@ -343,7 +353,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'command.started': {
       const item: TimelineItem = {
         kind: 'command',
-        key: `cmd:${event.terminalId}`,
+        key: commandItemKey(event.terminalId),
         terminalId: event.terminalId,
         command: event.command,
         cwd: event.cwd,
@@ -395,7 +405,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
         ...v.items,
         {
           kind: 'permission',
-          key: `perm:${event.requestId}`,
+          key: permissionItemKey(event.requestId),
           requestId: event.requestId,
           title: event.title,
           detail: event.detail,
