@@ -163,13 +163,13 @@ describe('buildLane status lines', () => {
     expect(l.phase).toBe('waiting');
   });
 
-  it('a Needs-you question counts as waiting and its time wins', () => {
+  it('a Needs-you question counts as waiting; its time comes from the activity, since the host re-stamps items', () => {
     const l = lane({
       session: session({ state: 'working' }),
       activity: working(),
       inbox: [{ sessionId: 's1', kind: 'question', title: 'Which branch?', createdAt: new Date(at(480)).toISOString() }],
     });
-    expect(l.status).toBe('Waiting for you: Which branch? · 2 min');
+    expect(l.status).toBe('Waiting for you: Which branch? · 10 s');
   });
 
   it('usage limit, with and without a resume armed', () => {
@@ -253,7 +253,8 @@ describe('buildLane status lines', () => {
 describe('sortLanes', () => {
   const l = (id: string, group: Lane['group'], since: number | null, lastHeardAt: number | null) => ({ id, group, since, lastHeardAt });
   it('orders waiting (longest first), attention, working (newest first), queued, done (newest first)', () => {
-    const sorted = sortLanes([
+    const sorted = sortLanes(
+      [
       l('done-old', 'done', null, 1),
       l('work-old', 'working', null, 10),
       l('queued-a', 'queued', null, null),
@@ -263,8 +264,15 @@ describe('sortLanes', () => {
       l('wait-old', 'waiting', 20, 20),
       l('done-new', 'done', null, 9),
       l('queued-b', 'queued', null, null),
-    ]);
+      ],
+      1,
+    );
     expect(sorted.map((x) => x.id)).toEqual(['wait-old', 'wait-new', 'quiet', 'work-new', 'work-old', 'queued-a', 'queued-b', 'done-new', 'done-old']);
+  });
+  it('compares recency in 10 s steps by default, so busy agents keep the order they came in', () => {
+    const busy = [l('a', 'working', null, 100_000), l('b', 'working', null, 104_000), l('c', 'working', null, 80_000)];
+    expect(sortLanes(busy).map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    expect(sortLanes(busy, 1).map((x) => x.id)).toEqual(['b', 'a', 'c']);
   });
   it('is stable for equal lanes', () => {
     const input = ['a', 'b', 'c', 'd'].map((id) => l(id, 'working', null, 7));

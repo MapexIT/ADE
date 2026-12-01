@@ -371,7 +371,9 @@ export function buildLane(input: LaneInput): Lane {
 
   if (waiting) {
     group = 'waiting';
-    since = (asked[0] ? Date.parse(asked[0].createdAt) : NaN) || (a?.phase === 'waiting' ? a.phaseSince : null) || lastHeardAt || now;
+    // The request's own time (the phase began with `permission.requested`); Needs-you items are re-stamped whenever
+    // the host rebuilds the list, so their `createdAt` is only a last resort.
+    since = (a?.phase === 'waiting' ? a.phaseSince : null) || lastHeardAt || (asked[0] ? Date.parse(asked[0].createdAt) : NaN) || now;
     doing = `Waiting for you${requestTitle ? `: ${requestTitle}` : ''}`;
     when = spanWords(now - since);
   } else if (quota?.reached && !(s.state === 'working' || s.state === 'starting' || s.state === 'queued')) {
@@ -481,12 +483,14 @@ const GROUP_ORDER: Record<LaneGroup, number> = { waiting: 0, attention: 1, worki
 
 /**
  * Board order: waiting for you (longest wait first), then quiet, looping or stopped on a limit (longest first), then
- * working (most recent activity first), then queued (as given), then the rest (most recent first). Stable: lanes
- * that compare equal keep the order they came in.
+ * working (most recent activity first), then queued (as given), then the rest (most recent first). Recency is
+ * compared in `recencyMs` steps, and the sort is stable, so when the caller passes the lanes in their current order,
+ * agents that are all busy right now keep their places instead of swapping every second.
  */
-export function sortLanes<L extends Pick<Lane, 'group' | 'since' | 'lastHeardAt'>>(lanes: readonly L[]): L[] {
+export function sortLanes<L extends Pick<Lane, 'group' | 'since' | 'lastHeardAt'>>(lanes: readonly L[], recencyMs = 10_000): L[] {
   const oldest = (x: number | null) => x ?? Number.POSITIVE_INFINITY;
-  const newest = (x: number | null) => x ?? Number.NEGATIVE_INFINITY;
+  const step = Math.max(1, recencyMs);
+  const newest = (x: number | null) => (x === null ? Number.NEGATIVE_INFINITY : Math.floor(x / step));
   return [...lanes].sort((x, y) => {
     const g = GROUP_ORDER[x.group] - GROUP_ORDER[y.group];
     if (g) return g;

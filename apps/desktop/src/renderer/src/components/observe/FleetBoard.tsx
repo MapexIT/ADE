@@ -111,6 +111,7 @@ export function FleetBoard() {
   const { win, table, setWin, setTable } = useBoardChoices(ws);
   const span = msOf(win);
   const held = useRef<Record<string, HeldGroup>>({});
+  const shownOrder = useRef<string[]>([]);
   const [openFile, setOpenFile] = useState<string | null>(null);
 
   const mine = useMemo(() => Object.values(sessions).filter((s) => s.workspaceId === workspaceId), [sessions, workspaceId]);
@@ -124,8 +125,14 @@ export function FleetBoard() {
       buildLane({ session, activity: st.activity[session.id], view: st.views[session.id], inbox, now, windowMs: span, reasoning: reasoningLine(st.views[session.id]) }),
     );
     held.current = holdGroups(held.current, lanes, now);
+    // Sort from the order on screen, so lanes that compare equal (busy right now) keep their places.
+    const place = new Map(shownOrder.current.map((id, i) => [id, i]));
     const byId = new Map(lanes.map((l) => [l.sessionId, l]));
-    const order = sortLanes(lanes.map((l) => ({ id: l.sessionId, group: held.current[l.sessionId]!.group, since: l.since, lastHeardAt: l.lastHeardAt }))).map((x) => byId.get(x.id)!);
+    const keys = lanes
+      .map((l) => ({ id: l.sessionId, group: held.current[l.sessionId]!.group, since: l.since, lastHeardAt: l.lastHeardAt }))
+      .sort((x, y) => (place.get(x.id) ?? Number.MAX_SAFE_INTEGER) - (place.get(y.id) ?? Number.MAX_SAFE_INTEGER));
+    const order = sortLanes(keys).map((x) => byId.get(x.id)!);
+    shownOrder.current = order.map((l) => l.sessionId);
     return { now, lanes: order, total };
     // `signature` is a trigger: it changes when a lane's phase, state or requests change between ticks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
