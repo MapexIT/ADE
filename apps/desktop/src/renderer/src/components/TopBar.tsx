@@ -1,4 +1,4 @@
-import { Activity, Bell, ChevronDown, CircleHelp, FolderGit2, Gauge, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button, cx, Kbd, Logo } from '@ade/ui';
 import { pickAndOpenWorkspace } from '../lib/commands.ts';
@@ -16,6 +16,7 @@ import { AgentPulse } from './observe/Teams.tsx';
 import { CliStatus } from './CliStatus.tsx';
 import { PeekButton } from './peek/PeekButton.tsx';
 import { followPullRequests, usePullRequests, yoursCount } from '../lib/pull-requests.ts';
+import { useWorktreeAttention } from '../lib/worktrees.ts';
 
 const PAGE_ICONS: Record<Tab, LucideIcon> = {
   sessions: MessagesSquare,
@@ -31,6 +32,7 @@ const PAGE_ICONS: Record<Tab, LucideIcon> = {
   scorecard: Gauge,
   plan: ListChecks,
   'pull-requests': GitPullRequest,
+  worktrees: HardDrive,
 };
 const TABS = PAGES.map((p) => ({ ...p, label: p.title, Icon: PAGE_ICONS[p.tab] }));
 
@@ -53,12 +55,16 @@ export function TopBar() {
   useEffect(() => {
     if (workspaceId) void usePullRequests.getState().load(workspaceId, false).catch(() => undefined);
   }, [workspaceId]);
+  // CN-11: the Worktrees tab's dot (low space, a wrong server, a process left in an ended session's worktree).
+  const worktreeAttention = useWorktreeAttention(workspaceId);
   // Every page tab and control stays visible: the bar drops words, then space, until it fits (lib/topbar-fit.ts).
   const headerRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
-  useTopBarFit(headerRef, navRef, rightRef, [tab, prCount, inboxCount, telegram?.tokenStored, workspace?.name]);
-  const tabLabel = (t: (typeof TABS)[number]) => (t.tab === 'pull-requests' && prCount ? `${t.label} (${prCount} waiting on you)` : t.label);
+  useTopBarFit(headerRef, navRef, rightRef, [tab, prCount, inboxCount, telegram?.tokenStored, workspace?.name, worktreeAttention.length]);
+  const tabLabel = (t: (typeof TABS)[number]) =>
+    t.tab === 'pull-requests' && prCount ? `${t.label} (${prCount} waiting on you)` : t.tab === 'worktrees' && worktreeAttention.length ? `${t.label}, needs attention: ${worktreeAttention.join(' ')}` : t.label;
+  const tabDescription = (t: (typeof TABS)[number]) => (t.tab === 'worktrees' && worktreeAttention.length ? `${t.description}. Needs attention: ${worktreeAttention.join(' ')}` : t.description);
 
   return (
     <header ref={headerRef} data-fit="0" className="relative z-[35] flex h-13 shrink-0 flex-nowrap items-center gap-3 border-b border-line bg-[var(--surface-glass)] px-4 backdrop-blur-xl">
@@ -102,7 +108,7 @@ export function TopBar() {
 
       <motion.nav ref={navRef} layoutScroll aria-label="Main" data-fit-tight="" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (
-          <Tooltip key={t.tab} label={t.label} description={t.description} shortcut={shortcut(`nav.${t.tab}`).label}>
+          <Tooltip key={t.tab} label={t.label} description={tabDescription(t)} shortcut={shortcut(`nav.${t.tab}`).label}>
           <button
             type="button"
             aria-keyshortcuts={shortcut(`nav.${t.tab}`).aria}
@@ -131,6 +137,7 @@ export function TopBar() {
                 {prCount}
               </span>
             ) : null}
+            {t.tab === 'worktrees' && worktreeAttention.length ? <span aria-hidden="true" data-attention-dot="" className="absolute top-1 right-1 size-2 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" /> : null}
           </button>
           </Tooltip>
         ))}

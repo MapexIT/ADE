@@ -44,5 +44,6 @@ describe('help centre content', () => {
     expect(tabFor('RV-19')).toBe('pull-requests');
     expect(tabFor('SR-11')).toBe('sessions');
     expect(tabFor('PL-09')).toBe('sessions');
+    expect(tabFor('CN-11')).toBe('worktrees');
   });
 });

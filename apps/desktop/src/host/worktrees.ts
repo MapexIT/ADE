@@ -403,7 +403,7 @@ export class WorktreesService {
   // ------------------------------------------------------------------ requests
 
   async view(workspaceId: string, terminals: readonly { sessionId: string; pid: number }[]): Promise<WorktreesView> {
-    const ws = this.workspace(workspaceId);
+    this.workspace(workspaceId);
     const targets = this.targets(workspaceId);
     const [live, freeBytes, verdicts, leftovers] = await Promise.all([
       this.probeLive(workspaceId, terminals),
