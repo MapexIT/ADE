@@ -9,6 +9,8 @@ import { PAGES } from '../lib/pages.ts';
 import { shortcut } from '../lib/shortcuts.ts';
 import { followTelegram, telegramSummary, useTelegram } from '../lib/telegram.ts';
 import { useEffect } from 'react';
+import { motion } from 'motion/react';
+import { layoutTransition } from '../lib/motion.ts';
 import { AgentPulse } from './observe/Teams.tsx';
 import { CliStatus } from './CliStatus.tsx';
 import { PeekButton } from './peek/PeekButton.tsx';
@@ -63,7 +65,7 @@ export function TopBar() {
       <Menu.Root>
         <Menu.Trigger asChild>
           <Button size="dense" className="max-w-56 shrink-0 font-semibold" aria-label="Switch workspace" icon={<FolderGit2 className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}>
-            <span className="truncate">{workspace?.name ?? 'No workspace'}</span>
+            <span className="truncate" title={workspace?.rootPath}>{workspace?.name ?? 'No workspace'}</span>
             <ChevronDown className="size-3.5 text-ink-muted" aria-hidden="true" />
           </Button>
         </Menu.Trigger>
@@ -92,7 +94,7 @@ export function TopBar() {
         </Menu.Portal>
       </Menu.Root>
 
-      <nav aria-label="Main" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <motion.nav layoutScroll aria-label="Main" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((t) => (
           <Tooltip key={t.tab} label={t.label} description={t.description} shortcut={shortcut(`nav.${t.tab}`).label}>
           <button
@@ -102,23 +104,30 @@ export function TopBar() {
             aria-label={tabLabel(t)}
             onClick={() => setTab(t.tab)}
             className={cx(
-              'flex min-h-8 shrink-0 items-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
-              tab === t.tab
-                ? 'bg-accent-tint font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(139_92_246/0.55)]'
-                : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
+              'relative flex min-h-8 shrink-0 items-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
+              tab === t.tab ? 'font-semibold text-ink' : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
             )}
           >
-            <t.Icon className="size-4" aria-hidden="true" />
-            <span className="hidden 2xl:inline">{t.label}</span>
+            {/* The selected pill slides between pages instead of jumping (200 ms; none under reduced motion). */}
+            {tab === t.tab ? (
+              <motion.span
+                layoutId="ade-nav-pill"
+                transition={layoutTransition}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[var(--radius-small)] bg-accent-tint shadow-[inset_0_0_0_1px_rgb(139_92_246/0.55)]"
+              />
+            ) : null}
+            <t.Icon className="relative size-4" aria-hidden="true" />
+            <span className="relative hidden 2xl:inline">{t.label}</span>
             {t.tab === 'pull-requests' && prCount ? (
-              <span aria-hidden="true" className="min-w-4 rounded-full border border-accent bg-accent-tint px-1 text-center text-[11px] leading-4 font-semibold text-ink">
+              <span aria-hidden="true" className="relative min-w-4 rounded-full border border-accent bg-accent-tint px-1 text-center text-[11px] leading-4 font-semibold text-ink">
                 {prCount}
               </span>
             ) : null}
           </button>
           </Tooltip>
         ))}
-      </nav>
+      </motion.nav>
 
       <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
         <AgentPulse />
@@ -154,13 +163,13 @@ export function TopBar() {
           </Tooltip>
         ) : null}
         <Tooltip label="Help centre" description="Every feature, with search and shortcuts" shortcut={shortcut('app.help').label}>
-          <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label="Help centre" aria-keyshortcuts={shortcut('app.help').aria} icon={<CircleHelp className="size-5" aria-hidden="true" />}>
-            <span className="hidden lg:inline">Help</span>
+          <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label="Help centre" aria-keyshortcuts={shortcut('app.help').aria} icon={<CircleHelp className="size-4" aria-hidden="true" />}>
+            <span className="hidden 2xl:inline">Help</span>
           </Button>
         </Tooltip>
         <Tooltip label="Settings" description="Agents, connectors, notifications and more" shortcut={shortcut('app.settings').label}>
-          <Button size="dense" variant="ghost" onClick={() => set({ settingsOpen: true })} aria-label="Settings" aria-keyshortcuts={shortcut('app.settings').aria} icon={<Settings className="size-5" aria-hidden="true" />}>
-            <span className="hidden lg:inline">Settings</span>
+          <Button size="dense" variant="ghost" onClick={() => set({ settingsOpen: true })} aria-label="Settings" aria-keyshortcuts={shortcut('app.settings').aria} icon={<Settings className="size-4" aria-hidden="true" />}>
+            <span className="hidden 2xl:inline">Settings</span>
           </Button>
         </Tooltip>
         <Tooltip label="Search and commands" description="Every action, by name" shortcut={shortcut('palette').label}>

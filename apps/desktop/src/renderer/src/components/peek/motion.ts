@@ -1,17 +1,19 @@
+import { DURATION, EASE_OUT } from '../../lib/motion.ts';
+
 /**
- * PL-09: the peek's motion values in one place, so they can move to shared presets later. All ease out and last
+ * PL-09: the peek's motion values in one place, built on the shared presets in lib/motion.ts. All ease out and last
  * 120 to 200 ms; under reduced motion every duration is 0 and nothing moves (see `peekMotion`). The dock (pin,
  * unpin) has no motion: the page width changes in one step, so terminals and editors lay out once.
  */
 export const PEEK_MOTION = {
   /** The side panel: the Scorecard evidence panel's values. */
-  panel: { enter: { x: 24, duration: 0.16 }, exit: { x: 24, duration: 0.12 } },
+  panel: { enter: { x: 24, duration: DURATION.base }, exit: { x: 24, duration: DURATION.fast } },
   /** The body when the peek moves to another session: a fade, no movement, so walking a list does not slide. */
-  body: { duration: 0.12 },
-  chip: { scale: 0.96, enter: 0.12, exit: 0.12 },
+  body: { duration: DURATION.fast },
+  chip: { scale: 0.96, enter: DURATION.fast, exit: DURATION.fast },
   /** A Needs-you card arriving while the peek is open. */
-  card: { y: -4, enter: 0.16, exit: 0.12 },
-  ease: 'easeOut',
+  card: { y: -4, enter: DURATION.base, exit: DURATION.fast },
+  ease: EASE_OUT,
 } as const;
 
 /** The motion props for each element, with reduced motion applied. */

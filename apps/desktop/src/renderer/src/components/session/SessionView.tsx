@@ -5,7 +5,7 @@ import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session
 import { ActivityWave } from '../observe/Teams.tsx';
 import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, attachmentText, elapsed, joinPath, PROFILE_LABELS, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, selectedSession, useStore, EMPTY } from '../../lib/store.ts';
@@ -175,6 +175,12 @@ function PlanPanel({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** Keeps whether the row was new when it mounted, so its fade-in runs once and is not cut short by the next render. */
+function TimelineEntry({ fresh, children }: { fresh: boolean; children: ReactNode }) {
+  const [animate] = useState(fresh);
+  return <div className={animate ? 'ade-item-in' : undefined}>{children}</div>;
+}
+
 /** WA-01: virtualised, streaming appends only touch the last row. */
 function Timeline({ sessionId }: { sessionId: string }) {
   const items = useStore((s) => s.views[sessionId]?.items ?? EMPTY);
@@ -187,6 +193,14 @@ function Timeline({ sessionId }: { sessionId: string }) {
     overscan: 8,
     getItemKey: (i) => items[i]?.key ?? i,
   });
+  // Entries that arrive while the timeline is open fade in once. What is already there when it opens (or switches
+  // session) does not, a row the virtualiser re-mounts on scroll does not replay, and streaming text never animates.
+  const seen = useRef<{ sessionId: string; keys: Set<string> } | null>(null);
+  if (seen.current?.sessionId !== sessionId) seen.current = { sessionId, keys: new Set(items.map((i) => i.key)) };
+  const seenKeys = seen.current.keys;
+  useEffect(() => {
+    for (const i of items) seenKeys.add(i.key);
+  }, [items, seenKeys]);
   const lastText = items.at(-1)?.kind === 'agent-message' ? (items.at(-1) as { text: string }).text.length : 0;
   useEffect(() => {
     if (stick.current && items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
@@ -233,7 +247,9 @@ function Timeline({ sessionId }: { sessionId: string }) {
             className={cx('absolute left-0 w-full py-1.5', marked === items[v.index]?.key && 'ade-timeline-mark')}
             style={{ transform: `translateY(${v.start}px)` }}
           >
-            <TimelineRow item={items[v.index]!} sessionId={sessionId} />
+            <TimelineEntry fresh={!seenKeys.has(String(v.key))}>
+              <TimelineRow item={items[v.index]!} sessionId={sessionId} />
+            </TimelineEntry>
           </div>
         ))}
       </div>

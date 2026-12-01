@@ -1,5 +1,5 @@
-import { ChevronRight, FileCode2, LoaderCircle, Pencil, Plug, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
-import { Badge, Button, cx, EmptyState } from '@ade/ui';
+import { ChevronRight, FileCode2, Pencil, Plug, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import { Badge, Button, cx, EmptyState, Spinner, Waiting } from '@ade/ui';
 import type { McpCheck, McpServerEntry } from '@ade/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { host, main } from '../lib/bridge.ts';
@@ -167,7 +167,7 @@ export function McpDialog() {
           ) : null}
           {!listing ? (
             <div className="flex items-center gap-2 text-ink-muted">
-              <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Loading servers…
+              <Waiting>Loading servers</Waiting>
             </div>
           ) : servers.length === 0 ? (
             <EmptyState
@@ -201,7 +201,7 @@ export function McpDialog() {
                       <div className="ml-auto flex items-center gap-1">
                         {e.checkable ? (
                           <Button size="dense" variant="ghost" disabled={checking[k] || !!e.missing.length} onClick={() => void check(e)} title={e.kind === 'stdio' ? 'Starts the command on this machine, lists its tools and stops it' : 'Connects, lists its tools and disconnects'}>
-                            {checking[k] ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
+                            {checking[k] ? <Spinner /> : null}
                             {checking[k] ? 'Checking…' : 'Check'}
                           </Button>
                         ) : null}

@@ -1,6 +1,7 @@
 import { cx } from '@ade/ui';
 import type { ActivityPhase, PhaseSegment } from '@ade/session-core';
-import { animate, motion, useMotionValue, useTransform } from 'motion/react';
+import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { DURATION, EASE_OUT, meter } from '../../lib/motion.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 
 /** Phase colours: shades of violet, white and grey only (three-colour palette). */
@@ -81,11 +82,12 @@ export function AnimatedNumber({
   format?: (n: number) => string;
 }) {
   const mv = useMotionValue(value);
+  const reduce = useReducedMotion();
   const text = useTransform(mv, (v) => format(v));
   useEffect(() => {
-    const controls = animate(mv, value, { duration: 0.6, ease: [0.2, 0.8, 0.2, 1] });
+    const controls = animate(mv, value, { duration: reduce ? 0 : DURATION.slow, ease: EASE_OUT });
     return () => controls.stop();
-  }, [mv, value]);
+  }, [mv, value, reduce]);
   return <motion.span className="tabular-nums">{text}</motion.span>;
 }
 
@@ -133,7 +135,7 @@ export function Sparkline({
         d={area}
         fill={`url(#${id}-fill)`}
         animate={{ d: area }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
+        transition={meter}
       />
       <motion.path
         d={d}
@@ -142,7 +144,7 @@ export function Sparkline({
         strokeWidth="1.75"
         strokeLinecap="round"
         animate={{ d }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
+        transition={meter}
       />
     </svg>
   );
@@ -176,7 +178,7 @@ export function PhaseBar({
             style={{ backgroundColor: style.color, minWidth: w > 0 ? 1 : 0 }}
             initial={{ width: 0 }}
             animate={{ width: `${w}%` }}
-            transition={{ duration: 0.4, ease: 'easeOut' }}
+            transition={meter}
           />
         );
       })}
@@ -197,7 +199,7 @@ export function DrawnCheck({ size = 28 }: { size?: number }) {
         strokeWidth="2"
         initial={{ pathLength: 0 }}
         animate={{ pathLength: 1 }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
+        transition={meter}
       />
       <motion.path
         d="M7.5 12.5 L10.5 15.5 L16.5 9"
@@ -208,7 +210,7 @@ export function DrawnCheck({ size = 28 }: { size?: number }) {
         strokeLinejoin="round"
         initial={{ pathLength: 0 }}
         animate={{ pathLength: 1 }}
-        transition={{ duration: 0.35, delay: 0.35, ease: 'easeOut' }}
+        transition={{ ...meter, delay: meter.duration }}
       />
     </svg>
   );

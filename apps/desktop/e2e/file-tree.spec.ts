@@ -66,7 +66,7 @@ test('the file tree: compact folders, keyboard, filter, open and reveal, and the
   await page.getByRole('radio', { name: /Fake agent/ }).check();
   await page.getByRole('button', { name: 'Start session' }).click();
   // The editor tab covers the timeline here; the inspector's checkpoint says the turn ended.
-  await expect(page.getByText('Turn 1 · snapshot saved')).toBeVisible();
+  await expect(page.getByText('Snapshot saved', { exact: true }).first()).toBeVisible();
   await page.getByRole('tab', { name: 'Files' }).click();
   await page.getByRole('button', { name: 'Changed only' }).click();
   await expect(item('util.ts, modified')).toBeVisible();

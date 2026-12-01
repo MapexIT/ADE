@@ -38,6 +38,44 @@ Spacing in steps of 4px. Controls are at least 36px tall in dense toolbars and 4
 
 Colour never carries meaning alone: every state also has a word (Waiting on you, Failed, Sandboxed).
 
+## Motion presets
+
+Every animation runs 120 to 200 ms, eases out and stands still under reduced motion. CSS uses the tokens; Motion
+components use `apps/desktop/src/renderer/src/lib/motion.ts`, which carries the same values. `main.tsx` wraps the app
+in `MotionConfig reducedMotion="user"`, and the CSS tokens drop to 0 ms under `prefers-reduced-motion`.
+
+| Preset | CSS | Motion (`lib/motion.ts`) | Use |
+| --- | --- | --- | --- |
+| Fast, 120 ms | `--motion-fast` | `transition.fast`, `DURATION.fast` | Exits, tooltips, closing dialogs |
+| Base, 160 ms | `--motion` | `transition.base`, `DURATION.base` | Hover and press, folds, panes fading in |
+| Slow, 200 ms | `--motion-slow` | `transition.slow`, `layoutTransition`, `meter` | Opening dialogs, sliding indicators, layout moves, meters |
+| Curve | `--ease` (`cubic-bezier(0.2, 0.8, 0.2, 1)`) | `EASE_OUT` | Everything |
+
+| Pattern | How |
+| --- | --- |
+| Page switch | `pageIn` (fade and rise 4 px) on every page but Sessions; the Sessions workspace stays mounted and fades in (`ade-fade-in`) |
+| Dialogs and popovers | `ade-overlay`, `ade-dialog`, `ade-pop` and `ade-tip` classes on the Radix parts (fade and lift; popovers that open above rise from below) |
+| List items | `listItem` with `AnimatePresence` and `layout="position"`: toasts, Needs-you items, session cards (which also slide to their new group) |
+| Timeline entries | `ade-item-in` (fade and rise 4 px) once, only for entries that arrive while the timeline is open; never on streaming text |
+| Folds | Every `<details>` opens and closes its content height in 160 ms (`::details-content`); disclosure chevrons turn in 150 ms |
+| Indicators | `Tabs` has one underline that slides to the selected tab; the top bar's selected page pill slides with `layoutId` |
+| Press | `Button` scales to 0.97 while pressed (not under reduced motion); cards ease their border and background on hover |
+| Loading | `Spinner` in busy buttons, `Waiting` for loading lines, `Skeleton` (still, fades in after 150 ms) where a pane would otherwise flash empty |
+
+Never animate each streaming token, never animate a property that moves other content (use transform and opacity),
+and do not add other loading animations.
+
+## Shared layout
+
+- `PageHeader` (`@ade/ui`): the bar at the top of a page, 56 px high with a 16 px gutter, the page title as `h1`
+  (16 px semibold, truncated with a tooltip), an optional description (truncated with a tooltip), `meta` (badges and
+  pickers after the title) and `actions` (dense buttons on the right). Used by Skills, Workflows, Review and Pull
+  requests.
+- `EmptyState` (`@ade/ui`): centred in its area, icon tile, title, one sentence and the one next action.
+- `Skeleton` (`@ade/ui`): a still title bar and lines, for a pane that loads.
+- Scroll areas: rows in lists and trees (`treeitem`, `option`, `row`, `gridcell`) draw their focus ring inside
+  (`outline-offset: -2px`), so a scroll area never clips it. A checkbox or radio never shrinks beside a long label.
+
 ## Layout
 
 A Dockview workspace with a fixed top bar:
@@ -78,7 +116,7 @@ Default to three visible regions at most. Everything else opens on demand and re
   what will be lost.
 - Keyboard: every action is reachable from the command palette; the Needs-you inbox is fully keyboard-driven.
 - Every shortcut has a visible control; the shortcut is an accelerator, never the only way in.
-- Motion: 120 to 200 ms ease-out for panels, cards and rings; none for streaming text. Respect
+- Motion: 120 to 200 ms ease-out for panels, cards and rings (see Motion presets); none for streaming text. Respect
   `prefers-reduced-motion`.
 - Waiting (WA-11): `Button busy` swaps the icon for `Spinner` (an arc in the text colour, 0.9 s a turn);
   loading lines use `Waiting` (three breathing violet dots, fading in after 150 ms). Both stand still under
