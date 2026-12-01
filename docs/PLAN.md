@@ -411,3 +411,17 @@ fake agent) and `e2e/m6-workflows.spec.ts` (the same flow through the UI). Not y
 - [x] **PL09-T05** `e2e/peek.spec.ts` against the production build and the development renderer (passing on Windows
       11), and CI green on Ubuntu.
 
+## Stale reads (PL-10)
+
+- [x] **PL10-T01** Feature row PL-10 and the count in `docs/FEATURES.md`; the per-agent `VERIFY` on read locations in
+      `docs/DECISIONS.md`. Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **PL10-T02** Contracts (`packages/contracts/src/stale-reads.ts`, the `stale.found` and `stale.seen` events, the
+      optional `locations` on `tool.update`, four methods and the `staleReads.changed` topic), projection cases and
+      `packages/session-core/src/stale-reads.ts`. Done when `packages/session-core/test/stale-reads.test.ts` passes.
+- [x] **PL10-T03** `StaleReadsService` (`host/stale-reads.ts`) with the three sources, the recompute triggers, Seen, the
+      drafted prompt and the land audit line; the fake agent's `readlate` and `blindread` steps. Done when
+      `apps/desktop/test/stale-reads.test.ts` passes.
+- [x] **PL10-T04** The chip, the popover and the difference, the timeline card and the Review line. Done when
+      `apps/desktop/test/stale-reads-lib.test.ts` passes.
+- [x] **PL10-T05** `e2e/stale-reads.spec.ts` against the production build and the development renderer (passing on
+      Windows 11), and CI green on Ubuntu.
