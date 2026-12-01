@@ -69,6 +69,9 @@ import { ContextSettings, QuotaSettings, type AgentId } from '@ade/contracts';
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
 import { deriveBackground } from '@ade/session-core';
 import { PlanService } from './plans.ts';
+import { WorktreesService } from './worktrees.ts';
+import { createProbe, type SystemProbe } from './system-probe.ts';
+import { killTree } from '@ade/acp-client';
 
 export interface HostConfig {
   userData: string;
@@ -101,6 +104,8 @@ export interface HostConfig {
    * real agent or network. Only with `fakeAgentEntry` (tests and development builds).
    */
   fakeStandIns?: AgentId[];
+  /** CN-11: what the system says about processes and ports; tests and end-to-end runs pass a fake. */
+  systemProbe?: SystemProbe;
 }
 
 export const defaultAdapterEntry: AdapterLocator['adapterEntry'] = (pkg) => {
@@ -384,6 +389,24 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'baseline-tmp'),
   });
   void baseline.recover();
+  // CN-11: the Worktrees page. Slimming marks the session; its next prompt runs the workspace setup first.
+  const worktrees = new WorktreesService({
+    repos,
+    probe: config.systemProbe ?? createProbe(),
+    paths: { worktrees: paths.worktrees, baselineTmp: join(config.userData, 'baseline-tmp'), integrateTmp: join(config.userData, 'integrate-tmp'), patches: paths.patches },
+    hasActiveTurn: (sessionId) => sessions.hasActiveTurn(sessionId),
+    agentPids: (sessionId) => sessions.agentPids(sessionId),
+    discard: (sessionId) => review.discard(sessionId),
+    record: (sessionId, event) => void sessions.record(sessionId, event),
+    pullRequest: (sessionId) => repos.settings.get<Record<string, PullRequestRecord>>(PULL_REQUESTS_KEY, {})[sessionId]?.number ?? null,
+    kill: (pid) => killTree(pid),
+    emit: (workspaceId) => {
+      if (!disposed) bus.emit('worktrees.changed', { workspaceId });
+    },
+    ownPids: [process.pid, process.ppid],
+  });
+  sessions.needsSetup = (sessionId) => worktrees.needsSetup(sessionId);
+  sessions.setupDone = (sessionId) => worktrees.setupDone(sessionId);
   // ChecksService holds one listener; the receipts and the baseline both hear every finished run of the checks.
   checks.onResults = (sessionId, results) => {
     void receipts.onChecks(sessionId, results).catch(() => undefined);
@@ -1155,6 +1178,28 @@ export function createHost(config: HostConfig) {
     'baseline.prompt': ({ sessionId }) => baseline.prompt(sessionId),
     'baseline.settings.get': ({ workspaceId }) => baseline.settings(workspaceId),
     'baseline.settings.set': ({ workspaceId, settings }) => baseline.saveSettings(workspaceId, settings),
+    'worktrees.view': ({ workspaceId, terminals }) => worktrees.view(workspaceId, terminals),
+    'worktrees.live': ({ workspaceId, terminals }) => worktrees.live(workspaceId, terminals),
+    'worktrees.attention': async ({ workspaceId }) => ({ attention: await worktrees.attention(workspaceId) }),
+    'worktrees.measure': ({ workspaceId, paths: targets }) => {
+      worktrees.measure(workspaceId, targets);
+      return { ok: true as const };
+    },
+    'worktrees.cancelMeasure': ({ workspaceId }) => {
+      worktrees.cancelMeasure(workspaceId);
+      return { ok: true as const };
+    },
+    'worktrees.slimPreview': ({ workspaceId, sessionIds, terminals }) => worktrees.slimPreview(workspaceId, sessionIds, terminals),
+    'worktrees.slim': ({ workspaceId, items, terminals }) => worktrees.slim(workspaceId, items, terminals),
+    'worktrees.remove': ({ workspaceId, sessionId, terminals }) => worktrees.remove(workspaceId, sessionId, terminals),
+    'worktrees.stopProcess': ({ workspaceId, path, processes, terminals }) => worktrees.stopProcess(workspaceId, path, processes, terminals),
+    'worktrees.removeLeftover': async ({ workspaceId, path }) => {
+      await worktrees.removeLeftover(workspaceId, path);
+      return { ok: true as const };
+    },
+    'worktrees.prune': ({ workspaceId }) => worktrees.prune(workspaceId),
+    'worktrees.settings.get': () => worktrees.settings(),
+    'worktrees.settings.set': ({ settings }) => worktrees.saveSettings(settings),
     'sensitive.list': ({ sessionId }) => sensitive.list(sessionId),
     'sensitive.seen': ({ sessionId, ids }) => sensitive.seen(sessionId, ids),
     'sensitive.settings.get': ({ workspaceId }) => sensitive.settings(workspaceId),
@@ -1301,6 +1346,7 @@ export function createHost(config: HostConfig) {
     skills,
     integrate,
     baseline,
+    worktrees,
     fences,
     catchUp,
     plans,
@@ -1334,6 +1380,7 @@ export function createHost(config: HostConfig) {
       await workflows.dispose();
       await integrate.dispose();
       await baseline.dispose();
+      worktrees.dispose();
       await sessions.shutdown();
       db.close();
     },

@@ -186,10 +186,10 @@ export const WorktreesInputs = {
   attention: z.object({ workspaceId: Id }),
   measure: z.object({ workspaceId: Id, paths: z.array(Path).min(1).max(WORKTREE_LIMITS.targets) }),
   cancelMeasure: z.object({ workspaceId: Id }),
-  slimPreview: z.object({ workspaceId: Id, sessionIds: z.array(Id).min(1).max(WORKTREE_LIMITS.targets) }),
+  slimPreview: z.object({ workspaceId: Id, sessionIds: z.array(Id).min(1).max(WORKTREE_LIMITS.targets), terminals: Terminals }),
   /** The folders echoed back from the preview, so the host deletes only what was previewed and is still ignored. */
-  slim: z.object({ workspaceId: Id, items: z.array(z.object({ sessionId: Id, folders: z.array(z.string().min(1).max(4096)).min(1).max(200) })).min(1).max(WORKTREE_LIMITS.targets) }),
-  remove: z.object({ workspaceId: Id, sessionId: Id }),
+  slim: z.object({ workspaceId: Id, terminals: Terminals, items: z.array(z.object({ sessionId: Id, folders: z.array(z.string().min(1).max(4096)).min(1).max(200) })).min(1).max(WORKTREE_LIMITS.targets) }),
+  remove: z.object({ workspaceId: Id, sessionId: Id, terminals: Terminals }),
   stopProcess: z.object({
     workspaceId: Id,
     path: Path,

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createHost, defaultAdapterEntry } from './app.ts';
 import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
+import { FileProbe } from './system-probe.ts';
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
 
 const parent = process.parentPort;
@@ -30,6 +31,8 @@ const host = createHost({
   // AP-07: end-to-end runs (the fake agent) must not reach the user's real GitHub account.
   reviewRequests: !process.env.ADE_FAKE_AGENT_ENTRY,
   ...(fakeGh ? { github: { gh: process.execPath, run: fakeGhRun } } : {}),
+  // CN-11: end-to-end runs describe processes and ports in a file (only with the fake agent, as the fake `gh`).
+  ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_PROBE ? { systemProbe: new FileProbe(process.env.ADE_FAKE_PROBE) } : {}),
 });
 
 type Publish = ReturnType<typeof createPublisher<typeof hostTopics>>;
@@ -64,6 +67,7 @@ host.bus.on('plans.changed', (e) => broadcast('plans.changed', e));
 host.bus.on('pullRequests.changed', (e) => broadcast('pullRequests.changed', e));
 host.bus.on('quota.changed', (e) => broadcast('quota.changed', e));
 host.bus.on('baseline.changed', (e) => broadcast('baseline.changed', e));
+host.bus.on('worktrees.changed', (e) => broadcast('worktrees.changed', e));
 host.bus.on('notify', (e) => {
   broadcast('notify', e);
   parent.postMessage({ type: 'notify', ...e });
