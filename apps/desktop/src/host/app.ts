@@ -77,6 +77,7 @@ import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
+import { recentStream } from './observe-stream.ts';
 
 export interface HostConfig {
   userData: string;
@@ -721,6 +722,7 @@ export function createHost(config: HostConfig) {
       events: repos.events.list(sessionId),
       queued: sessions.queued(sessionId),
     }),
+    'observe.recent': ({ workspaceId }) => recentStream(repos.events, workspaceId),
     'sessions.deleteEnded': async ({ workspaceId, sessionIds }) => {
       const workspace = repos.workspaces.get(workspaceId);
       if (!workspace) throw new RpcError('not_found', 'Unknown workspace');

@@ -614,4 +614,35 @@ To be filled by the WA-15 branch.
 
 ## 21. Activity stream (WA-16)
 
-To be filled by the WA-16 branch.
+One merged list of what every agent of a workspace did, built from the same ACP-derived events as the timeline,
+with no model call and no agent-specific code.
+
+- **Contract** (`packages/contracts/src/observe.ts`): `StreamEntry` (`sessionId`, `seq`, `at`, `kind`, `text` up to
+  300 characters, `path`, `failed`, `needsYou`, `itemKey`), `StreamKind` and `STREAM_LIMITS` (backfill 400, 200 per
+  session, 2,000 kept, 24 sessions, 1,500 events per session).
+- **Fold** (`packages/session-core/src/stream.ts`, pure): `streamStep(fold, event)` mutates a small per-session fold
+  (open tool calls with title, kind, path and sub-agent words; command text by terminal id; requests and their
+  options; turn numbers; last plan counts; loops already said) and returns zero, one or two lines. Events with
+  `parentToolCallId` and transient events give none. Non-execute tool calls give their line when they complete or
+  fail; an execute call says "Started {title}" at once, and a command (`terminal/create`) started while it is open
+  joins it, so the command's exit line ends it. `collapse(entries)` groups reads, searches and edits of one session
+  within 10 s into one row at the first line's place (other sessions' lines in between do not break a group);
+  `matches(entry, filter)` applies the chip, sessions, text and the reads switch; `compareEntries` orders by `at`,
+  session id, then `seq`. `itemKey` uses the formats of `applyEvent` (`tool:`, `cmd:`, `perm:`, `turn:`, `user:`,
+  `agent-message:`, `notice:`, `loop:`, `stale:`, `fence:`, `context-warned:`, `compacted:`, `quota:`), guarded by a
+  test that every key exists in `projectSession(events).items`.
+- **Backfill** (`host/observe-stream.ts`, RPC `observe.recent { workspaceId } -> { entries }`, zod-validated):
+  `events.latestSessions(workspaceId, 24)` picks the sessions by the time of their newest event (one subquery per
+  session on the `(session_id, seq)` key), `events.tail(sessionId, 1500)` reads each one's newest events, each is
+  folded from an empty fold, the newest 200 lines per session are kept, merged and the newest 400 returned. Measured
+  at about 85 ms for 24 sessions of 5,000 events once warm (150 to 170 ms on the first call), mostly reading.
+- **Renderer** (`lib/stream.ts`, its own zustand store, not `lib/store.ts`): `App.tsx` adds
+  `host.on('session.event', streamIntake)`; transient events return after one set lookup; lines go to a buffer
+  committed every 250 ms in one `set`, sorted only when one is out of order, capped at 2,000. `loadStream` (on each
+  opening of the column and on a workspace switch, which also clears) replaces what is held with the backfill plus
+  live lines newer than each session's newest backfilled `seq`; later live lines at or below it are dropped as
+  duplicates; sessions the backfill does not name drop out. The live fold runs from app start and is never reset
+  (it is keyed by session). The column filters to the open workspace's sessions, then by the filter, then
+  collapses, in `useMemo`; while paused it keeps the lines it held. Choosing a line selects the session, loads it,
+  switches to Sessions and sets `timelineFocus` to the line's `itemKey` (none: the session opens at its end). Each
+  line shows the session's PL-11 mark (`SessionMarkOf`) and name.

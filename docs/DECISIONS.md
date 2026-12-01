@@ -904,7 +904,50 @@ To be filled by the WA-15 branch.
 
 ### Activity stream (WA-16)
 
-To be filled by the WA-16 branch.
+- **Backfill returns lines only, no fold state** (the spec's simpler alternative). Each session's fold starts empty
+  in the host, and the renderer's live fold runs from app start. A tool call opened before the events read (or
+  before ADE started) and finished after says its update's title, "Edited {file}" when the update carries a diff, or
+  nothing.
+- **Execute tool calls are commands.** Agents run most commands through their own shell tool (an `execute` tool
+  call), not ACP terminals, so `Started {title}` comes from the call and its end reads `{title} finished` or
+  `{title} failed` (Commands; failed also Failures). ACP's tool call has no exit code, so none is guessed from the
+  text. When the agent runs the command through ADE (`terminal/create`) while the call is open, the command joins
+  the call: one start line, and `{command} exited {code}` ends it. The spec's e2e expected "pnpm test exited 1"
+  from the fake agent's `cmd`, which is an execute call without a terminal; the e2e expects "pnpm test failed".
+- **Wording beyond the table.** Approvals say the outcome and who: "Allowed by you: Run npm test", "Rejected by
+  you: …", "Allowed by a workspace rule: …", "Allowed by the autonomous profile: …" (`deciderLabel`), "Answered by …"
+  when the option kind is unknown, and "Closed without an answer: …" for a cancelled request. A turn that ends on
+  `refusal` reads "stopped: the agent refused to continue" (a failure); other stop reasons "ended: max tokens".
+  Origins without a table row: "You (review comment)", "You (note with a rejection)", "You (loop redirect)",
+  "You (about the fence)", "Fresh start brief". A loop gives one line, on its first finding whatever its level;
+  later findings update the same card.
+- **Collapse keeps place.** A group sits where its first line was and grows there, so rows never jump while the
+  list is paused; lines of other sessions in between do not break it, or eight busy agents would never collapse.
+  Edits of one file read "Edited a.ts 3 times".
+- **Pause state lives in the stream store** (`paused`, `pausedAfter`); the unseen count is derived from lines with
+  a newer id that pass the filter.
+- **Session names.** Lines show the PL-11 mark and name (`SessionMarkOf`, `sessionNameNow`), as everywhere else.
+- **Not built (open question).** The column does not overlay the view below 1,200 px, has no close button of its
+  own, and does not close itself when Peek is docked under 1,400 px: all three need `ObserveScreen.tsx`, which owns
+  the column and its open state and was outside this branch. The Stream button closes it.
+- **The feed and the stream phrase events twice.** `Activity.feed` (Observe's per-session feed) keeps its wording;
+  it should later be rebuilt on `streamStep` so the two cannot drift.
+- ~~**Timeline item keys (VERIFY 3).**~~ Read from `projection.ts`: `user:{seq}`, `agent-message:{messageId}`,
+  `tool:{toolCallId}`, `cmd:{terminalId}`, `perm:{requestId}`, `turn:{turnId}`, `notice:{seq}`, `loop:{seq of the
+  loop's first finding}`, `stale:{turnId, or seq when none}`, `fence:{turnId}`, `context-warned:{seq}`,
+  `compacted:{seq}`, `quota:{seq}`. An error notice a usage-limit card replaces loses its item, so its line opens
+  the session at its end. `stream.ts` builds the same strings (projection.ts was left alone so WA-14's key builders
+  do not conflict; they can replace them later) and `stream.test.ts` checks every key against `projectSession`.
+- ~~**`observe.recent` and deleted history (VERIFY 13).**~~ `SessionRepo.deleteEnded` deletes the sessions' rows
+  from `events` (and `turns`, `permission_requests`, `queued_messages`, `review_marks`), so the backfill needs no
+  filter; `observe-stream.test.ts` checks it. Live lines of removed sessions are hidden at once, as the column shows
+  only sessions in the store.
+- ~~**Badge tones `danger` and `ok` (VERIFY 10).**~~ `danger` is white on a dark grey tint with a light grey line,
+  `ok` is soft violet on the violet tint (`packages/ui/src/tokens.css`): both inside the palette. The stream uses
+  neither; it writes the state in words.
+- **Performance.** Transient events cost the stream one set lookup; lines are committed at most every 250 ms; the
+  list renders about 30 rows. Backfill bench (`ADE_BENCH=1`, 24 sessions of 5,000 events): about 85 ms warm, 150 to
+  170 ms on the first call, mostly reading rows (Windows 11).
 
 - **Session marks across workspaces (PL-11).** Collisions are avoided among one workspace's live sessions only; two
   windows on two workspaces could show the same mark. Default: per workspace, as the request says.
