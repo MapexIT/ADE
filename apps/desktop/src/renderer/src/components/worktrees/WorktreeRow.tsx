@@ -23,9 +23,9 @@ export function VerdictText({ verdict, checkout }: { verdict: LossVerdict; check
   if (checkout) return <span className="text-ink-muted">Never removed</span>;
   const Icon = verdict.kind === 'nothing' ? CircleCheck : verdict.kind === 'elsewhere' ? Cloud : verdict.kind === 'only-here' ? Archive : CircleDashed;
   return (
-    <span className={cx('inline-flex items-center gap-1.5', verdict.kind === 'only-here' ? 'font-semibold text-ink' : 'text-ink-muted')}>
+    <span className={cx('inline-flex items-start gap-1.5', verdict.kind === 'only-here' ? 'font-semibold text-ink' : 'text-ink-muted')}>
       <Icon className="size-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 truncate">{lossVerdictText(verdict)}</span>
+      <span className="min-w-0 break-words">{lossVerdictText(verdict)}</span>
     </span>
   );
 }
@@ -78,7 +78,7 @@ export function WorktreeTableRow({
       onClick={() => actions.select(row)}
       data-worktree={row.path}
     >
-      <td className="w-10 py-2 pl-4">
+      <td className="py-2 pl-4">
         {checkout ? null : (
           <input
             type="checkbox"
@@ -107,12 +107,26 @@ export function WorktreeTableRow({
               {row.title}
             </span>
           </span>
-          <span className="w-full truncate text-[12px] text-ink-muted">
-            {[row.agentId ? AGENT_LABELS[row.agentId] : null, row.branch, stateText(row, now), row.needsSetup ? 'Setup runs before the next prompt' : null].filter(Boolean).join(' · ')}
+          <span className="w-full break-words text-[12px] text-ink-muted">
+            {checkout ? 'Read-only here' : [row.agentId ? AGENT_LABELS[row.agentId] : null, row.branch, stateText(row, now), idle, row.needsSetup ? 'Setup runs before the next prompt' : null].filter(Boolean).join(' · ')}
           </span>
         </button>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
+        <span className={cx(row.processes.length ? 'text-ink' : 'text-ink-muted')}>{processesText(row, processesAvailable)}</span>
+        {row.ports.length ? (
+          <span className="flex flex-wrap gap-1">
+            {row.ports.map((p) => (
+              <span key={p} className="rounded-[var(--radius-small)] border border-line px-1.5 font-mono text-[11px]" aria-label={`Port ${p}`}>
+                {p}
+              </span>
+            ))}
+          </span>
+        ) : !portsAvailable ? (
+          <span className="text-ink-muted">Ports not available</span>
+        ) : null}
+        </span>
       </th>
-      <td className="w-48 py-2 pr-3">
+      <td className="py-2 pr-3">
         <span className="flex flex-col gap-1">
           <span className="flex items-center gap-1.5 text-[12px]">
             {state === 'Measuring' ? <Spinner className="text-accent" /> : null}
@@ -122,37 +136,24 @@ export function WorktreeTableRow({
           {size ? <span className="text-[11px] text-ink-muted">{state}</span> : null}
         </span>
       </td>
-      <td className="w-36 py-2 pr-3 text-[12px]">
-        <span className={cx(row.processes.length ? 'text-ink' : 'text-ink-muted')}>{processesText(row, processesAvailable)}</span>
-        {row.ports.length ? (
-          <span className="mt-1 flex flex-wrap gap-1">
-            {row.ports.map((p) => (
-              <span key={p} className="rounded-[var(--radius-small)] border border-line px-1.5 font-mono text-[11px]" aria-label={`Port ${p}`}>
-                {p}
-              </span>
-            ))}
-          </span>
-        ) : !portsAvailable ? (
-          <span className="mt-1 block text-ink-muted">Ports not available</span>
-        ) : null}
-      </td>
-      <td className="w-52 py-2 pr-3 text-[12px]">
+      <td className="py-2 pr-3 text-[12px]">
         <VerdictText verdict={row.verdict} checkout={checkout} />
       </td>
-      <td className="w-24 py-2 pr-3 text-[12px] text-ink-muted">{idle ?? (checkout ? '' : 'In use')}</td>
-      <td className="py-2 pr-4">
+      <td className="py-2 pr-3">
         {checkout ? null : (
-          <span className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-            <Tooltip label="Slim" description={row.canSlim ? 'Delete the ignored folders; keep your work, the branch and the session' : (row.slimReason ?? undefined)}>
+          <span className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+            <Tooltip label="Slim" description={row.canSlim ? 'Delete the ignored folders; keep your work, the branch and the session' : `Not now: ${row.slimReason ?? ''}`}>
               <span>
-                <Button size="dense" variant="ghost" icon={<Scissors className="size-4" aria-hidden="true" />} disabled={!row.canSlim} onClick={() => actions.slim(row)} aria-label={`Slim ${row.title}`}>
-                  Slim
+                <Button size="dense" variant="ghost" className="w-9 px-0" disabled={!row.canSlim} onClick={() => actions.slim(row)} aria-label={`Slim ${row.title}`}>
+                  <Scissors className="size-4" aria-hidden="true" />
                 </Button>
               </span>
             </Tooltip>
-            <Button size="dense" variant="ghost" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => actions.remove(row)} aria-label={`Remove ${row.title}`}>
-              Remove
-            </Button>
+            <Tooltip label="Remove" description="Remove the worktree; you see what would be lost first">
+              <Button size="dense" variant="ghost" className="w-9 px-0" onClick={() => actions.remove(row)} aria-label={`Remove ${row.title}`}>
+                <Trash2 className="size-4" aria-hidden="true" />
+              </Button>
+            </Tooltip>
             <Menu.Root>
               <Menu.Trigger asChild>
                 <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`More for ${row.title}`}>

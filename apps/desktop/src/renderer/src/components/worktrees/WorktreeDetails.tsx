@@ -89,6 +89,7 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
       </Section>
 
       <Section title="Folders">
+        {!checkout && !row.canSlim && row.slimReason ? <p className="m-0 text-[12px] text-ink-muted">Slim is not available now: {row.slimReason}</p> : null}
         {!row.size ? (
           <p className="m-0 text-ink-muted">Not measured. Measure the worktree to see which folders can be rebuilt.</p>
         ) : row.size.unavailable ? (

@@ -62,7 +62,12 @@ export function WorktreesScreen() {
   const picked = tickedRows(view?.rows ?? [], ticked);
   const largest = Math.max(0, ...(view?.rows ?? []).map((r) => (r.size && !r.size.unavailable ? r.size.total : 0)));
 
-  if (!workspaceId) return <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to see its worktrees." />;
+  if (!workspaceId)
+    return (
+      <main aria-label="Worktrees" className="h-full bg-bg">
+        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to see its worktrees." />
+      </main>
+    );
 
   const measure = (paths: string[]) => void attempt(() => host.call('worktrees.measure', { workspaceId, paths }));
   const actions: RowActions = {
@@ -87,7 +92,7 @@ export function WorktreesScreen() {
   const risky = !!removing && (removing.verdict.kind === 'only-here' || removing.verdict.kind === 'unavailable');
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <main aria-label="Worktrees" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Worktrees"
         icon={<HardDrive className="size-5" />}
@@ -166,8 +171,8 @@ export function WorktreesScreen() {
           <SplitPane
             className="min-h-0 flex-1"
             storageKey="ade.worktrees.split"
-            defaultShare={0.4}
-            minStart={520}
+            defaultShare={0.38}
+            minStart={460}
             minEnd={300}
             label="Resize worktree details"
             start={
@@ -177,8 +182,15 @@ export function WorktreesScreen() {
                     <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No worktrees yet" body="No worktrees yet. Each session gets one when it starts." />
                   </div>
                 ) : null}
-                <table className="w-full border-collapse text-[13px]">
+                <table className="w-full table-fixed border-collapse text-[13px]">
                   <caption className="sr-only">Worktrees of this workspace</caption>
+                  <colgroup>
+                    <col className="w-11" />
+                    <col />
+                    <col className="w-32" />
+                    <col className="w-40" />
+                    <col className="w-28" />
+                  </colgroup>
                   <thead>
                     <tr className="border-b border-line text-left text-[12px] text-ink-muted">
                       <th scope="col" className="w-10 py-2 pl-4 font-normal">
@@ -186,10 +198,8 @@ export function WorktreesScreen() {
                       </th>
                       <th scope="col" className="py-2 pr-3 font-normal">Worktree</th>
                       <th scope="col" className="py-2 pr-3 font-normal">Size</th>
-                      <th scope="col" className="py-2 pr-3 font-normal">Runs</th>
                       <th scope="col" className="py-2 pr-3 font-normal">If removed</th>
-                      <th scope="col" className="py-2 pr-3 font-normal">Idle</th>
-                      <th scope="col" className="py-2 pr-4 font-normal">
+                      <th scope="col" className="py-2 pr-3 font-normal">
                         <span className="sr-only">Actions</span>
                       </th>
                     </tr>
@@ -263,6 +273,6 @@ export function WorktreesScreen() {
             : 'The worktree and the branch are deleted. The session and its history stay in the Sessions list, and the final patch is kept for 30 days in the app data folder.'}
         </p>
       </ArmedConfirm>
-    </div>
+    </main>
   );
 }
