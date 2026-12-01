@@ -81,9 +81,16 @@ describe('ChunkCoalescer', () => {
     c.push('message', 'm', 'a');
     c.push('thought', 't', 'more');
     c.push('message', 'm', 'b');
-    expect(c.flushExcept('m')).toEqual([{ kind: 'thought', messageId: 't', text: 'think more', parentToolCallId: null }]);
-    expect(c.flush()).toEqual([{ kind: 'message', messageId: 'm', text: 'ab', parentToolCallId: null }]);
+    expect(c.flushExcept('m')).toEqual([{ kind: 'thought', messageId: 't', text: 'think more', parentToolCallId: null, startedAt: null }]);
+    expect(c.flush()).toEqual([{ kind: 'message', messageId: 'm', text: 'ab', parentToolCallId: null, startedAt: null }]);
     expect(c.size).toBe(0);
+  });
+
+  it('keeps when the first chunk of each message arrived (WA-14)', () => {
+    const c = new ChunkCoalescer();
+    c.push('message', 'm', 'a', null, '2026-12-01T10:00:01.000Z');
+    c.push('message', 'm', 'b', null, '2026-12-01T10:00:02.000Z');
+    expect(c.flush()[0]!.startedAt).toBe('2026-12-01T10:00:01.000Z');
   });
 });
 

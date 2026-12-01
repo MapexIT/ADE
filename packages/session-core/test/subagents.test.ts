@@ -160,9 +160,9 @@ describe('WA-12 coalescing per stream', () => {
     c.push('message', 'main', 'Main ');
     c.push('message', 'subA', 'From A', 'A');
     c.push('message', 'subB', 'From B', 'B');
-    expect(c.flushStream('A')).toEqual([{ kind: 'message', messageId: 'subA', text: 'From A', parentToolCallId: 'A' }]);
+    expect(c.flushStream('A')).toEqual([{ kind: 'message', messageId: 'subA', text: 'From A', parentToolCallId: 'A', startedAt: null }]);
     c.push('message', 'main', 'text');
-    expect(c.flushStream(null)).toEqual([{ kind: 'message', messageId: 'main', text: 'Main text', parentToolCallId: null }]);
+    expect(c.flushStream(null)).toEqual([{ kind: 'message', messageId: 'main', text: 'Main text', parentToolCallId: null, startedAt: null }]);
     expect(c.flush().map((m) => m.messageId)).toEqual(['subB']);
     expect(c.size).toBe(0);
   });

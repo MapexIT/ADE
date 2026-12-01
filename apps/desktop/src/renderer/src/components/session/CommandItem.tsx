@@ -5,13 +5,12 @@ import { useEffect, useRef, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { attempt } from '../../lib/store.ts';
 import { Modal } from '../Modal.tsx';
+import { plainOutput } from '../../lib/format.ts';
 
 type Command = Extract<TimelineItem, { kind: 'command' }>;
 
-/** Removes terminal colour and cursor sequences so output reads as plain text in the card. */
-// eslint-disable-next-line no-control-regex
-const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]/g;
-export const plainOutput = (s: string) => s.replace(ANSI, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+// Moved to lib/format.ts (WA-14's tail reads it too); re-exported for existing imports.
+export { plainOutput };
 
 export function commandStatus(c: Pick<Command, 'running' | 'killed' | 'exitCode' | 'signal'>): { label: string; tone: 'accent' | 'ok' | 'danger' | 'neutral' } {
   if (c.running) return { label: 'Running', tone: 'accent' };

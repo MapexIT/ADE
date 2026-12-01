@@ -4,6 +4,8 @@ export interface CoalescedMessage {
   text: string;
   /** WA-12: the sub-agent that wrote it; null for the main agent. */
   parentToolCallId: string | null;
+  /** WA-14: when its first chunk arrived (the `at` given to `push`); null when none was given. */
+  startedAt: string | null;
 }
 
 /**
@@ -11,14 +13,17 @@ export interface CoalescedMessage {
  * (docs/ARCHITECTURE.md: "raw chunks are coalesced into the completed message before storage").
  */
 export class ChunkCoalescer {
-  private readonly buffers = new Map<string, { kind: 'message' | 'thought'; text: string; parentToolCallId: string | null }>();
+  private readonly buffers = new Map<string, { kind: 'message' | 'thought'; text: string; parentToolCallId: string | null; startedAt: string | null }>();
   private order: string[] = [];
 
-  push(kind: 'message' | 'thought', messageId: string, text: string, parentToolCallId: string | null = null): void {
+  /** `at` (WA-14) is when this chunk arrived; the first one per message is kept as its start. */
+  push(kind: 'message' | 'thought', messageId: string, text: string, parentToolCallId: string | null = null, at?: string): void {
     const existing = this.buffers.get(messageId);
-    if (existing) existing.text += text;
-    else {
-      this.buffers.set(messageId, { kind, text, parentToolCallId });
+    if (existing) {
+      existing.text += text;
+      existing.startedAt ??= at ?? null;
+    } else {
+      this.buffers.set(messageId, { kind, text, parentToolCallId, startedAt: at ?? null });
       this.order.push(messageId);
     }
   }

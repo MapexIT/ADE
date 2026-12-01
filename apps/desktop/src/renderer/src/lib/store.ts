@@ -1,5 +1,5 @@
-import type { AgentId, AgentStatus, NeedsYouItem, PromptBlock, RuleAdvice, RuleSuggestion, Session, SessionEvent, Turn, WorkItem, Workspace } from '@ade/contracts';
-import { activityFrom, applyActivityAll, applyEvent, emptyActivity, projectSession, type Activity, type SessionView } from '@ade/session-core';
+import type { AgentId, AgentStatus, NeedsYouItem, PromptBlock, RuleAdvice, RuleSuggestion, Session, SessionEvent, SessionUsage, Turn, WorkItem, Workspace } from '@ade/contracts';
+import { activityFrom, applyActivityAll, applyEvent, applyStepAll, emptyActivity, emptySteps, projectSession, stepsFrom, type Activity, type SessionView, type StepFold } from '@ade/session-core';
 import { create } from 'zustand';
 import { host } from './bridge.ts';
 import { extractShellCommands } from './terminal-intel.ts';
@@ -74,6 +74,10 @@ interface State {
   views: Record<string, SessionView>;
   /** WA-07: live activity per session, derived from the same events as `views`. */
   activity: Record<string, Activity>;
+  /** WA-14: every step of every turn per session, derived from the same events as `views`. */
+  steps: Record<string, StepFold>;
+  /** WA-14: the agent's latest usage report per session, live during a turn (`session.usage`). */
+  liveUsage: Record<string, SessionUsage>;
   turns: Record<string, Turn[]>;
   queued: Record<string, { id: string; content: PromptBlock[] }[]>;
   inbox: NeedsYouItem[];
@@ -153,6 +157,8 @@ interface Actions {
   selectSession(id: string | null): void;
   loadSession(id: string): Promise<void>;
   onEvent(e: SessionEvent): void;
+  /** WA-14: a live usage report. */
+  onUsage(u: SessionUsage): void;
   upsertSession(s: Session): void;
   /** HI-13: drops deleted sessions from the list and their views. */
   removeSessions(ids: string[]): void;
@@ -271,14 +277,16 @@ export function flushEvents(): void {
     useStore.setState((s) => {
       const views = { ...s.views };
       const activity = { ...s.activity };
+      const steps = { ...s.steps };
       for (const [id, events] of bySession) {
         // A session dropped since (workspace switch, deleted history) is not brought back by a late event.
         const view = s.views[id];
         if (!view) continue;
         views[id] = events.reduce(applyEvent, view);
         activity[id] = applyActivityAll(s.activity[id] ?? emptyActivity(), events);
+        steps[id] = applyStepAll(s.steps[id] ?? emptySteps(), events);
       }
-      return { views, activity };
+      return { views, activity, steps };
     });
   }
   for (const { e } of batch) afterEvent(e);
@@ -294,6 +302,8 @@ export const useStore = create<State & Actions>((set, get) => ({
   sessions: {},
   views: {},
   activity: {},
+  steps: {},
+  liveUsage: {},
   turns: {},
   queued: {},
   inbox: [],
@@ -361,7 +371,7 @@ export const useStore = create<State & Actions>((set, get) => ({
   async selectWorkspace(id) {
     const list = await host.call('sessions.list', { workspaceId: id });
     void host.call('settings.set', { key: 'lastWorkspaceId', value: id });
-    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: list[0]?.id ?? null, views: {}, activity: {}, turns: {}, queued: {} });
+    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: list[0]?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {} });
     get().refreshRuleAdvice(id);
     get().refreshLessonAdvice(id);
     const first = list[0];
@@ -392,6 +402,7 @@ export const useStore = create<State & Actions>((set, get) => ({
           sessions: { ...s.sessions, [id]: detail.session },
           views: { ...s.views, [id]: later.reduce(applyEvent, projectSession(detail.events)) },
           activity: { ...s.activity, [id]: applyActivityAll(activityFrom(detail.events), later) },
+          steps: { ...s.steps, [id]: applyStepAll(stepsFrom(detail.events), later) },
           turns: { ...s.turns, [id]: detail.turns },
           queued: { ...s.queued, [id]: detail.queued },
         }));
@@ -424,6 +435,11 @@ export const useStore = create<State & Actions>((set, get) => ({
     scheduleFlush();
   },
 
+  onUsage(u) {
+    if (!get().sessions[u.sessionId]) return;
+    set((s) => ({ liveUsage: { ...s.liveUsage, [u.sessionId]: u } }));
+  },
+
   upsertSession(session) {
     if (session.workspaceId !== get().workspaceId) return;
     set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
@@ -436,6 +452,7 @@ export const useStore = create<State & Actions>((set, get) => ({
     set((s) => ({
       sessions: Object.fromEntries(Object.entries(s.sessions).filter(([id]) => !gone.has(id))),
       views: Object.fromEntries(Object.entries(s.views).filter(([id]) => !gone.has(id))),
+      steps: Object.fromEntries(Object.entries(s.steps).filter(([id]) => !gone.has(id))),
       selectedSessionId: s.selectedSessionId && gone.has(s.selectedSessionId) ? null : s.selectedSessionId,
     }));
   },

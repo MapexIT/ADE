@@ -200,8 +200,9 @@ export const SessionEvent = z.discriminatedUnion('type', [
   }),
   z.object({ ...base, ...parent, type: z.literal('agent.message.chunk'), messageId: z.string(), text: z.string() }),
   z.object({ ...base, ...parent, type: z.literal('agent.thought.chunk'), messageId: z.string(), text: z.string() }),
-  z.object({ ...base, ...parent, type: z.literal('agent.message'), messageId: z.string(), text: z.string() }),
-  z.object({ ...base, ...parent, type: z.literal('agent.thought'), messageId: z.string(), text: z.string() }),
+  /** WA-14: `startedAt` is when the first chunk arrived (its end is `ts`); older events have none. */
+  z.object({ ...base, ...parent, type: z.literal('agent.message'), messageId: z.string(), text: z.string(), startedAt: z.string().optional() }),
+  z.object({ ...base, ...parent, type: z.literal('agent.thought'), messageId: z.string(), text: z.string(), startedAt: z.string().optional() }),
   z.object({
     ...base,
     ...parent,
@@ -484,6 +485,19 @@ export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omi
 
 /** An event before the store has assigned `seq` and `ts`. */
 export type NewSessionEvent = DistributiveOmit<SessionEvent, 'seq' | 'ts'>;
+
+/**
+ * WA-14: the agent's latest usage report, as it arrives during a turn (at most once a second per session). Context
+ * `used` and `size` are null when the agent sent no window size; `costUsd` is null when it sent no cost in USD.
+ */
+export const SessionUsage = z.object({
+  sessionId: z.string(),
+  used: z.number().nonnegative().nullable(),
+  size: z.number().positive().nullable(),
+  costUsd: z.number().nonnegative().nullable(),
+  at: z.string(),
+});
+export type SessionUsage = z.infer<typeof SessionUsage>;
 
 /** Events that are streamed live but not persisted (they are coalesced into a message event). */
 export const TRANSIENT_EVENTS: ReadonlySet<SessionEventType> = new Set(['agent.message.chunk', 'agent.thought.chunk', 'command.output']);
