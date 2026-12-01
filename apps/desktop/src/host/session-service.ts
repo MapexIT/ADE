@@ -565,7 +565,10 @@ export class SessionService {
     agent.onEvent((e) => this.onAgentEvent(sessionId, live, e));
     // WA-13: usage reports go to the context watch as they arrive; the last one is also stored with the turn end.
     agent.onUsage?.((u) => {
-      if (this.live.get(sessionId) !== live || u.contextUsed === null || u.contextSize === null) return;
+      if (this.live.get(sessionId) !== live) return;
+      // ST-08: every report, also without a window size, for the usage panel (cost, limit windows).
+      this.bus.emit('usage.report', { sessionId, turnId: live.turn?.id ?? null, costUsd: u.costUsd, limit: u.limit ?? null });
+      if (u.contextUsed === null || u.contextSize === null) return;
       this.bus.emit('context.usage', { sessionId, turnId: live.turn?.id ?? null, used: u.contextUsed, size: u.contextSize });
     });
     agent.onPermissionRequest((info, signal) => this.onPermissionRequest(sessionId, live, info, signal));
@@ -761,7 +764,7 @@ export class SessionService {
       this.inBackground(this.afterTurn(sessionId));
     }
     if (endCommit) this.append(sessionId, { type: 'checkpoint.created', turnId: turn.id, ref: endCommit, at: 'end' }, turn.id);
-    this.append(sessionId, { type: 'turn.ended', turnId: turn.id, stopReason, usage: live.agent.usage }, turn.id);
+    this.append(sessionId, { type: 'turn.ended', turnId: turn.id, stopReason, usage: live.agent.usage, tokens: live.agent.turnTokens ?? null }, turn.id);
     live.turn = null;
     const state = this.repos.sessions.require(sessionId).state;
     if (state === 'waiting-on-user') this.fire(sessionId, 'user-answered');

@@ -68,6 +68,7 @@ import { outputReadable, readTaskOutput } from './claude-background.ts';
 import { BackgroundWatcher } from './background-watch.ts';
 import { ContextWatch } from './context-watch.ts';
 import { ContextSettings, QuotaSettings, type AgentId } from '@ade/contracts';
+import { UsageService } from './usage.ts';
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
 import { deriveBackground } from '@ade/session-core';
 import { PlanService } from './plans.ts';
@@ -564,6 +565,16 @@ export function createHost(config: HostConfig) {
     ...(config.quotaClock ? { clock: config.quotaClock } : {}),
   });
   sessions.inboxSources.push(() => quota.inbox());
+  // ST-08: usage per CLI from stored events and live reports, pushed at most twice a second.
+  const usage = new UsageService({
+    bus,
+    db,
+    record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
+    session: (sessionId) => repos.sessions.get(sessionId),
+    liveSessions: () => repos.sessions.inStates(['starting', 'working', 'waiting-on-user', 'ready']).filter((s) => sessions.isLive(s.id)),
+    agents: async () => (await agents.status(false)).filter((a) => a.health !== 'not-installed').map((a) => a.id),
+    limits: () => quota.agents(),
+  });
 
   const sharing = new SharingService({
     settings: repos.settings,
@@ -1308,6 +1319,7 @@ export function createHost(config: HostConfig) {
     'context.nearlyFull': ({ workspaceId }) => context.nearlyFull(workspaceId),
     'quota.get': ({ sessionId }) => quota.get(sessionId),
     'quota.agents': () => quota.agents(),
+    'usage.get': () => usage.get(),
     'quota.armed': () => quota.armed(),
     'quota.arm': ({ sessionId, at, message, retries }) => {
       quota.arm(sessionId, at, message, retries);
@@ -1429,6 +1441,7 @@ export function createHost(config: HostConfig) {
       loops.dispose();
       context.dispose();
       quota.dispose();
+      usage.dispose();
       lessons.dispose();
       receipts.dispose();
       fences.dispose();
