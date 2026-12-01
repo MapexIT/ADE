@@ -14,6 +14,8 @@ import { shortcut } from '../lib/shortcuts.ts';
 import { peekTarget } from '../lib/peek.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
+import { SessionLabel } from './SessionMark.tsx';
+import { useSessionIdentities } from '../lib/session-identity.ts';
 import { useTerminals } from '../lib/terminals.ts';
 import { useNearlyFull } from '../lib/context.ts';
 import { useArmedResumes, useNow } from '../lib/quota.ts';
@@ -45,6 +47,7 @@ export function SessionsList() {
   const now = useNow();
   // PL-07: sessions that moved since the user last had them on screen.
   const news = useNewsIds();
+  const names = useSessionIdentities();
   /** HI-13: deletes ended sessions (one, or every ended one) with their stored history. */
   const deleteEnded = async (sessionIds?: string[]) => {
     if (!workspaceId) return;
@@ -206,17 +209,18 @@ export function SessionsList() {
                           : 'bg-accent-tint/45 hover:border-accent/70 hover:bg-accent-tint',
                       )}
                     >
-                      <span className={cx('font-semibold', isSel && 'pr-6')}>
+                      <span className={cx('flex min-w-0 items-center font-semibold', isSel && 'pr-6')}>
                         {news.has(s.id) ? <NewsDot /> : null}
-                        {s.title}
+                        {/* PL-11: mark, then name; agent and branch below. */}
+                        <SessionLabel session={s} />
                       </span>
                       {isSel ? (
                         // Points at the Session panel, which shows this session.
                         <ChevronRight className={cx('absolute right-2 size-5', g.id === 'done' ? 'bottom-3' : 'top-1/2 -translate-y-1/2', d.attention ? 'text-attention' : 'text-accent-soft')} aria-hidden="true" />
                       ) : null}
-                      <span className="text-ink-muted">
+                      <span className="truncate text-ink-muted">
                         {agentLabel(s.agentId)}
-                        {s.workItemRef ? ` · ${s.workItemRef}` : ''}
+                        {s.branch && !s.inPlace ? ` · ${s.branch}` : ''}
                       </span>
                       <span className={d.attention ? 'text-attention' : 'text-ink-muted'}>{d.text}</span>
                       {overlapOf(s.id) ? (
@@ -227,7 +231,7 @@ export function SessionsList() {
                     </button>
                     {g.id === 'done' ? (
                       <div className="absolute right-2 top-2">
-                        <DeleteEntryButton label={`Delete session ${s.title}`} onDelete={() => void deleteEnded([s.id])} />
+                        <DeleteEntryButton label={`Delete session ${names.get(s.id)?.name ?? s.title}`} onDelete={() => void deleteEnded([s.id])} />
                       </div>
                     ) : null}
                   </motion.li>
