@@ -32,6 +32,7 @@ import { PrBoard, PrBringInResult, PrChanged, PrChecksPreview, PrCommentsPreview
 import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 import { TurnCard, TurnSearchChanged, TurnSearchInputs, TurnSearchSettings, TurnSearchView } from './turn-search.ts';
+import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1160,6 +1161,11 @@ export const hostApi = defineApi({
   'turnSearch.prompt': method(TurnSearchInputs.prompt, z.object({ text: z.string() })),
   'turnSearch.settings.get': method(TurnSearchInputs.settingsGet, TurnSearchSettings),
   'turnSearch.settings.set': method(TurnSearchInputs.settingsSet, TurnSearchSettings),
+  /** PL-10: files the agent read that changed elsewhere, the difference, Seen and the drafted message (never sent). */
+  'staleReads.get': method(StaleReadsInputs.get, StaleReadsView),
+  'staleReads.diff': method(StaleReadsInputs.diff, StaleDiff),
+  'staleReads.seen': method(StaleReadsInputs.seen, StaleReadsView),
+  'staleReads.prompt': method(StaleReadsInputs.prompt, StalePrompt),
 });
 export type HostApi = typeof hostApi;
 
@@ -1181,6 +1187,7 @@ export const hostTopics = defineTopics({
   'quota.changed': QuotaChanged,
   'baseline.changed': BaselineChanged,
   'turnSearch.changed': TurnSearchChanged,
+  'staleReads.changed': StaleReadsChanged,
 });
 export type HostTopics = typeof hostTopics;
 

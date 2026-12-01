@@ -101,7 +101,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 
 | # | Screen | Purpose |
 | --- | --- | --- |
-| 1 | Main workspace | Sessions list, peek panel (PL-09), timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, compaction card and Fresh start dialog (WA-13), usage limit card, resume chip and Continue with another agent dialog (SR-11), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
+| 1 | Main workspace | Sessions list, peek panel (PL-09), timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, stale-reads chip, popover and card (PL-10), compaction card and Fresh start dialog (WA-13), usage limit card, resume chip and Continue with another agent dialog (SR-11), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
 | 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line and Find the turn under each failed check (RV-20, RV-21), landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
@@ -248,6 +248,23 @@ Default to three visible regions at most. Everything else opens on demand and re
   words. The one action is the primary (violet) button; Open session, Open in Review and Open on GitHub are ghost
   buttons. Rows' title buttons take arrow keys, Home and End (standard navigation); Enter opens the session in Review.
   No single-letter action keys.
+- Stale reads (PL-10): a chip after the context chip, the same component and height, with a file-clock icon. "Stale
+  reads: 2" on the attention tint in semibold while unseen files changed elsewhere, the quiet muted "Reads not reported"
+  when the agent never says which files it reads, absent otherwise; it fades in and rises 4 px over 140 ms
+  (`ade-chip-in`, none under reduced motion) and its `aria-label` says the count in words ("2 files this agent read
+  have changed elsewhere. Show stale reads"). Its popover (`ade-pop`) has headed groups in the order Landed from another
+  session, Changed in your checkout, Being changed by a live session, then "Seen (n)" collapsed. Each row: the path as a
+  button that opens the read-only difference (Monaco, left the version the agent read, right the newer one), "read in
+  turn 3, 2 times", the source ("landed from Fix login, 14:02", "in your checkout, not committed", "being changed by
+  Session C", with `data-peek-session` on another session), the line counts ("+12 −4 in your checkout") and Seen. Then
+  "1 more file you both changed: see Rebase", Tell the agent (primary) and Bring the base in, or "Not landed yet" when
+  every file is a live session's, and a muted note that reads through shell commands are not seen. "Reads not
+  reported" opens one sentence: "This agent does not say which files it reads, so ADE cannot tell when one of them
+  changes." The timeline card (`StaleItem.tsx`, `role="region"` "Stale reads", announced through the timeline's live
+  region) says "A file this agent read has changed elsewhere", the first three files ("and 2 more"), the sources in
+  words and the same actions with Seen; once nothing is open it reads "Seen" or "No longer changed elsewhere, or seen".
+  Review shows "2 files this agent read have changed since." with a "See stale reads" link above Land on the attention
+  tint; landing is not blocked. No new shortcut and no status colours.
 
 ## Keyboard shortcuts
 

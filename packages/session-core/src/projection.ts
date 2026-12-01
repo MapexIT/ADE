@@ -13,6 +13,7 @@ import type {
   ReasoningMethod,
   SessionEvent,
   SessionMode,
+  StaleSource,
   ToolContent,
   ToolKind,
   ToolStatus,
@@ -111,6 +112,8 @@ export type TimelineItem =
       errorText: string | null;
       outcome: 'open' | 'not-a-limit' | 'handed-off';
     }
+  /** PL-10: files the agent read changed elsewhere; one card per turn, later finds in the turn join it. */
+  | { kind: 'stale'; key: string; turnId: string | null; entries: StaleCardEntry[] }
   /** TM-04: a command the agent runs through ADE; `output` grows live until it exits. */
   | {
       kind: 'command';
@@ -125,6 +128,15 @@ export type TimelineItem =
       signal: string | null;
       killed: boolean;
     };
+
+/** PL-10: one file on a stale-reads card; `seen` once the user marked this version as seen. */
+export interface StaleCardEntry {
+  path: string;
+  source: StaleSource;
+  upstreamBlob: string | null;
+  otherSessionId: string | null;
+  seen: boolean;
+}
 
 export interface ReasoningStepView {
   stepId: string;
@@ -318,6 +330,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
             title: event.title ?? t.title,
             status: event.status ?? t.status,
             content: event.content ?? t.content,
+            locations: event.locations ?? t.locations,
           };
         },
       );
@@ -580,6 +593,32 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
         v.items = v.items.map((i) => (i.kind === 'quota' && i.seq === event.reachedSeq ? { ...i, outcome } : i));
       }
       return v;
+    case 'stale.found': {
+      const fresh = (have: StaleCardEntry[]) =>
+        event.entries
+          .filter((f) => !have.some((h) => h.path === f.path && h.upstreamBlob === f.upstreamBlob))
+          .map((f) => ({ path: f.path, source: f.source, upstreamBlob: f.upstreamBlob, otherSessionId: f.otherSessionId, seen: false }));
+      const existing = event.turnId !== null && v.items.some((i) => i.kind === 'stale' && i.turnId === event.turnId);
+      v.items = existing
+        ? (replaceWhere(
+            v.items,
+            (i) => i.kind === 'stale' && i.turnId === event.turnId,
+            (i) => {
+              const c = i as Extract<TimelineItem, { kind: 'stale' }>;
+              return { ...c, entries: [...c.entries, ...fresh(c.entries)] };
+            },
+          ) ?? v.items)
+        : [...v.items, { kind: 'stale', key: `stale:${event.turnId ?? event.seq}`, turnId: event.turnId, entries: fresh([]) }];
+      return v;
+    }
+    case 'stale.seen': {
+      const seen = new Set(event.entries.map((e) => `${e.path}|${e.upstreamBlob ?? ''}`));
+      const marks = (c: Extract<TimelineItem, { kind: 'stale' }>) => c.entries.some((e) => !e.seen && seen.has(`${e.path}|${e.upstreamBlob ?? ''}`));
+      v.items = v.items.map((i) =>
+        i.kind === 'stale' && marks(i) ? { ...i, entries: i.entries.map((e) => (seen.has(`${e.path}|${e.upstreamBlob ?? ''}`) ? { ...e, seen: true } : e)) } : i,
+      );
+      return v;
+    }
     case 'quota.resume_armed':
     case 'quota.resumed':
     case 'fence.set':

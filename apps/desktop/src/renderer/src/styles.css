@@ -323,6 +323,10 @@ header[data-fit='4'] nav[data-fit-tight] {
 .ade-fence {
   animation: ade-fade-in 140ms var(--ease);
 }
+/* PL-10: the stale-reads chip fades in and rises 4 px (140 ms) when it appears. */
+.ade-chip-in {
+  animation: ade-item-in 140ms var(--ease);
+}
 /* RV-18: the Sensitive changes list fades in when expanded (150 ms). */
 .ade-sensitive-in {
   animation: ade-fade-in 150ms var(--ease);
@@ -361,6 +365,7 @@ header[data-fit='4'] nav[data-fit-tight] {
 
 @media (prefers-reduced-motion: reduce) {
   .ade-item-in,
+  .ade-chip-in,
   .ade-fade-in,
   .ade-dot,
   .ade-pane-in,

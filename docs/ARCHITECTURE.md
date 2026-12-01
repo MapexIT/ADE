@@ -508,3 +508,16 @@ capture phase, `focusin` for the follow rule and the chip, `pointerover` for the
 a small Zustand store driven by the pure `peekReducer`; the pinned session is kept per workspace in `localStorage`
 (`ade.peek.pinned.<workspaceId>`, read through `parsePinned`). The first peek of a session in an app run calls
 `loadSession`. Docking sets `--peek-dock` on the root element; App's content container reads it as a right margin.
+
+## 16. Stale reads (PL-10)
+
+`StaleReadsService` (`host/stale-reads.ts`) keeps no table. The read set is folded from stored `tool.call`,
+`tool.update` (whose optional `locations` replace the call's) and `user.message` events by the pure `readSet`
+(`session-core/stale-reads.ts`), limited to files tracked at the session's base. Git then gives the checkout's changes
+against the base (working tree and commits, whitespace ignored), the session's own change set (base to newest
+checkpoint), other sessions' `session.landed` events after this session started, and up to 8 live sessions' change sets
+(base to newest checkpoint, cached per checkpoint). `staleReads` combines them; `stale.found` records each new version
+once, `stale.seen` the user's answers, and both are projected into one card per turn. It recomputes after `turn.ended`
+and after any `session.landed` in the workspace (250 ms to settle), and when the renderer asks (`staleReads.get` with
+`refresh`, at most once in 10 s per session); `staleReads.changed` tells the renderer. `ReviewService.staleWarnings`
+adds the open lines to the land audit entry. No watcher, no `git fetch`, no model.

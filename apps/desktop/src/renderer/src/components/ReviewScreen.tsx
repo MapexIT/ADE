@@ -18,6 +18,7 @@ import { ReviewBadge, useReviewProgress } from './ReviewProgress.tsx';
 import { PromptsList, TraceCard } from './ReviewTrace.tsx';
 import { commentPrefill, gutterLabel, indexTrace, sameOrigin, traceLabel } from '../lib/trace.ts';
 import { SensitiveMark, SensitiveSection, useSensitive } from './ReviewSensitive.tsx';
+import { StaleReviewLine } from './session/StaleChip.tsx';
 import { isOpen, sensitiveLandWarning, weightLabel } from '../lib/sensitive.ts';
 import { useBaseline } from '../lib/baseline.ts';
 import { useTurnFocus } from '../lib/turn-search.ts';
@@ -518,6 +519,7 @@ export function ReviewScreen() {
             <BatchReviewPanel session={session} comments={pending} onChange={setPending} />
             <OpenReceipts session={session} items={receiptOpen} />
             <ChecksPanel session={session} />
+            <StaleReviewLine session={session} />
             <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-line bg-surface p-3">
               <span className="font-semibold">
                 Land {files.length} of {changes.length} files

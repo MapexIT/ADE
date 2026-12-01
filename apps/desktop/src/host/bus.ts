@@ -1,4 +1,4 @@
-import type { AgentInstallState, BaselineChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
+import type { AgentInstallState, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
   'session.event': SessionEvent;
@@ -23,6 +23,8 @@ export interface HostEvents {
   'context.usage': { sessionId: string; turnId: string | null; used: number; size: number };
   /** SR-11: a session's usage limit or armed resume changed. */
   'quota.changed': { sessionId: string };
+  /** PL-10: a session's stale reads changed; the chip, card and Review line reload them. */
+  'staleReads.changed': StaleReadsChanged;
 }
 
 type Listener<T> = (payload: T) => void;

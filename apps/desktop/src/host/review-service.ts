@@ -142,15 +142,18 @@ export class ReviewService {
     // RV-18 (AC): sensitive changes in the landed files not marked as seen. Never allowed to fail a landing.
     const sensitive = (await this.sensitiveWarnings?.(sessionId, files).catch(() => [] as string[])) ?? [];
     if (s.inPlace) return this.keepInPlace(s, mode, files, unreviewed, receiptWarnings, sensitive);
+    // PL-10 (AC13): files the agent read that changed elsewhere and are not marked seen. Never fails a landing.
+    const stale = (await this.staleWarnings?.(sessionId).catch(() => [] as string[])) ?? [];
+    const staleReads = stale.length ? { staleReads: stale } : {};
     const workspace = this.repos.workspaces.get(s.workspaceId)!;
     const from = base ?? s.baseCommit;
     if (mode === 'apply') {
       const head = await snapshot(s.worktreePath, null, 'ADE land');
       const how = await applyToCheckout(s.worktreePath, workspace.rootPath, from, head, files);
-      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings, sensitive }, 'apply');
+      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings, sensitive, ...staleReads }, 'apply');
     } else {
       const { commit } = await this.commitForLanding(sessionId, files, message, base);
-      await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive }, 'commit');
+      await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive, ...staleReads }, 'commit');
     }
   }
 
@@ -174,6 +177,9 @@ export class ReviewService {
 
   /** RV-18: unseen sensitive changes in the landed files, one line each, for the land audit entry. Set by the composition root. */
   sensitiveWarnings: ((sessionId: string, files: string[]) => Promise<string[]>) | null = null;
+
+  /** PL-10: open stale reads, one line each, for the land audit entry. Set by the composition root. */
+  staleWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
 
   /** Records a land in the audit log and the timeline, then ends the session. */
   async recordLanding(sessionId: string, mode: 'apply' | 'commit', files: string[], detail: Record<string, unknown>, action: string): Promise<void> {
