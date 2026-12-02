@@ -691,3 +691,27 @@ groups made. `repeats.leftBehind` runs `git grep -n -z -w -F -I` on the snapshot
 (5 s, 50 places) and re-checks each hit with a Unicode word boundary. Requests: `repeats.get`, `repeats.leftBehind`,
 `repeats.mark`; no topic (the renderer refetches with the changes list). Measured on Windows 11: 4 000 hunks of
 typical edits in about 100 ms, a 4 MB patch of rewritten hunks in about 220 ms.
+
+## 23. Drift (PL-12)
+
+`DriftService` (`host/drift.ts`) keeps no table and adds no migration. Candidates are the workspace's working (also
+waiting) and ready sessions with a worktree, not in the checkout, with at least one checkpoint: at most 8, most
+recently active first, each compared at its newest checkpoint. Per session it reads `git diff -U0 -M <base>
+<checkpoint>` and `git diff --raw` (blob sizes leave out files over 400 KB), parses them with the pure
+`session-core/drift.ts` (significant added lines in two normalised forms, declarations by text patterns, removed
+declarations) and runs one `git grep -n -z -F -I -f - <base>` with up to 200 patterns on stdin (5 s timeout) to learn
+what the base already declares and which base files hold an added block's two most distinctive lines; those files are
+read and compared run by run. The result per session is cached in memory by session, base, checkpoint and the leave-out
+list (16 entries, least recently used first), so a pass over unchanged sessions runs no Git at all. Runs are found by
+indexing one side's lines and extending maximal matches, linear apart from lines that occur more than 20 times, which
+never start a run; 8 sessions with 2 000 added lines each take about 40 ms in the unit test on Windows. Same request
+uses the first stored `user.message` and `workItemRef`; sessions sharing a PL-03 `compareGroup`, a CO-15 bulk run
+(settings `bulk.runs`) or a workflow run (`workflow_runs.state_json`) are excluded. A pass is scheduled 5 s after the
+last `turn.ended` of the workspace, never sooner than 30 s after the previous pass and never while one runs (the timer
+waits for it); `drift.get` with `refresh` (Integrate opening, window focus, the header chip) keeps the same 30 s limit and
+otherwise returns the last result. The first time a finding names a session, one `drift.found` (turn id, finding ids,
+one summary) is recorded on it; the projection folds them into one card per turn and the stream shows one line.
+Intended records `drift.seen` with the finding's text hash; the view applies states on every read (Intended while the
+hash matches, Changed since after it changes). `drift.changed` tells the renderer. Paths can be left out per workspace
+with the settings key `drift.<workspaceId>` (`{ leaveOut: string[] }`, folders end with `/`). No model, no network, no
+agent-specific code; Tell the agent only returns a draft.

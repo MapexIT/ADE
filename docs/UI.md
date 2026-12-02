@@ -308,6 +308,31 @@ Default to three visible regions at most. Everything else opens on demand and re
   the agent or workflow, Show items, Only these sessions (pressed state), Cancel N queued, Dismiss; each item shows its
   state in words, failures in attention ink with Retry, and Open session or Open run. No new shortcut; no status
   colours; motion only from the shared presets.
+- Drift (PL-12): a section on Integrate above "How they fit" (`components/integrate/DriftSection.tsx`), also under
+  the "Nothing to integrate yet" empty state, hidden with fewer than two candidates. "DRIFT" section label with the
+  open count in semibold ink; a polite live region says "2 drift findings" once per pass. Rows are list items at least
+  52 px tall on the sunken surface: the kind in semibold ("Built twice", "Already in the repository", "Removed here,
+  used there", "Same request"), then the sentence with each session as its PL-11 label (`data-peek-session`, so Peek
+  works): "Kestrel and Heron · Same 14 lines · src/lib/time.ts 40 to 53 and src/util/duration.ts 8 to 21", "Kestrel
+  and Heron both add parseDuration", "Wren adds formatBytes; src/lib/format.ts line 12 has it", "Kestrel removes
+  cacheFor; Heron's new code uses it in 3 places", "Kestrel and Wren were both started from sc-4821". Second line: the
+  state as a badge ("New" and "Changed since" on the accent tone, "Intended" quiet), "Kestrel: Still working" for a
+  working session, and the places of a Removed here, used there finding in mono. Buttons at the row's end (dense):
+  Compare (or "Open existing code" for the repository), "Tell <name>" per session (its `aria-label` says nothing is
+  sent) and a ghost Intended. Intended rows sit under a `details` fold "Intended (2)" that fades in over 160 ms. Then
+  sessions that were skipped ("Wren: Too large to compare", "Already in the repository was not checked") and the muted
+  sentence "ADE compares text, not meaning. Similar code can be right. Names are recognised in TypeScript, JavaScript,
+  Python, Go, Rust, C#, Java, Kotlin and Swift." With no findings: "No drift found between 5 sessions." Compare
+  (`DriftCompare.tsx`) is the wide modal "Compare · Built twice" with each side's PL-11 label, path and line above a
+  read-only Monaco diff (left one session, right the other or the repository); "Read-only." and the honest sentence
+  in its description. The session header chip (`DriftChip.tsx`, after the stale-reads chip, same component and height,
+  a copy icon) reads "Drift: 2" on the attention tint in semibold and is absent at 0 or for a session in the checkout;
+  its `aria-label` says the count in words; its 34rem popover lists the same rows with Open Integrate. The timeline card
+  (`DriftItem.tsx`, one per turn, `ade-fence` fade): "Drift found: Heron added the same 14 lines as this session.",
+  "And 2 more findings.", then Compare and Open Integrate; once every finding is marked it reads "Marked as intended" on
+  the plain surface, and "No longer found" when the findings are gone. The Activity stream line is "Drift: <the same
+  sentence>" with the copy icon. Only black, white and violet; no new shortcut; rows fade in with `ade-item-in`; nothing
+  moves under reduced motion.
 
 - Worktrees (CN-11): every state is a word with an icon, never colour alone: Not measured, Measuring (a violet
   `Spinner`), Waiting to be measured, Measured 4 min ago, Not available; Nothing to lose (a muted check), Kept elsewhere
