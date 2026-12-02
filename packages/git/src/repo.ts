@@ -447,3 +447,182 @@ export async function discardWorktree(opts: {
   await deleteRefs(opts.repo, `refs/ade/checkpoints/${opts.sessionId}/`);
   return saved;
 }
+
+// ------------------------------------------------------------------------------------------------ RV-22 Landings
+
+/** A blob id, or null when there is no file. */
+export type BlobId = string | null;
+
+/** One changed path of `git status`, tracked or untracked, and whether a file is there now. */
+export interface StatusEntry {
+  path: string;
+  exists: boolean;
+}
+
+/**
+ * RV-22: the checkout's `HEAD`, branch and changed paths (tracked and untracked, ignored left out) in one
+ * `git status --porcelain=v2 -z --branch --untracked-files=all`. The old path of a rename counts as changed and gone.
+ */
+export async function statusPaths(cwd: string): Promise<{ head: string | null; branch: string | null; entries: StatusEntry[] }> {
+  const tokens = (await git(['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], { cwd })).split('\0');
+  let head: string | null = null;
+  let branch: string | null = null;
+  const entries: StatusEntry[] = [];
+  const rest = (line: string, fields: number) => {
+    let at = -1;
+    for (let i = 0; i < fields; i++) {
+      at = line.indexOf(' ', at + 1);
+      if (at === -1) return '';
+    }
+    return line.slice(at + 1);
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const line = tokens[i]!;
+    if (!line) continue;
+    if (line.startsWith('# branch.oid ')) {
+      const oid = line.slice(13).trim();
+      head = /^[0-9a-f]{40,64}$/.test(oid) ? oid : null;
+    } else if (line.startsWith('# branch.head ')) {
+      const name = line.slice(14).trim();
+      branch = name === '(detached)' ? null : name;
+    } else if (line.startsWith('? ')) entries.push({ path: line.slice(2), exists: true });
+    else if (line.startsWith('1 ') || line.startsWith('2 ')) {
+      const xy = line.slice(2, 4);
+      const path = rest(line, line.startsWith('1 ') ? 8 : 9);
+      const gone = xy[1] === 'D' || (xy[0] === 'D' && xy[1] === '.');
+      entries.push({ path, exists: !gone });
+      if (line.startsWith('2 ')) {
+        const old = tokens[++i];
+        if (old) entries.push({ path: old, exists: false });
+      }
+    } else if (line.startsWith('u ')) {
+      const xy = line.slice(2, 4);
+      entries.push({ path: rest(line, 10), exists: xy !== 'DD' && xy !== 'UD' });
+    }
+  }
+  return { head, branch, entries };
+}
+
+/**
+ * RV-22: the blob Git would store for each working file (`hash-object --stdin-paths`, so the path's filters and
+ * line-ending rules apply), null for a missing file. `write` also stores the blobs, so they can be restored later.
+ */
+export async function workingBlobs(cwd: string, paths: readonly string[], write = false): Promise<Map<string, BlobId>> {
+  const out = new Map<string, BlobId>();
+  const present: string[] = [];
+  const root = resolve(cwd);
+  for (const p of new Set(paths)) {
+    const full = resolve(root, p);
+    if (p.includes('\n') || !full.startsWith(root + sep)) {
+      out.set(p, null);
+      continue;
+    }
+    const st = await stat(full).catch(() => null);
+    if (st?.isFile()) present.push(p);
+    else out.set(p, null);
+  }
+  if (!present.length) return out;
+  const res = await git(['hash-object', ...(write ? ['-w'] : []), '--stdin-paths'], { cwd: root, input: `${present.join('\n')}\n` });
+  const ids = res.split('\n').map((l) => l.trim()).filter(Boolean);
+  present.forEach((p, i) => out.set(p, ids[i] ?? null));
+  return out;
+}
+
+/** RV-22: the blob of each path in a commit (one `cat-file --batch-check`), null where the commit has no file. */
+export async function blobsAt(cwd: string, commit: string, paths: readonly string[]): Promise<Map<string, BlobId>> {
+  const out = new Map<string, BlobId>();
+  const asked = [...new Set(paths)].filter((p) => !p.includes('\n'));
+  for (const p of paths) out.set(p, null);
+  if (!asked.length) return out;
+  const res = await git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], { cwd, input: asked.map((p) => `${commit}:${p.replace(/\\/g, '/')}`).join('\n') + '\n' });
+  const lines = res.split('\n').filter((l) => l.length);
+  asked.forEach((p, i) => {
+    const [sha, type] = (lines[i] ?? '').trim().split(' ');
+    out.set(p, type === 'blob' && sha && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null);
+  });
+  return out;
+}
+
+/**
+ * RV-22: a commit (no parent, ADE's identity) whose tree holds the given blobs at the given paths, so Git keeps
+ * them while a ref points at it. Built with a temporary index; no index or branch of the repository is touched.
+ */
+export async function keepBlobs(cwd: string, entries: readonly { path: string; sha: string }[], message: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'ade-index-'));
+  try {
+    const env = { GIT_INDEX_FILE: join(dir, 'index') };
+    const info = entries.map((e) => `100644 ${e.sha}\t${e.path}\0`).join('');
+    if (info) await git(['update-index', '--add', '-z', '--index-info'], { cwd, env, input: info });
+    const tree = (await git(['write-tree'], { cwd, env })).trim();
+    return (await git(['commit-tree', tree, '-m', message], { cwd, env: { ...env, ...CHECKPOINT_IDENTITY } })).trim();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function insideRoot(cwd: string, path: string): string {
+  const root = resolve(cwd);
+  const full = resolve(root, path);
+  if (!full.startsWith(root + sep) || path.includes('\0')) throw new Error('The path is not inside the checkout.');
+  return full;
+}
+
+/** A blob as a working file would hold it (`cat-file --filters --path`), so line endings match a checkout. */
+async function workingForm(cwd: string, path: string, sha: string): Promise<Buffer> {
+  return git(['cat-file', '--filters', `--path=${path.replace(/\\/g, '/')}`, sha], { cwd, binary: true });
+}
+
+/**
+ * RV-22: puts one working file to a blob through the path's filters, or deletes it (and folders it leaves empty)
+ * for null. Never touches the index.
+ */
+export async function writeBlob(cwd: string, path: string, sha: BlobId): Promise<void> {
+  const full = insideRoot(cwd, path);
+  if (sha === null) {
+    await rm(full, { force: true });
+    const root = resolve(cwd);
+    for (let dir = dirname(full); dir.startsWith(root + sep); dir = dirname(dir)) {
+      if (!(await rmdir(dir).then(() => true, () => false))) break;
+    }
+    return;
+  }
+  const content = await workingForm(cwd, path, sha);
+  await mkdir(dirname(full), { recursive: true });
+  await writeFile(full, content);
+}
+
+/**
+ * RV-22: a three-way merge into one working file with `git merge-file`: the file as it is now, `base` (what the
+ * change starts from) and `other` (where it goes). The result is written back, conflict markers included, and the
+ * index is never touched. Returns the number of conflicts, or null when it cannot merge (a side has no file).
+ */
+export async function mergeInto(cwd: string, path: string, base: BlobId, other: BlobId): Promise<number | null> {
+  const full = insideRoot(cwd, path);
+  if (base === null || other === null) return null;
+  const st = await stat(full).catch(() => null);
+  if (!st?.isFile()) return null;
+  const dir = await mkdtemp(join(tmpdir(), 'ade-merge-'));
+  try {
+    const b = join(dir, 'base');
+    const o = join(dir, 'other');
+    await writeFile(b, await workingForm(cwd, path, base));
+    await writeFile(o, await workingForm(cwd, path, other));
+    const okCodes = Array.from({ length: 127 }, (_, i) => i + 1);
+    const merged = await git(['merge-file', '-p', '-L', 'yours', '-L', 'landed', '-L', 'wanted', full, b, o], { cwd, binary: true, okCodes });
+    await writeFile(full, merged);
+    return merged.toString('latin1').split('\n').filter((l) => l.startsWith('<<<<<<< ')).length;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** RV-22: a merge, rebase, cherry-pick or revert in progress in the checkout, in words; null when none is. */
+export async function operationInProgress(cwd: string): Promise<string | null> {
+  const gitDir = resolve(cwd, (await git(['rev-parse', '--git-dir'], { cwd })).trim());
+  const has = async (name: string) => !!(await stat(join(gitDir, name)).catch(() => null));
+  if ((await has('rebase-merge')) || (await has('rebase-apply'))) return 'A rebase is in progress in your checkout. Finish or abort it first.';
+  if (await has('MERGE_HEAD')) return 'A merge is in progress in your checkout. Finish or abort it first.';
+  if (await has('CHERRY_PICK_HEAD')) return 'A cherry-pick is in progress in your checkout. Finish or abort it first.';
+  if (await has('REVERT_HEAD')) return 'A revert is in progress in your checkout. Finish or abort it first.';
+  return null;
+}
