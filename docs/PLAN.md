@@ -565,3 +565,22 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **ST08-T04** The Usage panel, the CLIs popover button, the readout beside the context chip and the palette entry.
   Done when `e2e/usage.spec.ts` passes against the production build and the development renderer (passing on
   Windows 11).
+
+## Drift (PL-12)
+
+- [x] **PL12-T01** Feature row PL-12 and the count in `docs/FEATURES.md` (199 on this branch; the merge corrects it).
+      Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **PL12-T02** Contracts (`packages/contracts/src/drift.ts` with the named thresholds in `DRIFT_LIMITS` and
+      `DRIFT_TIMING`, the `drift.found` and `drift.seen` events, five methods and the `drift.changed` topic), the
+      projection card, the Activity stream line and the pure `packages/session-core/src/drift.ts`. Done when
+      `packages/session-core/test/drift.test.ts` passes.
+- [x] **PL12-T03** `DriftService` (`host/drift.ts`): candidates, the cached `git diff -U0 -M` per base and checkpoint,
+      one `git grep -F -f -` per session for Already in the repository (5 s timeout), Same request with compare, bulk
+      and workflow groups, the turn-end debounce, the 30 s limit and one pass at a time, `drift.found` once per finding,
+      Intended, Compare pieces and the drafted message. Done when `apps/desktop/test/drift.test.ts` passes.
+- [x] **PL12-T04** Renderer: `lib/drift.ts`, the Drift section on Integrate, Compare, the session chip and popover, and
+      the timeline card.
+- [x] **PL12-T05** `e2e/drift.spec.ts` against the production build and the development renderer (passing on Windows
+      11), and CI green on Ubuntu.
+- [ ] **PL12-T06** Follow-up once RV-22 has merged: list open drift findings in the land confirmation and the land audit
+      entry, as stale reads do (kept out of `review-service.ts` here, which RV-22 edits).
