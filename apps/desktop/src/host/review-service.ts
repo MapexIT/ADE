@@ -1,6 +1,6 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
+import { redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import {
   applyToCheckout,
@@ -205,7 +205,7 @@ export class ReviewService {
   /** Records a land in the audit log and the timeline, then ends the session. */
   async recordLanding(sessionId: string, mode: 'apply' | 'commit', files: string[], detail: Record<string, unknown>, action: string): Promise<void> {
     const s = this.repos.sessions.require(sessionId);
-    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: action === 'merged' ? 'github' : 'user', action: `session.land.${action}`, detail: { files, ...detail, agent: s.agentId, title: s.title, ...(s.identity ? { identity: s.identity } : {}) } }); // RV-22: title and mark outlive Delete history
+    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: action === 'merged' ? 'github' : 'user', action: `session.land.${action}`, detail: { files, ...detail, agent: s.agentId, title: redactSecrets(s.title), ...(s.identity ? { identity: s.identity } : {}) } }); // RV-22: title and mark outlive Delete history
     this.sessions.record(sessionId, { type: 'session.landed', mode, files });
     await this.sessions.finish(sessionId, 'land');
     await this.onLanded?.(s, action, detail).catch(() => undefined);
