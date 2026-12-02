@@ -20,6 +20,7 @@ import { boardPrompt } from '../../lib/prompt-board.ts';
 import { PromptBoard } from './PromptBoard.tsx';
 import { ReasoningPicker } from './ReasoningPicker.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
+import { finalAnswers } from '../../lib/final-answer.ts';
 import { FenceChip } from './FenceChip.tsx';
 import { ContextChip } from './ContextChip.tsx';
 import { UsageReadout } from '../UsagePanel.tsx';
@@ -202,6 +203,8 @@ function TimelineEntry({ fresh, children }: { fresh: boolean; children: ReactNod
 /** WA-01: virtualised, streaming appends only touch the last row. */
 function Timeline({ sessionId }: { sessionId: string }) {
   const items = useStore((s) => s.views[sessionId]?.items ?? EMPTY);
+  // WA-17: each ended turn's final answer is set apart with a copy button.
+  const finals = useMemo(() => finalAnswers(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const virtualizer = useVirtualizer({
@@ -277,7 +280,7 @@ function Timeline({ sessionId }: { sessionId: string }) {
             style={{ transform: `translateY(${v.start}px)` }}
           >
             <TimelineEntry fresh={!seenKeys.has(String(v.key))}>
-              <TimelineRow item={items[v.index]!} sessionId={sessionId} />
+              <TimelineRow item={items[v.index]!} sessionId={sessionId} final={finals.get(items[v.index]!.key)} />
             </TimelineEntry>
           </div>
         ))}

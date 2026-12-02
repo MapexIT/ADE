@@ -21,6 +21,9 @@ import { ReasoningItem } from './ReasoningItem.tsx';
 import { CompactionItem, FreshStartDivider } from './ContextItem.tsx';
 import { ErrorNotice, QuotaItem } from './QuotaItem.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
+// WA-17
+import { FinalAnswer } from './FinalAnswer.tsx';
+import type { FinalAnswerMark } from '../../lib/final-answer.ts';
 
 export const TOOL_KIND_LABELS: Record<string, string> = {
   read: 'Read',
@@ -197,7 +200,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
   );
 }
 
-export const TimelineRow = memo(function TimelineRow({ item, sessionId }: { item: TimelineItem; sessionId: string }) {
+export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }: { item: TimelineItem; sessionId: string; final?: FinalAnswerMark | undefined }) {
   switch (item.kind) {
     case 'user':
       return (
@@ -218,6 +221,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId }: { item
         </div>
       );
     case 'agent-message':
+      if (final) return <FinalAnswer mark={final} />;
       return <div className="max-w-[85%] whitespace-pre-wrap">{item.text}</div>;
     case 'agent-thought':
       return (
