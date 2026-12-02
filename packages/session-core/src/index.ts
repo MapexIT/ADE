@@ -30,3 +30,4 @@ export * from './fleet.ts';
 export * from './stream.ts';
 export * from './bulk.ts';
 export * from './usage.ts';
+export * from './repeats.ts'; // RV-23
