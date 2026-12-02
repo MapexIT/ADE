@@ -618,3 +618,9 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
       11), and CI green on Ubuntu.
 - [x] **PL12-T06** Follow-up once RV-22 has merged: list open drift findings in the land confirmation and the land audit
       entry, as stale reads do (kept out of `review-service.ts` here, which RV-22 edits).
+
+## Final answer (WA-17)
+
+- [x] **WA17-T01** Pure `lib/final-answer.ts` (the last agent message of each ended turn, labelled from the stop reason),
+      `components/session/FinalAnswer.tsx` with the copy icon button, wired into the timeline. Done when
+      `apps/desktop/test/final-answer.test.ts` and `e2e/final-answer.spec.ts` pass.
