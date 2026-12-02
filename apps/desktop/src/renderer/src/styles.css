@@ -331,6 +331,13 @@ header[data-fit='4'] nav[data-fit-tight] {
 .ade-sensitive-in {
   animation: ade-fade-in 150ms var(--ease);
 }
+/* RV-23: the Repeated changes list and group view fade in (160 ms); a group's state word cross-fades (120 ms). */
+.ade-repeats-in {
+  animation: ade-fade-in var(--motion) var(--ease);
+}
+.ade-state-in {
+  animation: ade-fade-in var(--motion-fast) var(--ease);
+}
 /* WA-12: the sub-agent pane fades in beside the timeline (160 ms). */
 .ade-pane-in {
   animation: ade-fade-in 160ms var(--ease);
@@ -375,7 +382,9 @@ header[data-fit='4'] nav[data-fit-tight] {
   .ade-pop,
   .ade-tip,
   .ade-fence,
-  .ade-sensitive-in {
+  .ade-sensitive-in,
+  .ade-repeats-in,
+  .ade-state-in {
     animation: none !important;
   }
 }

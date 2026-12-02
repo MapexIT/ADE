@@ -645,6 +645,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'session.discarded':
     case 'run.finished':
     case 'session.identity':
+    case 'repeats.reviewed': // RV-23
       return v;
   }
 }
