@@ -370,6 +370,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl S | Save the file | Editor | Save button in the editor header | `components/EditorPanel.tsx` |
 | Ctrl P | Go to file | Editor | Go to file button in the editor | `components/EditorPanel.tsx` |
 | T | Trace the line at the cursor | Review | Trace line button above the diff, and Trace this line in its context menu | `components/ReviewScreen.tsx` |
+| G | Mark the open group as reviewed | Review | Mark as reviewed button under the group | `components/ReviewRepeats.tsx` |
 | Enter | Send the message | Session | Send (or Queue message) button under the composer | `components/session/SessionView.tsx` |
 | Ctrl Enter | Send the selected boxes | Session | Send button under the board | `components/session/SessionView.tsx` |
 | Esc | Cancel the running turn | Session | Cancel turn button under the composer | `components/session/SessionView.tsx` |
