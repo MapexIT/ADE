@@ -526,7 +526,10 @@ Standing notes from the user:
   with unstaged edits is refused outright ("does not match index"), so the existing landing fallback fails for a file
   the user is editing. The existing three-way landing therefore leaves files staged, and Review's land result now says
   so. Take back and Land again use `git merge-file -p` instead, which never touches the index.
-- `snapshot()` on a large checkout (RV-22): SNAPSHOT_TIMING. `raw` stays off for the checkout: Try without must see the
+- ~~`snapshot()` on a large checkout (RV-22).~~ Measured on 2026-12-02 on Windows 11 with Git 2.55.0, a repository
+  of 50 000 tracked files with 20 changed and 10 000 untracked: the first snapshot took 38 s (it hashes and writes
+  every untracked file), later ones 3.7 to 4.4 s; `raw` was no faster (3.6 s). So Try without on a large checkout
+  starts with seconds, once up to a minute, shown as "Taking a snapshot of your checkout" with Cancel. `raw` stays off for the checkout: Try without must see the
   files as Git would commit them, the same as a session's own snapshots; only in-place sessions (CN-08) need raw.
 - Delete history and landing refs (RV-22): decided no. Deleting a session's history does not remove its landing refs;
   the audit log is the trail and the refs expire by the retention rule. The ledger keeps the title and mark from the
