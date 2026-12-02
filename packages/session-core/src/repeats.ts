@@ -546,15 +546,26 @@ export interface RepeatsReviewed {
   filesMarked: readonly string[];
 }
 
-/** Reviewed place ids and groups whose last event marked them, rebuilt from `repeats.reviewed` events in order. */
-export function reviewFold(events: readonly RepeatsReviewed[]): { reviewed: Set<string>; marked: Set<string>; filesMarked: Set<string> } {
+/**
+ * Reviewed place ids, groups whose last event marked them, the RV-15 file marks groups made, and per group the place
+ * ids it marked that are still reviewed, rebuilt from `repeats.reviewed` events in order.
+ */
+export function reviewFold(events: readonly RepeatsReviewed[]): { reviewed: Set<string>; marked: Set<string>; filesMarked: Set<string>; byGroup: Map<string, Set<string>> } {
   const reviewed = new Set<string>();
   const marked = new Set<string>();
   const filesMarked = new Set<string>();
+  const byGroup = new Map<string, Set<string>>();
   for (const e of events) {
+    const mine = byGroup.get(e.groupId) ?? new Set<string>();
+    byGroup.set(e.groupId, mine);
     for (const id of e.placeIds) {
-      if (e.on) reviewed.add(id);
-      else reviewed.delete(id);
+      if (e.on) {
+        reviewed.add(id);
+        mine.add(id);
+      } else {
+        reviewed.delete(id);
+        for (const set of byGroup.values()) set.delete(id);
+      }
     }
     for (const f of e.filesMarked) {
       if (e.on) filesMarked.add(f);
@@ -563,7 +574,12 @@ export function reviewFold(events: readonly RepeatsReviewed[]): { reviewed: Set<
     if (e.on) marked.add(e.groupId);
     else marked.delete(e.groupId);
   }
-  return { reviewed, marked, filesMarked };
+  return { reviewed, marked, filesMarked, byGroup };
+}
+
+/** Place ids a group marked that are no longer among its places: the places that changed since review. */
+export function stalePlaces(byGroup: ReadonlyMap<string, ReadonlySet<string>>, groupId: string, current: ReadonlySet<string>): string[] {
+  return [...(byGroup.get(groupId) ?? [])].filter((id) => !current.has(id));
 }
 
 /** Files whose every analysed hunk is a reviewed place. Files with left-out parts never qualify. */
@@ -624,6 +640,8 @@ function place(a: RepeatAnalysis, i: number, reviewed: ReadonlySet<string>, keys
 export interface RepeatViewInputs {
   reviewed: ReadonlySet<string>;
   marked: ReadonlySet<string>;
+  /** Per group, the place ids it marked that are still reviewed (from `reviewFold`). */
+  byGroup?: ReadonlyMap<string, ReadonlySet<string>>;
   /** Files RV-15 already shows as Reviewed: a group never claims to finish them. */
   reviewedFiles: ReadonlySet<string>;
   /** Files with parts left out of the analysis (binary, large or beyond the limits). */
@@ -646,8 +664,10 @@ export function repeatsView(a: RepeatAnalysis, input: RepeatViewInputs): Repeats
   const groups: RepeatGroup[] = a.groups.map((g) => {
     const keys = g.keys.length ? new Set(g.keys) : undefined;
     const places = g.hunks.map((i) => place(a, i, input.reviewed, keys));
-    const allReviewed = places.every((p) => p.reviewed);
-    const state: RepeatGroupState = allReviewed ? 'reviewed' : input.marked.has(g.id) ? 'changed-since' : 'not-reviewed';
+    const stale = input.byGroup ? stalePlaces(input.byGroup, g.id, new Set(places.map((p) => p.id))).length : 0;
+    const unreviewed = places.filter((p) => !p.reviewed).length;
+    const marked = input.marked.has(g.id);
+    const state: RepeatGroupState = marked && (stale > 0 || unreviewed > 0) ? 'changed-since' : unreviewed === 0 ? 'reviewed' : 'not-reviewed';
     const closing = new Map<string, number>();
     for (const p of places) if (!p.reviewed) closing.set(p.path, (closing.get(p.path) ?? 0) + 1);
     const finishes = [...closing].filter(([path, n]) => open.get(path) === n && !leftOut.has(path) && !input.reviewedFiles.has(path)).length;
@@ -669,6 +689,7 @@ export function repeatsView(a: RepeatAnalysis, input: RepeatViewInputs): Repeats
       odd: oddRows,
       oddCut: Math.max(0, odd.length - oddRows.length),
       state,
+      changed: state === 'changed-since' ? stale + unreviewed : 0,
       canLookBehind: ident,
       finishes,
     };

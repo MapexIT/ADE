@@ -77,6 +77,8 @@ export const RepeatGroup = z.object({
   /** More hunks were not quite the same than are listed. */
   oddCut: z.number().int().nonnegative(),
   state: RepeatGroupState,
+  /** Changed since review: places the group marked that changed, and places not marked yet. */
+  changed: z.number().int().nonnegative(),
   /** Exactly one replacement of one identifier by another, so Left behind can look for the old name. */
   canLookBehind: z.boolean(),
   /** Files that become Reviewed (RV-15) when this group is marked. */

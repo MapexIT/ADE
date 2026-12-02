@@ -9,6 +9,7 @@ import { Repositories } from './repositories.ts';
 import { ReviewService } from './review-service.ts';
 import { TraceService } from './trace.ts';
 import { SensitiveService } from './sensitive.ts';
+import { RepeatsService } from './repeats.ts'; // RV-23
 import { AgentInstaller } from './agent-install.ts';
 import { AgentService, detectRunConfigs, FileService, WorkspaceService } from './services.ts';
 import { SessionService, type HostPaths } from './session-service.ts';
@@ -261,6 +262,8 @@ export function createHost(config: HostConfig) {
     caseInsensitive: process.platform === 'win32',
   });
   review.sensitiveWarnings = (sessionId, files) => sensitive.landWarnings(sessionId, files);
+  // RV-23: repeated changes, from Git's diff; only `repeats.reviewed` events and the RV-15 marks they make are stored.
+  const repeats = new RepeatsService({ repos, review, record: (sessionId, event) => sessions.record(sessionId, event) });
   const runnerLog = (sessionId: string) => join(config.userData, 'runner', `${sessionId}.jsonl`);
   mkdirSync(join(config.userData, 'runner'), { recursive: true });
   /** CR-08: runs the agent made through the runner tool join the run history after each turn. */
@@ -1356,6 +1359,10 @@ export function createHost(config: HostConfig) {
       repos.settings.set('quota', value);
       return quotaSettings();
     },
+    // RV-23
+    'repeats.get': ({ sessionId }) => repeats.get(sessionId),
+    'repeats.leftBehind': ({ sessionId, groupId }) => repeats.leftBehind(sessionId, groupId),
+    'repeats.mark': ({ sessionId, groupId, placeIds, on }) => repeats.mark(sessionId, groupId, placeIds, on),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then

@@ -257,7 +257,11 @@ describe('RV-23 review state', () => {
     expect([...fold.marked]).toEqual([g.id]);
     expect([...fold.filesMarked]).toEqual(['a', 'b']);
     expect(view(p, ids, [g.id]).groups[0]).toMatchObject({ state: 'reviewed', finishes: 0 });
-    expect(view(p, ids.slice(1), [g.id]).groups[0]!.state).toBe('changed-since');
+    expect(view(p, ids.slice(1), [g.id]).groups[0]).toMatchObject({ state: 'changed-since', changed: 1 });
+    // A place the group marked whose text changed (its old id is gone) also counts as changed since review.
+    const v2 = repeatsView(analyse(p), { reviewed: new Set([...ids, 'old']), marked: new Set([g.id]), byGroup: new Map([[g.id, new Set([...ids, 'old'])]]), reviewedFiles: new Set(), tree: 't' });
+    expect(v2.groups[0]).toMatchObject({ state: 'changed-since', changed: 1 });
+    expect(fold.byGroup.get('other')).toEqual(new Set());
     expect(view(p, ids.slice(1)).groups[0]!.state).toBe('not-reviewed');
     // c.ts has a change outside the group, so marking finishes a and b only.
     expect(filesToMark(a, new Set(), new Set(ids), { on: true, reviewedFiles: new Set(['b']), madeByGroups: new Set() })).toEqual(['a']);
