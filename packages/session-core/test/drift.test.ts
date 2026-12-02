@@ -1,7 +1,7 @@
 import type { SessionEvent } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  analyse,
+  driftAnalyse,
   baseDeclarations,
   declaration,
   driftFindings,
@@ -42,7 +42,7 @@ const changed = (path: string, hunks: { at: number; removed?: string[]; added?: 
 
 const session = (id: string, patch: string, extra: Partial<DriftSessionInput> = {}): DriftSessionInput => ({
   id,
-  analysis: analyse(parsePatch(patch)),
+  analysis: driftAnalyse(parsePatch(patch)),
   baseDeclared: new Map(),
   prompt: '',
   workItemRef: null,

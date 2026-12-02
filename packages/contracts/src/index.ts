@@ -22,5 +22,6 @@ export * from './session-identity.ts';
 export * from './observe.ts';
 export * from './bulk.ts';
 export * from './usage.ts';
+export * from './repeats.ts'; // RV-23
 // PL-12
 export * from './drift.ts';

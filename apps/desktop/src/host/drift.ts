@@ -15,7 +15,7 @@ import {
 } from '@ade/contracts';
 import { blobSizes, changedEntries, fileAt, git, looksBinary } from '@ade/git';
 import {
-  analyse,
+  driftAnalyse,
   baseDeclarations,
   driftFindings,
   driftFoundIds,
@@ -258,7 +258,7 @@ export class DriftService {
     const repository: RawDriftFinding[] = [];
     const skipped: Pass['skipped'] = [];
     for (const { session: s, checkpoint } of candidates) {
-      const got = await this.analysed(s, checkpoint, leaveOut).catch((): Analysed => ({ analysis: analyse([]), baseDeclared: null, repository: [], skipped: 'failed' }));
+      const got = await this.analysed(s, checkpoint, leaveOut).catch((): Analysed => ({ analysis: driftAnalyse([]), baseDeclared: null, repository: [], skipped: 'failed' }));
       if (got.skipped) skipped.push({ sessionId: s.id, reason: got.skipped });
       repository.push(...got.repository);
       inputs.push({
@@ -318,10 +318,10 @@ export class DriftService {
     ]);
     const sizes = await blobSizes(cwd, entries.map((e) => e.newSha));
     const large = new Set(entries.filter((e) => (sizes.get(e.newSha) ?? 0) > DRIFT_LIMITS.fileBytes).map((e) => e.path));
-    let analysis = analyse(parsePatch(patch), (p) => large.has(p) || leaveOut(p));
+    let analysis = driftAnalyse(parsePatch(patch), (p) => large.has(p) || leaveOut(p));
     let result: Analysed;
     if (analysis.addedLines > DRIFT_LIMITS.addedLines) {
-      analysis = analyse([]);
+      analysis = driftAnalyse([]);
       result = { analysis, baseDeclared: null, repository: [], skipped: 'too-large' };
     } else {
       result = await this.repository(s, analysis);

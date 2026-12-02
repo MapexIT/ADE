@@ -6,6 +6,7 @@ import { BaselineProblem, BaselineStatus } from './baseline.ts';
 import { TurnPlacement, TurnProbe, TURN_SEARCH_LIMITS } from './turn-search.ts';
 import { STALE_LIMITS, StaleFoundEntry, StaleSeenEntry } from './stale-reads.ts';
 import { MarkFill, MarkShape, SessionCustomName } from './session-identity.ts';
+import { REPEAT_LIMITS } from './repeats.ts'; // RV-23
 // PL-12
 import { DRIFT_LIMITS } from './drift.ts';
 
@@ -483,6 +484,16 @@ export const SessionEvent = z.discriminatedUnion('type', [
   /** PL-11: the session's mark and name. `by` says whether ADE chose it (at creation or backfill) or the user did. */
   z.object({ ...base, type: z.literal('session.identity'), shape: MarkShape, fill: MarkFill, name: SessionCustomName, by: z.enum(['auto', 'user']) }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
+  // RV-23
+  /** RV-23: a repeated-changes group was marked (or unmarked) as reviewed; `filesMarked` are the RV-15 file marks it made or removed. */
+  z.object({
+    ...base,
+    type: z.literal('repeats.reviewed'),
+    groupId: z.string().min(1).max(80),
+    placeIds: z.array(z.string().min(1).max(80)).max(REPEAT_LIMITS.hunks),
+    on: z.boolean(),
+    filesMarked: z.array(z.string().max(4096)).max(REPEAT_LIMITS.hunks),
+  }),
   // PL-12: drift findings seen for the first time for this session (one card per turn), and Intended on one finding.
   z.object({
     ...base,

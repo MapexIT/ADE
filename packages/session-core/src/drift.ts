@@ -285,7 +285,7 @@ export interface DriftAnalysis {
 }
 
 /** Everything one session's diff contributes; cached by the host per base and checkpoint. */
-export function analyse(allFiles: readonly DriftFile[], leaveOut: (path: string) => boolean = () => false): DriftAnalysis {
+export function driftAnalyse(allFiles: readonly DriftFile[], leaveOut: (path: string) => boolean = () => false): DriftAnalysis {
   const files = allFiles.filter((f) => !f.binary && !ignoredPath(f.path) && !leaveOut(f.path));
   const blocks: Block[] = [];
   const declared = new Map<string, DriftPlace>();

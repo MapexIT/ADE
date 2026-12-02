@@ -566,9 +566,27 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   Done when `e2e/usage.spec.ts` passes against the production build and the development renderer (passing on
   Windows 11).
 
+## Repeated changes (RV-23)
+
+- [x] **RV23-T01** Feature row RV-23 and the count in `docs/FEATURES.md`. Done when `apps/desktop/test/help.test.ts`
+  passes.
+- [x] **RV23-T02** Contracts (`packages/contracts/src/repeats.ts`, the `repeats.reviewed` event, `repeats.get`,
+  `repeats.leftBehind`, `repeats.mark`) and the pure module (`packages/session-core/src/repeats.ts`: parser, tokeniser,
+  bounded token diff, shapes, groups, odd ones, moves, place ids, coverage, the rest per file and the review fold).
+  Done when `packages/session-core/test/repeats.test.ts` passes, including 4 000 hunks well inside the bound.
+- [x] **RV23-T03** `RepeatsService` (`host/repeats.ts`) with the cache per base and tree, Left behind, and group marks
+  that make and remove RV-15 file marks through `ReviewService.markReviewedNow`. Done when
+  `apps/desktop/test/repeats.test.ts` passes (fake agent: a rename in six files with one odd call, a call left behind,
+  marks agreeing with RV-15, a later edit giving "changed since review", and the 4 000-change limit).
+- [x] **RV23-T04** The Repeated changes section, the group view, the file badge and the G shortcut
+  (`components/ReviewRepeats.tsx`, `lib/repeats.ts`, one mount in `ReviewScreen.tsx`). Done when
+  `apps/desktop/test/repeats-lib.test.ts` and `shortcuts.test.ts` pass.
+- [x] **RV23-T05** `e2e/repeated-changes.spec.ts` against the production build and the development renderer (passing on
+  Windows 11), and CI green on Ubuntu.
+
 ## Drift (PL-12)
 
-- [x] **PL12-T01** Feature row PL-12 and the count in `docs/FEATURES.md` (199 on this branch; the merge corrects it).
+- [x] **PL12-T01** Feature row PL-12 and the count in `docs/FEATURES.md` (200 after the merge with RV-23).
       Done when `apps/desktop/test/help.test.ts` passes.
 - [x] **PL12-T02** Contracts (`packages/contracts/src/drift.ts` with the named thresholds in `DRIFT_LIMITS` and
       `DRIFT_TIMING`, the `drift.found` and `drift.seen` events, five methods and the `drift.changed` topic), the

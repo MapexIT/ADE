@@ -103,7 +103,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | --- | --- | --- |
 | 1 | Main workspace | Sessions list, peek panel (PL-09), timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, stale-reads chip, popover and card (PL-10), compaction card and Fresh start dialog (WA-13), usage limit card, resume chip and Continue with another agent dialog (SR-11), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
 | 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
-| 3 | Review and land | Sensitive changes (RV-18) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line and Find the turn under each failed check (RV-20, RV-21), landing actions |
+| 3 | Review and land | Sensitive changes (RV-18) and Repeated changes (RV-23) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line and Find the turn under each failed check (RV-20, RV-21), landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
 | 5 | Work items and new session | Shortcut and GitHub items by state, new-session form with a preview of what is sent; tick boxes, "Select all" per column, the sticky "N selected" bar and the Start many dialog (CO-15) |
 | 6 | First-run setup | Git, shells, agents, connectors, sandbox state per agent |
@@ -199,6 +199,19 @@ Default to three visible regions at most. Everything else opens on demand and re
   the Changed files column widens from 288 to 320 px while it has findings. Each row's place (`path:line`) is a link
   button that opens the diff at the line, and its actions are real buttons with words (Seen, Ask the agent why, Leave
   out of landing, Look up in the registry). No new shortcut.
+- Repeated changes (RV-23) sit under Sensitive changes: a disclosure headed "Repeated changes: 212 of 388 changed
+  lines are in 3 groups" (hidden with no group and in the per-turn view) with one row per group (at least 40 px): the
+  kind's icon in violet, the sentence ("`getUser` to `fetchUser` · 37 places in 21 files"), "Reviewed" when it is,
+  and a Review button. Review replaces the diff pane with the group view: Back to files (and Esc), the sentence and
+  the state in words ("Not reviewed", "Reviewed", "2 places changed since review", cross-fading over 120 ms),
+  Pattern (one place in the diff editor, 160 px), Places (rows of two mono lines, old above new, the replaced words in
+  `del` with a strike-through in `--ink-muted` and in `ins` on `--accent-tint`, path and line as a link button,
+  virtualised), Not quite the same (the same rows with "also changes ..." in violet), "Still says `getUser` (4
+  places). This may be right." with each place's file, line and text, and the footer: the one primary button
+  "Mark 37 places as reviewed (finishes 12 files)" (G while the group view, not a diff editor, has focus) or Unmark.
+  In the file list a file with grouped changes shows "3 other changes" (a button listing each line to jump to) or
+  "All in groups" in `--ink-muted`. The list and the group view fade in over 160 ms; nothing moves under reduced
+  motion.
 - Baseline (RV-20) lines sit under each failed check in Review's Checks section, always in words with an icon in
   violet: "Did it fail before the session?" with Check the base; while running "Preparing a copy of the base
   (setup)...", "Running lint on the base..." or "Waiting for another base run", with Cancel; then the verdict:
@@ -395,6 +408,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl S | Save the file | Editor | Save button in the editor header | `components/EditorPanel.tsx` |
 | Ctrl P | Go to file | Editor | Go to file button in the editor | `components/EditorPanel.tsx` |
 | T | Trace the line at the cursor | Review | Trace line button above the diff, and Trace this line in its context menu | `components/ReviewScreen.tsx` |
+| G | Mark the open group as reviewed | Review | Mark as reviewed button under the group | `components/ReviewRepeats.tsx` |
 | Enter | Send the message | Session | Send (or Queue message) button under the composer | `components/session/SessionView.tsx` |
 | Ctrl Enter | Send the selected boxes | Session | Send button under the board | `components/session/SessionView.tsx` |
 | Esc | Cancel the running turn | Session | Cancel turn button under the composer | `components/session/SessionView.tsx` |
