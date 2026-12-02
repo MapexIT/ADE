@@ -70,6 +70,8 @@ import { BackgroundWatcher } from './background-watch.ts';
 import { ContextWatch } from './context-watch.ts';
 import { ContextSettings, QuotaSettings, type AgentId } from '@ade/contracts';
 import { UsageService } from './usage.ts';
+// PL-12
+import { DriftService } from './drift.ts';
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
 import { deriveBackground } from '@ade/session-core';
 import { PlanService } from './plans.ts';
@@ -447,6 +449,8 @@ export function createHost(config: HostConfig) {
     caseInsensitive: process.platform === 'win32',
   });
   review.staleWarnings = (sessionId) => staleReads.landWarnings(sessionId);
+  // PL-12: what live sessions added, compared with each other and the repository; finds and Intended are `drift.*` events.
+  const drift = new DriftService({ repos, bus, record: (sessionId, event) => sessions.record(sessionId, event) });
   checks.onResults = (sessionId, results) => {
     void receipts.onChecks(sessionId, results).catch(() => undefined);
     baseline.onChecks(sessionId, results);
@@ -1356,6 +1360,12 @@ export function createHost(config: HostConfig) {
       repos.settings.set('quota', value);
       return quotaSettings();
     },
+    // PL-12
+    'drift.get': ({ workspaceId, refresh }) => drift.get(workspaceId, refresh),
+    'drift.forSession': ({ sessionId }) => drift.forSession(sessionId),
+    'drift.pieces': ({ findingId }) => drift.pieces(findingId),
+    'drift.prompt': ({ findingId, sessionId }) => drift.prompt(findingId, sessionId),
+    'drift.intended': ({ findingId, sessionId }) => drift.intended(findingId, sessionId),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -1427,6 +1437,8 @@ export function createHost(config: HostConfig) {
     turnSearch,
     staleReads,
     bulk,
+    // PL-12
+    drift,
     fences,
     catchUp,
     plans,
@@ -1456,6 +1468,8 @@ export function createHost(config: HostConfig) {
       fences.dispose();
       staleReads.dispose();
       bulk.dispose();
+      // PL-12
+      drift.dispose();
       plans.dispose();
       telegram.dispose();
       await lsp.dispose();

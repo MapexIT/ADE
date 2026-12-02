@@ -38,6 +38,8 @@ export interface HostEvents {
   'staleReads.changed': StaleReadsChanged;
   /** CO-15: a bulk run changed; `run` is null once dismissed. */
   'bulk.changed': BulkChanged;
+  /** PL-12: a drift pass changed the findings, or Intended was pressed. */
+  'drift.changed': { workspaceId: string };
 }
 
 type Listener<T> = (payload: T) => void;

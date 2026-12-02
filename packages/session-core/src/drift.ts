@@ -413,19 +413,40 @@ function sideOf(sessionId: string | null, block: Block, from: number, to: number
 }
 
 function finding(kind: DriftKind, a: DriftSide, b: DriftSide, name: string | null, lineCount: number, text: string, anchor = '', places: DriftPlace[] = []): RawDriftFinding {
-  return { id: driftFindingId(kind, a, b, name, anchor), kind, a, b, name, lineCount, hash: fnv1a(text), places };
+  // Same and near-identical lines share an id, so an edit that turns one into the other keeps Intended's answer.
+  const idKind = kind === 'near-lines' ? 'same-lines' : kind;
+  return { id: driftFindingId(idKind, a, b, name, anchor), kind, a, b, name, lineCount, hash: fnv1a(text), places };
+}
+
+/**
+ * The anchor of each run in an id: its order among the runs between the same two files, by first line. An edit inside
+ * a run, or lines added above it, keeps the id; the hash of the text tells that it changed.
+ */
+function runAnchors(runs: readonly { pathA: string; pathB: string; lineA: number }[]): string[] {
+  const order = runs.map((r, i) => ({ ...r, i })).sort((p, q) => (p.pathA < q.pathA ? -1 : p.pathA > q.pathA ? 1 : p.pathB < q.pathB ? -1 : p.pathB > q.pathB ? 1 : p.lineA - q.lineA));
+  const out: string[] = new Array<string>(runs.length);
+  const seen = new Map<string, number>();
+  for (const r of order) {
+    const k = `${r.pathA}\u0000${r.pathB}`;
+    const n = seen.get(k) ?? 0;
+    seen.set(k, n + 1);
+    out[r.i] = String(n);
+  }
+  return out;
 }
 
 /** Built twice, same and near-identical lines, between two sessions. */
 function lineFindings(x: DriftSessionInput, y: DriftSessionInput): RawDriftFinding[] {
-  return sharedRuns(x.analysis.blocks, y.analysis.blocks).map((r) => {
+  const runs = sharedRuns(x.analysis.blocks, y.analysis.blocks);
+  const anchors = runAnchors(runs.map((r) => ({ pathA: x.analysis.blocks[r.a.block]!.path, pathB: y.analysis.blocks[r.b.block]!.path, lineA: x.analysis.blocks[r.a.block]!.lines[r.a.start]!.line })));
+  return runs.map((r, i) => {
     const bx = x.analysis.blocks[r.a.block]!;
     const by = y.analysis.blocks[r.b.block]!;
     const a = sideOf(x.id, bx, r.a.start, r.a.end);
     const b = sideOf(y.id, by, r.b.start, r.b.end);
     const ta = bx.lines.slice(r.a.start, r.a.end).map((l) => l.norm);
     const tb = by.lines.slice(r.b.start, r.b.end).map((l) => l.norm);
-    return finding(r.exact ? 'same-lines' : 'near-lines', a, b, null, Math.max(a.lines, b.lines), [...ta, '\u0000', ...tb].join('\n'), bx.lines[r.a.start]!.names);
+    return finding(r.exact ? 'same-lines' : 'near-lines', a, b, null, Math.max(a.lines, b.lines), [...ta, '\u0000', ...tb].join('\n'), anchors[i]);
   });
 }
 
@@ -635,23 +656,24 @@ export function repositoryFindings(s: DriftSessionInput, baseFiles: ReadonlyMap<
   }
   const files = [...baseFiles.entries()].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, text]) => fileBlock(path, text));
   if (files.length) {
-    const runs = sharedRuns(files, a.blocks);
-    for (const r of runs) {
+    const runs = sharedRuns(files, a.blocks).filter((r) => {
+      const base = files[r.a.block]!;
+      const moved = a.removedLines.get(base.path);
+      if (moved && base.lines.slice(r.a.start, r.a.end).every((l) => moved.has(l.line))) return false;
+      return !a.deletedFiles.has(base.path);
+    });
+    const anchors = runAnchors(runs.map((r) => ({ pathA: a.blocks[r.b.block]!.path, pathB: files[r.a.block]!.path, lineA: a.blocks[r.b.block]!.lines[r.b.start]!.line })));
+    runs.forEach((r, i) => {
       const base = files[r.a.block]!;
       const mine = a.blocks[r.b.block]!;
-      const moved = a.removedLines.get(base.path);
-      if (moved && base.lines.slice(r.a.start, r.a.end).every((l) => moved.has(l.line))) continue;
-      if (a.deletedFiles.has(base.path)) continue;
       const side = sideOf(s.id, mine, r.b.start, r.b.end);
       const other = sideOf(null, base, r.a.start, r.a.end);
-      // A run that only repeats a declaration already reported adds nothing.
-      if (out.some((f) => f.a.path === side.path && f.a.line >= side.line && f.a.line < side.line + side.lines && f.b.path === other.path)) {
-        const i = out.findIndex((f) => f.a.path === side.path && f.a.line >= side.line && f.a.line < side.line + side.lines && f.b.path === other.path);
-        out.splice(i, 1);
-      }
+      // A declaration inside the run is not reported a second time.
+      const covered = out.findIndex((f) => f.name && f.a.path === side.path && f.a.line >= side.line && f.a.line < side.line + side.lines && f.b.path === other.path);
+      if (covered >= 0) out.splice(covered, 1);
       const text = mine.lines.slice(r.b.start, r.b.end).map((l) => l.norm).join('\n');
-      out.push(finding('in-repository', side, other, null, side.lines, text, mine.lines[r.b.start]!.names));
-    }
+      out.push(finding('in-repository', side, other, null, side.lines, text, `run:${anchors[i]}`));
+    });
   }
   return out;
 }

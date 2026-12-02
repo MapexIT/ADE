@@ -21,6 +21,8 @@ export interface RunOptions {
   binary?: boolean;
   /** Exit codes that are not errors (for example 1 for `git diff --exit-code`). */
   okCodes?: number[];
+  /** PL-12: kill Git after this many milliseconds; the call then fails with a GitError. */
+  timeoutMs?: number;
 }
 
 /**
@@ -40,6 +42,7 @@ export function git(args: string[], opts: RunOptions): Promise<string | Buffer> 
         encoding: 'buffer',
         maxBuffer: 512 * 1024 * 1024,
         windowsHide: true,
+        ...(opts.timeoutMs ? { timeout: opts.timeoutMs, killSignal: 'SIGKILL' as const } : {}),
       },
       (err, stdout, stderr) => {
         const code = err && typeof (err as { code?: unknown }).code === 'number' ? ((err as { code: number }).code) : err ? null : 0;

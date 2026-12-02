@@ -79,6 +79,8 @@ host.bus.on('worktrees.changed', (e) => broadcast('worktrees.changed', e));
 host.bus.on('turnSearch.changed', (e) => broadcast('turnSearch.changed', e));
 host.bus.on('staleReads.changed', (e) => broadcast('staleReads.changed', e));
 host.bus.on('bulk.changed', (e) => broadcast('bulk.changed', e));
+// PL-12
+host.bus.on('drift.changed', (e) => broadcast('drift.changed', e));
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));
 host.bus.on('notify', (e) => {
   broadcast('notify', e);
