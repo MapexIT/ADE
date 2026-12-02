@@ -1,4 +1,4 @@
-import type { LimitWindow, UsageView } from '@ade/contracts';
+import type { LandingsChanged, LimitWindow, UsageView } from '@ade/contracts';
 import type { AgentInstallState, BulkChanged, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
@@ -38,6 +38,8 @@ export interface HostEvents {
   'staleReads.changed': StaleReadsChanged;
   /** CO-15: a bulk run changed; `run` is null once dismissed. */
   'bulk.changed': BulkChanged;
+  /** RV-22: something landed, was taken back or landed again, or a Try without run moved on. */
+  'landings.changed': LandingsChanged;
 }
 
 type Listener<T> = (payload: T) => void;

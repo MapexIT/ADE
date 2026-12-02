@@ -75,6 +75,8 @@ import { deriveBackground } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
+// RV-22
+import { LandingsService } from './landings.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
@@ -330,7 +332,10 @@ export function createHost(config: HostConfig) {
   pullRequests.board = pullRequestBoard;
   workflows.connectorAction = (connector, action, ref, text) => sync.runAction(connector, action, ref, text);
   sessions.onCreated = (s) => sync.onSessionCreated(s);
-  review.onLanded = (s, action, detail) => sync.onLanded(s, action, detail);
+  review.onLanded = (s, action, detail) => {
+    if (!disposed) bus.emit('landings.changed', { workspaceId: s.workspaceId }); // RV-22: the Landings page refreshes
+    return sync.onLanded(s, action, detail);
+  };
   // AP-07, AP-08: pull requests that need the user, at start-up and every three minutes (needs `gh`, signed in).
   const reviewRequests = new ReviewRequestWatch({
     workspaces: () => repos.workspaces.list(),
@@ -408,11 +413,15 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'baseline-tmp'),
   });
   void baseline.recover();
+  // RV-22: Landings. Try without runs checks in temporary detached worktrees, removed after every run and at start-up.
+  mkdirSync(join(config.userData, 'landings-tmp'), { recursive: true });
+  const landings = new LandingsService({ repos, bus, checks, resolveCommand, sandbox: () => sessions.sandbox, tmpRoot: join(config.userData, 'landings-tmp') });
+  void landings.recover();
   // CN-11: the Worktrees page. Slimming marks the session; its next prompt runs the workspace setup first.
   const worktrees = new WorktreesService({
     repos,
     probe: config.systemProbe ?? createProbe(),
-    paths: { worktrees: paths.worktrees, baselineTmp: join(config.userData, 'baseline-tmp'), integrateTmp: join(config.userData, 'integrate-tmp'), patches: paths.patches },
+    paths: { worktrees: paths.worktrees, baselineTmp: join(config.userData, 'baseline-tmp'), integrateTmp: join(config.userData, 'integrate-tmp'), patches: paths.patches, landingsTmp: join(config.userData, 'landings-tmp') },
     hasActiveTurn: (sessionId) => sessions.hasActiveTurn(sessionId),
     agentPids: (sessionId) => sessions.agentPids(sessionId),
     discard: (sessionId) => review.discard(sessionId),
@@ -648,7 +657,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       repos.settings.set(key, value);
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
@@ -836,8 +845,8 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'sessions.land': async ({ sessionId, mode, files: selected, message }) => {
-      await review.land(sessionId, mode, selected, message);
-      return { ok: true };
+      const how = await review.land(sessionId, mode, selected, message);
+      return { ok: true, how };
     },
     'sessions.discard': async ({ sessionId }) => ({ patchPath: await review.discard(sessionId) }),
     'sessions.protocol': ({ sessionId }) => sessions.protocol(sessionId),
@@ -1271,6 +1280,20 @@ export function createHost(config: HostConfig) {
     'bulk.list': ({ workspaceId }) => bulk.list(workspaceId),
     'bulk.retry': ({ runId, key }) => bulk.retry(runId, key),
     'bulk.cancelQueued': ({ runId, keys }) => bulk.cancelQueued(runId, keys),
+    // RV-22: Landings.
+    'landings.view': ({ workspaceId }) => landings.view(workspaceId),
+    'landings.patch': ({ workspaceId, landingId, path }) => landings.patch(workspaceId, landingId, path),
+    'landings.takeBackPreview': ({ workspaceId, landingId, direction }) => landings.takeBackPreview(workspaceId, landingId, direction),
+    'landings.takeBack': ({ workspaceId, landingId, paths }) => landings.apply(workspaceId, landingId, paths, 'back'),
+    'landings.landAgain': ({ workspaceId, landingId, paths }) => landings.apply(workspaceId, landingId, paths, 'again'),
+    'landings.tryWithout': ({ workspaceId, landingIds, configIds }) => landings.tryWithout(workspaceId, landingIds, configIds),
+    'landings.findCulprit': ({ workspaceId, configIds }) => landings.findCulprit(workspaceId, configIds),
+    'landings.cancel': async ({ workspaceId }) => {
+      await landings.cancel(workspaceId);
+      return { ok: true as const };
+    },
+    'landings.settings.get': ({ workspaceId }) => landings.settings(workspaceId),
+    'landings.settings.set': ({ workspaceId, settings }) => landings.saveSettings(workspaceId, settings),
     'bulk.dismiss': ({ runId }) => {
       bulk.dismiss(runId);
       return { ok: true };
@@ -1427,6 +1450,7 @@ export function createHost(config: HostConfig) {
     turnSearch,
     staleReads,
     bulk,
+    landings, // RV-22
     fences,
     catchUp,
     plans,
@@ -1465,6 +1489,7 @@ export function createHost(config: HostConfig) {
       await baseline.dispose();
       worktrees.dispose();
       await turnSearch.dispose();
+      await landings.dispose(); // RV-22
       await sessions.shutdown();
       db.close();
     },

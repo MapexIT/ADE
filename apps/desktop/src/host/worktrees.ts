@@ -50,7 +50,8 @@ export interface WorktreesDeps {
   repos: Repositories;
   probe: SystemProbe;
   /** `<userData>/worktrees`, `<userData>/baseline-tmp`, `<userData>/integrate-tmp`, `<userData>/patches`. */
-  paths: { worktrees: string; baselineTmp: string; integrateTmp: string; patches: string };
+  /** `landingsTmp`: RV-22 Try without's temporary worktrees. */
+  paths: { worktrees: string; baselineTmp: string; integrateTmp: string; patches: string; landingsTmp?: string };
   hasActiveTurn: (sessionId: string) => boolean;
   agentPids: (sessionId: string) => { agent: number | null; commands: number[] };
   /** RV-08 Discard for a live session (stops the agent, keeps the patch 30 days). */
@@ -721,6 +722,7 @@ export class WorktreesService {
     const temps: { dir: string; label: string }[] = [
       { dir: this.deps.paths.baselineTmp, label: 'Baseline' },
       { dir: this.deps.paths.integrateTmp, label: 'Integrate' },
+      ...(this.deps.paths.landingsTmp ? [{ dir: this.deps.paths.landingsTmp, label: 'Landings' }] : []),
       { dir: join(this.deps.paths.worktrees, 'workflow-runs'), label: 'Workflow run' },
     ];
     for (const { dir, label } of temps) {

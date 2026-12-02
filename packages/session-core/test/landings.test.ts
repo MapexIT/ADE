@@ -1,6 +1,6 @@
 import type { BaselineProblem, TrySide } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
-import { attribute, compareFailures, culpritVerdict, fileState, foldLandings, landingSentence, summaryLine, tryRunVerdict, tryVerdict, type AuditLike } from '../src/landings.ts';
+import { attributeCheckout, compareFailures, culpritVerdict, fileState, foldLandings, landingSentence, summaryLine, tryRunVerdict, tryVerdict, type AuditLike } from '../src/landings.ts';
 
 const row = (id: string, ts: string, action: string, detail: Record<string, unknown>, sessionId: string | null = 's1'): AuditLike => ({ id, ts, sessionId, action, detail });
 
@@ -109,9 +109,9 @@ describe('landingSentence', () => {
   });
 });
 
-describe('attribute', () => {
+describe('attributeCheckout', () => {
   it('counts a file in two landings once and names the other landing on it', () => {
-    const { summary, alsoIn } = attribute(
+    const { summary, alsoIn } = attributeCheckout(
       ['a.txt', 'b.txt', 'c.txt', 'mine.txt', 'a.txt'],
       [
         { id: 'L1', files: [{ path: 'a.txt', state: 'as-landed' }, { path: 'b.txt', state: 'changed-since' }] },

@@ -211,7 +211,7 @@ export interface AttributionLanding {
  * landed, as changed since when one lists it otherwise (not taken back), and from no session when none does. A file
  * in two landings counts once; `alsoIn` names, per landing and file, the other landings that list it.
  */
-export function attribute(changedPaths: readonly string[], landings: readonly AttributionLanding[]): {
+export function attributeCheckout(changedPaths: readonly string[], landings: readonly AttributionLanding[]): {
   summary: { changed: number; asLanded: number; changedSince: number; fromNoSession: number };
   alsoIn: Map<string, Map<string, string[]>>;
 } {

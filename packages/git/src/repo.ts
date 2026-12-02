@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, rm, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import type { FileChange } from '@ade/contracts';
@@ -605,8 +605,15 @@ export async function mergeInto(cwd: string, path: string, base: BlobId, other: 
   try {
     const b = join(dir, 'base');
     const o = join(dir, 'other');
-    await writeFile(b, await workingForm(cwd, path, base));
-    await writeFile(o, await workingForm(cwd, path, other));
+    // Both sides take the line endings the file has on disk now, whatever the filters would write.
+    const crlf = (await readFile(full)).includes('\r\n');
+    const eol = (buf: Buffer) => {
+      const lf = buf.toString('latin1').replace(/\r\n/g, '\n');
+      return Buffer.from(crlf ? lf.replace(/\n/g, '\r\n') : lf, 'latin1');
+    };
+    const raw = async (sha: string) => (looksBinary(await blobContent(cwd, sha)) ? await workingForm(cwd, path, sha) : eol((await blobContent(cwd, sha)) ?? Buffer.alloc(0)));
+    await writeFile(b, await raw(base));
+    await writeFile(o, await raw(other));
     const okCodes = Array.from({ length: 127 }, (_, i) => i + 1);
     const merged = await git(['merge-file', '-p', '-L', 'yours', '-L', 'landed', '-L', 'wanted', full, b, o], { cwd, binary: true, okCodes });
     await writeFile(full, merged);
