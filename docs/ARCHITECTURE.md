@@ -131,6 +131,8 @@ Event mapping (ADE event types in `packages/contracts`): `user.message`, `turn.s
 `loop.dismissed` (WA-10, recorded by the host's loop watch), and `receipt.issued`, `receipt.checked` and
 `receipt.acknowledged` (RV-16, recorded by the host's receipt service), `sensitive.seen` (RV-18, the ids of
 sensitive-change findings the user marked as seen; findings themselves are computed on demand and never stored),
+`repeats.reviewed` (RV-23, a repeated-changes group marked or unmarked: its place ids and the RV-15 file marks it
+made or removed; groups themselves are computed on demand and never stored),
 `baseline.checked` (RV-20, one run of a check at the session's base commit: status, exit code, run id and up to 200
 recognised problems), `turnsearch.probed` and `turnsearch.finished` (RV-21, one run of a check at one turn
 checkpoint in Find the turn's temporary worktree, and a finished search's placements),
@@ -674,3 +676,18 @@ with no model call and no agent-specific code.
   collapses, in `useMemo`; while paused it keeps the lines it held. Choosing a line selects the session, loads it,
   switches to Sessions and sets `timelineFocus` to the line's `itemKey` (none: the session opens at its end). Each
   line shows the session's PL-11 mark (`SessionMarkOf`) and name.
+
+## 22. Repeated changes (RV-23)
+
+Computed on demand, like Sensitive changes, and never stored. `apps/desktop/src/host/repeats.ts` (`RepeatsService`)
+takes the all-turns range from `ReviewService.allTurnsRange` (base to a fresh snapshot), reads `git diff -U0 -M`
+(large files left out by pathspec, the patch cut at 4 MB) and hands it to the pure
+`packages/session-core/src/repeats.ts`, which parses hunks, tokenises both sides, shapes each hunk with a bounded
+token diff (400 tokens a side, D at most 64) and groups equal shapes; moved blocks are paired first. The analysis is
+cached per base commit and snapshot tree id. Review state is applied per request from `repeats.reviewed` events and
+the RV-15 marks: `repeats.mark` records the event and marks the files every hunk of which is a reviewed place through
+`ReviewService.markReviewedNow` (their fingerprints at the analysed snapshot), and Unmark removes only the file marks
+groups made. `repeats.leftBehind` runs `git grep -n -z -w -F -I` on the snapshot for the old name of a one-word rename
+(5 s, 50 places) and re-checks each hit with a Unicode word boundary. Requests: `repeats.get`, `repeats.leftBehind`,
+`repeats.mark`; no topic (the renderer refetches with the changes list). Measured on Windows 11: 4 000 hunks of
+typical edits in about 100 ms, a 4 MB patch of rewritten hunks in about 220 ms.
