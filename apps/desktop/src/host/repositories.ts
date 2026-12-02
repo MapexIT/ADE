@@ -451,6 +451,22 @@ export class AuditRepo {
     }));
   }
 
+  /** RV-22: the newest entries of a workspace whose action starts with one of `prefixes`, newest first. */
+  byActionPrefix(workspaceId: string, prefixes: readonly string[], limit: number): AuditEntry[] {
+    if (!prefixes.length) return [];
+    const where = prefixes.map(() => "action LIKE ? ESCAPE '\\'").join(' OR ');
+    const like = prefixes.map((p) => `${p.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    return this.db.all<R>(`SELECT * FROM audit_log WHERE workspace_id = ? AND (${where}) ORDER BY ts DESC LIMIT ?`, workspaceId, ...like, limit).map((r) => ({
+      id: String(r.id),
+      ts: String(r.ts),
+      workspaceId: str(r.workspace_id),
+      sessionId: str(r.session_id),
+      actor: String(r.actor),
+      action: String(r.action),
+      detail: JSON.parse(String(r.detail_json)) as Record<string, unknown>,
+    }));
+  }
+
   forSession(sessionId: string, action: string): AuditEntry[] {
     return this.db.all<R>('SELECT * FROM audit_log WHERE session_id = ? AND action = ? ORDER BY ts', sessionId, action).map((r) => ({
       id: String(r.id),

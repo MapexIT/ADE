@@ -87,6 +87,6 @@ export function searchFeatures(areas: HelpArea[], query: string): HelpFeature[] 
 }
 
 /** Features that live on a different page from the rest of their area. */
-const ID_TAB: Record<string, Tab> = { 'WA-07': 'observe', 'WA-08': 'observe', 'WA-09': 'observe', 'HI-12': 'git', 'RV-16': 'sessions', 'PL-06': 'integrate', 'HI-14': 'scorecard', 'PL-08': 'plan', 'RV-19': 'pull-requests', 'CN-11': 'worktrees', 'WA-14': 'sessions', 'WA-15': 'observe', 'WA-16': 'observe' };
+const ID_TAB: Record<string, Tab> = { 'WA-07': 'observe', 'WA-08': 'observe', 'WA-09': 'observe', 'HI-12': 'git', 'RV-16': 'sessions', 'PL-06': 'integrate', 'HI-14': 'scorecard', 'PL-08': 'plan', 'RV-19': 'pull-requests', 'CN-11': 'worktrees', 'RV-22': 'landings', 'WA-14': 'sessions', 'WA-15': 'observe', 'WA-16': 'observe' };
 
 export const tabFor = (id: string): Tab | undefined => ID_TAB[id] ?? PREFIX_TAB[id.slice(0, 2)];

@@ -1,6 +1,6 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
+import { redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import {
   applyToCheckout,
@@ -19,6 +19,7 @@ import {
   snapshot,
 } from '@ade/git';
 import type { Repositories } from './repositories.ts';
+import { landingAfter, landingBefore, landingCommit } from './landing-record.ts';
 import { classifyReview, reviewedBlob, unreviewedAmong } from './review-progress.ts';
 import { snapshotRefName, type HostPaths, type SessionService } from './session-service.ts';
 
@@ -137,7 +138,7 @@ export class ReviewService {
    * RV-07: nothing lands without this explicit call. `base` lets a workflow land everything since the run
    * started (its sessions chain from one another's checkpoints) instead of only the last session's part.
    */
-  async land(sessionId: string, mode: 'apply' | 'commit', files: string[], message?: string, base?: string): Promise<void> {
+  async land(sessionId: string, mode: 'apply' | 'commit', files: string[], message?: string, base?: string): Promise<'clean' | 'three-way' | null> {
     const s = this.requireWorktree(sessionId);
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     // RV-15 (AC8): which landed files were not reviewed as they are now. Never allowed to fail a landing.
@@ -153,20 +154,31 @@ export class ReviewService {
     }
     // RV-18 (AC): sensitive changes in the landed files not marked as seen. Never allowed to fail a landing.
     const sensitive = (await this.sensitiveWarnings?.(sessionId, files).catch(() => [] as string[])) ?? [];
-    if (s.inPlace) return this.keepInPlace(s, mode, files, unreviewed, receiptWarnings, sensitive);
+    if (s.inPlace) {
+      await this.keepInPlace(s, mode, files, unreviewed, receiptWarnings, sensitive);
+      return null;
+    }
     // PL-10 (AC13): files the agent read that changed elsewhere and are not marked seen. Never fails a landing.
     const stale = (await this.staleWarnings?.(sessionId).catch(() => [] as string[])) ?? [];
     const staleReads = stale.length ? { staleReads: stale } : {};
+    // PL-12 (PL12-T06): open drift findings with other sessions. Never fails a landing.
+    const driftOpen = (await this.driftWarnings?.(sessionId).catch(() => [] as string[])) ?? [];
+    if (driftOpen.length) Object.assign(staleReads, { drift: driftOpen });
     const workspace = this.repos.workspaces.get(s.workspaceId)!;
     const from = base ?? s.baseCommit;
     if (mode === 'apply') {
       const head = await snapshot(s.worktreePath, null, 'ADE land');
+      // RV-22: the checkout's blobs before and after, kept under refs/ade/landings/<id>/. Never fails a landing.
+      const before = await landingBefore(workspace.rootPath, files).catch(() => null);
       const how = await applyToCheckout(s.worktreePath, workspace.rootPath, from, head, files);
-      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings, sensitive, ...staleReads }, 'apply');
-    } else {
-      const { commit } = await this.commitForLanding(sessionId, files, message, base);
-      await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive, ...staleReads }, 'commit');
+      const landing = before ? await landingAfter(before, from, head).catch(() => ({})) : {};
+      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings, sensitive, ...staleReads, ...landing }, 'apply');
+      return how;
     }
+    const { commit } = await this.commitForLanding(sessionId, files, message, base);
+    const landing = await landingCommit(workspace.rootPath, from, commit, files).catch(() => ({})); // RV-22, never fails a landing
+    await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive, ...staleReads, ...landing }, 'commit');
+    return null;
   }
 
   /**
@@ -193,10 +205,13 @@ export class ReviewService {
   /** PL-10: open stale reads, one line each, for the land audit entry. Set by the composition root. */
   staleWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
 
+  /** PL-12: open drift findings that name the session, one line each, for the land audit entry. Set by the composition root. */
+  driftWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
+
   /** Records a land in the audit log and the timeline, then ends the session. */
   async recordLanding(sessionId: string, mode: 'apply' | 'commit', files: string[], detail: Record<string, unknown>, action: string): Promise<void> {
     const s = this.repos.sessions.require(sessionId);
-    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: action === 'merged' ? 'github' : 'user', action: `session.land.${action}`, detail: { files, ...detail, agent: s.agentId } });
+    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: action === 'merged' ? 'github' : 'user', action: `session.land.${action}`, detail: { files, ...detail, agent: s.agentId, title: redactSecrets(s.title), ...(s.identity ? { identity: s.identity } : {}) } }); // RV-22: title and mark outlive Delete history
     this.sessions.record(sessionId, { type: 'session.landed', mode, files });
     await this.sessions.finish(sessionId, 'land');
     await this.onLanded?.(s, action, detail).catch(() => undefined);

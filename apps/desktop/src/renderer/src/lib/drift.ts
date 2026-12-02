@@ -95,6 +95,9 @@ export function groupDrift(findings: readonly DriftFinding[]): { open: DriftFind
   return { open: findings.filter((f) => f.state !== 'intended'), intended: findings.filter((f) => f.state === 'intended') };
 }
 
+/** PL12-T06: the land confirmation's line for open drift findings; empty when there are none. Landing is never blocked. */
+export const driftLandWarning = (n: number) => (!n ? '' : n === 1 ? '1 drift finding with another session is not marked Intended.' : `${n} drift findings with other sessions are not marked Intended.`);
+
 export const driftChipText = (n: number) => `${DRIFT_WORDS.section}: ${n}`;
 export const driftChipLabel = (n: number) => (n === 1 ? 'Drift: 1 finding with another session. Show it' : `Drift: ${n} findings with other sessions. Show them`);
 

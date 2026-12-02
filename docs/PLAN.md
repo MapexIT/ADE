@@ -566,6 +566,22 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   Done when `e2e/usage.spec.ts` passes against the production build and the development renderer (passing on
   Windows 11).
 
+## Landings (RV-22)
+
+- [x] **RV22-T01** Feature row RV-22 and the count in `docs/FEATURES.md`. Done when `apps/desktop/test/help.test.ts`
+      passes.
+- [x] **RV22-T02** Contracts (`packages/contracts/src/landings.ts`, the requests and `landings.changed`) and the pure
+      fold (`packages/session-core/src/landings.ts`). Done when `packages/session-core/test/landings.test.ts` passes.
+- [x] **RV22-T03** Recording at landing (`host/landing-record.ts`), the Git helpers and `LandingsService` (view, Take
+      back, Land again, Try without, Which landing broke it?, retention, recovery). Done when
+      `packages/git/test/landing-patch.test.ts` and `apps/desktop/test/landings.test.ts` pass.
+- [x] **RV22-T04** The page: summary strip, ledger, detail, Take back dialog, Try without panel and dialog, Open diff.
+      Done when `apps/desktop/test/landings-lib.test.ts` passes.
+- [x] **RV22-T05** `e2e/landings.spec.ts` against the production build and the development renderer (passing on
+      Windows 11), and CI green on Ubuntu.
+- [x] **RV22-T06** Page wiring: `PAGES`, `Tab`, help, top bar icon and fit, Ctrl Shift H (`VERIFY` answered in
+      `docs/DECISIONS.md`). Done when `shortcuts.test.ts`, `help.test.ts` and `e2e/topbar.spec.ts` pass.
+
 ## Repeated changes (RV-23)
 
 - [x] **RV23-T01** Feature row RV-23 and the count in `docs/FEATURES.md`. Done when `apps/desktop/test/help.test.ts`
@@ -600,5 +616,5 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
       the timeline card.
 - [x] **PL12-T05** `e2e/drift.spec.ts` against the production build and the development renderer (passing on Windows
       11), and CI green on Ubuntu.
-- [ ] **PL12-T06** Follow-up once RV-22 has merged: list open drift findings in the land confirmation and the land audit
+- [x] **PL12-T06** Follow-up once RV-22 has merged: list open drift findings in the land confirmation and the land audit
       entry, as stale reads do (kept out of `review-service.ts` here, which RV-22 edits).

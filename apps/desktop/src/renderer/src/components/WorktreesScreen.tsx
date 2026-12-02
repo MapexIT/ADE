@@ -32,7 +32,7 @@ export function WorktreesScreen() {
   const [selected, setSelected] = useState<string | null>(null);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [slimming, setSlimming] = useState<WorktreeRow[]>([]);
-  const [removing, setRemoving] = useState<WorktreeRow | null>(null);
+  const [removingRow, setRemoving] = useState<WorktreeRow | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [loading, setLoading] = useState(false);
 
@@ -107,6 +107,8 @@ export function WorktreesScreen() {
     peek: (r) => r.sessionId && openPeek(r.sessionId),
   };
   const measuring = view?.measuring ?? [];
+  // The row as the latest view has it: a session that ends while the dialog is open (RV-22) reads as ended.
+  const removing = removingRow ? (view?.rows.find((r) => r.path === removingRow.path) ?? removingRow) : null;
   const live = removing && removing.state && !['landed', 'discarded'].includes(removing.state);
   const risky = !!removing && (removing.verdict.kind === 'only-here' || removing.verdict.kind === 'unavailable');
 

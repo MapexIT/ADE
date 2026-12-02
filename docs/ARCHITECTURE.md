@@ -715,3 +715,21 @@ Intended records `drift.seen` with the finding's text hash; the view applies sta
 hash matches, Changed since after it changes). `drift.changed` tells the renderer. Paths can be left out per workspace
 with the settings key `drift.<workspaceId>` (`{ leaveOut: string[] }`, folders end with `/`). No model, no network, no
 agent-specific code; Tell the agent only returns a draft.
+
+## 24. Landings (RV-22)
+
+`apps/desktop/src/host/landings.ts` (`LandingsService`) serves the Landings page. `ReviewService.land()` records each
+`apply` landing through `host/landing-record.ts`: the before and after blob of every landed file in the checkout
+(stored with `hash-object -w`), `refs/ade/landings/<id>/{to,from,blobs}`, the checkout's HEAD and branch and per-file
+line counts, all in the `session.land.apply` audit row; `commit` landings get `to` and `from` refs too. The pure fold
+(`packages/session-core/src/landings.ts`: `foldLandings`, `fileState`, `landingSentence`, `attributeCheckout`,
+`tryVerdict`, `culpritVerdict`) turns audit rows and Git's answers into the view; `AuditRepo.byActionPrefix` reads only
+`session.land.*` and `landing.*` rows. Git helpers in `packages/git/src/repo.ts`: `statusPaths`, `workingBlobs`,
+`blobsAt`, `keepBlobs`, `writeBlob`, `mergeInto`, `operationInProgress`. Take back and Land again write blobs or merge
+with `git merge-file`, never touching the index, after a snapshot under `refs/ade/landings/<id>/before-take-back`. Try
+without runs checks in a temporary detached worktree under `<userData>/landings-tmp` (removed after every run and at
+start-up), comparing failures with `baselineProblems`. No migration and no session events: actions are audit rows
+(`landing.taken-back`, `landing.landed-again`, `landing.committed`, `landing.settled`, `landing.expired`). Requests:
+`landings.view`, `landings.patch`, `landings.takeBackPreview`, `landings.takeBack`, `landings.landAgain`,
+`landings.tryWithout`, `landings.findCulprit`, `landings.cancel`, `landings.settings.get`, `landings.settings.set`; topic
+`landings.changed` (with the run while one moves on).

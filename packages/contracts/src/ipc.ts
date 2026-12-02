@@ -40,6 +40,8 @@ import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReads
 import { SetSessionIdentity } from './session-identity.ts';
 import { BulkChanged, BulkInputs, BulkRun, BulkStartInput } from './bulk.ts';
 import { StreamRecent } from './observe.ts';
+// RV-22
+import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, LandingsView, TakeBackPreview, TakeBackResult, TryRun } from './landings.ts';
 // PL-12
 import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from './drift.ts';
 
@@ -862,7 +864,8 @@ export const hostApi = defineApi({
   'sessions.undoTurn': method(z.object({ sessionId: Id, turnIndex: z.number().int().nonnegative() }), Ok),
   'sessions.land': method(
     z.object({ sessionId: Id, mode: z.enum(['apply', 'commit']), files: z.array(z.string()).min(1), message: z.string().optional() }),
-    Ok,
+    // RV-22: how an apply went; a three-way apply leaves Git's merged files staged.
+    Ok.extend({ how: z.enum(['clean', 'three-way']).nullable().optional() }),
   ),
   'sessions.discard': method(z.object({ sessionId: Id }), z.object({ patchPath: z.string().nullable() })),
   'sessions.protocol': method(z.object({ sessionId: Id }), z.array(ProtocolMessage)),
@@ -1203,6 +1206,17 @@ export const hostApi = defineApi({
   'bulk.retry': method(BulkInputs.retry, BulkRun),
   'bulk.cancelQueued': method(BulkInputs.cancelQueued, BulkRun),
   'bulk.dismiss': method(BulkInputs.dismiss, Ok),
+  // RV-22: Landings, what became of every landing, Try without, Take back and Land again (each after a press).
+  'landings.view': method(LandingsInputs.view, LandingsView),
+  'landings.patch': method(LandingsInputs.patch, LandingPatch),
+  'landings.takeBackPreview': method(LandingsInputs.takeBackPreview, TakeBackPreview),
+  'landings.takeBack': method(LandingsInputs.takeBack, TakeBackResult),
+  'landings.landAgain': method(LandingsInputs.landAgain, TakeBackResult),
+  'landings.tryWithout': method(LandingsInputs.tryWithout, TryRun),
+  'landings.findCulprit': method(LandingsInputs.findCulprit, TryRun),
+  'landings.cancel': method(LandingsInputs.cancel, Ok),
+  'landings.settings.get': method(LandingsInputs.settingsGet, LandingsSettings),
+  'landings.settings.set': method(LandingsInputs.settingsSet, LandingsSettings),
   // RV-23
   /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */
   'repeats.get': method(RepeatsInputs.get, RepeatsView),
@@ -1243,6 +1257,8 @@ export const hostTopics = defineTopics({
   'bulk.changed': BulkChanged,
   /** ST-08: usage per CLI changed; at most twice a second, with the whole view. */
   'usage.changed': UsageView,
+  // RV-22: something landed, was taken back or landed again, or a Try without run moved on.
+  'landings.changed': LandingsChanged,
   // PL-12
   'drift.changed': DriftChanged,
 });
