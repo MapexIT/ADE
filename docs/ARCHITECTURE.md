@@ -677,7 +677,46 @@ with no model call and no agent-specific code.
   switches to Sessions and sets `timelineFocus` to the line's `itemKey` (none: the session opens at its end). Each
   line shows the session's PL-11 mark (`SessionMarkOf`) and name.
 
-## 22. Landings (RV-22)
+## 22. Repeated changes (RV-23)
+
+Computed on demand, like Sensitive changes, and never stored. `apps/desktop/src/host/repeats.ts` (`RepeatsService`)
+takes the all-turns range from `ReviewService.allTurnsRange` (base to a fresh snapshot), reads `git diff -U0 -M`
+(large files left out by pathspec, the patch cut at 4 MB) and hands it to the pure
+`packages/session-core/src/repeats.ts`, which parses hunks, tokenises both sides, shapes each hunk with a bounded
+token diff (400 tokens a side, D at most 64) and groups equal shapes; moved blocks are paired first. The analysis is
+cached per base commit and snapshot tree id. Review state is applied per request from `repeats.reviewed` events and
+the RV-15 marks: `repeats.mark` records the event and marks the files every hunk of which is a reviewed place through
+`ReviewService.markReviewedNow` (their fingerprints at the analysed snapshot), and Unmark removes only the file marks
+groups made. `repeats.leftBehind` runs `git grep -n -z -w -F -I` on the snapshot for the old name of a one-word rename
+(5 s, 50 places) and re-checks each hit with a Unicode word boundary. Requests: `repeats.get`, `repeats.leftBehind`,
+`repeats.mark`; no topic (the renderer refetches with the changes list). Measured on Windows 11: 4 000 hunks of
+typical edits in about 100 ms, a 4 MB patch of rewritten hunks in about 220 ms.
+
+## 23. Drift (PL-12)
+
+`DriftService` (`host/drift.ts`) keeps no table and adds no migration. Candidates are the workspace's working (also
+waiting) and ready sessions with a worktree, not in the checkout, with at least one checkpoint: at most 8, most
+recently active first, each compared at its newest checkpoint. Per session it reads `git diff -U0 -M <base>
+<checkpoint>` and `git diff --raw` (blob sizes leave out files over 400 KB), parses them with the pure
+`session-core/drift.ts` (significant added lines in two normalised forms, declarations by text patterns, removed
+declarations) and runs one `git grep -n -z -F -I -f - <base>` with up to 200 patterns on stdin (5 s timeout) to learn
+what the base already declares and which base files hold an added block's two most distinctive lines; those files are
+read and compared run by run. The result per session is cached in memory by session, base, checkpoint and the leave-out
+list (16 entries, least recently used first), so a pass over unchanged sessions runs no Git at all. Runs are found by
+indexing one side's lines and extending maximal matches, linear apart from lines that occur more than 20 times, which
+never start a run; 8 sessions with 2 000 added lines each take about 40 ms in the unit test on Windows. Same request
+uses the first stored `user.message` and `workItemRef`; sessions sharing a PL-03 `compareGroup`, a CO-15 bulk run
+(settings `bulk.runs`) or a workflow run (`workflow_runs.state_json`) are excluded. A pass is scheduled 5 s after the
+last `turn.ended` of the workspace, never sooner than 30 s after the previous pass and never while one runs (the timer
+waits for it); `drift.get` with `refresh` (Integrate opening, window focus, the header chip) keeps the same 30 s limit and
+otherwise returns the last result. The first time a finding names a session, one `drift.found` (turn id, finding ids,
+one summary) is recorded on it; the projection folds them into one card per turn and the stream shows one line.
+Intended records `drift.seen` with the finding's text hash; the view applies states on every read (Intended while the
+hash matches, Changed since after it changes). `drift.changed` tells the renderer. Paths can be left out per workspace
+with the settings key `drift.<workspaceId>` (`{ leaveOut: string[] }`, folders end with `/`). No model, no network, no
+agent-specific code; Tell the agent only returns a draft.
+
+## 24. Landings (RV-22)
 
 `apps/desktop/src/host/landings.ts` (`LandingsService`) serves the Landings page. `ReviewService.land()` records each
 `apply` landing through `host/landing-record.ts`: the before and after blob of every landed file in the checkout
@@ -694,18 +733,3 @@ start-up), comparing failures with `baselineProblems`. No migration and no sessi
 `landings.view`, `landings.patch`, `landings.takeBackPreview`, `landings.takeBack`, `landings.landAgain`,
 `landings.tryWithout`, `landings.findCulprit`, `landings.cancel`, `landings.settings.get`, `landings.settings.set`; topic
 `landings.changed` (with the run while one moves on).
-
-## 23. Repeated changes (RV-23)
-
-Computed on demand, like Sensitive changes, and never stored. `apps/desktop/src/host/repeats.ts` (`RepeatsService`)
-takes the all-turns range from `ReviewService.allTurnsRange` (base to a fresh snapshot), reads `git diff -U0 -M`
-(large files left out by pathspec, the patch cut at 4 MB) and hands it to the pure
-`packages/session-core/src/repeats.ts`, which parses hunks, tokenises both sides, shapes each hunk with a bounded
-token diff (400 tokens a side, D at most 64) and groups equal shapes; moved blocks are paired first. The analysis is
-cached per base commit and snapshot tree id. Review state is applied per request from `repeats.reviewed` events and
-the RV-15 marks: `repeats.mark` records the event and marks the files every hunk of which is a reviewed place through
-`ReviewService.markReviewedNow` (their fingerprints at the analysed snapshot), and Unmark removes only the file marks
-groups made. `repeats.leftBehind` runs `git grep -n -z -w -F -I` on the snapshot for the old name of a one-word rename
-(5 s, 50 places) and re-checks each hit with a Unicode word boundary. Requests: `repeats.get`, `repeats.leftBehind`,
-`repeats.mark`; no topic (the renderer refetches with the changes list). Measured on Windows 11: 4 000 hunks of
-typical edits in about 100 ms, a 4 MB patch of rewritten hunks in about 220 ms.

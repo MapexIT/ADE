@@ -27,6 +27,8 @@ export const StreamKind = z.enum([
   'quota',
   'state',
   'error',
+  // PL-12
+  'drift',
 ]);
 export type StreamKind = z.infer<typeof StreamKind>;
 

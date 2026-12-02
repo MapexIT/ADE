@@ -42,6 +42,8 @@ import { BulkChanged, BulkInputs, BulkRun, BulkStartInput } from './bulk.ts';
 import { StreamRecent } from './observe.ts';
 // RV-22
 import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, LandingsView, TakeBackPreview, TakeBackResult, TryRun } from './landings.ts';
+// PL-12
+import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from './drift.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1220,6 +1222,12 @@ export const hostApi = defineApi({
   'repeats.get': method(RepeatsInputs.get, RepeatsView),
   'repeats.leftBehind': method(RepeatsInputs.leftBehind, LeftBehind),
   'repeats.mark': method(RepeatsInputs.mark, RepeatsView),
+  // PL-12: drift between live sessions; Tell the agent only drafts, Intended quietens a finding until its lines change.
+  'drift.get': method(DriftInputs.get, DriftView),
+  'drift.forSession': method(DriftInputs.forSession, DriftView),
+  'drift.pieces': method(DriftInputs.pieces, DriftPieces),
+  'drift.prompt': method(DriftInputs.prompt, DriftPrompt),
+  'drift.intended': method(DriftInputs.intended, DriftView),
 });
 export type HostApi = typeof hostApi;
 
@@ -1251,6 +1259,8 @@ export const hostTopics = defineTopics({
   'usage.changed': UsageView,
   // RV-22: something landed, was taken back or landed again, or a Try without run moved on.
   'landings.changed': LandingsChanged,
+  // PL-12
+  'drift.changed': DriftChanged,
 });
 export type HostTopics = typeof hostTopics;
 

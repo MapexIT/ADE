@@ -40,6 +40,8 @@ export interface HostEvents {
   'bulk.changed': BulkChanged;
   /** RV-22: something landed, was taken back or landed again, or a Try without run moved on. */
   'landings.changed': LandingsChanged;
+  /** PL-12: a drift pass changed the findings, or Intended was pressed. */
+  'drift.changed': { workspaceId: string };
 }
 
 type Listener<T> = (payload: T) => void;

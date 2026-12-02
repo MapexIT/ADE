@@ -114,6 +114,8 @@ export type TimelineItem =
     }
   /** PL-10: files the agent read changed elsewhere; one card per turn, later finds in the turn join it. */
   | { kind: 'stale'; key: string; turnId: string | null; entries: StaleCardEntry[] }
+  /** PL-12: drift with another session or the repository was found; one card per turn, later finds join it. */
+  | { kind: 'drift'; key: string; turnId: string | null; findingIds: string[]; summary: string }
   /** TM-04: a command the agent runs through ADE; `output` grows live until it exits. */
   | {
       kind: 'command';
@@ -646,6 +648,17 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'run.finished':
     case 'session.identity':
     case 'repeats.reviewed': // RV-23
+      return v;
+    // PL-12: the first find of each finding joins the turn's card; Intended changes nothing in the timeline.
+    case 'drift.found': {
+      const turnId = event.turnId;
+      const card = turnId !== null ? v.items.find((i) => i.kind === 'drift' && i.turnId === turnId) : undefined;
+      v.items = card
+        ? v.items.map((i) => (i === card && i.kind === 'drift' ? { ...i, findingIds: [...i.findingIds, ...event.findingIds.filter((id) => !i.findingIds.includes(id))] } : i))
+        : [...v.items, { kind: 'drift', key: `drift:${turnId ?? event.seq}`, turnId, findingIds: [...event.findingIds], summary: event.summary }];
+      return v;
+    }
+    case 'drift.seen':
       return v;
   }
 }

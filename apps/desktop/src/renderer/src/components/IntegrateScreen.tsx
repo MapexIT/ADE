@@ -16,6 +16,8 @@ import { host } from '../lib/bridge.ts';
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
 import { peekTarget } from '../lib/peek.ts';
 import { inputClass, Modal } from './Modal.tsx';
+// PL-12
+import { DriftSection } from './integrate/DriftSection.tsx';
 
 const FIT_WORD: Record<IntegrateFit, string> = { fits: 'Fits', 'same-files': 'Same files', conflicts: 'Conflicts' };
 const FIT_CLASS: Record<IntegrateFit, string> = {
@@ -139,7 +141,7 @@ export function IntegrateScreen() {
   }
   if (overview && ready.length < 2 && !trial) {
     return (
-      <main aria-label="Integrate" className="h-full bg-bg">
+      <main aria-label="Integrate" className="flex h-full flex-col overflow-auto bg-bg">
         <EmptyState
           icon={<GitMerge className="size-5" />}
           title="Nothing to integrate yet"
@@ -150,6 +152,11 @@ export function IntegrateScreen() {
             </Button>
           }
         />
+        {workspaceId ? (
+          <div className="mx-auto w-full max-w-3xl px-4 pb-6">
+            <DriftSection workspaceId={workspaceId} />
+          </div>
+        ) : null}
       </main>
     );
   }
@@ -315,6 +322,7 @@ export function IntegrateScreen() {
             Compare again
           </Button>
         </div>
+        {workspaceId ? <DriftSection workspaceId={workspaceId} /> : null}
         {overview ? <FitMatrix overview={overview} selection={selection} onSelect={setSelection} /> : null}
 
         <SectionLabel className="mt-1">Trial</SectionLabel>

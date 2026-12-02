@@ -161,6 +161,9 @@ export class ReviewService {
     // PL-10 (AC13): files the agent read that changed elsewhere and are not marked seen. Never fails a landing.
     const stale = (await this.staleWarnings?.(sessionId).catch(() => [] as string[])) ?? [];
     const staleReads = stale.length ? { staleReads: stale } : {};
+    // PL-12 (PL12-T06): open drift findings with other sessions. Never fails a landing.
+    const driftOpen = (await this.driftWarnings?.(sessionId).catch(() => [] as string[])) ?? [];
+    if (driftOpen.length) Object.assign(staleReads, { drift: driftOpen });
     const workspace = this.repos.workspaces.get(s.workspaceId)!;
     const from = base ?? s.baseCommit;
     if (mode === 'apply') {
@@ -201,6 +204,9 @@ export class ReviewService {
 
   /** PL-10: open stale reads, one line each, for the land audit entry. Set by the composition root. */
   staleWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
+
+  /** PL-12: open drift findings that name the session, one line each, for the land audit entry. Set by the composition root. */
+  driftWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
 
   /** Records a land in the audit log and the timeline, then ends the session. */
   async recordLanding(sessionId: string, mode: 'apply' | 'commit', files: string[], detail: Record<string, unknown>, action: string): Promise<void> {

@@ -293,6 +293,9 @@ export function streamStep(fold: StreamFold, e: SessionEvent): StreamEntry[] {
       const n = e.entries.length;
       return [make(e, 'stale', n === 1 ? '1 file it read has changed elsewhere' : `${n} files it read have changed elsewhere`, staleKey(e.turnId, e.seq), { path: n === 1 ? e.entries[0]!.path : null })];
     }
+    // PL-12: drift found for this session, one line per find, linked to the turn's card.
+    case 'drift.found':
+      return [make(e, 'drift', `Drift: ${e.summary}`, `drift:${e.turnId ?? e.seq}`)];
     case 'fence.crossed': {
       const n = e.paths.length + e.more;
       return [make(e, 'fence', n === 1 ? 'Changed 1 file outside its fence' : `Changed ${n} files outside its fence`, fenceKey(e.turnId), { path: n === 1 ? (e.paths[0] ?? null) : null })];

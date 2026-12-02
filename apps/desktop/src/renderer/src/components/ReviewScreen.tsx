@@ -4,7 +4,8 @@ import { Archive, Check, Columns2, FileInput, FileQuestion, GitCommitHorizontal,
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel } from '@ade/ui';
 import type { DiffText, PullRequestStatus, ReviewAssessment, TraceFile, TraceLine } from '@ade/contracts';
-import { baselineLandWarning, isLive } from '@ade/session-core';
+import { baselineLandWarning, driftInvolves, isLive } from '@ade/session-core';
+import { driftLandWarning, groupDrift, useDrift } from '../lib/drift.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type * as Monaco from 'monaco-editor';
 import { host } from '../lib/bridge.ts';
@@ -56,6 +57,9 @@ export function ReviewScreen() {
   const baseline = useBaseline(sessionId);
   // RV-18: sensitive changes across all turns, reloaded with the changes list.
   const { view: sensitive, setView: setSensitive } = useSensitive(sessionId, changes);
+  // PL12-T06: the land confirmation names open drift findings with other sessions.
+  const driftView = useDrift(session?.workspaceId ?? null);
+  const driftOpen = session && driftView ? groupDrift(driftView.findings.filter((f) => driftInvolves(f, session.id))).open.length : 0;
   const flagged = useMemo(() => {
     const out = new Map<string, number>();
     for (const f of sensitive?.findings ?? []) if (isOpen(f)) out.set(f.path, (out.get(f.path) ?? 0) + 1);
@@ -264,7 +268,7 @@ export function ReviewScreen() {
   const busy = isLive(session.state);
   const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
-  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? [])].filter(Boolean).join(' ');
+  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? []), driftLandWarning(driftOpen)].filter(Boolean).join(' ');
   const withWarning = (body: string) => (warning ? `${body} ${warning}` : body);
 
   const traceAtCursor = () => {
