@@ -27,10 +27,11 @@ beforeEach(async () => {
   host = open();
 });
 
+// Some tests leave live fake-agent sessions; ending their process trees took over 20 s on Windows CI.
 afterEach(async () => {
   await host.dispose();
   removeTemp(root);
-});
+}, 60_000);
 
 function waitFor(check: () => boolean, timeoutMs = 20_000): Promise<void> {
   return new Promise((resolve, reject) => {
