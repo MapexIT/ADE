@@ -259,6 +259,8 @@ export class DriftService {
     const skipped: Pass['skipped'] = [];
     for (const { session: s, checkpoint } of candidates) {
       const got = await this.analysed(s, checkpoint, leaveOut).catch((): Analysed => ({ analysis: driftAnalyse([]), baseDeclared: null, repository: [], skipped: 'failed' }));
+      // The host may have been disposed while Git ran; its database is closed by then.
+      if (this.disposed) return;
       if (got.skipped) skipped.push({ sessionId: s.id, reason: got.skipped });
       repository.push(...got.repository);
       inputs.push({
