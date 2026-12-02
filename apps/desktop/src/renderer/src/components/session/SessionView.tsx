@@ -24,6 +24,8 @@ import { FenceChip } from './FenceChip.tsx';
 import { ContextChip } from './ContextChip.tsx';
 import { UsageReadout } from '../UsagePanel.tsx';
 import { StaleChip } from './StaleChip.tsx';
+// PL-12
+import { DriftChip } from './DriftChip.tsx';
 import { QuotaChip } from './QuotaChip.tsx';
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
 import { SubagentsToggle } from './SubagentPanel.tsx';
@@ -98,6 +100,7 @@ export function SessionHeader({ session }: { session: Session }) {
       <ContextChip session={session} />
       <UsageReadout agentId={session.agentId} />
       <StaleChip session={session} />
+      <DriftChip session={session} />
       <QuotaChip session={session} />
       {session.inPlace ? (
         <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
