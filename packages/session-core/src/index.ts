@@ -30,3 +30,5 @@ export * from './fleet.ts';
 export * from './stream.ts';
 export * from './bulk.ts';
 export * from './usage.ts';
+// RV-22
+export * from './landings.ts';

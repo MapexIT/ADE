@@ -22,3 +22,5 @@ export * from './session-identity.ts';
 export * from './observe.ts';
 export * from './bulk.ts';
 export * from './usage.ts';
+// RV-22
+export * from './landings.ts';
