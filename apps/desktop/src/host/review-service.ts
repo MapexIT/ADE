@@ -71,6 +71,18 @@ export class ReviewService {
     return classifyReview(current, this.repos.reviewMarks.list(sessionId));
   }
 
+  /** RV-23: the all-turns range, base to a fresh snapshot of the worktree. */
+  allTurnsRange(sessionId: string): Promise<{ from: string; to: string; worktree: string }> {
+    return this.range(sessionId, null);
+  }
+
+  /** RV-23: marks files as reviewed with their fingerprints at snapshot `at` (what a reviewed group showed). */
+  async markReviewedNow(sessionId: string, paths: readonly string[], at: string): Promise<ReviewProgress> {
+    const s = this.requireWorktree(sessionId);
+    const shown = await changedBlobs(s.worktreePath, s.baseCommit, at);
+    return this.markReviewed(sessionId, paths.flatMap((path) => (shown.has(path) ? [{ path, fingerprint: shown.get(path)! }] : [])));
+  }
+
   private async currentBlobs(sessionId: string): Promise<Map<string, string>> {
     const { from, to, worktree } = await this.range(sessionId, null);
     return changedBlobs(worktree, from, to);

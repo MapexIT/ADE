@@ -25,6 +25,7 @@ import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResu
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
 import { CatchUpInputs, CatchUpItem } from './catch-up.ts';
+import { LeftBehind, RepeatsInputs, RepeatsView } from './repeats.ts'; // RV-23
 import { SensitiveInputs, SensitiveLookupPreview, SensitiveLookupResult, SensitiveSettings, SensitiveView } from './sensitive.ts';
 import { PlanChanged, PlanDraft, PlanInputs, PlanListItem, PlanStarted, PlanStartPreview, PlanView, PLAN_LIMITS } from './plan.ts';
 import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context.ts';
@@ -1214,6 +1215,11 @@ export const hostApi = defineApi({
   'landings.cancel': method(LandingsInputs.cancel, Ok),
   'landings.settings.get': method(LandingsInputs.settingsGet, LandingsSettings),
   'landings.settings.set': method(LandingsInputs.settingsSet, LandingsSettings),
+  // RV-23
+  /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */
+  'repeats.get': method(RepeatsInputs.get, RepeatsView),
+  'repeats.leftBehind': method(RepeatsInputs.leftBehind, LeftBehind),
+  'repeats.mark': method(RepeatsInputs.mark, RepeatsView),
 });
 export type HostApi = typeof hostApi;
 

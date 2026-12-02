@@ -24,6 +24,7 @@ import { StaleReviewLine } from './session/StaleChip.tsx';
 import { isOpen, sensitiveLandWarning, weightLabel } from '../lib/sensitive.ts';
 import { useBaseline } from '../lib/baseline.ts';
 import { useTurnFocus } from '../lib/turn-search.ts';
+import { RepeatsGroupView, RepeatsSection, RestBadge, useRepeats } from './ReviewRepeats.tsx'; // RV-23
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -60,6 +61,12 @@ export function ReviewScreen() {
     for (const f of sensitive?.findings ?? []) if (isOpen(f)) out.set(f.path, (out.get(f.path) ?? 0) + 1);
     return out;
   }, [sensitive]);
+  // RV-23: repeated changes across all turns (hidden in the per-turn view), reloaded with the changes list.
+  const { view: repeats, setView: setRepeats } = useRepeats(sessionId, changes, turnIndex === null);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const group = (turnIndex === null && repeats?.groups.find((g) => g.id === openGroup)) || null;
+  const restOf = useMemo(() => new Map((repeats?.rest ?? []).map((r) => [r.path, r.lines])), [repeats]);
+  useEffect(() => setOpenGroup(null), [sessionId]);
   const reviewStates: ReviewStates = useMemo(() => new Map((progress?.files ?? []).map((f) => [f.path, f.state])), [progress]);
   const loadPr = useCallback(() => {
     if (!sessionId) return;
@@ -356,6 +363,7 @@ export function ReviewScreen() {
                 useStore.getState().toast(`${path} is left out of landing.`);
               }}
             />
+            {turnIndex === null ? <RepeatsSection view={repeats} openGroup={group?.id ?? null} onOpenGroup={setOpenGroup} /> : null}
             <SectionLabel>
               {changes.length} files · {changes.filter((c) => reviewStates.get(c.path) === 'reviewed').length} reviewed · computed from Git
             </SectionLabel>
@@ -406,6 +414,18 @@ export function ReviewScreen() {
                   <Badge>{c.status}</Badge>
                   <ReviewBadge state={reviewStates.get(c.path)} />
                   <SensitiveMark count={flagged.get(c.path) ?? 0} />
+                  {turnIndex === null && restOf.has(c.path) ? (
+                    <RestBadge
+                      path={c.path}
+                      lines={restOf.get(c.path)!}
+                      onJump={(path, line) => {
+                        setOpenGroup(null);
+                        reveal.current = { path, line, side: 'new' };
+                        if (path === active && diff?.path === path) setDiff({ ...diff });
+                        setActive(path);
+                      }}
+                    />
+                  ) : null}
                   <Badge tone={c.editedByUser ? 'accent' : 'neutral'}>{c.editedByUser ? 'You edited' : 'Agent'}</Badge>
                   {risk.get(c.path) ? (
                     <Badge tone={RISK_TONE[risk.get(c.path)!.risk]} title={risk.get(c.path)!.reason}>
@@ -420,7 +440,21 @@ export function ReviewScreen() {
           </aside>
 
           <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-4">
-            {active && diff ? (
+            {group ? (
+              <RepeatsGroupView
+                session={session}
+                group={group}
+                onBack={() => setOpenGroup(null)}
+                onView={setRepeats}
+                onProgress={setProgress}
+                onOpen={(path, line, side) => {
+                  setOpenGroup(null);
+                  reveal.current = { path, line, side };
+                  if (path === active && diff?.path === path) setDiff({ ...diff });
+                  setActive(path);
+                }}
+              />
+            ) : active && diff ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-medium">{active}</span>
