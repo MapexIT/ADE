@@ -39,6 +39,8 @@ import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReads
 import { SetSessionIdentity } from './session-identity.ts';
 import { BulkChanged, BulkInputs, BulkRun, BulkStartInput } from './bulk.ts';
 import { StreamRecent } from './observe.ts';
+// PL-12
+import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from './drift.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1200,6 +1202,12 @@ export const hostApi = defineApi({
   'bulk.retry': method(BulkInputs.retry, BulkRun),
   'bulk.cancelQueued': method(BulkInputs.cancelQueued, BulkRun),
   'bulk.dismiss': method(BulkInputs.dismiss, Ok),
+  // PL-12: drift between live sessions; Tell the agent only drafts, Intended quietens a finding until its lines change.
+  'drift.get': method(DriftInputs.get, DriftView),
+  'drift.forSession': method(DriftInputs.forSession, DriftView),
+  'drift.pieces': method(DriftInputs.pieces, DriftPieces),
+  'drift.prompt': method(DriftInputs.prompt, DriftPrompt),
+  'drift.intended': method(DriftInputs.intended, DriftView),
 });
 export type HostApi = typeof hostApi;
 
@@ -1229,6 +1237,8 @@ export const hostTopics = defineTopics({
   'bulk.changed': BulkChanged,
   /** ST-08: usage per CLI changed; at most twice a second, with the whole view. */
   'usage.changed': UsageView,
+  // PL-12
+  'drift.changed': DriftChanged,
 });
 export type HostTopics = typeof hostTopics;
 

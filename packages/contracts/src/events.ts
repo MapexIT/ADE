@@ -6,6 +6,8 @@ import { BaselineProblem, BaselineStatus } from './baseline.ts';
 import { TurnPlacement, TurnProbe, TURN_SEARCH_LIMITS } from './turn-search.ts';
 import { STALE_LIMITS, StaleFoundEntry, StaleSeenEntry } from './stale-reads.ts';
 import { MarkFill, MarkShape, SessionCustomName } from './session-identity.ts';
+// PL-12
+import { DRIFT_LIMITS } from './drift.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -481,6 +483,15 @@ export const SessionEvent = z.discriminatedUnion('type', [
   /** PL-11: the session's mark and name. `by` says whether ADE chose it (at creation or backfill) or the user did. */
   z.object({ ...base, type: z.literal('session.identity'), shape: MarkShape, fill: MarkFill, name: SessionCustomName, by: z.enum(['auto', 'user']) }),
   z.object({ ...base, type: z.literal('notice'), level: z.enum(['info', 'warning', 'error']), text: z.string() }),
+  // PL-12: drift findings seen for the first time for this session (one card per turn), and Intended on one finding.
+  z.object({
+    ...base,
+    type: z.literal('drift.found'),
+    turnId: z.string().nullable(),
+    findingIds: z.array(z.string().max(200)).min(1).max(DRIFT_LIMITS.found),
+    summary: z.string().max(500),
+  }),
+  z.object({ ...base, type: z.literal('drift.seen'), findingId: z.string().max(200), hash: z.string().max(64) }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];

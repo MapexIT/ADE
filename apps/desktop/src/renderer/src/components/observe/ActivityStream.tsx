@@ -2,7 +2,7 @@ import { Button, cx, EmptyState } from '@ade/ui';
 import { AGENT_LABELS, type StreamKind } from '@ade/contracts';
 import { collapse, matches, STREAM_CHIPS, type StreamChip, type StreamFilter, type StreamRow } from '@ade/session-core';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Check, ChevronDown, ChevronRight, CircleAlert, Eye, FileClock, FilePen, Gauge, Network, ScrollText, Search, ShieldAlert, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, CircleAlert, Copy, Eye, FileClock, FilePen, Gauge, Network, ScrollText, Search, ShieldAlert, type LucideIcon } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -63,6 +63,7 @@ const KIND_ICONS: Record<StreamKind, LucideIcon> = {
   quota: FEED_ICONS.notice,
   state: FEED_ICONS.state,
   error: FEED_ICONS.notice,
+  drift: Copy,
 };
 
 type Flat = { type: 'row'; row: StreamRow<LiveEntry>; expanded: boolean } | { type: 'child'; entry: LiveEntry };
