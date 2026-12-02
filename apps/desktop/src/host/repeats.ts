@@ -171,31 +171,24 @@ export class RepeatsService {
     } else {
       text = raw.toString('utf8');
     }
-    const bigSet = new Set(big);
-    const analysis = analyse(text);
-    if (big.length > MAX_EXCLUDES) {
-      // Rare: filter the large files the pathspec did not exclude.
-      const keep = analysis.hunks.map((h) => !bigSet.has(h.path));
-      if (keep.some((k) => !k)) return this.filtered(text.split('\n'), bigSet, big.length, cutHunks);
-    }
-    const leftOut = new Set(bigSet);
+    // Rare: large files beyond the pathspec limit are dropped from the patch instead.
+    const analysis = analyse(big.length > MAX_EXCLUDES ? dropFiles(text, new Set(big.slice(MAX_EXCLUDES))) : text);
+    const leftOut = new Set(big);
     if (analysis.cutHunks > 0 && analysis.hunks.length) leftOut.add(analysis.hunks.at(-1)!.path);
     return { analysis, leftOut, skipped: { hunks: cutHunks, files: big.length } };
   }
+}
 
-  /** Drops the sections of large files from a patch and analyses the rest. */
-  private filtered(lines: string[], big: Set<string>, bigCount: number, cutHunks: number): Analysed {
-    const keep: string[] = [];
-    let skip = false;
-    for (const l of lines) {
-      if (l.startsWith('diff --git ')) skip = [...big].some((p) => l.endsWith(` b/${p}`));
-      if (!skip) keep.push(l);
-    }
-    const analysis = analyse(keep.join('\n'));
-    const leftOut = new Set(big);
-    if (analysis.cutHunks > 0 && analysis.hunks.length) leftOut.add(analysis.hunks.at(-1)!.path);
-    return { analysis, leftOut, skipped: { hunks: cutHunks, files: bigCount } };
-  }
+/** A patch without the sections of the given files. */
+function dropFiles(patch: string, paths: ReadonlySet<string>): string {
+  let skip = false;
+  return patch
+    .split('\n')
+    .filter((l) => {
+      if (l.startsWith('diff --git ')) skip = [...paths].some((p) => l.endsWith(` b/${p}`));
+      return !skip;
+    })
+    .join('\n');
 }
 
 /** Hunk headers in `buf` from byte `start` on. */
