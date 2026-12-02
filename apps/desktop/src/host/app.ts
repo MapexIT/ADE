@@ -333,7 +333,10 @@ export function createHost(config: HostConfig) {
   workflows.connectorAction = (connector, action, ref, text) => sync.runAction(connector, action, ref, text);
   sessions.onCreated = (s) => sync.onSessionCreated(s);
   review.onLanded = (s, action, detail) => {
-    if (!disposed) bus.emit('landings.changed', { workspaceId: s.workspaceId }); // RV-22: the Landings page refreshes
+    // RV-22: the Landings page refreshes; so does Worktrees, which may have read the session between its land event
+    // and its end (landing now takes a moment longer while the blobs are kept).
+    if (!disposed) bus.emit('landings.changed', { workspaceId: s.workspaceId });
+    if (!disposed) bus.emit('worktrees.changed', { workspaceId: s.workspaceId });
     return sync.onLanded(s, action, detail);
   };
   // AP-07, AP-08: pull requests that need the user, at start-up and every three minutes (needs `gh`, signed in).

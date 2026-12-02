@@ -47,7 +47,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await host.dispose();
   removeTemp(root);
-});
+}, 60_000);
 
 function waitFor<T>(check: () => T | undefined | null | false | Promise<T | undefined | null | false>, timeoutMs = 30_000): Promise<T> {
   return new Promise((resolve, reject) => {
