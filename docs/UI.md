@@ -361,6 +361,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl Shift P | Go to Plan | Anywhere | Plan tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift G | Go to Pull requests | Anywhere | Pull requests tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift D | Go to Worktrees | Anywhere | Worktrees tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift H | Go to Landings | Anywhere | Landings tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |

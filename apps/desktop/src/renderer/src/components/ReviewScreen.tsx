@@ -312,7 +312,7 @@ export function ReviewScreen() {
       ),
       confirmLabel: mode === 'apply' ? 'Apply to my checkout' : 'Commit to branch',
       onConfirm: () =>
-        void attempt(() => host.call('sessions.land', { sessionId: session.id, mode, files, ...(commitMessage.trim() ? { message: commitMessage.trim() } : {}) })).then((ok) => ok && useStore.getState().toast('Landed.')),
+        void attempt(() => host.call('sessions.land', { sessionId: session.id, mode, files, ...(commitMessage.trim() ? { message: commitMessage.trim() } : {}) })).then((res) => res && useStore.getState().toast(res.how === 'three-way' ? 'Landed with a three-way merge. Git staged the files it merged; see Landings to take it back.' : 'Landed.')),
     });
 
   return (
