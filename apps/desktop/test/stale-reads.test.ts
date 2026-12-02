@@ -36,10 +36,11 @@ beforeEach(async () => {
   host.staleReads.refreshMs = 0;
 });
 
+// Live fake-agent sessions take more than 20 s to end on Windows CI.
 afterEach(async () => {
   await host.dispose();
   removeTemp(root);
-});
+}, 60_000);
 
 function waitFor<T>(check: () => T | undefined | null | false, timeoutMs = 20_000): Promise<T> {
   return new Promise((resolve, reject) => {
