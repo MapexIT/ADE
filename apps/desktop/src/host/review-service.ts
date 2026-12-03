@@ -154,8 +154,11 @@ export class ReviewService {
     }
     // RV-18 (AC): sensitive changes in the landed files not marked as seen. Never allowed to fail a landing.
     const sensitive = (await this.sensitiveWarnings?.(sessionId, files).catch(() => [] as string[])) ?? [];
+    // RV-24: acceptance criteria not shown. Never fails or blocks a landing.
+    const acceptanceOpen = (await this.acceptanceWarnings?.(sessionId).catch(() => [] as string[])) ?? [];
+    const acceptance = acceptanceOpen.length ? { acceptance: acceptanceOpen } : {};
     if (s.inPlace) {
-      await this.keepInPlace(s, mode, files, unreviewed, receiptWarnings, sensitive);
+      await this.keepInPlace(s, mode, files, unreviewed, receiptWarnings, sensitive, acceptance);
       return null;
     }
     // PL-10 (AC13): files the agent read that changed elsewhere and are not marked seen. Never fails a landing.
@@ -172,12 +175,12 @@ export class ReviewService {
       const before = await landingBefore(workspace.rootPath, files).catch(() => null);
       const how = await applyToCheckout(s.worktreePath, workspace.rootPath, from, head, files);
       const landing = before ? await landingAfter(before, from, head).catch(() => ({})) : {};
-      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings, sensitive, ...staleReads, ...landing }, 'apply');
+      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings, sensitive, ...staleReads, ...acceptance, ...landing }, 'apply');
       return how;
     }
     const { commit } = await this.commitForLanding(sessionId, files, message, base);
     const landing = await landingCommit(workspace.rootPath, from, commit, files).catch(() => ({})); // RV-22, never fails a landing
-    await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive, ...staleReads, ...landing }, 'commit');
+    await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive, ...staleReads, ...acceptance, ...landing }, 'commit');
     return null;
   }
 
@@ -208,6 +211,9 @@ export class ReviewService {
   /** PL-12: open drift findings that name the session, one line each, for the land audit entry. Set by the composition root. */
   driftWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
 
+  /** RV-24: acceptance criteria not shown, one line each, for the land audit entry. Set by the composition root. */
+  acceptanceWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
+
   /** Records a land in the audit log and the timeline, then ends the session. */
   async recordLanding(sessionId: string, mode: 'apply' | 'commit', files: string[], detail: Record<string, unknown>, action: string): Promise<void> {
     const s = this.repos.sessions.require(sessionId);
@@ -229,6 +235,7 @@ export class ReviewService {
     unreviewed: string[],
     receiptWarnings: string[],
     sensitive: string[],
+    acceptance: { acceptance?: string[] } = {},
   ): Promise<void> {
     if (mode === 'commit') {
       throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are. Choose "Keep changes" and commit them yourself.');
@@ -239,7 +246,7 @@ export class ReviewService {
     const reverted = changed.filter((f) => !keep.has(f));
     await restoreFiles(s.worktreePath, s.baseCommit, reverted);
     await this.dropSessionRefs(s);
-    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId: s.id, actor: 'user', action: 'session.land.keep', detail: { files, reverted, unreviewed, receiptWarnings, sensitive, agent: s.agentId } });
+    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId: s.id, actor: 'user', action: 'session.land.keep', detail: { files, reverted, unreviewed, receiptWarnings, sensitive, ...acceptance, agent: s.agentId } });
     this.sessions.record(s.id, { type: 'session.landed', mode: 'apply', files });
     await this.sessions.finish(s.id, 'land');
     await this.onLanded?.(s, 'keep', { files }).catch(() => undefined);

@@ -28,6 +28,7 @@ import { StaleChip } from './StaleChip.tsx';
 // PL-12
 import { DriftChip } from './DriftChip.tsx';
 import { QuotaChip } from './QuotaChip.tsx';
+import { AcceptanceChip } from './AcceptanceChip.tsx'; // RV-24
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
 import { SubagentsToggle } from './SubagentPanel.tsx';
 import { NowStrip } from './NowStrip.tsx';
@@ -103,6 +104,7 @@ export function SessionHeader({ session }: { session: Session }) {
       <StaleChip session={session} />
       <DriftChip session={session} />
       <QuotaChip session={session} />
+      <AcceptanceChip session={session} />
       {session.inPlace ? (
         <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
           In your checkout

@@ -9,6 +9,8 @@ import { MarkFill, MarkShape, SessionCustomName } from './session-identity.ts';
 import { REPEAT_LIMITS } from './repeats.ts'; // RV-23
 // PL-12
 import { DRIFT_LIMITS } from './drift.ts';
+// RV-24
+import { ACCEPTANCE_LIMITS, AcceptanceSource, EvidenceEntry } from './acceptance.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -503,6 +505,33 @@ export const SessionEvent = z.discriminatedUnion('type', [
     summary: z.string().max(500),
   }),
   z.object({ ...base, type: z.literal('drift.seen'), findingId: z.string().max(200), hash: z.string().max(64) }),
+  // RV-24: the session's acceptance criteria were set or edited (an empty list removes them).
+  z.object({
+    ...base,
+    type: z.literal('acceptance.set'),
+    criteria: z.array(z.string().min(1).max(ACCEPTANCE_LIMITS.text)).max(ACCEPTANCE_LIMITS.criteria),
+    source: AcceptanceSource,
+  }),
+  /**
+   * RV-24: the agent's closing message of a turn was read for an `ade-evidence` block. `found` is false when the
+   * turn answered "Ask for proof" without one. Several blocks: the last one counts.
+   */
+  z.object({
+    ...base,
+    type: z.literal('acceptance.evidence'),
+    turnId: z.string(),
+    turnIndex: z.number().int().nonnegative(),
+    found: z.boolean(),
+    entries: z.array(EvidenceEntry).max(ACCEPTANCE_LIMITS.entries),
+  }),
+  // RV-24: the user ticked (or unticked) a criterion as checked by them, with an optional note.
+  z.object({
+    ...base,
+    type: z.literal('acceptance.checked'),
+    number: z.number().int().min(1).max(ACCEPTANCE_LIMITS.criteria),
+    on: z.boolean(),
+    note: z.string().max(ACCEPTANCE_LIMITS.words).nullable(),
+  }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];

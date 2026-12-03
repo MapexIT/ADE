@@ -269,7 +269,7 @@ describe('CO-08 with GitHub issues and CO-10 personal MCP servers', () => {
     await openPr(session.id, ['fix.txt'], 'The fix.');
     const create = gh.find((c) => c.args[1] === 'create')!.args;
     expect(create[create.indexOf('--body') + 1]).toBe('The fix.\n\nCloses example/demo#12');
-    const comment = gh.find((c) => c.args[0] === 'issue')!.args;
+    const comment = gh.find((c) => c.args[0] === 'issue' && c.args[1] === 'comment')!.args;
     expect(comment.slice(0, 5)).toEqual(['issue', 'comment', '12', '--repo', 'example/demo']);
     expect(comment[6]).toContain('Fixed the crash.');
   }, 40_000);

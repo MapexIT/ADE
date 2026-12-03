@@ -624,3 +624,22 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **WA17-T01** Pure `lib/final-answer.ts` (the last agent message of each ended turn, labelled from the stop reason),
       `components/session/FinalAnswer.tsx` with the copy icon button, wired into the timeline. Done when
       `apps/desktop/test/final-answer.test.ts` and `e2e/final-answer.spec.ts` pass.
+
+## Acceptance evidence (RV-24)
+
+- [x] **RV24-T01** Feature row RV-24 and the count in `docs/FEATURES.md` (203 on this branch). Done when
+  `apps/desktop/test/help.test.ts` passes.
+- [x] **RV24-T02** Contracts (`packages/contracts/src/acceptance.ts`, the `acceptance.set`, `acceptance.evidence` and
+  `acceptance.checked` events, four methods) and the projection's `acceptanceSeq`.
+- [x] **RV24-T03** Pure `packages/session-core/src/acceptance.ts`: criteria parser, `ade-evidence` block parser, the
+  cross-turn fold over RV-16's evidence, judging every state, copy, test filters. Done when
+  `packages/session-core/test/acceptance.test.ts` passes.
+- [x] **RV24-T04** `AcceptanceService` (`host/acceptance.ts`), `WorkItemService.get`, `ChecksService.runConfig`, land and
+  merge warnings and audit entries. Done when `apps/desktop/test/acceptance.test.ts` passes (stand-in `gh` issue, fake
+  agent: Shown, Citation broken, Agent says not done, a later edit giving out of date, Run cited tests, the land audit
+  entry; criteria from the first prompt, No evidence block found, typed criteria).
+- [x] **RV24-T05** Renderer: `lib/acceptance.ts`, `components/ReviewAcceptance.tsx`, `components/session/AcceptanceChip.tsx`,
+  the Acceptance button and the A key in Review (`review.acceptance` in `lib/shortcuts.ts`), the land confirmation line.
+  Done when `shortcuts.test.ts` passes.
+- [x] **RV24-T06** `e2e/acceptance.spec.ts` against the production build (Review shows the section; the A key and the
+  button focus it), and CI green on Ubuntu.

@@ -733,3 +733,30 @@ start-up), comparing failures with `baselineProblems`. No migration and no sessi
 `landings.view`, `landings.patch`, `landings.takeBackPreview`, `landings.takeBack`, `landings.landAgain`,
 `landings.tryWithout`, `landings.findCulprit`, `landings.cancel`, `landings.settings.get`, `landings.settings.set`; topic
 `landings.changed` (with the run while one moves on).
+
+## 25. Acceptance evidence (RV-24)
+
+`AcceptanceService` (`apps/desktop/src/host/acceptance.ts`) keeps no table and adds no migration: criteria, evidence
+and ticks are the session events `acceptance.set { criteria, source }`, `acceptance.evidence { turnId, turnIndex,
+found, entries }` and `acceptance.checked { number, on, note }` (contracts in `packages/contracts/src/acceptance.ts`).
+On a session's first `user.message` it looks up the work item (`WorkItemService.get`: `gh issue view <n> --repo <r>
+--json number,title,body,state,url` for GitHub, else the user's own items; 8 s limit) and parses its "Acceptance
+criteria" section with `acceptanceOf` (CO-15), falling back to the same section of the first prompt, which also covers
+a Plan task brief. It folds every session event through RV-16's `applyEvidence`; at `turn.ended` it parses the last
+`ade-evidence` block of the closing statement and records `acceptance.evidence`, or `found: false` when the turn was
+started by a message naming the block (Ask for proof). `acceptance.get` folds the stored events with the pure
+`packages/session-core/src/acceptance.ts` and checks each citation against `ReviewService.allTurnsRange` (base to a fresh
+snapshot; for an ended session the newest end checkpoint, read in the repository): test files and names with `fileAt`,
+code ranges with RV-17's `toLines` and `matchLines` against the base version (CRLF normalised). A test is Shown when the
+last run that covers it (an agent command, or an ADE run from `run.finished` and the run history, matched by file name or
+a whole-suite test command) passed after the last change to the files it covers: the test file and every non-test file
+the session changed (ADE cannot tell which code a test exercises). The last change per path is the latest reported edit,
+or, for files Git shows a turn changed without one, that turn's end (`changedFiles` cached per checkpoint pair). Run
+cited tests picks a run configuration whose command is a test command (checks first, the deepest folder holding the test
+file), narrows it with `filteredCommand` (Vitest and Jest `-t`, Node `--test-name-pattern`, pytest `-k`) or runs it whole
+and says so, through `ChecksService.runConfig` (the run history, the sandbox, `run.finished`). `ReviewService.land` and
+the in-place keep add `acceptance` lines to the land audit row; `PullRequestBoard.mergePreview` lists them and `merge`
+records them. Requests: `acceptance.get`, `acceptance.set`, `acceptance.check`, `acceptance.runCited`; no topic: the
+projection moves `acceptanceSeq` on events that can change the view and the renderer refetches (debounced 250 ms). The
+timeline, steps, catch-up and the activity stream ignore the three events. No model, no network beyond the user's own
+`gh`, no agent-specific code; Ask for proof and Tell the agent only fill the message box.
