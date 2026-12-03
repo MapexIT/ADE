@@ -37,9 +37,9 @@ interface GhState {
 
 /** A fake gh: auth status, the two searches per workspace and merges. */
 const fakeGh = (state: GhState) => {
-  const calls: { args: string[]; cwd: string | undefined }[] = [];
-  const run: Runner = async (_f, args, _env, cwd) => {
-    calls.push({ args, cwd });
+  const calls: { args: string[]; cwd: string | undefined; token: string | undefined }[] = [];
+  const run: Runner = async (_f, args, env, cwd) => {
+    calls.push({ args, cwd, token: env.GH_TOKEN });
     if (args[0] === 'auth') return { code: state.signedIn === false ? 1 : 0, stdout: '', stderr: '' };
     if (state.online === false) return { code: 1, stdout: '', stderr: 'offline' };
     if (args[0] === 'search') return state.anywhere ? { code: 0, stdout: JSON.stringify(state.anywhere), stderr: '' } : { code: 1, stdout: '', stderr: 'unknown command' };
@@ -123,17 +123,34 @@ describe('AP-07: pull requests waiting on your review', () => {
     expect(w.inbox()).toEqual([]);
   });
 
-  it('skips the sign-in check with a stored token, and keeps items when GitHub cannot be reached', async () => {
+  it("uses the user's own gh login before a stored token, and keeps items when GitHub cannot be reached", async () => {
     const creds = new CredentialCache();
     creds.set({ github: 'stored' });
     const state: GhState = { online: true, requested: { '/repos/a': [pr(4)] } };
     const { run, calls } = fakeGh(state);
     const { w } = watch(run, { workspaces: [ws('a')], creds });
     await w.poll();
+    // A stored token can see less than the user's own login (a fine-grained token sees one owner), so gh signed in wins.
+    expect(calls.every((c) => c.token === undefined)).toBe(true);
+    expect(w.status()).toMatchObject({ cli: 'ready', via: 'gh', ok: true, found: 1 });
     state.online = false;
     await w.poll();
-    expect(calls.some((c) => c.args[0] === 'auth')).toBe(false);
     expect(w.inbox()).toHaveLength(1);
+    expect(w.status()).toMatchObject({ via: 'gh', ok: false, found: 1 });
+  });
+
+  it('gives gh the stored token only when gh is not signed in, and says so in its status', async () => {
+    const creds = new CredentialCache();
+    creds.set({ github: 'stored' });
+    const { run, calls } = fakeGh({ signedIn: false, requested: { '/repos/a': [pr(5)] } });
+    const onStatus = vi.fn();
+    const w = new ReviewRequestWatch({ workspaces: () => [ws('a')], creds, run, gh: 'gh', refreshInbox: vi.fn(), notify: vi.fn(), settings: memory(), audit: vi.fn(), onStatus });
+    expect(w.status()).toMatchObject({ cli: 'needs-sign-in', via: 'none', checkedAt: null });
+    await w.poll();
+    expect(calls[0]?.token).toBeUndefined();
+    expect(calls.slice(1).every((c) => c.token === 'stored')).toBe(true);
+    expect(w.inbox()).toHaveLength(1);
+    expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ cli: 'needs-sign-in', via: 'gh-token', ok: true, found: 1 }));
   });
 
   it('does nothing without the GitHub CLI', async () => {

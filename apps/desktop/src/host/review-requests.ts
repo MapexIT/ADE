@@ -1,4 +1,4 @@
-import { RpcError, type AuditEntry, type NeedsYouItem, type Workspace } from '@ade/contracts';
+import { RpcError, type AuditEntry, type GitHubWatchStatus, type NeedsYouItem, type Workspace } from '@ade/contracts';
 import type { CredentialCache, Runner } from './connectors.ts';
 
 /** How often ADE asks GitHub for pull requests that need the user. */
@@ -106,6 +106,8 @@ export interface ReviewRequestDeps {
   fetch?: GitHubFetch;
   apiBase?: string;
   refreshInbox: () => void;
+  /** After each round: the GitHub CLI state and what was used, for the Coding CLIs popover. */
+  onStatus?: (status: GitHubWatchStatus) => void;
   /** A desktop (and Telegram) notification; clicking it opens the Needs-you inbox. */
   notify: (title: string, body: string) => void;
   settings: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
@@ -186,8 +188,8 @@ export function toInboxItems(found: Found[], dismissed: ReadonlySet<string> = ne
 const notifyKey = (i: NeedsYouItem) => (i.kind === 'reviewed' ? `reviewed:${i.reviewKey}` : i.id);
 
 /**
- * AP-07, AP-08: pull requests that need the user, in the Needs-you inbox. ADE asks `gh` (the user's own login, or
- * the stored GitHub token) at start-up and every three minutes, only while the user is signed in. Review requests
+ * AP-07, AP-08: pull requests that need the user, in the Needs-you inbox. ADE asks `gh` at start-up and every three
+ * minutes, with the user's own `gh` login when it is signed in and otherwise the stored GitHub token. Review requests
  * come from one account-wide search (every repository, team requests included); the user's own pull requests, once
  * someone reviewed them, from each workspace folder. New ones notify. Without `gh`, review requests come from the
  * GitHub REST API with the GitHub token stored in Settings, and so do the user's own reviewed pull requests (in any
@@ -202,10 +204,23 @@ export class ReviewRequestWatch {
   private running: Promise<void> | null = null;
   private disposed = false;
 
-  constructor(private readonly deps: ReviewRequestDeps) {}
+  constructor(private readonly deps: ReviewRequestDeps) {
+    this.state = { cli: deps.gh ? 'needs-sign-in' : 'not-installed', via: 'none', checkedAt: null, ok: false, found: 0 };
+  }
 
   inbox(): NeedsYouItem[] {
     return this.items;
+  }
+
+  private state: GitHubWatchStatus;
+
+  status(): GitHubWatchStatus {
+    return this.state;
+  }
+
+  private report(next: Partial<GitHubWatchStatus>): void {
+    this.state = { ...this.state, ...next, checkedAt: new Date().toISOString(), found: this.items.length };
+    this.deps.onStatus?.(this.state);
   }
 
   /** True when a round can ask anything: `gh` is installed, or the REST fallback is wired (a token may come later). */
@@ -227,8 +242,15 @@ export class ReviewRequestWatch {
     return this.running;
   }
 
+  /**
+   * Which login `gh` runs with, settled each round: the user's own `gh` login when it is signed in, otherwise the
+   * GitHub token stored in Settings. The user's own login comes first because a stored token may see less (a
+   * fine-grained token sees one owner only, and GitHub then answers with an empty list, not an error).
+   */
+  private ghLogin: 'own' | 'token' = 'own';
+
   private env() {
-    const token = this.deps.creds.get('github');
+    const token = this.ghLogin === 'token' ? this.deps.creds.get('github') : null;
     return { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0', ...(token ? { GH_TOKEN: token } : {}) };
   }
 
@@ -303,20 +325,35 @@ export class ReviewRequestWatch {
   private async roundWithToken(): Promise<void> {
     const token = this.deps.creds.get('github');
     // No token: nothing to ask with, and whatever was shown goes (as when signing out of `gh`).
-    if (!token) return this.replace([], false);
+    if (!token) {
+      this.replace([], false);
+      return this.report({ via: 'none', ok: false });
+    }
     const found = await this.foundWithToken(token);
     // Offline or refused: keep what was shown rather than flashing it away.
-    if (this.disposed || !found) return;
+    if (this.disposed) return;
+    if (!found) return this.report({ via: 'token', ok: false });
     this.folders = new Map();
     this.heads = new Map(found.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const));
     this.replace(toInboxItems([{ workspace: null, ...found }], new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
+    this.report({ via: 'token', ok: true });
   }
 
   private async round(): Promise<void> {
     if (!this.deps.gh) return this.roundWithToken();
     const gh = this.deps.gh;
-    // Only for a signed-in user: a stored token, or `gh auth status` succeeding. Signing out clears the items.
-    if (!this.deps.creds.get('github') && (await this.deps.run(gh, ['auth', 'status'], this.env()).catch(() => ({ code: 1 }))).code !== 0) return this.replace([], false);
+    // Only for a signed-in user: the user's own `gh` login first, else the stored token. Neither clears the items.
+    this.ghLogin = 'own';
+    const signedIn = (await this.deps.run(gh, ['auth', 'status'], this.env()).catch(() => ({ code: 1 }))).code === 0;
+    const cli = signedIn ? 'ready' : 'needs-sign-in';
+    if (!signedIn) {
+      if (!this.deps.creds.get('github')) {
+        this.replace([], false);
+        return this.report({ cli, via: 'none', ok: false });
+      }
+      this.ghLogin = 'token';
+    }
+    const via = signedIn ? 'gh' : 'gh-token';
     const found: Found[] = [];
     // Requests come from one account-wide search, so a review asked in a repository that is not open in ADE still
     // shows. Only when that search fails does ADE fall back to asking in each workspace folder.
@@ -336,10 +373,12 @@ export class ReviewRequestWatch {
       }
     }
     // When nothing could be reached (offline, GitHub down), keep what was shown rather than flashing it away.
-    if (this.disposed || found.length === 0) return;
+    if (this.disposed) return;
+    if (found.length === 0) return this.report({ cli, via, ok: false });
     this.folders = new Map(found.flatMap((f) => (f.workspace ? [...f.requested, ...f.mine].map((pr) => [pr.url, f.workspace!] as const) : [])));
     this.heads = new Map(found.flatMap((f) => f.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const)));
     this.replace(toInboxItems(found, new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
+    this.report({ cli, via, ok: true });
   }
 
   private heads = new Map<string, string>();

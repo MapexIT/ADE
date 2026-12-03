@@ -224,6 +224,20 @@ export const NeedsYouItem = z.object({
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
+/**
+ * AP-07, AP-08: how ADE looks for pull requests that need the user. `cli`: the GitHub CLI is not-installed, installed
+ * but signed out, or ready. `via`: what the last round used (the user's own gh login, gh with the stored token, the
+ * REST API with the stored token, or nothing). `checkedAt`: when the last round ended; `ok`: whether GitHub answered.
+ */
+export const GitHubWatchStatus = z.object({
+  cli: z.enum(['not-installed', 'needs-sign-in', 'ready']),
+  via: z.enum(['gh', 'gh-token', 'token', 'none']),
+  checkedAt: z.string().nullable(),
+  ok: z.boolean(),
+  found: z.number().int().nonnegative(),
+});
+export type GitHubWatchStatus = z.infer<typeof GitHubWatchStatus>;
+
 export const FileEntry = z.object({ path: z.string(), name: z.string(), isDir: z.boolean() });
 export type FileEntry = z.infer<typeof FileEntry>;
 
@@ -1035,6 +1049,8 @@ export const hostApi = defineApi({
   'github.squashMerge': method(z.object({ url: z.string().url().max(500) }), Ok),
   /** AP-08: hide a reviewed pull request until it is reviewed again. */
   'github.dismissReview': method(z.object({ url: z.string().url().max(500) }), Ok),
+  /** AP-07: whether the GitHub CLI is ready and what the pull request check uses; `recheck` runs a round first. */
+  'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),
 
   'files.list': method(z.object({ root: AbsPath }), z.array(FileEntry)),
   'files.read': method(z.object({ path: AbsPath }), FileContent),
@@ -1268,6 +1284,7 @@ export const hostTopics = defineTopics({
   'session.usage': SessionUsage,
   'session.changed': SessionsChanged,
   'inbox.changed': z.array(NeedsYouItem),
+  'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
   'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional() }),
   'telegram.status': TelegramStatus,
