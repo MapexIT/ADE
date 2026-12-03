@@ -14,7 +14,6 @@ import {
   type BenchCheck,
   type BenchChoices,
   type BenchCompare,
-  type BenchConfig,
   type BenchHeldOut,
   type BenchRun,
   type BenchScore,
@@ -290,8 +289,7 @@ export class BenchService {
   // ------------------------------------------------------------------ start
 
   async start(input: BenchStartInput): Promise<BenchRun> {
-    const root = this.root(input.workspaceId);
-    void root;
+    this.root(input.workspaceId);
     const all = await this.tasks(input.workspaceId);
     const tasks = input.taskIds.map((id) => {
       const t = all.find((x) => x.sessionId === id);
