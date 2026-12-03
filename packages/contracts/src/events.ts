@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentId, PermissionDecision, PermissionOption, SessionMode, SessionState, Usage } from './entities.ts';
+import { AgentId, PermissionDecision, PermissionOption, SandboxState, SessionMode, SessionState, Usage } from './entities.ts';
 import { QUOTA_LIMITS, QuotaCancelReason, QuotaConfidence, QuotaKind } from './quota.ts';
 import { LimitWindow, TurnTokens } from './usage.ts';
 import { BaselineProblem, BaselineStatus } from './baseline.ts';
@@ -9,6 +9,10 @@ import { MarkFill, MarkShape, SessionCustomName } from './session-identity.ts';
 import { REPEAT_LIMITS } from './repeats.ts'; // RV-23
 // PL-12
 import { DRIFT_LIMITS } from './drift.ts';
+// SR-12
+import { ASIDE_LIMITS, AsideAsOf, AsideFailure, AsideMode } from './aside.ts';
+// RV-24
+import { ACCEPTANCE_LIMITS, AcceptanceSource, EvidenceEntry } from './acceptance.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -503,6 +507,72 @@ export const SessionEvent = z.discriminatedUnion('type', [
     summary: z.string().max(500),
   }),
   z.object({ ...base, type: z.literal('drift.seen'), findingId: z.string().max(200), hash: z.string().max(64) }),
+  // SR-12: a side question to the session's own agent, answered read-only in a temporary worktree. Never part of the
+  // conversation: the timeline, steps, receipts, loops, lessons and Catch up leave these out.
+  z.object({
+    ...base,
+    type: z.literal('aside.asked'),
+    asideId: z.string().max(200),
+    question: z.string().max(ASIDE_LIMITS.question),
+    followUpOf: z.string().max(200).nullable(),
+    mode: AsideMode,
+    /** The brief sent with the question (brief mode), or null when the agent's own conversation was forked. */
+    context: z.string().max(ASIDE_LIMITS.briefBytes).nullable(),
+    contextBytes: z.number().int().nonnegative(),
+    asOf: AsideAsOf,
+    sandbox: SandboxState,
+  }),
+  z.object({
+    ...base,
+    type: z.literal('aside.answered'),
+    asideId: z.string().max(200),
+    text: z.string().max(ASIDE_LIMITS.answer + 200),
+    durationMs: z.number().nonnegative(),
+    tokens: TurnTokens.nullable(),
+    /** US dollars this aside cost, when the agent reported a cost. */
+    costUsd: z.number().nonnegative().nullable(),
+    refused: z.number().int().nonnegative(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal('aside.failed'),
+    asideId: z.string().max(200),
+    failure: AsideFailure,
+    reason: z.string().max(2000),
+    /** What had arrived before it stopped. */
+    partial: z.string().max(ASIDE_LIMITS.answer + 200),
+    durationMs: z.number().nonnegative(),
+    refused: z.number().int().nonnegative(),
+  }),
+  z.object({ ...base, type: z.literal('aside.deleted'), asideId: z.string().max(200) }),
+  z.object({ ...base, type: z.literal('aside.pinned'), asideId: z.string().max(200), on: z.boolean() }),
+  // RV-24: the session's acceptance criteria were set or edited (an empty list removes them).
+  z.object({
+    ...base,
+    type: z.literal('acceptance.set'),
+    criteria: z.array(z.string().min(1).max(ACCEPTANCE_LIMITS.text)).max(ACCEPTANCE_LIMITS.criteria),
+    source: AcceptanceSource,
+  }),
+  /**
+   * RV-24: the agent's closing message of a turn was read for an `ade-evidence` block. `found` is false when the
+   * turn answered "Ask for proof" without one. Several blocks: the last one counts.
+   */
+  z.object({
+    ...base,
+    type: z.literal('acceptance.evidence'),
+    turnId: z.string(),
+    turnIndex: z.number().int().nonnegative(),
+    found: z.boolean(),
+    entries: z.array(EvidenceEntry).max(ACCEPTANCE_LIMITS.entries),
+  }),
+  // RV-24: the user ticked (or unticked) a criterion as checked by them, with an optional note.
+  z.object({
+    ...base,
+    type: z.literal('acceptance.checked'),
+    number: z.number().int().min(1).max(ACCEPTANCE_LIMITS.criteria),
+    on: z.boolean(),
+    note: z.string().max(ACCEPTANCE_LIMITS.words).nullable(),
+  }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];

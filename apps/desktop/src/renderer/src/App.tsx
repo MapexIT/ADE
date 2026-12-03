@@ -57,6 +57,7 @@ import { wireComparisons } from './lib/comparisons.ts';
 import { FanOutDialog } from './components/terminal/Comparison.tsx';
 import { recordBlock } from './lib/problems.ts';
 import { useWindowTitle } from './lib/session-identity.ts';
+import { wireAsides } from './lib/aside.ts'; // SR-12
 
 // SM-11: every finished terminal command goes into the searchable history. SM-18: the same (single) listener reads
 // the block for problems; a second onBlockFinished registration would replace this one.
@@ -101,6 +102,10 @@ function useWiring() {
       host.on('session.usage', (u) => useStore.getState().onUsage(u)),
       host.on('session.changed', ({ session }) => useStore.getState().upsertSession(session)),
       host.on('inbox.changed', (inbox) => useStore.setState({ inbox })),
+      // AP-07: the desktop notification is skipped while ADE has focus, so say it in the window instead.
+      host.on('notify', (n) => {
+        if (n.target === 'inbox' && document.hasFocus()) useStore.getState().toast(`${n.title}: ${n.body}`);
+      }),
       onMain('focus.inbox', () => useStore.getState().set({ inboxOpen: true })),
       onMain('focus.session', ({ sessionId }) => {
         useStore.getState().selectSession(sessionId);
@@ -108,6 +113,8 @@ function useWiring() {
       }),
       // WA-16: the activity stream folds live events into its own store (lib/stream.ts).
       host.on('session.event', streamIntake),
+      // SR-12: asides and their streamed answers go to the Aside pane's store.
+      ...wireAsides(),
     ];
     if (host.connected) void s.init();
     return () => offs.forEach((off) => off());

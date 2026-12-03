@@ -64,6 +64,8 @@ export const USAGE_REPORTING: Record<AgentId, UsageReporting> = {
 /** Totals over a period. A token or cost field is null when turns ran but none reported it. */
 export const UsageTotals = z.object({
   turns: z.number().int().nonnegative(),
+  /** SR-12: asides asked (separate read-only runs of the agent); their tokens and cost are in the totals too. */
+  asides: z.number().int().nonnegative(),
   sessions: z.number().int().nonnegative(),
   input: z.number().nonnegative().nullable(),
   output: z.number().nonnegative().nullable(),

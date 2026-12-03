@@ -2,7 +2,7 @@ import type { FileChange, Session } from '@ade/contracts';
 import { contextChipText, isLive, STATE_LABELS, type TimelineItem } from '@ade/session-core';
 import { Button, cx, EmptyState, SectionLabel, Spinner } from '@ade/ui';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronDown, CircleStop, GitCompareArrows, ListPlus, MessagesSquare, Pin, PinOff, Plus, SendHorizontal, X } from 'lucide-react';
+import { Check, ChevronDown, CircleStop, GitCompareArrows, ListPlus, MessageCircleQuestion, MessagesSquare, Pin, PinOff, Plus, SendHorizontal, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -24,6 +24,7 @@ import { Tooltip } from '../Tooltip.tsx';
 import { closePeek, openPeek } from './controller.ts';
 import { peekMotion } from './motion.ts';
 import { NowLine } from '../session/NowStrip.tsx';
+import { useAsideStore } from '../../lib/aside.ts'; // SR-12
 
 /** Sessions loaded by a peek in this app run: the first peek of each always loads its whole history. */
 const loadedThisRun = new Set<string>();
@@ -191,6 +192,19 @@ function Header({ session, pinned, canPin }: { session: Session; pinned: boolean
         </Button>
         <Button size="dense" variant="ghost" onClick={() => open(session.id, 'review')} icon={<GitCompareArrows className="size-4" aria-hidden="true" />}>
           Open in Review
+        </Button>
+        {/* SR-12: opens the session with its ask box; the agent keeps working and does not see the question. */}
+        <Button
+          size="dense"
+          variant="ghost"
+          title="Ask aside: the agent keeps working and does not see this"
+          onClick={() => {
+            open(session.id, 'sessions');
+            useAsideStore.getState().openBox(session.id);
+          }}
+          icon={<MessageCircleQuestion className="size-4" aria-hidden="true" />}
+        >
+          Ask aside
         </Button>
       </div>
     </div>

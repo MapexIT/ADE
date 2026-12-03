@@ -177,6 +177,8 @@ export interface SessionView {
   /** SR-11: the usage limit the session stopped on and the resume armed for it. */
   quota: QuotaSessionView;
   lastSeq: number;
+  /** RV-24: the seq of the last event that can change acceptance evidence (criteria, evidence, ticks, turn ends, runs, landing). */
+  acceptanceSeq: number;
 }
 
 export const emptyView = (): SessionView => ({
@@ -195,6 +197,7 @@ export const emptyView = (): SessionView => ({
   context: emptyContextFold(),
   quota: emptyQuota(),
   lastSeq: -1,
+  acceptanceSeq: -1,
 });
 
 /**
@@ -284,6 +287,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     case 'turn.ended': {
       v.activeTurnId = null;
+      v.acceptanceSeq = event.seq;
       if (event.usage) v.usage = event.usage;
       const updated = replaceWhere(
         v.items,
@@ -643,9 +647,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'background.task':
     case 'checkpoint.created':
     case 'session.state_changed':
-    case 'session.landed':
     case 'session.discarded':
-    case 'run.finished':
     case 'session.identity':
     case 'repeats.reviewed': // RV-23
       return v;
@@ -659,6 +661,21 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     }
     case 'drift.seen':
+      return v;
+    // RV-24: nothing in the timeline; Review and the header chip reload when `acceptanceSeq` moves.
+    case 'session.landed':
+    case 'run.finished':
+    case 'acceptance.set':
+    case 'acceptance.evidence':
+    case 'acceptance.checked':
+      v.acceptanceSeq = event.seq;
+      return v;
+    // SR-12: asides are never part of the conversation; the Aside pane folds them (`asideFold` in aside.ts).
+    case 'aside.asked':
+    case 'aside.answered':
+    case 'aside.failed':
+    case 'aside.deleted':
+    case 'aside.pinned':
       return v;
   }
 }

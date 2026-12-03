@@ -767,3 +767,57 @@ unless Keep worktrees is ticked. Land, commit for landing, Pull request and Inte
 them out. On start-up running runs become Interrupted; Run again resumes their unfinished attempts. Requests:
 `bench.choices`, `bench.list`, `bench.start`, `bench.runAgain`, `bench.stop`, `bench.delete`, `bench.compare`,
 `bench.fork`; topic `bench.changed`. No model call and no agent-specific code.
+## 26. Ask aside (SR-12)
+
+A side question to a session's own agent that never reaches its running conversation. `AsideService`
+(`host/aside-service.ts`) takes a snapshot of the session's worktree (`snapshot` from `@ade/git`: uncommitted and
+untracked files, not ignored ones; an ended session, or one without a worktree, uses its last checkpoint), adds a
+detached worktree of it under `<userData>/aside-tmp` (outside every repository), wraps the agent in the host sandbox
+when the session is contained (`SandboxProvider.wrapperFor`), and runs `askStream` (`host/one-shot.ts`): the agent's
+unmodified adapter started with the read-only profile, one prompt, every permission request refused and counted, and
+the process tree closed at the end, on Cancel, on Delete and after 10 minutes. The worktree is removed afterwards;
+asides still running when ADE quit are closed as `aside.failed` (`closed`) at the next start.
+
+Context. When the session's live agent advertised `agentCapabilities.sessionCapabilities.fork` (ACP's unstable
+`session/fork`, typed from `@agentclientprotocol/sdk/unstable`) and no prompt is in flight, a second agent process
+starts with `StartOptions.forkSessionId` and sends `session/fork { sessionId, cwd: <temp worktree> }` instead of
+`session/new`, so the session's own process is never asked anything. Otherwise ADE sends the brief from
+`packages/session-core/src/aside.ts` (`asideBriefInput`, `buildAsideBrief`): the first prompt, later prompts, the
+plan, the last 30 steps in words (`stepsFrom`, `stepLine`), the changed files against the base with line counts, the
+current step and the last message, user and agent text quoted line by line, lists shrinking and then a hard cut to
+24 KB. `asidePrompt` puts the question last, as written.
+
+Events and topics. `aside.asked` (question, mode, the brief verbatim, where the session stood from the step fold,
+the sandbox state), `aside.answered` (text, duration, token counts, cost, refusals), `aside.failed`, `aside.pinned`
+and `aside.deleted`. The answer streams live on the `aside.chunk` topic and is stored once at the end. The
+projection, steps, receipts, loop watch, lessons and Catch up ignore `aside.*`; the Activity stream gives one "Asked
+aside" line (kind `message`); `usageTurns` counts `aside.answered` as aside use (`UsageTotals.asides`). Limits: 2
+running per session, 4 in all, no concurrency slot. Requests: `aside.ask`, `aside.list`, `aside.cancel`,
+`aside.delete`, `aside.pin`. Renderer: `lib/aside.ts` folds the events with `asideFold`; `AsideButton.tsx`,
+`AsidePane.tsx` (ask box, pane, header toggle) and the Peek entry.
+## 27. Acceptance evidence (RV-24)
+
+`AcceptanceService` (`apps/desktop/src/host/acceptance.ts`) keeps no table and adds no migration: criteria, evidence
+and ticks are the session events `acceptance.set { criteria, source }`, `acceptance.evidence { turnId, turnIndex,
+found, entries }` and `acceptance.checked { number, on, note }` (contracts in `packages/contracts/src/acceptance.ts`).
+On a session's first `user.message` it looks up the work item (`WorkItemService.get`: `gh issue view <n> --repo <r>
+--json number,title,body,state,url` for GitHub, else the user's own items; 8 s limit) and parses its "Acceptance
+criteria" section with `acceptanceOf` (CO-15), falling back to the same section of the first prompt, which also covers
+a Plan task brief. It folds every session event through RV-16's `applyEvidence`; at `turn.ended` it parses the last
+`ade-evidence` block of the closing statement and records `acceptance.evidence`, or `found: false` when the turn was
+started by a message naming the block (Ask for proof). `acceptance.get` folds the stored events with the pure
+`packages/session-core/src/acceptance.ts` and checks each citation against `ReviewService.allTurnsRange` (base to a fresh
+snapshot; for an ended session the newest end checkpoint, read in the repository): test files and names with `fileAt`,
+code ranges with RV-17's `toLines` and `matchLines` against the base version (CRLF normalised). A test is Shown when the
+last run that covers it (an agent command, or an ADE run from `run.finished` and the run history, matched by file name or
+a whole-suite test command) passed after the last change to the files it covers: the test file and every non-test file
+the session changed (ADE cannot tell which code a test exercises). The last change per path is the latest reported edit,
+or, for files Git shows a turn changed without one, that turn's end (`changedFiles` cached per checkpoint pair). Run
+cited tests picks a run configuration whose command is a test command (checks first, the deepest folder holding the test
+file), narrows it with `filteredCommand` (Vitest and Jest `-t`, Node `--test-name-pattern`, pytest `-k`) or runs it whole
+and says so, through `ChecksService.runConfig` (the run history, the sandbox, `run.finished`). `ReviewService.land` and
+the in-place keep add `acceptance` lines to the land audit row; `PullRequestBoard.mergePreview` lists them and `merge`
+records them. Requests: `acceptance.get`, `acceptance.set`, `acceptance.check`, `acceptance.runCited`; no topic: the
+projection moves `acceptanceSeq` on events that can change the view and the renderer refetches (debounced 250 ms). The
+timeline, steps, catch-up and the activity stream ignore the three events. No model, no network beyond the user's own
+`gh`, no agent-specific code; Ask for proof and Tell the agent only fill the message box.

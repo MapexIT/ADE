@@ -46,6 +46,10 @@ import { BenchChanged, BenchChoices, BenchCompare, BenchInputs, BenchRun } from 
 import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, LandingsView, TakeBackPreview, TakeBackResult, TryRun } from './landings.ts';
 // PL-12
 import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from './drift.ts';
+// SR-12
+import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
+// RV-24
+import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1241,6 +1245,17 @@ export const hostApi = defineApi({
   'drift.pieces': method(DriftInputs.pieces, DriftPieces),
   'drift.prompt': method(DriftInputs.prompt, DriftPrompt),
   'drift.intended': method(DriftInputs.intended, DriftView),
+  // SR-12: Ask aside. Nothing here sends anything to the session's running conversation.
+  'aside.ask': method(AsideInputs.ask, AsideAsked),
+  'aside.list': method(AsideInputs.list, z.array(SessionEvent)),
+  'aside.cancel': method(AsideInputs.cancel, Ok),
+  'aside.delete': method(AsideInputs.remove, Ok),
+  'aside.pin': method(AsideInputs.pin, Ok),
+  // RV-24: acceptance criteria and the evidence for each; Run cited tests runs only the cited tests where it can.
+  'acceptance.get': method(AcceptanceInputs.get, AcceptanceView),
+  'acceptance.set': method(AcceptanceInputs.set, AcceptanceView),
+  'acceptance.check': method(AcceptanceInputs.check, AcceptanceView),
+  'acceptance.runCited': method(AcceptanceInputs.run, AcceptanceRunResult),
 });
 export type HostApi = typeof hostApi;
 
@@ -1276,6 +1291,8 @@ export const hostTopics = defineTopics({
   'bench.changed': BenchChanged,
   // PL-12
   'drift.changed': DriftChanged,
+  // SR-12: a running aside's answer, piece by piece (the whole answer is stored at the end).
+  'aside.chunk': AsideChunk,
 });
 export type HostTopics = typeof hostTopics;
 

@@ -1,4 +1,4 @@
-import type { BenchChanged, LandingsChanged, LimitWindow, UsageView } from '@ade/contracts';
+import type { AsideChunk, BenchChanged, LandingsChanged, LimitWindow, UsageView } from '@ade/contracts';
 import type { AgentInstallState, BulkChanged, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
@@ -44,6 +44,8 @@ export interface HostEvents {
   'drift.changed': { workspaceId: string };
   /** HI-16: a bench run changed; `run` is null once deleted. */
   'bench.changed': BenchChanged;
+  /** SR-12: a piece of a running aside's answer (never stored; the whole answer is, at the end). */
+  'aside.chunk': AsideChunk;
 }
 
 type Listener<T> = (payload: T) => void;

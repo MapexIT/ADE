@@ -52,6 +52,8 @@ export const AgentCapabilities = z.object({
   agentVersion: z.string().optional(),
   /** WA-12: the agent marks which sub-agent each update comes from (see `reportsSubagents` in acp-client). */
   subagents: z.boolean().optional(),
+  /** SR-12: the agent advertises ACP's unstable `session/fork` (`agentCapabilities.sessionCapabilities.fork`). */
+  fork: z.boolean().optional(),
 });
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>;
 

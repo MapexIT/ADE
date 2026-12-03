@@ -59,6 +59,23 @@ export class GitHubCliProvider implements WorkItemProvider {
     return (await this.run(this.gh, ['auth', 'status'], process.env)).code === 0;
   }
 
+  /** RV-24: one issue by its reference (`owner/name#12`), through `gh issue view`. Null when gh cannot show it. */
+  async get(ref: string): Promise<WorkItem | null> {
+    const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ref);
+    if (!this.gh || !m) return null;
+    const token = this.creds.get('github');
+    const env = { ...process.env, GH_PROMPT_DISABLED: '1', ...(token ? { GH_TOKEN: token } : {}) };
+    const res = await this.run(this.gh, ['issue', 'view', m[2]!, '--repo', m[1]!, '--json', 'number,title,body,state,url'], env);
+    if (res.code !== 0) return null;
+    try {
+      const i = JSON.parse(res.stdout || 'null') as { title?: string; body?: string; state?: string; url?: string } | null;
+      if (!i || typeof i.title !== 'string') return null;
+      return { ref, source: 'github', title: i.title, description: i.body ?? '', state: i.state ?? 'Open', url: i.url ?? null, group: m[1]! };
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * CO-01: owner is `--assignee=@me`, requester `--author=@me`, and team the issues that mention one of the user's
    * teams (`--team-mentions org/slug`, the only team filter GitHub search has), grouped by team.

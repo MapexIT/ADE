@@ -31,6 +31,7 @@ import { McpManager } from './mcp-manager.ts';
 import { commitDetail, commitDiff, gitGraph } from './git-graph.ts';
 import { ReviewAssistant } from './review-assistant.ts';
 import { ReasoningService } from './reasoning-service.ts';
+import { AsideService } from './aside-service.ts'; // SR-12
 import { TelegramNotifier, type FetchLike } from './telegram.ts';
 import { LoopWatch } from './loop-watch.ts';
 import { askOnce } from './one-shot.ts';
@@ -84,6 +85,7 @@ import { BenchService } from './bench.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
+import { AcceptanceService } from './acceptance.ts'; // RV-24
 
 export interface HostConfig {
   userData: string;
@@ -258,6 +260,16 @@ export function createHost(config: HostConfig) {
   const resolveCommand = commandResolver(config.node, config.nodeEnv);
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
   review.receiptWarnings = (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`);
+  // RV-24: acceptance criteria and evidence are session events; citations are checked against Git and stored events.
+  const acceptance = new AcceptanceService({
+    repos,
+    bus,
+    record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
+    workItems,
+    checks,
+    allTurnsRange: (sessionId) => review.allTurnsRange(sessionId),
+  });
+  review.acceptanceWarnings = (sessionId) => acceptance.openLines(sessionId);
   // RV-18: sensitive changes, from Git and stored events; only the ids the user marks as seen are stored.
   const sensitive = new SensitiveService({
     repos,
@@ -330,6 +342,7 @@ export function createHost(config: HostConfig) {
     onTopOf: (sessionId) => planLinks.get(sessionId)?.onTopOf ?? null,
     receiptItems: (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`),
     sensitiveWarnings: async (sessionId) => sensitive.landWarnings(sessionId, (await sensitive.list(sessionId)).findings.map((f) => f.path)),
+    acceptanceWarnings: (sessionId) => acceptance.openLines(sessionId),
     landMerged: (sessionId) => pullRequests.landIfOpen(sessionId),
     emit: (workspaceId) => {
       if (!disposed) bus.emit('pullRequests.changed', { workspaceId });
@@ -395,6 +408,18 @@ export function createHost(config: HostConfig) {
   const assistant = new ReviewAssistant(repos, runtimes, join(config.userData, 'review-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   const reasoning = new ReasoningService(repos, sessions, runtimes, join(config.userData, 'reasoning-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   reasoning.recover();
+  // SR-12: side questions to a session's own agent, read-only, in temporary worktrees outside every repository.
+  const asides = new AsideService({
+    repos,
+    sessions,
+    runtimes,
+    bus,
+    tmpRoot: join(config.userData, 'aside-tmp'),
+    baseEnv: () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }),
+    sandbox: () => sessions.sandbox,
+    extraWritable: [paths.fakeAgentState],
+  });
+  void asides.recover();
   // PL-06: how ready sessions fit together, trial merges in the object database, and landing in order.
   mkdirSync(join(config.userData, 'integrate-tmp'), { recursive: true });
   const integrate = new IntegrateService({
@@ -1435,6 +1460,26 @@ export function createHost(config: HostConfig) {
     'drift.pieces': ({ findingId }) => drift.pieces(findingId),
     'drift.prompt': ({ findingId, sessionId }) => drift.prompt(findingId, sessionId),
     'drift.intended': ({ findingId, sessionId }) => drift.intended(findingId, sessionId),
+    // SR-12
+    'aside.ask': ({ sessionId, question, followUpOf }) => asides.ask(sessionId, question, followUpOf),
+    'aside.list': ({ sessionId }) => asides.list(sessionId),
+    'aside.cancel': ({ asideId }) => {
+      asides.cancel(asideId);
+      return { ok: true as const };
+    },
+    'aside.delete': async ({ sessionId, asideId }) => {
+      await asides.remove(sessionId, asideId);
+      return { ok: true as const };
+    },
+    'aside.pin': ({ sessionId, asideId, on }) => {
+      asides.pin(sessionId, asideId, on);
+      return { ok: true as const };
+    },
+    // RV-24
+    'acceptance.get': ({ sessionId }) => acceptance.get(sessionId),
+    'acceptance.set': ({ sessionId, criteria }) => acceptance.set(sessionId, criteria),
+    'acceptance.check': ({ sessionId, number, on, note }) => acceptance.check(sessionId, number, on, note),
+    'acceptance.runCited': ({ sessionId }) => acceptance.runCited(sessionId),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -1510,6 +1555,7 @@ export function createHost(config: HostConfig) {
     bench, // HI-16
     // PL-12
     drift,
+    asides, // SR-12
     fences,
     catchUp,
     plans,
@@ -1536,11 +1582,13 @@ export function createHost(config: HostConfig) {
       usage.dispose();
       lessons.dispose();
       receipts.dispose();
+      acceptance.dispose();
       fences.dispose();
       staleReads.dispose();
       bulk.dispose();
       // PL-12
       drift.dispose();
+      await asides.dispose(); // SR-12
       plans.dispose();
       telegram.dispose();
       await lsp.dispose();

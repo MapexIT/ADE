@@ -645,3 +645,43 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [ ] **HI16-T07** Follow-ups: replace Fork as a session with SR-06 when it is built; a time limit per turn as well as
       per attempt; an integration test for the cost limit, follow-up replay and Interrupted recovery; receipt and
       sensitive counts for isolated copies read from the copy rather than the fetched ref.
+## Ask aside (SR-12)
+
+- [x] **SR12-T01** Feature row SR-12 and the count in `docs/FEATURES.md` (203 before the merge with parallel work);
+      contracts (`packages/contracts/src/aside.ts` with `ASIDE_LIMITS`, the `aside.asked`, `aside.answered`,
+      `aside.failed`, `aside.deleted` and `aside.pinned` events, five methods and the `aside.chunk` topic) and the
+      `fork` capability. Done when `apps/desktop/test/help.test.ts` passes and every exhaustive switch compiles.
+- [x] **SR12-T02** Pure `packages/session-core/src/aside.ts`: where the session stood, the brief from stored events
+      with the last 30 steps in words and the 24 KB cap, the prompt, the fold and Send to the agent's draft; the
+      Activity stream's "Asked aside" line and asides in Usage per CLI. Done when
+      `packages/session-core/test/aside.test.ts` passes, including projections, steps, receipts, loop watch and Catch up
+      ignoring `aside.*`.
+- [x] **SR12-T03** `session/fork` in `packages/acp-client` (types from the SDK's unstable entry, used only when
+      advertised) and `ADE_FAKE_FORK=1` on the fake agent. Done when the SR-12 case in `acp-session.test.ts` passes.
+- [x] **SR12-T04** `AsideService` (`host/aside-service.ts`) on the streaming `askStream` (`host/one-shot.ts`):
+      temporary detached worktrees under ADE's data folder, the host sandbox, limits, cancel and recovery. Done when
+      `apps/desktop/test/aside.test.ts` passes (hanging session untouched, writes kept out of the worktree, refused
+      permission counted, fork mode, restart).
+- [x] **SR12-T05** Renderer: `lib/aside.ts`, `AsideButton.tsx` (Ctrl Shift A through `lib/shortcuts.ts`), the ask box,
+      `AsidePane.tsx`, the "Asides (n)" header toggle and the Peek entry.
+- [x] **SR12-T06** `e2e/aside.spec.ts` against the production build (passing on Windows 11), and CI green on Ubuntu.
+- [ ] **SR12-T07** Follow-up: `VERIFY` whether forking during an in-flight prompt is safe for claude-agent-acp and
+      codex-acp; if it is, use fork for working sessions too.
+## Acceptance evidence (RV-24)
+
+- [x] **RV24-T01** Feature row RV-24 and the count in `docs/FEATURES.md` (203 on this branch). Done when
+  `apps/desktop/test/help.test.ts` passes.
+- [x] **RV24-T02** Contracts (`packages/contracts/src/acceptance.ts`, the `acceptance.set`, `acceptance.evidence` and
+  `acceptance.checked` events, four methods) and the projection's `acceptanceSeq`.
+- [x] **RV24-T03** Pure `packages/session-core/src/acceptance.ts`: criteria parser, `ade-evidence` block parser, the
+  cross-turn fold over RV-16's evidence, judging every state, copy, test filters. Done when
+  `packages/session-core/test/acceptance.test.ts` passes.
+- [x] **RV24-T04** `AcceptanceService` (`host/acceptance.ts`), `WorkItemService.get`, `ChecksService.runConfig`, land and
+  merge warnings and audit entries. Done when `apps/desktop/test/acceptance.test.ts` passes (stand-in `gh` issue, fake
+  agent: Shown, Citation broken, Agent says not done, a later edit giving out of date, Run cited tests, the land audit
+  entry; criteria from the first prompt, No evidence block found, typed criteria).
+- [x] **RV24-T05** Renderer: `lib/acceptance.ts`, `components/ReviewAcceptance.tsx`, `components/session/AcceptanceChip.tsx`,
+  the Acceptance button and the A key in Review (`review.acceptance` in `lib/shortcuts.ts`), the land confirmation line.
+  Done when `shortcuts.test.ts` passes.
+- [x] **RV24-T06** `e2e/acceptance.spec.ts` against the production build (Review shows the section; the A key and the
+  button focus it), and CI green on Ubuntu.

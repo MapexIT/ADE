@@ -557,6 +557,37 @@ Standing notes from the user:
   Ctrl B, and WinCtrl B on macOS); Electron 45.4.1's default menu accelerators, as listed for CN-11, do not include
   it; the terminal scope uses only Ctrl Shift M, L and E, and `TerminalView` hands every page chord (`pageForShiftKey`)
   to the window. So Ctrl Shift B goes to Bench; the fallback Ctrl Shift Y was not needed.
+- ~~Which agents advertise `session/fork` (SR-12).~~ Checked on 2026-12-03 in the installed packages: the ACP SDK
+  2.8.0 has `session/fork` only in its unstable schema (`@agentclientprotocol/sdk/unstable`: `ForkSessionRequest`
+  `{ sessionId, cwd, mcpServers?, additionalDirectories?, cursorId?, systemPrompt?, configOptions?, _meta? }`, response
+  `{ sessionId, modes?, configOptions? }`), advertised as `agentCapabilities.sessionCapabilities.fork = {}`; the stable
+  entry ADE uses does not type it, so `acp-client` sends it through the SDK's untyped `request` overload with the
+  unstable types. claude-agent-acp 0.109.0 advertises it (`sessionCapabilities.fork: {}` in `v1/acp-agent.js`) and
+  forks from the stored transcript (`forkSession` of the Claude Agent SDK, searching every project folder), so a
+  separate process can fork a conversation another process runs. codex-acp 2.8.0 advertises it too
+  (`sessionCapabilities.fork: {}`) and handles `session/fork`. OpenCode and Gemini CLI are not installed here:
+  unverified; without the capability they get the brief, which works the same for every agent.
+- Forking during an in-flight prompt (SR-12). Not settled: neither adapter documents what a fork of a conversation
+  whose prompt is still running contains (claude-agent-acp copies the transcript as written so far). So ADE forks only
+  when no prompt is in flight and sends the brief while the session works. `VERIFY` per adapter (PLAN SR12-T07).
+- The aside's agent runs as a separate process with `session/fork` rather than a fork inside the session's own
+  process (SR-12), so the session's process is never sent a request of any kind and killing the aside's process tree
+  cannot touch the session. Its cost is its own conversation's cumulative cost, so it is counted as is.
+- ~~Ctrl Shift A is free (SR-12).~~ Checked on 2026-12-03: Electron 45.4.1's default menu accelerators (listed under
+  CN-11 above) do not include it; no ADE chord used it (`lib/shortcuts.ts`, `App.tsx`, `lib/pages.ts` shift pages S,
+  P, G, D, H; the Needs-you inbox's plain A has no modifier). Monaco 0.57.0 binds it **on Linux only** to Toggle block
+  comment (`editor.action.blockComment`, `linux: { primary: CtrlCmd | Shift | KeyA }` in
+  `contrib/comment/browser/comment.js`), so the window handler ignores the chord inside `.monaco-editor`, and inside
+  `.xterm`, where the shell keeps it (`TerminalView` hands only page chords and terminal actions to the window). The
+  Ask aside button is always there.
+
+- ~~Whether A is free in Review scope (RV-24).~~ Checked on 2026-12-03 in `lib/shortcuts.ts`: Review had T and G
+  only; A is used in the Needs-you inbox (Allow once), which is a dialog. Review's A listener ignores key presses inside
+  a dialog, inputs, Monaco and the terminal, so the two never meet.
+- ~~`gh issue view --json` fields (RV-24).~~ `number`, `title`, `body`, `state` and `url` are fields `gh issue view
+  --json` lists; ADE asks for those only, and a failure falls back to the first prompt.
+- ~~What a cited test "covers" (RV-24).~~ ADE cannot tell which code a test exercises, so a test covers its own file and
+  every non-test file the session changed; any later change to them makes Shown out of date (RV-16's rule of order).
 ## Open questions
 
 - **Landings kept in place or from before the feature (RV-22).** The spec names four groups; these have no file states,
@@ -844,6 +875,11 @@ Standing notes from the user:
 - **Feature count (RV-22, PL-12, RV-23).** Built in parallel; each branch sets 199, whoever merges later fixes it (201
   with all three).
 
+- **Acceptance criteria edits keep evidence by number (RV-24).** Editing criteria keeps the evidence and the tick of
+  every number whose text did not change and drops the rest; renumbering (inserting a criterion in the middle) drops the
+  evidence of every criterion after it. Simplest reading of "setting or editing criteria is a session event".
+- **Feature count (RV-24).** Built in parallel with other features; this branch sets 203 and the merger fixes it.
+
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 
 ### Groundwork (OB-T00)
@@ -1095,3 +1131,5 @@ Standing notes from the user:
 - VS Code shell integration (reference for OSC sequences):
   https://code.visualstudio.com/docs/terminal/shell-integration
 - Agent Skills: https://www.anthropic.com/news/donating-agent-skills-to-the-agentic-ai-foundation
+
+- **Review requests across the account (AP-07 fix, 2026-12-03).** Asking only in each workspace folder missed review requests in repositories not open in ADE, which is most of them for a reviewer. `ReviewRequestWatch` now runs one `gh search prs --review-requested=@me --state=open --json number,title,url,createdAt,isDraft,author` (flags and fields checked against `gh` 2.101.0 `gh search prs --help` and `--json`; GitHub's `review-requested` qualifier includes team requests). It falls back to the per-workspace `gh pr list` only when the search fails. The user's own reviewed pull requests (AP-08) stay per workspace, because `gh search prs` has no `latestReviews`, `reviewDecision` or `headRefOid`. The main process skips desktop notifications while the window has focus, so the renderer now shows a toast for inbox notifications when the document has focus.
