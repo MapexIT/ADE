@@ -8,7 +8,7 @@ export const REVIEW_POLL_MS = 3 * 60_000;
 const NOTIFIED_KEY = 'github.notified';
 const DISMISSED_KEY = 'github.dismissedReviews';
 
-interface GhReview {
+export interface GhReview {
   author?: { login?: string };
   state?: string;
   submittedAt?: string;
@@ -33,8 +33,41 @@ export interface Found {
   mine: GhPullRequest[];
 }
 
-/** An HTTP GET for the GitHub REST API, used only when `gh` is not installed and a GitHub token is stored. */
-export type GitHubFetch = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+/** An HTTP request to the GitHub REST API, used only when `gh` is not installed and a GitHub token is stored. */
+export type GitHubFetch = (
+  url: string,
+  init: { method?: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+/** How many of the user's own open pull requests the token path reads reviews for, newest first (2 requests each at most). */
+export const TOKEN_OWN_LIMIT = 30;
+
+interface RestReview {
+  user?: { login?: string } | null;
+  state?: string;
+  submitted_at?: string | null;
+}
+
+/**
+ * The newest submitted review of each reviewer, from a REST `GET /pulls/{n}/reviews` answer, in the shape of gh's
+ * `latestReviews`. Pending reviews do not count. Pure.
+ */
+export function latestReviewsFrom(body: unknown): GhReview[] {
+  const latest = new Map<string, GhReview>();
+  for (const r of Array.isArray(body) ? (body as RestReview[]) : []) {
+    const login = r.user?.login;
+    if (!login || !r.state || r.state === 'PENDING' || !r.submitted_at) continue;
+    const seen = latest.get(login);
+    if (!seen || (seen.submittedAt ?? '') <= r.submitted_at) latest.set(login, { author: { login }, state: r.state, submittedAt: r.submitted_at });
+  }
+  return [...latest.values()];
+}
+
+/** owner, repo and number from a pull request URL. Pure. */
+export function pullOf(url: string): { owner: string; repo: string; number: number } | null {
+  const m = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(url);
+  return m ? { owner: m[1]!, repo: m[2]!, number: Number(m[3]) } : null;
+}
 
 /** The GitHub REST API; tests point it at a stand-in. */
 export const GITHUB_API = 'https://api.github.com';
@@ -157,7 +190,8 @@ const notifyKey = (i: NeedsYouItem) => (i.kind === 'reviewed' ? `reviewed:${i.re
  * the stored GitHub token) at start-up and every three minutes, only while the user is signed in. Review requests
  * come from one account-wide search (every repository, team requests included); the user's own pull requests, once
  * someone reviewed them, from each workspace folder. New ones notify. Without `gh`, review requests come from the
- * GitHub REST API with the GitHub token stored in Settings (the user's own pull requests then are not watched).
+ * GitHub REST API with the GitHub token stored in Settings, and so do the user's own reviewed pull requests (in any
+ * repository, the newest 30) and Squash and merge.
  * Without `gh` and without a token nothing runs. The only write is `squashMerge`, and only when the user presses its button.
  */
 export class ReviewRequestWatch {
@@ -220,24 +254,47 @@ export class ReviewRequestWatch {
     }
   }
 
-  /**
-   * Without `gh`: review requests from the GitHub REST API with the stored token (the login from `GET /user`, then
-   * `GET /search/issues` for open pull requests that request the user's review, team requests included). Null when
-   * GitHub cannot be reached or refuses the token.
-   */
-  private async requestedWithToken(token: string): Promise<GhPullRequest[] | null> {
+  /** The GitHub REST API with the stored token: a JSON request that throws with GitHub's own message on refusal. */
+  private api(token: string) {
     const base = this.deps.apiBase ?? GITHUB_API;
-    const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ADE' };
-    const get = async (path: string): Promise<unknown> => {
-      const res = await this.deps.fetch!(`${base}${path}`, { headers, signal: AbortSignal.timeout(15_000) });
-      if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-      return res.json();
+    const headers: Record<string, string> = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ADE' };
+    return async (path: string, send?: { method: string; body: unknown }): Promise<unknown> => {
+      const res = await this.deps.fetch!(`${base}${path}`, {
+        ...(send ? { method: send.method, body: JSON.stringify(send.body) } : {}),
+        headers: send ? { ...headers, 'Content-Type': 'application/json' } : headers,
+        signal: AbortSignal.timeout(15_000),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error((body as { message?: string } | null)?.message ?? `GitHub answered ${res.status}`);
+      return body;
     };
+  }
+
+  /**
+   * Without `gh`: both lists from the GitHub REST API with the stored token. The login comes from `GET /user`; review
+   * requests from `GET /search/issues` (team requests included); the user's own open pull requests from the same
+   * search, then each one's reviews (`GET /pulls/{n}/reviews`) and, once someone else reviewed it, its head
+   * (`GET /pulls/{n}`) so a squash merge only merges what was shown. Null when GitHub cannot be reached or refuses.
+   */
+  private async foundWithToken(token: string): Promise<{ requested: GhPullRequest[]; mine: GhPullRequest[] } | null> {
+    const get = this.api(token);
     try {
       const login = ((await get('/user')) as { login?: string } | null)?.login;
       if (!login) return null;
-      const q = encodeURIComponent(`is:pr is:open archived:false review-requested:${login}`);
-      return fromSearchItems(await get(`/search/issues?q=${q}&per_page=100`));
+      const search = async (q: string, order = '') => fromSearchItems(await get(`/search/issues?q=${encodeURIComponent(`is:pr is:open archived:false ${q}`)}${order}&per_page=100`));
+      const requested = await search(`review-requested:${login}`);
+      const authored = (await search(`author:${login}`, '&sort=updated&order=desc')).slice(0, TOKEN_OWN_LIMIT);
+      const mine: GhPullRequest[] = [];
+      for (const pr of authored) {
+        if (this.disposed) return null;
+        const at = pullOf(pr.url);
+        if (!at) continue;
+        const path = `/repos/${at.owner}/${at.repo}/pulls/${at.number}`;
+        const withReviews: GhPullRequest = { ...pr, author: { login }, latestReviews: latestReviewsFrom(await get(`${path}/reviews?per_page=100`)) };
+        if (othersReviews(withReviews).length) withReviews.headRefOid = ((await get(path)) as { head?: { sha?: string } } | null)?.head?.sha ?? '';
+        mine.push(withReviews);
+      }
+      return { requested, mine };
     } catch {
       return null;
     }
@@ -247,12 +304,12 @@ export class ReviewRequestWatch {
     const token = this.deps.creds.get('github');
     // No token: nothing to ask with, and whatever was shown goes (as when signing out of `gh`).
     if (!token) return this.replace([], false);
-    const requested = await this.requestedWithToken(token);
+    const found = await this.foundWithToken(token);
     // Offline or refused: keep what was shown rather than flashing it away.
-    if (this.disposed || !requested) return;
+    if (this.disposed || !found) return;
     this.folders = new Map();
-    this.heads = new Map();
-    this.replace(toInboxItems([{ workspace: null, requested, mine: [] }], new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
+    this.heads = new Map(found.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const));
+    this.replace(toInboxItems([{ workspace: null, ...found }], new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
   }
 
   private async round(): Promise<void> {
@@ -320,14 +377,29 @@ export class ReviewRequestWatch {
    */
   async squashMerge(url: string): Promise<void> {
     const item = this.items.find((i) => i.kind === 'reviewed' && i.url === url);
-    if (!this.deps.gh) throw new RpcError('no_gh', 'The GitHub CLI (gh) is not installed.');
+    const token = this.deps.creds.get('github');
+    if (!this.deps.gh && !(this.deps.fetch && token)) throw new RpcError('no_gh', 'The GitHub CLI (gh) is not installed and no GitHub token is stored in Settings.');
     if (!item) throw new RpcError('not_found', 'That pull request is no longer waiting on you.');
     const workspace = this.folders.get(url);
     const head = this.heads.get(url);
+    if (!this.deps.gh) return this.squashWithToken(url, token!, head);
     const args = ['pr', 'merge', url, '--squash', ...(head ? ['--match-head-commit', head] : [])];
     const res = await this.deps.run(this.deps.gh, args, this.env(), workspace?.rootPath);
     if (res.code !== 0) throw new RpcError('merge_failed', `GitHub did not merge the pull request: ${(res.stderr || res.stdout).trim().slice(0, 1000)}`);
     this.deps.audit({ workspaceId: workspace?.id ?? null, sessionId: null, actor: 'user', action: 'github.pull_request.squash_merged', detail: { url, head: head ?? null } });
+    this.drop(url);
+  }
+
+  /** AP-08 without `gh`: `PUT /pulls/{n}/merge` (squash) with the head that was shown, so newer commits make GitHub refuse. */
+  private async squashWithToken(url: string, token: string, head: string | undefined): Promise<void> {
+    const at = pullOf(url);
+    if (!at) throw new RpcError('not_found', 'That is not a GitHub pull request address.');
+    try {
+      await this.api(token)(`/repos/${at.owner}/${at.repo}/pulls/${at.number}/merge`, { method: 'PUT', body: { merge_method: 'squash', ...(head ? { sha: head } : {}) } });
+    } catch (err) {
+      throw new RpcError('merge_failed', `GitHub did not merge the pull request: ${(err as Error).message.slice(0, 1000)}`);
+    }
+    this.deps.audit({ workspaceId: null, sessionId: null, actor: 'user', action: 'github.pull_request.squash_merged', detail: { url, head: head ?? null } });
     this.drop(url);
   }
 

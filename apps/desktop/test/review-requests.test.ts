@@ -1,7 +1,7 @@
 import type { Workspace } from '@ade/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { CredentialCache, type Runner } from '../src/host/connectors.ts';
-import { fromSearchItems, repoOf, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
+import { fromSearchItems, latestReviewsFrom, pullOf, repoOf, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
 
 const ws = (id: string): Workspace => ({ id, rootPath: `/repos/${id}`, name: id, createdAt: '', lastOpenedAt: '' });
 const pr = (n: number, repo = 'acme/web'): GhPullRequest => ({ number: n, title: `Change ${n}`, url: `https://github.com/${repo}/pull/${n}`, createdAt: '2026-11-26T10:00:00Z', author: { login: 'octocat' } });
@@ -231,23 +231,52 @@ describe('AP-08: your pull requests once reviewed', () => {
   });
 });
 
-describe('AP-07 without the GitHub CLI: the stored token', () => {
-  const item = (n: number, repo = 'acme/web') => ({ number: n, title: `Change ${n}`, html_url: `https://github.com/${repo}/pull/${n}`, created_at: '2026-12-01T10:00:00Z', draft: false, user: { login: 'octocat' } });
-  const api = (state: { status?: number; items: ReturnType<typeof item>[] }) => {
-    const calls: { url: string; headers: Record<string, string> }[] = [];
+describe('AP-07, AP-08 without the GitHub CLI: the stored token', () => {
+  const item = (n: number, repo = 'acme/web', login = 'octocat') => ({ number: n, title: `Change ${n}`, html_url: `https://github.com/${repo}/pull/${n}`, created_at: '2026-12-01T10:00:00Z', draft: false, user: { login } });
+  const review = (login: string, state: string, at: string) => ({ user: { login }, state, submitted_at: at });
+
+  interface Api {
+    status?: number;
+    requested: ReturnType<typeof item>[];
+    mine?: ReturnType<typeof item>[];
+    reviews?: Record<number, ReturnType<typeof review>[]>;
+    heads?: Record<number, string>;
+    merge?: { status: number; message?: string };
+  }
+
+  /** A stand-in for the GitHub REST API: /user, the two searches, reviews, a pull request and merge. */
+  const api = (state: Api) => {
+    const calls: { url: string; method: string; headers: Record<string, string>; body?: unknown }[] = [];
     const fetch: GitHubFetch = async (url, init) => {
-      calls.push({ url, headers: init.headers });
-      const status = state.status ?? 200;
-      const body = url.endsWith('/user') ? { login: 'me' } : { items: state.items };
-      return { ok: status < 400, status, json: async () => body };
+      calls.push({ url, method: init.method ?? 'GET', headers: init.headers, ...(init.body ? { body: JSON.parse(init.body) } : {}) });
+      const answer = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
+      if (state.status) return answer(state.status, { message: 'Bad credentials' });
+      const path = url.replace('http://stand-in', '');
+      if (path === '/user') return answer(200, { login: 'me' });
+      if (path.startsWith('/search/issues')) {
+        const q = decodeURIComponent(/q=([^&]*)/.exec(path)![1]!);
+        return answer(200, { items: q.includes('author:me') ? (state.mine ?? []) : state.requested });
+      }
+      const pull = /\/pulls\/(\d+)(\/reviews|\/merge)?/.exec(path);
+      const n = Number(pull?.[1]);
+      if (pull?.[2] === '/reviews') return answer(200, state.reviews?.[n] ?? []);
+      if (pull?.[2] === '/merge') return answer(state.merge?.status ?? 200, { message: state.merge?.message ?? 'Pull Request successfully merged' });
+      if (pull) return answer(200, { head: { sha: state.heads?.[n] ?? `sha${n}` } });
+      return answer(404, { message: 'Not Found' });
     };
     return { fetch, calls };
   };
   const tokenWatch = (fetch: GitHubFetch, creds: CredentialCache) => {
     const notify = vi.fn();
+    const audit = vi.fn();
     const run = vi.fn<Runner>();
-    const w = new ReviewRequestWatch({ workspaces: () => [ws('a')], creds, run, gh: null, fetch, apiBase: 'http://stand-in', refreshInbox: () => undefined, notify, settings: memory(), audit: () => undefined });
-    return { w, notify, run };
+    const w = new ReviewRequestWatch({ workspaces: () => [ws('a')], creds, run, gh: null, fetch, apiBase: 'http://stand-in', refreshInbox: () => undefined, notify, settings: memory(), audit });
+    return { w, notify, run, audit };
+  };
+  const withToken = () => {
+    const creds = new CredentialCache();
+    creds.set({ github: 'stored-token' });
+    return creds;
   };
 
   it('reads pull requests from a search answer, in the shape gh gives', () => {
@@ -258,27 +287,80 @@ describe('AP-07 without the GitHub CLI: the stored token', () => {
     expect(fromSearchItems(null)).toEqual([]);
   });
 
+  it('keeps the newest submitted review of each reviewer, and reads a pull request address', () => {
+    expect(
+      latestReviewsFrom([review('alice', 'COMMENTED', 't1'), review('alice', 'APPROVED', 't3'), review('bob', 'CHANGES_REQUESTED', 't2'), review('carol', 'PENDING', 't4'), { state: 'APPROVED' }]),
+    ).toEqual([
+      { author: { login: 'alice' }, state: 'APPROVED', submittedAt: 't3' },
+      { author: { login: 'bob' }, state: 'CHANGES_REQUESTED', submittedAt: 't2' },
+    ]);
+    expect(latestReviewsFrom({ message: 'Not Found' })).toEqual([]);
+    expect(pullOf('https://github.com/acme/web/pull/12')).toEqual({ owner: 'acme', repo: 'web', number: 12 });
+    expect(pullOf('https://example.com/x')).toBeNull();
+  });
+
   it('asks the REST API for review requests with the token, and notifies a new one', async () => {
-    const creds = new CredentialCache();
-    creds.set({ github: 'stored-token' });
-    const state = { items: [item(1, 'other/service')] };
+    const state: Api = { requested: [item(1, 'other/service')] };
     const { fetch, calls } = api(state);
-    const { w, notify, run } = tokenWatch(fetch, creds);
+    const { w, notify, run } = tokenWatch(fetch, withToken());
     await w.poll();
     expect(run).not.toHaveBeenCalled();
-    expect(calls.map((c) => c.url)).toEqual(['http://stand-in/user', `http://stand-in/search/issues?q=${encodeURIComponent('is:pr is:open archived:false review-requested:me')}&per_page=100`]);
+    expect(calls.slice(0, 3).map((c) => c.url)).toEqual([
+      'http://stand-in/user',
+      `http://stand-in/search/issues?q=${encodeURIComponent('is:pr is:open archived:false review-requested:me')}&per_page=100`,
+      `http://stand-in/search/issues?q=${encodeURIComponent('is:pr is:open archived:false author:me')}&sort=updated&order=desc&per_page=100`,
+    ]);
     expect(calls[0]!.headers.Authorization).toBe('Bearer stored-token');
     expect(w.inbox().map((i) => [i.kind, i.title, i.sessionTitle])).toEqual([['review', '#1 Change 1', 'other/service by octocat']]);
     expect(notify).not.toHaveBeenCalled();
-    state.items = [item(1, 'other/service'), item(2, 'other/service')];
+    state.requested = [item(1, 'other/service'), item(2, 'other/service')];
     await w.poll();
     expect(notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (other/service by octocat)');
   });
 
+  it('lists your pull requests once someone else reviewed them, reading the head only then, and notifies a new review', async () => {
+    const state: Api = { requested: [], mine: [item(5, 'acme/web', 'me'), item(6, 'acme/api', 'me')], reviews: { 5: [review('me', 'COMMENTED', 't0')], 6: [] } };
+    const { fetch, calls } = api(state);
+    const { w, notify } = tokenWatch(fetch, withToken());
+    await w.poll();
+    // Your own comment is not a review from someone else, so nothing is listed and no head is read.
+    expect(w.inbox()).toEqual([]);
+    expect(calls.some((c) => /\/pulls\/\d+$/.test(c.url))).toBe(false);
+    state.reviews = { 5: [review('me', 'COMMENTED', 't0'), review('alice', 'APPROVED', '2026-12-03T09:00:00Z')], 6: [] };
+    await w.poll();
+    expect(w.inbox()).toEqual([
+      expect.objectContaining({ kind: 'reviewed', title: '#5 Change 5', sessionTitle: 'acme/web · Approved by alice', reviewKey: 'https://github.com/acme/web/pull/5@2026-12-03T09:00:00Z' }),
+    ]);
+    expect(calls.filter((c) => /\/pulls\/\d+$/.test(c.url)).map((c) => c.url)).toEqual(['http://stand-in/repos/acme/web/pulls/5']);
+    expect(notify).toHaveBeenCalledWith('Your pull request was reviewed', '#5 Change 5 (acme/web · Approved by alice)');
+  });
+
+  it('squash merges with the token only on request, pinned to the head it showed', async () => {
+    const state: Api = { requested: [], mine: [item(7, 'acme/web', 'me')], reviews: { 7: [review('bob', 'APPROVED', 't1')] }, heads: { 7: 'abc123' } };
+    const { fetch, calls } = api(state);
+    const { w, audit } = tokenWatch(fetch, withToken());
+    await w.poll();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    await w.squashMerge('https://github.com/acme/web/pull/7');
+    const merge = calls.find((c) => c.method === 'PUT')!;
+    expect(merge.url).toBe('http://stand-in/repos/acme/web/pulls/7/merge');
+    expect(merge.body).toEqual({ merge_method: 'squash', sha: 'abc123' });
+    expect(merge.headers['Content-Type']).toBe('application/json');
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'github.pull_request.squash_merged', detail: { url: 'https://github.com/acme/web/pull/7', head: 'abc123' } }));
+    expect(w.inbox()).toEqual([]);
+  });
+
+  it("says GitHub's reason when it refuses a merge, and keeps the item", async () => {
+    const state: Api = { requested: [], mine: [item(8, 'acme/web', 'me')], reviews: { 8: [review('bob', 'APPROVED', 't1')] }, merge: { status: 409, message: 'Head branch was modified. Review and try the merge again.' } };
+    const { w } = tokenWatch(api(state).fetch, withToken());
+    await w.poll();
+    await expect(w.squashMerge('https://github.com/acme/web/pull/8')).rejects.toThrow(/Head branch was modified/);
+    expect(w.inbox()).toHaveLength(1);
+  });
+
   it('keeps what was shown when GitHub refuses or cannot be reached, and clears it when the token goes', async () => {
-    const creds = new CredentialCache();
-    creds.set({ github: 'stored-token' });
-    const state: { status?: number; items: ReturnType<typeof item>[] } = { items: [item(5)] };
+    const creds = withToken();
+    const state: Api = { requested: [item(5)] };
     const { w } = tokenWatch(api(state).fetch, creds);
     await w.poll();
     expect(w.inbox()).toHaveLength(1);
@@ -291,10 +373,11 @@ describe('AP-07 without the GitHub CLI: the stored token', () => {
   });
 
   it('asks nothing with neither gh nor a token', async () => {
-    const { fetch, calls } = api({ items: [item(1)] });
+    const { fetch, calls } = api({ requested: [item(1)] });
     const { w } = tokenWatch(fetch, new CredentialCache());
     await w.poll();
     expect(calls).toEqual([]);
     expect(w.inbox()).toEqual([]);
+    await expect(w.squashMerge('https://github.com/acme/web/pull/1')).rejects.toThrow(/no GitHub token/);
   });
 });
