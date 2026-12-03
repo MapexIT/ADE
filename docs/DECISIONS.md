@@ -552,6 +552,30 @@ Standing notes from the user:
 - Delete history and landing refs (RV-22): decided no. Deleting a session's history does not remove its landing refs;
   the audit log is the trail and the refs expire by the retention rule. The ledger keeps the title and mark from the
   landing's own audit row.
+- ~~Which agents advertise `session/fork` (SR-12).~~ Checked on 2026-12-03 in the installed packages: the ACP SDK
+  2.8.0 has `session/fork` only in its unstable schema (`@agentclientprotocol/sdk/unstable`: `ForkSessionRequest`
+  `{ sessionId, cwd, mcpServers?, additionalDirectories?, cursorId?, systemPrompt?, configOptions?, _meta? }`, response
+  `{ sessionId, modes?, configOptions? }`), advertised as `agentCapabilities.sessionCapabilities.fork = {}`; the stable
+  entry ADE uses does not type it, so `acp-client` sends it through the SDK's untyped `request` overload with the
+  unstable types. claude-agent-acp 0.109.0 advertises it (`sessionCapabilities.fork: {}` in `v1/acp-agent.js`) and
+  forks from the stored transcript (`forkSession` of the Claude Agent SDK, searching every project folder), so a
+  separate process can fork a conversation another process runs. codex-acp 2.8.0 advertises it too
+  (`sessionCapabilities.fork: {}`) and handles `session/fork`. OpenCode and Gemini CLI are not installed here:
+  unverified; without the capability they get the brief, which works the same for every agent.
+- Forking during an in-flight prompt (SR-12). Not settled: neither adapter documents what a fork of a conversation
+  whose prompt is still running contains (claude-agent-acp copies the transcript as written so far). So ADE forks only
+  when no prompt is in flight and sends the brief while the session works. `VERIFY` per adapter (PLAN SR12-T07).
+- The aside's agent runs as a separate process with `session/fork` rather than a fork inside the session's own
+  process (SR-12), so the session's process is never sent a request of any kind and killing the aside's process tree
+  cannot touch the session. Its cost is its own conversation's cumulative cost, so it is counted as is.
+- ~~Ctrl Shift A is free (SR-12).~~ Checked on 2026-12-03: Electron 45.4.1's default menu accelerators (listed under
+  CN-11 above) do not include it; no ADE chord used it (`lib/shortcuts.ts`, `App.tsx`, `lib/pages.ts` shift pages S,
+  P, G, D, H; the Needs-you inbox's plain A has no modifier). Monaco 0.57.0 binds it **on Linux only** to Toggle block
+  comment (`editor.action.blockComment`, `linux: { primary: CtrlCmd | Shift | KeyA }` in
+  `contrib/comment/browser/comment.js`), so the window handler ignores the chord inside `.monaco-editor`, and inside
+  `.xterm`, where the shell keeps it (`TerminalView` hands only page chords and terminal actions to the window). The
+  Ask aside button is always there.
+
 ## Open questions
 
 - **Landings kept in place or from before the feature (RV-22).** The spec names four groups; these have no file states,

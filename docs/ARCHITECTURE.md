@@ -733,3 +733,32 @@ start-up), comparing failures with `baselineProblems`. No migration and no sessi
 `landings.view`, `landings.patch`, `landings.takeBackPreview`, `landings.takeBack`, `landings.landAgain`,
 `landings.tryWithout`, `landings.findCulprit`, `landings.cancel`, `landings.settings.get`, `landings.settings.set`; topic
 `landings.changed` (with the run while one moves on).
+
+## 25. Ask aside (SR-12)
+
+A side question to a session's own agent that never reaches its running conversation. `AsideService`
+(`host/aside-service.ts`) takes a snapshot of the session's worktree (`snapshot` from `@ade/git`: uncommitted and
+untracked files, not ignored ones; an ended session, or one without a worktree, uses its last checkpoint), adds a
+detached worktree of it under `<userData>/aside-tmp` (outside every repository), wraps the agent in the host sandbox
+when the session is contained (`SandboxProvider.wrapperFor`), and runs `askStream` (`host/one-shot.ts`): the agent's
+unmodified adapter started with the read-only profile, one prompt, every permission request refused and counted, and
+the process tree closed at the end, on Cancel, on Delete and after 10 minutes. The worktree is removed afterwards;
+asides still running when ADE quit are closed as `aside.failed` (`closed`) at the next start.
+
+Context. When the session's live agent advertised `agentCapabilities.sessionCapabilities.fork` (ACP's unstable
+`session/fork`, typed from `@agentclientprotocol/sdk/unstable`) and no prompt is in flight, a second agent process
+starts with `StartOptions.forkSessionId` and sends `session/fork { sessionId, cwd: <temp worktree> }` instead of
+`session/new`, so the session's own process is never asked anything. Otherwise ADE sends the brief from
+`packages/session-core/src/aside.ts` (`asideBriefInput`, `buildAsideBrief`): the first prompt, later prompts, the
+plan, the last 30 steps in words (`stepsFrom`, `stepLine`), the changed files against the base with line counts, the
+current step and the last message, user and agent text quoted line by line, lists shrinking and then a hard cut to
+24 KB. `asidePrompt` puts the question last, as written.
+
+Events and topics. `aside.asked` (question, mode, the brief verbatim, where the session stood from the step fold,
+the sandbox state), `aside.answered` (text, duration, token counts, cost, refusals), `aside.failed`, `aside.pinned`
+and `aside.deleted`. The answer streams live on the `aside.chunk` topic and is stored once at the end. The
+projection, steps, receipts, loop watch, lessons and Catch up ignore `aside.*`; the Activity stream gives one "Asked
+aside" line (kind `message`); `usageTurns` counts `aside.answered` as aside use (`UsageTotals.asides`). Limits: 2
+running per session, 4 in all, no concurrency slot. Requests: `aside.ask`, `aside.list`, `aside.cancel`,
+`aside.delete`, `aside.pin`. Renderer: `lib/aside.ts` folds the events with `asideFold`; `AsideButton.tsx`,
+`AsidePane.tsx` (ask box, pane, header toggle) and the Peek entry.

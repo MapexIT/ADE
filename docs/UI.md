@@ -413,6 +413,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | G | Mark the open group as reviewed | Review | Mark as reviewed button under the group | `components/ReviewRepeats.tsx` |
 | Enter | Send the message | Session | Send (or Queue message) button under the composer | `components/session/SessionView.tsx` |
 | Ctrl Enter | Send the selected boxes | Session | Send button under the board | `components/session/SessionView.tsx` |
+| Ctrl Shift A | Ask aside | Session | Ask aside button beside Send under the composer | `components/session/AsideButton.tsx` |
 | Esc | Cancel the running turn | Session | Cancel turn button under the composer | `components/session/SessionView.tsx` |
 | Ctrl Enter | Save the fence | Session | Save fence button | `components/session/FenceChip.tsx` |
 | J / K | Next or previous session | Catch up | Each session card (Tab or click) | `components/CatchUp.tsx` |
@@ -563,3 +564,18 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   backfill fails (live lines still arrive). When the ring dropped older lines: "Earlier activity is in each session."
 - **Motion.** A new row uses `ade-item-in` once, only while following and only for lines newer than the last render
   (never for the backfill). The resume button fades with `transition.fast`. Under reduced motion both are instant.
+
+## Ask aside (SR-12)
+
+- **Ask aside** sits beside Send (also in the ended-session line and in Peek's header). Ctrl Shift A does the same
+  while a session is open, except inside a terminal (the shell keeps it) or Monaco (block comment on Linux).
+- **Ask box** under the composer, violet left edge: first the sentence "Asked aside: the agent keeps working and does
+  not see this" (the question field's `aria-describedby`, so a screen reader hears it on focus), then "Your side
+  question", Close and Ask aside. Enter asks, Shift Enter breaks a line, Escape closes. Errors (not installed, limits)
+  show in words in the box.
+- **Aside pane** beside the timeline (380 px), opened by asking or by "Asides (n)" in the header. One card per aside,
+  pinned first: the question; "Asked as of step N of turn M, HH:MM · Using … · Read-only · Not sandboxed"; the status
+  in words with duration, tokens and cost or "Tokens and cost not reported", and refused permission requests; the
+  answer (a live region while it streams); Show what was sent; and Ask a follow-up, Copy, Pin, Send to the agent,
+  Cancel and Delete. Pinned cards also say "Pinned" in words. Motion uses `ade-item-in` and `ade-pane-in`, both off
+  under `prefers-reduced-motion`.
