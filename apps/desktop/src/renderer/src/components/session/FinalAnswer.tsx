@@ -23,14 +23,14 @@ export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
           {copied ? 'Copied' : ''}
         </span>
         <Button
-          size="dense"
+          size="normal"
           variant="ghost"
-          className="w-8 px-0"
+          className="w-11 px-0"
           aria-label={`Copy ${mark.label === 'Final answer' ? 'final answer' : 'last answer'}`}
           title="Copy"
           onClick={() => void copyText(mark.text, 'Answer copied.').then((ok) => ok && setCopied(true))}
         >
-          {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+          {copied ? <Check className="size-5" aria-hidden="true" /> : <Copy className="size-5" aria-hidden="true" />}
         </Button>
       </div>
       <div className="whitespace-pre-wrap select-text">{mark.text}</div>
