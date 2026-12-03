@@ -576,6 +576,13 @@ Standing notes from the user:
   `.xterm`, where the shell keeps it (`TerminalView` hands only page chords and terminal actions to the window). The
   Ask aside button is always there.
 
+- ~~Whether A is free in Review scope (RV-24).~~ Checked on 2026-12-03 in `lib/shortcuts.ts`: Review had T and G
+  only; A is used in the Needs-you inbox (Allow once), which is a dialog. Review's A listener ignores key presses inside
+  a dialog, inputs, Monaco and the terminal, so the two never meet.
+- ~~`gh issue view --json` fields (RV-24).~~ `number`, `title`, `body`, `state` and `url` are fields `gh issue view
+  --json` lists; ADE asks for those only, and a failure falls back to the first prompt.
+- ~~What a cited test "covers" (RV-24).~~ ADE cannot tell which code a test exercises, so a test covers its own file and
+  every non-test file the session changed; any later change to them makes Shown out of date (RV-16's rule of order).
 ## Open questions
 
 - **Landings kept in place or from before the feature (RV-22).** The spec names four groups; these have no file states,
@@ -862,6 +869,11 @@ Standing notes from the user:
   rewritten hunks at about 220 ms. Default: keep.
 - **Feature count (RV-22, PL-12, RV-23).** Built in parallel; each branch sets 199, whoever merges later fixes it (201
   with all three).
+
+- **Acceptance criteria edits keep evidence by number (RV-24).** Editing criteria keeps the evidence and the tick of
+  every number whose text did not change and drops the rest; renumbering (inserting a criterion in the middle) drops the
+  evidence of every criterion after it. Simplest reading of "setting or editing criteria is a session event".
+- **Feature count (RV-24).** Built in parallel with other features; this branch sets 203 and the merger fixes it.
 
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 

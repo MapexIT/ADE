@@ -1,6 +1,6 @@
 import { SessionLabel } from './SessionMark.tsx';
 import { sessionNameNow } from '../lib/session-identity.ts';
-import { Archive, Check, Columns2, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { Archive, Check, Columns2, ListChecks, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel } from '@ade/ui';
 import type { DiffText, PullRequestStatus, ReviewAssessment, TraceFile, TraceLine } from '@ade/contracts';
@@ -26,6 +26,10 @@ import { isOpen, sensitiveLandWarning, weightLabel } from '../lib/sensitive.ts';
 import { useBaseline } from '../lib/baseline.ts';
 import { useTurnFocus } from '../lib/turn-search.ts';
 import { RepeatsGroupView, RepeatsSection, RestBadge, useRepeats } from './ReviewRepeats.tsx'; // RV-23
+// RV-24
+import { ReviewAcceptance } from './ReviewAcceptance.tsx';
+import { acceptanceFocus, useAcceptance } from '../lib/acceptance.ts';
+import { acceptanceLandWarning } from '@ade/session-core';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -71,6 +75,40 @@ export function ReviewScreen() {
   const group = (turnIndex === null && repeats?.groups.find((g) => g.id === openGroup)) || null;
   const restOf = useMemo(() => new Map((repeats?.rest ?? []).map((r) => [r.path, r.lines])), [repeats]);
   useEffect(() => setOpenGroup(null), [sessionId]);
+  // RV-24: acceptance evidence above the changed files; open by default when the session has criteria.
+  const { view: acceptance, setView: setAcceptance } = useAcceptance(sessionId);
+  const [acceptanceOpen, setAcceptanceOpen] = useState<boolean | null>(null);
+  useEffect(() => setAcceptanceOpen(null), [sessionId]);
+  const acceptanceShown = acceptanceOpen ?? (acceptance?.criteria.length ?? 0) > 0;
+  const acceptanceHeading = useRef<HTMLButtonElement | null>(null);
+  const focusAcceptance = useCallback(() => {
+    setAcceptanceOpen(true);
+    requestAnimationFrame(() => {
+      acceptanceHeading.current?.scrollIntoView({ block: 'nearest' });
+      acceptanceHeading.current?.focus();
+    });
+  }, []);
+  useEffect(() => {
+    acceptanceFocus.request = focusAcceptance;
+    if (acceptanceFocus.pending) {
+      acceptanceFocus.pending = false;
+      focusAcceptance();
+    }
+    // The A key in Review: not while typing, in an editor or in a dialog (the Needs-you inbox has its own A).
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'a' && e.key !== 'A')) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"], .monaco-editor, [role="dialog"], .xterm')) return;
+      if (useStore.getState().tab !== 'review') return;
+      e.preventDefault();
+      focusAcceptance();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      acceptanceFocus.request = null;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [focusAcceptance]);
   const reviewStates: ReviewStates = useMemo(() => new Map((progress?.files ?? []).map((f) => [f.path, f.state])), [progress]);
   const loadPr = useCallback(() => {
     if (!sessionId) return;
@@ -268,7 +306,7 @@ export function ReviewScreen() {
   const busy = isLive(session.state);
   const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
-  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? []), driftLandWarning(driftOpen)].filter(Boolean).join(' ');
+  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? []), driftLandWarning(driftOpen), acceptanceLandWarning(acceptance)].filter(Boolean).join(' ');
   const withWarning = (body: string) => (warning ? `${body} ${warning}` : body);
 
   const traceAtCursor = () => {
@@ -368,6 +406,32 @@ export function ReviewScreen() {
               }}
             />
             {turnIndex === null ? <RepeatsSection view={repeats} openGroup={group?.id ?? null} onOpenGroup={setOpenGroup} /> : null}
+            <Button
+              size="dense"
+              icon={<ListChecks className="size-4" aria-hidden="true" />}
+              aria-keyshortcuts={shortcut('review.acceptance').aria}
+              title={`Open the acceptance evidence (${shortcut('review.acceptance').label})`}
+              onClick={focusAcceptance}
+            >
+              Acceptance
+            </Button>
+            <ReviewAcceptance
+              session={session}
+              view={acceptance}
+              onView={setAcceptance}
+              open={acceptanceShown}
+              onOpenChange={setAcceptanceOpen}
+              headingRef={acceptanceHeading}
+              onOpen={(path, line) => {
+                if (turnIndex === null && changes.some((c) => c.path === path)) {
+                  reveal.current = { path, line, side: 'new' };
+                  if (path === active && diff?.path === path) setDiff({ ...diff });
+                  setActive(path);
+                } else if (session.worktreePath) {
+                  openEditor(joinPath(session.worktreePath, path), session.id, line);
+                }
+              }}
+            />
             <SectionLabel>
               {changes.length} files · {changes.filter((c) => reviewStates.get(c.path) === 'reviewed').length} reviewed · computed from Git
             </SectionLabel>

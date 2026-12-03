@@ -84,6 +84,7 @@ import { LandingsService } from './landings.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
+import { AcceptanceService } from './acceptance.ts'; // RV-24
 
 export interface HostConfig {
   userData: string;
@@ -258,6 +259,16 @@ export function createHost(config: HostConfig) {
   const resolveCommand = commandResolver(config.node, config.nodeEnv);
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
   review.receiptWarnings = (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`);
+  // RV-24: acceptance criteria and evidence are session events; citations are checked against Git and stored events.
+  const acceptance = new AcceptanceService({
+    repos,
+    bus,
+    record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
+    workItems,
+    checks,
+    allTurnsRange: (sessionId) => review.allTurnsRange(sessionId),
+  });
+  review.acceptanceWarnings = (sessionId) => acceptance.openLines(sessionId);
   // RV-18: sensitive changes, from Git and stored events; only the ids the user marks as seen are stored.
   const sensitive = new SensitiveService({
     repos,
@@ -330,6 +341,7 @@ export function createHost(config: HostConfig) {
     onTopOf: (sessionId) => planLinks.get(sessionId)?.onTopOf ?? null,
     receiptItems: (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`),
     sensitiveWarnings: async (sessionId) => sensitive.landWarnings(sessionId, (await sensitive.list(sessionId)).findings.map((f) => f.path)),
+    acceptanceWarnings: (sessionId) => acceptance.openLines(sessionId),
     landMerged: (sessionId) => pullRequests.landIfOpen(sessionId),
     emit: (workspaceId) => {
       if (!disposed) bus.emit('pullRequests.changed', { workspaceId });
@@ -1430,6 +1442,11 @@ export function createHost(config: HostConfig) {
       asides.pin(sessionId, asideId, on);
       return { ok: true as const };
     },
+    // RV-24
+    'acceptance.get': ({ sessionId }) => acceptance.get(sessionId),
+    'acceptance.set': ({ sessionId, criteria }) => acceptance.set(sessionId, criteria),
+    'acceptance.check': ({ sessionId, number, on, note }) => acceptance.check(sessionId, number, on, note),
+    'acceptance.runCited': ({ sessionId }) => acceptance.runCited(sessionId),
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -1531,6 +1548,7 @@ export function createHost(config: HostConfig) {
       usage.dispose();
       lessons.dispose();
       receipts.dispose();
+      acceptance.dispose();
       fences.dispose();
       staleReads.dispose();
       bulk.dispose();

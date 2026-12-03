@@ -1,5 +1,5 @@
 import { isAbsolute, join, relative } from 'node:path';
-import { RpcError, type CheckResult, type CheckSettings } from '@ade/contracts';
+import { RpcError, type CheckResult, type CheckSettings, type RunConfig } from '@ade/contracts';
 import type { Repositories } from './repositories.ts';
 import { runArgv, type ResolveCommand } from './run-command.ts';
 import type { SandboxProvider, SessionService } from './session-service.ts';
@@ -44,32 +44,48 @@ export class ChecksService {
     await this.run(sessionId);
   }
 
+  /** The folder inside the session's worktree where a configuration runs, relative to the worktree ('' for its root). */
+  configFolder(sessionId: string, config: RunConfig): string {
+    const session = this.repos.sessions.require(sessionId);
+    const workspace = this.repos.workspaces.get(session.workspaceId)!;
+    const rel = isAbsolute(config.cwd) ? relative(workspace.rootPath, config.cwd) : config.cwd;
+    return rel && !rel.startsWith('..') ? rel : '';
+  }
+
+  /**
+   * Runs one configuration in the session's worktree (and its sandbox) as a normal run in the history, and records
+   * `run.finished`. `argv` replaces the configured command (RV-24 runs a configuration narrowed to cited tests).
+   */
+  async runConfig(sessionId: string, config: RunConfig, argv: readonly string[] = config.command): Promise<CheckResult> {
+    const session = this.repos.sessions.require(sessionId);
+    if (!session.worktreePath) throw new RpcError('no_worktree', 'This session has no worktree.');
+    const workspace = this.repos.workspaces.get(session.workspaceId)!;
+    const wrapper = session.containment !== 'none' ? ((await this.sandbox()?.wrapperFor(session, workspace.rootPath)) ?? null) : null;
+    // Configurations are stored for the checkout; run them at the same place inside the worktree.
+    const cwd = join(session.worktreePath, this.configFolder(sessionId, config));
+    const command = [...argv];
+    const startedAt = new Date().toISOString();
+    const res = (await runArgv(command, { cwd, resolve: this.resolve, wrapper })) ?? { code: null, output: `${command[0]} was not found on the PATH.` };
+    const finishedAt = new Date().toISOString();
+    const run = this.repos.runs.record(
+      { runConfigId: config.id, sessionId, worktreePath: session.worktreePath, command, startedAt, endedAt: finishedAt, exitCode: res.code, output: res.output },
+      session.workspaceId,
+    );
+    this.sessions.record(sessionId, { type: 'run.finished', runId: run.id, exitCode: res.code });
+    return { configId: config.id, name: config.name, command, exitCode: res.code, output: res.output.slice(-OUTPUT_TAIL), runId: run.id, finishedAt };
+  }
+
   async run(sessionId: string): Promise<CheckResult[]> {
     const session = this.repos.sessions.require(sessionId);
     if (!session.worktreePath) throw new RpcError('no_worktree', 'This session has no worktree.');
     if (this.running.has(sessionId)) throw new RpcError('busy', 'The checks are already running.');
-    const workspace = this.repos.workspaces.get(session.workspaceId)!;
     const { configIds } = this.settings(session.workspaceId);
     const configs = this.repos.runs.configs(session.workspaceId).filter((c) => configIds.includes(c.id));
     if (!configs.length) throw new RpcError('no_checks', 'Choose which run configurations are checks first.');
     this.running.add(sessionId);
     try {
-      const wrapper = session.containment !== 'none' ? ((await this.sandbox()?.wrapperFor(session, workspace.rootPath)) ?? null) : null;
       const out: CheckResult[] = [];
-      for (const config of configs) {
-        // Configurations are stored for the checkout; run them at the same place inside the worktree.
-        const rel = isAbsolute(config.cwd) ? relative(workspace.rootPath, config.cwd) : config.cwd;
-        const cwd = rel && !rel.startsWith('..') ? join(session.worktreePath, rel) : session.worktreePath;
-        const startedAt = new Date().toISOString();
-        const res = (await runArgv(config.command, { cwd, resolve: this.resolve, wrapper })) ?? { code: null, output: `${config.command[0]} was not found on the PATH.` };
-        const finishedAt = new Date().toISOString();
-        const run = this.repos.runs.record(
-          { runConfigId: config.id, sessionId, worktreePath: session.worktreePath, command: config.command, startedAt, endedAt: finishedAt, exitCode: res.code, output: res.output },
-          session.workspaceId,
-        );
-        this.sessions.record(sessionId, { type: 'run.finished', runId: run.id, exitCode: res.code });
-        out.push({ configId: config.id, name: config.name, command: config.command, exitCode: res.code, output: res.output.slice(-OUTPUT_TAIL), runId: run.id, finishedAt });
-      }
+      for (const config of configs) out.push(await this.runConfig(sessionId, config));
       const failed = out.filter((r) => r.exitCode !== 0);
       this.sessions.record(sessionId, {
         type: 'notice',

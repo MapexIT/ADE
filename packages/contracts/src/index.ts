@@ -29,3 +29,5 @@ export * from './repeats.ts'; // RV-23
 export * from './drift.ts';
 // SR-12
 export * from './aside.ts';
+// RV-24
+export * from './acceptance.ts';

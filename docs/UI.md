@@ -410,6 +410,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl S | Save the file | Editor | Save button in the editor header | `components/EditorPanel.tsx` |
 | Ctrl P | Go to file | Editor | Go to file button in the editor | `components/EditorPanel.tsx` |
 | T | Trace the line at the cursor | Review | Trace line button above the diff, and Trace this line in its context menu | `components/ReviewScreen.tsx` |
+| A | Open the acceptance evidence | Review | Acceptance button above the changed files | `components/ReviewScreen.tsx` |
 | G | Mark the open group as reviewed | Review | Mark as reviewed button under the group | `components/ReviewRepeats.tsx` |
 | Enter | Send the message | Session | Send (or Queue message) button under the composer | `components/session/SessionView.tsx` |
 | Ctrl Enter | Send the selected boxes | Session | Send button under the board | `components/session/SessionView.tsx` |
@@ -579,3 +580,17 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   answer (a live region while it streams); Show what was sent; and Ask a follow-up, Copy, Pin, Send to the agent,
   Cancel and Delete. Pinned cards also say "Pinned" in words. Motion uses `ade-item-in` and `ade-pane-in`, both off
   under `prefers-reduced-motion`.
+## Acceptance evidence (RV-24)
+
+- The session header carries an Acceptance chip: "No criteria" or "Acceptance: 2 of 5 shown". White outline while
+  anything is not shown, violet tint when every criterion is shown or ticked. Its popover lists the criteria with the
+  same actions as Review, and Open in Review.
+- In Review, an Acceptance button (key A) sits above the changed files with the Acceptance evidence section under it.
+  The section opens by default when the session has criteria; A and the button open it and move focus to its heading.
+  A is ignored while typing, inside Monaco or the terminal, and inside a dialog (the Needs-you inbox keeps its own A).
+- Each criterion: its number and text, a status badge in words (Shown and Checked by you in violet with a check mark;
+  every other state in white, semibold), and what ADE found in one muted line. Buttons: Open the test or Open the code,
+  Checked by me (with an optional note), Remove my tick. Section actions: Ask for proof, Run cited tests, Tell the
+  agent, Edit criteria (or Add criteria). "No evidence block found" shows in a violet outline with Ask again.
+- Only black, white and violet; every state is also said in words. Motion is the 150 ms chevron turn, off under
+  reduced motion.

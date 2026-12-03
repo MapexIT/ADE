@@ -340,6 +340,8 @@ export interface PullRequestBoardDeps {
   receiptItems: (sessionId: string) => string[];
   /** RV-18: unseen sensitive changes, one line each. */
   sensitiveWarnings: (sessionId: string) => Promise<string[]>;
+  /** RV-24: acceptance criteria not shown, one line each. */
+  acceptanceWarnings?: (sessionId: string) => Promise<string[]>;
   /** CO-05: lands a session whose pull request GitHub merged. */
   landMerged: (sessionId: string) => Promise<void>;
   /** Publishes `pullRequests.changed`. */
@@ -905,6 +907,7 @@ export class PullRequestBoard {
       if (local?.unpushedFiles) warnings.push(`Changes not pushed: ${local.unpushedFiles} file${local.unpushedFiles === 1 ? '' : 's'} in the worktree ${local.unpushedFiles === 1 ? 'is' : 'are'} not on GitHub.`);
       for (const item of this.deps.receiptItems(sessionId)) warnings.push(`Open receipt item: ${item}`);
       for (const item of await this.deps.sensitiveWarnings(sessionId).catch(() => [])) warnings.push(`Not seen yet: ${item}`);
+      for (const item of (await this.deps.acceptanceWarnings?.(sessionId).catch(() => [])) ?? []) warnings.push(`Acceptance not shown: ${item}`);
     }
     return { url: record.url, title: pr.title ?? '', head: pr.headRefOid ?? '', methods, warnings: warnings.slice(0, 200) };
   }
@@ -914,7 +917,9 @@ export class PullRequestBoard {
     const { session, record, cwd } = this.record(sessionId);
     const res = await this.gh(['pr', 'merge', record.url, `--${method}`, '--match-head-commit', head], cwd);
     if (res.code !== 0) throw new RpcError('merge_failed', `GitHub did not merge the pull request: ${(res.stderr || res.stdout).trim().slice(0, 1000)}`);
-    this.deps.repos.audit.append({ workspaceId: session.workspaceId, sessionId, actor: 'user', action: 'session.pull_request.merged', detail: { url: record.url, method, head } });
+    // RV-24: criteria not shown at merge time go into the audit entry; they never block the merge.
+    const acceptance = isTerminal(session.state) ? [] : ((await this.deps.acceptanceWarnings?.(sessionId).catch(() => [])) ?? []);
+    this.deps.repos.audit.append({ workspaceId: session.workspaceId, sessionId, actor: 'user', action: 'session.pull_request.merged', detail: { url: record.url, method, head, ...(acceptance.length ? { acceptance } : {}) } });
     const after = await this.gh(['pr', 'view', record.url, '--json', 'state,mergedAt'], cwd).catch(() => null);
     const view = after?.code === 0 ? parse<GhPr | null>(after.stdout, null) : null;
     if (view?.state === 'MERGED') {
