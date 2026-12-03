@@ -110,6 +110,7 @@ export class BenchService {
   /** Ended turns already acted on, per attempt session. */
   private readonly acted = new Map<string, number>();
   private readonly scoring = new Set<string>();
+  private readonly finishing = new Set<string>();
   private readonly pending = new Set<Promise<unknown>>();
   private disposed = false;
 
@@ -802,11 +803,23 @@ export class BenchService {
   // ------------------------------------------------------------------ finishing
 
   private async maybeFinish(runId: string) {
+    // Two attempts can end at once; one finishes the run.
+    if (this.finishing.has(runId)) return;
     const run = this.get(runId);
     if (!run || !run.attempts.every(attemptDone)) return;
-    if (run.status === 'running' || run.status === 'stopped') {
+    this.finishing.add(runId);
+    try {
+      await this.finish(run);
+    } finally {
+      this.finishing.delete(runId);
+    }
+  }
+
+  private async finish(run: BenchRun) {
+    const runId = run.id;
+    if (run.status === 'running') {
       this.update(runId, (r) => {
-        if (r.status === 'running') r.status = 'done';
+        r.status = 'done';
       });
       this.deps.repos.audit.append({ workspaceId: run.workspaceId, sessionId: null, actor: 'ade', action: 'bench.finished', detail: { runId, outcomes: run.attempts.map((a) => attemptOutcome(a)) } });
     }

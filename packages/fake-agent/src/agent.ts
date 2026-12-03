@@ -133,7 +133,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
   async function run(client: AgentContext, s: FakeSession, steps: Step[]): Promise<StopReason> {
     if (steps.length === 0) steps = parseScript('say Hello from the fake agent.');
     for (const step of steps) {
-      if (step.model && step.model !== s.modelId) continue;
+      if ((step.model && step.model !== s.modelId) || (step.mode && step.mode !== s.modeId)) continue;
       if (s.cancelled) return 'cancelled';
       switch (step.op) {
         case 'say':

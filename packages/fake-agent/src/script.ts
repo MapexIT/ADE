@@ -39,6 +39,7 @@
  *                                   then (with an exit code) Claude Code's task notification goes to the transcript
  *   taskstop <id>                   stop a background command with a TaskStop tool call
  *   ifmodel <model> <step>          run the step only when the session uses that model (HI-16 bench configurations)
+ *   ifmode <mode> <step>            run the step only in that mode
  *
  * Sub-agents are reported the way `@agentclientprotocol/claude-agent-acp` reports them to a client without native
  * sub-agent sessions: an Agent tool call (`_meta.claudeCode.toolName`), and every update made inside it stamped with
@@ -48,8 +49,8 @@
  * writes a task notification to `<claudeConfigDir>/projects/<cwd folder>/<session id>.jsonl`, and only when a
  * `claudeConfigDir` is given (tests point it at a temp folder, never the real one).
  */
-/** HI-16: `model` set by `ifmodel` runs the step only with that model. */
-export type Step = StepBody & { model?: string };
+/** HI-16: `model` (`ifmodel`) and `mode` (`ifmode`) run the step only with that model or in that mode. */
+export type Step = StepBody & { model?: string; mode?: string };
 
 type StepBody =
   | { op: 'say'; text: string }
@@ -147,10 +148,11 @@ export function parseScript(text: string): Step[] {
       case 'whichmodel':
         steps.push({ op: 'whichmodel' });
         break;
-      case 'ifmodel': {
-        const model = arg.split(/\s+/, 1)[0] ?? '';
-        const inner = arg.slice(model.length).trim();
-        if (model && inner) steps.push(...parseScript(inner).map((s) => ({ ...s, model })));
+      case 'ifmodel':
+      case 'ifmode': {
+        const value = arg.split(/\s+/, 1)[0] ?? '';
+        const inner = arg.slice(value.length).trim();
+        if (value && inner) steps.push(...parseScript(inner).map((s) => ({ ...s, ...(head === 'ifmode' ? { mode: value } : { model: value }) })));
         break;
       }
       case 'scenario': {
