@@ -27,7 +27,8 @@ export interface GhPullRequest {
 }
 
 export interface Found {
-  workspace: Workspace;
+  /** The workspace the pull requests were found in, or null for the account-wide search. */
+  workspace: Workspace | null;
   requested: GhPullRequest[];
   mine: GhPullRequest[];
 }
@@ -79,7 +80,7 @@ export function reviewSummary(pr: GhPullRequest): string {
 export function toInboxItems(found: Found[], dismissed: ReadonlySet<string> = new Set()): NeedsYouItem[] {
   const seen = new Map<string, NeedsYouItem>();
   for (const { workspace, requested, mine } of found) {
-    const repo = (url: string) => repoOf(url) ?? workspace.name;
+    const repo = (url: string) => repoOf(url) ?? workspace?.name ?? 'GitHub';
     for (const pr of requested) {
       const id = `review:${pr.url}`;
       if (!pr.url || seen.has(id)) continue;
@@ -120,8 +121,9 @@ const notifyKey = (i: NeedsYouItem) => (i.kind === 'reviewed' ? `reviewed:${i.re
 
 /**
  * AP-07, AP-08: pull requests that need the user, in the Needs-you inbox. ADE asks `gh` (the user's own login, or
- * the stored GitHub token) in every workspace folder at start-up and every three minutes, only while the user is
- * signed in. Review requests, and the user's own pull requests once someone reviewed them; new ones notify.
+ * the stored GitHub token) at start-up and every three minutes, only while the user is signed in. Review requests
+ * come from one account-wide search (every repository, team requests included); the user's own pull requests, once
+ * someone reviewed them, from each workspace folder. New ones notify.
  * Without `gh` nothing runs. The only write is `squashMerge`, and only when the user presses its button.
  */
 export class ReviewRequestWatch {
@@ -163,26 +165,47 @@ export class ReviewRequestWatch {
     return JSON.parse(res.stdout || '[]') as GhPullRequest[];
   }
 
+  /**
+   * Review requests across the whole account (every repository, not only open workspaces), including requests to a
+   * team the user is in. Null when the search fails (offline, or a `gh` without `search prs`).
+   */
+  private async requestedAnywhere(): Promise<GhPullRequest[] | null> {
+    const res = await this.deps
+      .run(this.deps.gh!, ['search', 'prs', '--review-requested=@me', '--state=open', '--limit', '100', '--json', 'number,title,url,createdAt,isDraft,author'], this.env())
+      .catch(() => ({ code: 1, stdout: '', stderr: '' }));
+    if (res.code !== 0) return null;
+    try {
+      return JSON.parse(res.stdout || '[]') as GhPullRequest[];
+    } catch {
+      return null;
+    }
+  }
+
   private async round(): Promise<void> {
     const gh = this.deps.gh!;
     // Only for a signed-in user: a stored token, or `gh auth status` succeeding. Signing out clears the items.
     if (!this.deps.creds.get('github') && (await this.deps.run(gh, ['auth', 'status'], this.env()).catch(() => ({ code: 1 }))).code !== 0) return this.replace([], false);
     const found: Found[] = [];
+    // Requests come from one account-wide search, so a review asked in a repository that is not open in ADE still
+    // shows. Only when that search fails does ADE fall back to asking in each workspace folder.
+    const anywhere = await this.requestedAnywhere();
+    if (anywhere) found.push({ workspace: null, requested: anywhere, mine: [] });
     const workspaces = this.deps.workspaces();
     for (const workspace of workspaces) {
       if (this.disposed) return;
       try {
-        const requested = await this.list(workspace.rootPath, 'review-requested:@me', 'number,title,url,createdAt,isDraft,author');
+        const requested = anywhere ? [] : await this.list(workspace.rootPath, 'review-requested:@me', 'number,title,url,createdAt,isDraft,author');
         if (!requested) continue;
-        const mine = (await this.list(workspace.rootPath, 'author:@me', 'number,title,url,createdAt,isDraft,author,headRefOid,reviewDecision,latestReviews')) ?? [];
-        found.push({ workspace, requested, mine });
+        const mine = await this.list(workspace.rootPath, 'author:@me', 'number,title,url,createdAt,isDraft,author,headRefOid,reviewDecision,latestReviews');
+        if (!mine && !anywhere) continue;
+        found.push({ workspace, requested, mine: mine ?? [] });
       } catch {
         // Not a GitHub repository, or the folder is gone.
       }
     }
-    // When every workspace failed (offline, GitHub down), keep what was shown rather than flashing it away.
-    if (this.disposed || (found.length === 0 && workspaces.length > 0)) return;
-    this.folders = new Map(found.flatMap((f) => [...f.requested, ...f.mine].map((pr) => [pr.url, f.workspace] as const)));
+    // When nothing could be reached (offline, GitHub down), keep what was shown rather than flashing it away.
+    if (this.disposed || found.length === 0) return;
+    this.folders = new Map(found.flatMap((f) => (f.workspace ? [...f.requested, ...f.mine].map((pr) => [pr.url, f.workspace!] as const) : [])));
     this.heads = new Map(found.flatMap((f) => f.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const)));
     this.replace(toInboxItems(found, new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
   }
