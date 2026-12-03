@@ -82,7 +82,9 @@ describe('SR-12 Ask aside', () => {
 
     // The brief was sent (no fork while a prompt is in flight), verbatim and within 24 KB.
     const asked = events(s.id).find((e) => e.type === 'aside.asked')!;
-    expect(asked).toMatchObject({ mode: 'brief', asOf: { turn: 1 }, sandbox: 'not-sandboxed' });
+    // Sandboxed where the OS enforces it (bubblewrap on the Linux runners), otherwise not: the aside says which.
+    const contained = host.repos.sessions.require(s.id).containment !== 'none';
+    expect(asked).toMatchObject({ mode: 'brief', asOf: { turn: 1 }, sandbox: contained ? 'sandboxed' : 'not-sandboxed' });
     if (asked.type !== 'aside.asked') throw new Error('unreachable');
     expect(asked.context).toContain("The task, in the user's words:\n> scenario hang");
     expect(asked.contextBytes).toBeLessThanOrEqual(ASIDE_LIMITS.briefBytes);
@@ -159,12 +161,16 @@ describe('SR-12 Ask aside', () => {
       bus: host.bus,
       tmpRoot: join(root, 'lanes'),
       baseEnv: () => ({}),
-      sandbox: () => null,
+      // A contained session (bubblewrap on Linux) needs a wrapper; the stand-in ask never uses it.
+      sandbox: () => ({ wrapperFor: async () => ({ kind: 'bubblewrap', foreign: false, toAgentPath: (p: string) => p, toHostPath: (p: string) => p }) }) as never,
       ask: ask as never,
     });
-    const a = await service.ask(s.id, 'one');
-    await service.ask(s.id, 'two');
-    await expect(service.ask(s.id, 'three')).rejects.toMatchObject({ code: 'busy' });
+    // Three asks at once: the limit holds even while the first two are still preparing.
+    const [first, second, third] = await Promise.allSettled([service.ask(s.id, 'one'), service.ask(s.id, 'two'), service.ask(s.id, 'three')]);
+    expect([first.status, second.status]).toEqual(['fulfilled', 'fulfilled']);
+    expect(third).toMatchObject({ status: 'rejected', reason: { code: 'busy' } });
+    const a = (first as PromiseFulfilledResult<{ asideId: string }>).value;
+    await expect(service.ask(s.id, 'four')).rejects.toMatchObject({ code: 'busy' });
     expect(service.cancel(a.asideId)).toBe(true);
     expect(await settled(s.id, a.asideId)).toMatchObject({ type: 'aside.failed', failure: 'cancelled' });
     await service.dispose();
