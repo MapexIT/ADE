@@ -13,6 +13,7 @@ import {
   type PermissionRule,
   type CreateSessionInput,
   type DistributiveOmit,
+  type AgentCapabilities,
   type MessageOrigin,
   type NeedsYouItem,
   type NewSessionEvent,
@@ -194,6 +195,11 @@ export class SessionService {
 
   hasActiveTurn(sessionId: string) {
     return !!this.live.get(sessionId)?.turn;
+  }
+
+  /** SR-12: what the session's running agent advertised in `initialize`, or null when no agent runs for it now. */
+  agentCapabilities(sessionId: string): AgentCapabilities | null {
+    return this.live.get(sessionId)?.agent.capabilities ?? null;
   }
 
   /** SK-01: copies named skills into the agent's skills folder in the worktree. Set by the composition root. */

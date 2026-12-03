@@ -82,6 +82,7 @@ host.bus.on('bulk.changed', (e) => broadcast('bulk.changed', e));
 host.bus.on('landings.changed', (e) => broadcast('landings.changed', e)); // RV-22
 // PL-12
 host.bus.on('drift.changed', (e) => broadcast('drift.changed', e));
+host.bus.on('aside.chunk', (e) => broadcast('aside.chunk', e)); // SR-12
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));
 host.bus.on('notify', (e) => {
   broadcast('notify', e);
