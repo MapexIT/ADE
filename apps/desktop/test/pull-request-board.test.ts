@@ -363,7 +363,7 @@ describe('RV-19 migration', () => {
       for (let v = 1; v <= 12; v++) db.run('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', v, 'then');
     });
     expect(MIGRATIONS[12]).toContain('pull_request_tracking');
-    expect(migrate(db)).toBe(13);
+    expect(migrate(db)).toBe(MIGRATIONS.length);
     expect(db.get<{ name: string }>("SELECT name FROM sqlite_master WHERE name = 'pull_request_tracking'")?.name).toBe('pull_request_tracking');
   });
 });
