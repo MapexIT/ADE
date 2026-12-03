@@ -43,6 +43,33 @@ describe('AcpAgentSession with the fake agent', () => {
     expect(session.modes.map((m) => m.id)).toEqual(['build', 'plan']);
   });
 
+  it('SR-12: forks a conversation into another process and cwd only when the agent advertises session/fork', async () => {
+    const state = join(dir, '.state');
+    const first = await start();
+    expect(first.session.capabilities.fork).toBe(false);
+    await first.session.prompt(text('say original'));
+    const source = first.session.agentSessionId;
+    await first.session.close();
+    session = null;
+    const other = mkdtempSync(join(tmpdir(), 'ade-acp-fork-'));
+    try {
+      const env = { ...process.env, ADE_FAKE_STATE_DIR: state };
+      await expect(fake.start({ cwd: other, permissionProfile: 'read-only', baseEnv: env, forkSessionId: source })).rejects.toThrow(/does not advertise session\/fork/);
+      session = await fake.start({ cwd: other, permissionProfile: 'read-only', baseEnv: { ...env, ADE_FAKE_FORK: '1' }, forkSessionId: source });
+      expect(session.capabilities.fork).toBe(true);
+      expect(session.agentSessionId).not.toBe(source);
+      const events: AgentEvent[] = [];
+      session.onEvent((e) => events.push(e));
+      await session.prompt(text('meta'));
+      const said = events.map((e) => (e.type === 'agent.message.chunk' ? e.text : '')).join('');
+      expect(said).toContain(`"forkedFrom":"${source}"`);
+    } finally {
+      await session?.close();
+      session = null;
+      rmSync(other, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+
   it('streams a message and ends the turn', async () => {
     const { session, events } = await start();
     await expect(session.prompt(text('scenario message'))).resolves.toBe('end_turn');

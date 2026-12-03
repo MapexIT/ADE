@@ -70,6 +70,11 @@ export interface StartOptions {
    * conversation started in the agent's CLI shows in the timeline. Off for ADE's own reconnects (already stored).
    */
   replayHistory?: boolean;
+  /**
+   * SR-12: start from a copy of this agent conversation with ACP's unstable `session/fork` instead of `session/new`.
+   * Fails when the agent does not advertise `sessionCapabilities.fork`.
+   */
+  forkSessionId?: string;
   /** Source environment to filter through the allow-list. Defaults to `process.env`. */
   baseEnv?: NodeJS.ProcessEnv;
   /** Raw protocol messages, for the protocol inspector (WA-05). Credentials are redacted before this is called. */
