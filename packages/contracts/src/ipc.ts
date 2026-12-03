@@ -40,6 +40,8 @@ import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReads
 import { SetSessionIdentity } from './session-identity.ts';
 import { BulkChanged, BulkInputs, BulkRun, BulkStartInput } from './bulk.ts';
 import { StreamRecent } from './observe.ts';
+// HI-16
+import { BenchChanged, BenchChoices, BenchCompare, BenchInputs, BenchRun } from './bench.ts';
 // RV-22
 import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, LandingsView, TakeBackPreview, TakeBackResult, TryRun } from './landings.ts';
 // PL-12
@@ -1219,6 +1221,15 @@ export const hostApi = defineApi({
   'landings.cancel': method(LandingsInputs.cancel, Ok),
   'landings.settings.get': method(LandingsInputs.settingsGet, LandingsSettings),
   'landings.settings.set': method(LandingsInputs.settingsSet, LandingsSettings),
+  // HI-16: Bench, replaying landed sessions on other configurations. Starting needs the user's press; nothing lands.
+  'bench.choices': method(BenchInputs.choices, BenchChoices),
+  'bench.list': method(BenchInputs.list, z.array(BenchRun)),
+  'bench.start': method(BenchInputs.start, BenchRun),
+  'bench.runAgain': method(BenchInputs.runAgain, BenchRun),
+  'bench.stop': method(BenchInputs.stop, BenchRun),
+  'bench.delete': method(BenchInputs.remove, Ok),
+  'bench.compare': method(BenchInputs.compare, BenchCompare),
+  'bench.fork': method(BenchInputs.fork, Session),
   // RV-23
   /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */
   'repeats.get': method(RepeatsInputs.get, RepeatsView),
@@ -1261,6 +1272,8 @@ export const hostTopics = defineTopics({
   'usage.changed': UsageView,
   // RV-22: something landed, was taken back or landed again, or a Try without run moved on.
   'landings.changed': LandingsChanged,
+  // HI-16: a bench run changed (an attempt started, ended or was scored), or was deleted.
+  'bench.changed': BenchChanged,
   // PL-12
   'drift.changed': DriftChanged,
 });

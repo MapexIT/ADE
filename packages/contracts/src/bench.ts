@@ -252,7 +252,7 @@ export const BenchInputs = {
   stop: z.object({ runId: Id }),
   remove: z.object({ runId: Id }),
   compare: z.object({ runId: Id, attemptId: Id }),
-  fork: z.object({ runId: Id, attemptId: Id }),
+  fork: z.object({ runId: Id, attemptId: Id, prompt: z.string().trim().min(1).max(20_000) }),
 };
 
 /** The sentence every refused landing action of a bench attempt says. */

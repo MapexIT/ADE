@@ -1,4 +1,4 @@
-import type { LandingsChanged, LimitWindow, UsageView } from '@ade/contracts';
+import type { BenchChanged, LandingsChanged, LimitWindow, UsageView } from '@ade/contracts';
 import type { AgentInstallState, BulkChanged, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
@@ -42,6 +42,8 @@ export interface HostEvents {
   'landings.changed': LandingsChanged;
   /** PL-12: a drift pass changed the findings, or Intended was pressed. */
   'drift.changed': { workspaceId: string };
+  /** HI-16: a bench run changed; `run` is null once deleted. */
+  'bench.changed': BenchChanged;
 }
 
 type Listener<T> = (payload: T) => void;

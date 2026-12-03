@@ -21,7 +21,7 @@ import {
 import type { Repositories } from './repositories.ts';
 import { landingAfter, landingBefore, landingCommit } from './landing-record.ts';
 import { classifyReview, reviewedBlob, unreviewedAmong } from './review-progress.ts';
-import { snapshotRefName, type HostPaths, type SessionService } from './session-service.ts';
+import { isIsolatedCopy, snapshotRefName, type HostPaths, type SessionService } from './session-service.ts';
 
 const PATCH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -266,6 +266,9 @@ export class ReviewService {
       await writeFile(patchPath, await diffPatch(s.worktreePath, s.baseCommit, final));
       await restoreSnapshot(s.worktreePath, s.baseCommit, true);
       await this.dropSessionRefs(s);
+    } else if (s.worktreePath && isIsolatedCopy(s)) {
+      // HI-16: an isolated copy is a temporary repository of its own; remove the folder, never a branch of the checkout.
+      await rm(s.worktreePath, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
     } else if (s.worktreePath && s.baseCommit) {
       const workspace = this.repos.workspaces.get(s.workspaceId)!;
       patchPath = await discardWorktree({
