@@ -44,6 +44,8 @@ import { StreamRecent } from './observe.ts';
 import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, LandingsView, TakeBackPreview, TakeBackResult, TryRun } from './landings.ts';
 // PL-12
 import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from './drift.ts';
+// RV-24
+import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1228,6 +1230,11 @@ export const hostApi = defineApi({
   'drift.pieces': method(DriftInputs.pieces, DriftPieces),
   'drift.prompt': method(DriftInputs.prompt, DriftPrompt),
   'drift.intended': method(DriftInputs.intended, DriftView),
+  // RV-24: acceptance criteria and the evidence for each; Run cited tests runs only the cited tests where it can.
+  'acceptance.get': method(AcceptanceInputs.get, AcceptanceView),
+  'acceptance.set': method(AcceptanceInputs.set, AcceptanceView),
+  'acceptance.check': method(AcceptanceInputs.check, AcceptanceView),
+  'acceptance.runCited': method(AcceptanceInputs.run, AcceptanceRunResult),
 });
 export type HostApi = typeof hostApi;
 
