@@ -13,7 +13,7 @@ import { BenchMatrix, BenchTable, cellId, type CellKey } from './bench/BenchMatr
 import { NewBenchDialog } from './bench/NewBenchDialog.tsx';
 
 const STATUS_WORDS: Record<BenchRun['status'], string> = { running: 'Running', done: 'Done', stopped: 'Stopped', interrupted: 'Interrupted' };
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /**
  * HI-16 Bench: replays your own landed sessions on other agents, models and modes. A list of runs on the left, the

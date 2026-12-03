@@ -9,7 +9,7 @@ import { attempt } from '../../lib/store.ts';
 import { inputClass, Modal } from '../Modal.tsx';
 import { SessionMarkOf } from '../SessionMark.tsx';
 
-const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const dateText = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const checkbox = 'size-4 accent-[var(--accent)]';
 const selectClass = `${inputClass} min-h-9`;
 
@@ -154,7 +154,7 @@ export function NewBenchDialog({ workspaceId, open, onOpenChange, onStarted }: {
                 <div key={c.key} role="group" aria-label={`Configuration ${i + 1}`} className="flex flex-wrap items-end gap-2 rounded-[var(--radius)] border border-line px-2 py-2">
                   <label className="flex flex-col gap-1 text-[12px] text-ink-muted">
                     Agent
-                    <select className={selectClass} value={c.agentId} onChange={(e) => setConfig(c.key, { agentId: e.target.value as BenchConfig['agentId'], modelId: null, modeId: null })}>
+                    <select aria-label="Agent" className={selectClass} value={c.agentId} onChange={(e) => setConfig(c.key, { agentId: e.target.value as BenchConfig['agentId'], modelId: null, modeId: null })}>
                       {choices.agents.map((a) => (
                         <option key={a.agentId} value={a.agentId} disabled={!!a.reason}>
                           {a.label}
@@ -166,7 +166,7 @@ export function NewBenchDialog({ workspaceId, open, onOpenChange, onStarted }: {
                   </label>
                   <label className="flex flex-col gap-1 text-[12px] text-ink-muted">
                     Model
-                    <select className={selectClass} value={c.modelId ?? ''} disabled={!models.length} aria-describedby={`${rowId}-model`} onChange={(e) => setConfig(c.key, { modelId: e.target.value || null })}>
+                    <select aria-label="Model" className={selectClass} value={c.modelId ?? ''} disabled={!models.length} aria-describedby={`${rowId}-model`} onChange={(e) => setConfig(c.key, { modelId: e.target.value || null })}>
                       <option value="">Agent’s default</option>
                       {models.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -177,7 +177,7 @@ export function NewBenchDialog({ workspaceId, open, onOpenChange, onStarted }: {
                   </label>
                   <label className="flex flex-col gap-1 text-[12px] text-ink-muted">
                     Mode
-                    <select className={selectClass} value={c.modeId ?? ''} disabled={!modes.length} aria-describedby={`${rowId}-model`} onChange={(e) => setConfig(c.key, { modeId: e.target.value || null })}>
+                    <select aria-label="Mode" className={selectClass} value={c.modeId ?? ''} disabled={!modes.length} aria-describedby={`${rowId}-model`} onChange={(e) => setConfig(c.key, { modeId: e.target.value || null })}>
                       <option value="">Agent’s default</option>
                       {modes.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -192,7 +192,7 @@ export function NewBenchDialog({ workspaceId, open, onOpenChange, onStarted }: {
                   </label>
                   <label className="flex flex-col gap-1 text-[12px] text-ink-muted">
                     Runs
-                    <select className={selectClass} value={c.repeats} onChange={(e) => setConfig(c.key, { repeats: Number(e.target.value) })}>
+                    <select aria-label="Runs" className={selectClass} value={c.repeats} onChange={(e) => setConfig(c.key, { repeats: Number(e.target.value) })}>
                       {[1, 2, 3].map((r) => (
                         <option key={r} value={r}>
                           {r}
