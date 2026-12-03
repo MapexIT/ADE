@@ -49,6 +49,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'editor.save', keys: ['Ctrl S'], action: 'Save the file', scope: 'Editor', control: 'Save button in the editor header', file: 'components/EditorPanel.tsx' },
   { id: 'editor.goto', keys: ['Ctrl P'], action: 'Go to file', scope: 'Editor', control: 'Go to file button in the editor', file: 'components/EditorPanel.tsx' },
   { id: 'review.trace', keys: ['T'], action: 'Trace the line at the cursor', scope: 'Review', control: 'Trace line button above the diff, and Trace this line in its context menu', file: 'components/ReviewScreen.tsx' },
+  { id: 'review.acceptance', keys: ['A'], action: 'Open the acceptance evidence', scope: 'Review', control: 'Acceptance button above the changed files', file: 'components/ReviewScreen.tsx' },
   { id: 'review.group-reviewed', keys: ['G'], action: 'Mark the open group as reviewed', scope: 'Review', control: 'Mark as reviewed button under the group', file: 'components/ReviewRepeats.tsx' },
   { id: 'composer.send', keys: ['Enter'], action: 'Send the message', scope: 'Session', control: 'Send (or Queue message) button under the composer', file: 'components/session/SessionView.tsx' },
   { id: 'composer.send-board', keys: ['Ctrl Enter'], action: 'Send the selected boxes', scope: 'Session', control: 'Send button under the board', file: 'components/session/SessionView.tsx' },
