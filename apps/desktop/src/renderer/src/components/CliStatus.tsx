@@ -1,5 +1,5 @@
 import * as Popover from '@radix-ui/react-popover';
-import { Activity, CircleAlert, CircleCheck, CircleDashed, Download, Hourglass, RefreshCw, SquareTerminal } from 'lucide-react';
+import { Activity, CircleAlert, CircleCheck, CircleDashed, Download, GitPullRequest, Hourglass, RefreshCw, SquareTerminal } from 'lucide-react';
 import { agentQuotaText } from '@ade/session-core';
 import { useEffect, useState } from 'react';
 import type { AgentId, AgentStatus } from '@ade/contracts';
@@ -8,6 +8,7 @@ import { followInstalls, installAgent, useInstalls } from '../lib/agent-install.
 import { useAgentQuota, useNow } from '../lib/quota.ts';
 import { useStore } from '../lib/store.ts';
 import { openUsage } from '../lib/usage.ts';
+import { followGitHubStatus, gitHubStatusText, useGitHubStatus } from '../lib/github-status.ts';
 
 const COMMANDS: Partial<Record<AgentId, string>> = { 'claude-code': 'claude', codex: 'codex', opencode: 'opencode', gemini: 'gemini' };
 const MANAGER_LABEL = { winget: 'winget', pacman: 'pacman', zypper: 'zypper', npm: 'npm' } as const;
@@ -22,6 +23,8 @@ export function CliStatus() {
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   useEffect(() => followInstalls(), []);
+  useEffect(() => followGitHubStatus(), []);
+  const loadGitHub = useGitHubStatus((s) => s.load);
   useEffect(() => {
     if (open) void loadPlans();
   }, [open, loadPlans]);
@@ -33,7 +36,7 @@ export function CliStatus() {
   const recheck = async () => {
     setChecking(true);
     await refreshAgents(true).catch(() => undefined);
-    await loadPlans();
+    await Promise.all([loadPlans(), loadGitHub(true)]);
     setChecking(false);
   };
 
@@ -83,10 +86,38 @@ export function CliStatus() {
             {real.map((a) => (
               <CliRow key={a.id} agent={a} />
             ))}
+            <GitHubCliRow />
           </ul>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+/** AP-07: the GitHub CLI, which ADE uses (when signed in) for pull request notifications in Needs you. */
+function GitHubCliRow() {
+  const status = useGitHubStatus((s) => s.status);
+  if (!status) return null;
+  const t = gitHubStatusText(status);
+  const Icon = status.cli === 'ready' ? CircleCheck : status.cli === 'needs-sign-in' ? CircleAlert : CircleDashed;
+  return (
+    <li className="flex flex-col gap-1.5 rounded-[var(--radius-small)] border border-line bg-surface/60 px-3 py-2" data-testid="github-cli-row">
+      <div className="flex items-center gap-2">
+        <Icon className={cx('size-4 shrink-0', status.cli === 'ready' ? 'text-accent-soft' : 'text-ink-muted')} aria-hidden="true" />
+        <span className="font-semibold">GitHub CLI</span>
+        <span className="text-[12px] text-ink-muted">{t.state}</span>
+        {t.inUse ? (
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-accent px-2 text-[11px] font-semibold text-accent-soft">
+            <GitPullRequest className="size-3" aria-hidden="true" />
+            In use
+          </span>
+        ) : null}
+      </div>
+      <p className="m-0 text-[12px] text-ink-muted">{t.detail}</p>
+      <p className="m-0 text-[12px] text-ink-muted" data-testid="github-cli-check">
+        {t.check}
+      </p>
+    </li>
   );
 }
 

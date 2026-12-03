@@ -19,6 +19,10 @@ test('ST-07: the coding CLIs button opens their status, and Settings and Help si
     await page.screenshot({ path: `${process.env.ADE_SHOTS}/cli-status.png` });
   }
   for (const id of ['codex', 'claude-code', 'opencode', 'gemini']) await expect(pop.getByTestId(`cli-${id}`)).toBeVisible();
+  // AP-07: the GitHub CLI row says whether gh is ready and used for pull request checks (none run under the fake agent).
+  const gh = pop.getByTestId('github-cli-row');
+  await expect(gh).toContainText('GitHub CLI');
+  await expect(gh.getByTestId('github-cli-check')).toHaveText('Not checked yet.');
   // A missing CLI offers Install (not pressed here: it would install for real) or says why it cannot.
   for (const row of await pop.locator('[data-testid^="cli-"]').all()) {
     if ((await row.textContent())?.includes('Not installed')) await expect(row.getByRole('button', { name: /^Install with / }).or(row.getByText(/was not found/))).toBeVisible();
