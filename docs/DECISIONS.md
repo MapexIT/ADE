@@ -1102,3 +1102,5 @@ Standing notes from the user:
 - VS Code shell integration (reference for OSC sequences):
   https://code.visualstudio.com/docs/terminal/shell-integration
 - Agent Skills: https://www.anthropic.com/news/donating-agent-skills-to-the-agentic-ai-foundation
+
+- **Review requests across the account (AP-07 fix, 2026-12-03).** Asking only in each workspace folder missed review requests in repositories not open in ADE, which is most of them for a reviewer. `ReviewRequestWatch` now runs one `gh search prs --review-requested=@me --state=open --json number,title,url,createdAt,isDraft,author` (flags and fields checked against `gh` 2.101.0 `gh search prs --help` and `--json`; GitHub's `review-requested` qualifier includes team requests). It falls back to the per-workspace `gh pr list` only when the search fails. The user's own reviewed pull requests (AP-08) stay per workspace, because `gh search prs` has no `latestReviews`, `reviewDecision` or `headRefOid`. The main process skips desktop notifications while the window has focus, so the renderer now shows a toast for inbox notifications when the document has focus.
