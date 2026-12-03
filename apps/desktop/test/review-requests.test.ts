@@ -1,7 +1,7 @@
 import type { Workspace } from '@ade/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { CredentialCache, type Runner } from '../src/host/connectors.ts';
-import { repoOf, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest } from '../src/host/review-requests.ts';
+import { fromSearchItems, repoOf, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
 
 const ws = (id: string): Workspace => ({ id, rootPath: `/repos/${id}`, name: id, createdAt: '', lastOpenedAt: '' });
 const pr = (n: number, repo = 'acme/web'): GhPullRequest => ({ number: n, title: `Change ${n}`, url: `https://github.com/${repo}/pull/${n}`, createdAt: '2026-11-26T10:00:00Z', author: { login: 'octocat' } });
@@ -228,5 +228,73 @@ describe('AP-08: your pull requests once reviewed', () => {
     state.mine = { '/repos/a': [mine(7, [{ login: 'alice', state: 'APPROVED', at: 't2' }])] };
     await w.poll();
     expect(w.inbox()).toHaveLength(1);
+  });
+});
+
+describe('AP-07 without the GitHub CLI: the stored token', () => {
+  const item = (n: number, repo = 'acme/web') => ({ number: n, title: `Change ${n}`, html_url: `https://github.com/${repo}/pull/${n}`, created_at: '2026-12-01T10:00:00Z', draft: false, user: { login: 'octocat' } });
+  const api = (state: { status?: number; items: ReturnType<typeof item>[] }) => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const fetch: GitHubFetch = async (url, init) => {
+      calls.push({ url, headers: init.headers });
+      const status = state.status ?? 200;
+      const body = url.endsWith('/user') ? { login: 'me' } : { items: state.items };
+      return { ok: status < 400, status, json: async () => body };
+    };
+    return { fetch, calls };
+  };
+  const tokenWatch = (fetch: GitHubFetch, creds: CredentialCache) => {
+    const notify = vi.fn();
+    const run = vi.fn<Runner>();
+    const w = new ReviewRequestWatch({ workspaces: () => [ws('a')], creds, run, gh: null, fetch, apiBase: 'http://stand-in', refreshInbox: () => undefined, notify, settings: memory(), audit: () => undefined });
+    return { w, notify, run };
+  };
+
+  it('reads pull requests from a search answer, in the shape gh gives', () => {
+    expect(fromSearchItems({ items: [item(3), { ...item(4), draft: true }, { title: 'no number' }] })).toEqual([
+      { number: 3, title: 'Change 3', url: 'https://github.com/acme/web/pull/3', createdAt: '2026-12-01T10:00:00Z', isDraft: false, author: { login: 'octocat' } },
+      { number: 4, title: 'Change 4', url: 'https://github.com/acme/web/pull/4', createdAt: '2026-12-01T10:00:00Z', isDraft: true, author: { login: 'octocat' } },
+    ]);
+    expect(fromSearchItems(null)).toEqual([]);
+  });
+
+  it('asks the REST API for review requests with the token, and notifies a new one', async () => {
+    const creds = new CredentialCache();
+    creds.set({ github: 'stored-token' });
+    const state = { items: [item(1, 'other/service')] };
+    const { fetch, calls } = api(state);
+    const { w, notify, run } = tokenWatch(fetch, creds);
+    await w.poll();
+    expect(run).not.toHaveBeenCalled();
+    expect(calls.map((c) => c.url)).toEqual(['http://stand-in/user', `http://stand-in/search/issues?q=${encodeURIComponent('is:pr is:open archived:false review-requested:me')}&per_page=100`]);
+    expect(calls[0]!.headers.Authorization).toBe('Bearer stored-token');
+    expect(w.inbox().map((i) => [i.kind, i.title, i.sessionTitle])).toEqual([['review', '#1 Change 1', 'other/service by octocat']]);
+    expect(notify).not.toHaveBeenCalled();
+    state.items = [item(1, 'other/service'), item(2, 'other/service')];
+    await w.poll();
+    expect(notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (other/service by octocat)');
+  });
+
+  it('keeps what was shown when GitHub refuses or cannot be reached, and clears it when the token goes', async () => {
+    const creds = new CredentialCache();
+    creds.set({ github: 'stored-token' });
+    const state: { status?: number; items: ReturnType<typeof item>[] } = { items: [item(5)] };
+    const { w } = tokenWatch(api(state).fetch, creds);
+    await w.poll();
+    expect(w.inbox()).toHaveLength(1);
+    state.status = 401;
+    await w.poll();
+    expect(w.inbox()).toHaveLength(1);
+    creds.set({});
+    await w.poll();
+    expect(w.inbox()).toEqual([]);
+  });
+
+  it('asks nothing with neither gh nor a token', async () => {
+    const { fetch, calls } = api({ items: [item(1)] });
+    const { w } = tokenWatch(fetch, new CredentialCache());
+    await w.poll();
+    expect(calls).toEqual([]);
+    expect(w.inbox()).toEqual([]);
   });
 });

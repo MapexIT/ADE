@@ -364,6 +364,9 @@ export function createHost(config: HostConfig) {
     creds: credentials,
     run: ghRun,
     gh,
+    // AP-07: without gh, review requests come from the GitHub REST API with the stored token; tests point it at a stand-in.
+    fetch: (url, init) => fetch(url, init),
+    ...(process.env.ADE_GITHUB_API ? { apiBase: process.env.ADE_GITHUB_API } : {}),
     refreshInbox: () => sessions.refreshInbox(),
     notify: (title, body) => bus.emit('notify', { sessionId: '', title, body, target: 'inbox' }),
     settings: repos.settings,

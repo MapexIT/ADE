@@ -33,12 +33,45 @@ export interface Found {
   mine: GhPullRequest[];
 }
 
+/** An HTTP GET for the GitHub REST API, used only when `gh` is not installed and a GitHub token is stored. */
+export type GitHubFetch = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+/** The GitHub REST API; tests point it at a stand-in. */
+export const GITHUB_API = 'https://api.github.com';
+
+interface SearchItem {
+  number?: number;
+  title?: string;
+  html_url?: string;
+  created_at?: string;
+  draft?: boolean;
+  user?: { login?: string } | null;
+}
+
+/** Pull requests from a REST `GET /search/issues` answer, in the shape `gh` gives. Pure. */
+export function fromSearchItems(body: unknown): GhPullRequest[] {
+  const items = (body as { items?: SearchItem[] } | null)?.items ?? [];
+  return items
+    .filter((i): i is SearchItem & { number: number; html_url: string } => typeof i.number === 'number' && typeof i.html_url === 'string')
+    .map((i) => ({
+      number: i.number,
+      title: i.title ?? '',
+      url: i.html_url,
+      ...(i.created_at ? { createdAt: i.created_at } : {}),
+      isDraft: !!i.draft,
+      ...(i.user?.login ? { author: { login: i.user.login } } : {}),
+    }));
+}
+
 export interface ReviewRequestDeps {
   workspaces: () => Workspace[];
   creds: CredentialCache;
   run: Runner;
-  /** The GitHub CLI, or null when it is not installed: then this watch does nothing. */
+  /** The GitHub CLI, or null when it is not installed: then review requests come from the REST API with the stored token. */
   gh: string | null;
+  /** For the REST API fallback; without it (or without a stored token) and without `gh`, this watch does nothing. */
+  fetch?: GitHubFetch;
+  apiBase?: string;
   refreshInbox: () => void;
   /** A desktop (and Telegram) notification; clicking it opens the Needs-you inbox. */
   notify: (title: string, body: string) => void;
@@ -123,8 +156,9 @@ const notifyKey = (i: NeedsYouItem) => (i.kind === 'reviewed' ? `reviewed:${i.re
  * AP-07, AP-08: pull requests that need the user, in the Needs-you inbox. ADE asks `gh` (the user's own login, or
  * the stored GitHub token) at start-up and every three minutes, only while the user is signed in. Review requests
  * come from one account-wide search (every repository, team requests included); the user's own pull requests, once
- * someone reviewed them, from each workspace folder. New ones notify.
- * Without `gh` nothing runs. The only write is `squashMerge`, and only when the user presses its button.
+ * someone reviewed them, from each workspace folder. New ones notify. Without `gh`, review requests come from the
+ * GitHub REST API with the GitHub token stored in Settings (the user's own pull requests then are not watched).
+ * Without `gh` and without a token nothing runs. The only write is `squashMerge`, and only when the user presses its button.
  */
 export class ReviewRequestWatch {
   private items: NeedsYouItem[] = [];
@@ -140,8 +174,13 @@ export class ReviewRequestWatch {
     return this.items;
   }
 
+  /** True when a round can ask anything: `gh` is installed, or the REST fallback is wired (a token may come later). */
+  private get usable(): boolean {
+    return !!this.deps.gh || !!this.deps.fetch;
+  }
+
   start(): void {
-    if (!this.deps.gh || this.timer) return;
+    if (!this.usable || this.timer) return;
     void this.poll();
     this.timer = setInterval(() => void this.poll(), REVIEW_POLL_MS);
     this.timer.unref?.();
@@ -149,7 +188,7 @@ export class ReviewRequestWatch {
 
   /** One round over every workspace. A failing workspace (no GitHub remote) is skipped. */
   poll(): Promise<void> {
-    if (!this.deps.gh || this.disposed) return Promise.resolve();
+    if (!this.usable || this.disposed) return Promise.resolve();
     this.running ??= this.round().finally(() => (this.running = null));
     return this.running;
   }
@@ -181,8 +220,44 @@ export class ReviewRequestWatch {
     }
   }
 
+  /**
+   * Without `gh`: review requests from the GitHub REST API with the stored token (the login from `GET /user`, then
+   * `GET /search/issues` for open pull requests that request the user's review, team requests included). Null when
+   * GitHub cannot be reached or refuses the token.
+   */
+  private async requestedWithToken(token: string): Promise<GhPullRequest[] | null> {
+    const base = this.deps.apiBase ?? GITHUB_API;
+    const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ADE' };
+    const get = async (path: string): Promise<unknown> => {
+      const res = await this.deps.fetch!(`${base}${path}`, { headers, signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+      return res.json();
+    };
+    try {
+      const login = ((await get('/user')) as { login?: string } | null)?.login;
+      if (!login) return null;
+      const q = encodeURIComponent(`is:pr is:open archived:false review-requested:${login}`);
+      return fromSearchItems(await get(`/search/issues?q=${q}&per_page=100`));
+    } catch {
+      return null;
+    }
+  }
+
+  private async roundWithToken(): Promise<void> {
+    const token = this.deps.creds.get('github');
+    // No token: nothing to ask with, and whatever was shown goes (as when signing out of `gh`).
+    if (!token) return this.replace([], false);
+    const requested = await this.requestedWithToken(token);
+    // Offline or refused: keep what was shown rather than flashing it away.
+    if (this.disposed || !requested) return;
+    this.folders = new Map();
+    this.heads = new Map();
+    this.replace(toInboxItems([{ workspace: null, requested, mine: [] }], new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
+  }
+
   private async round(): Promise<void> {
-    const gh = this.deps.gh!;
+    if (!this.deps.gh) return this.roundWithToken();
+    const gh = this.deps.gh;
     // Only for a signed-in user: a stored token, or `gh auth status` succeeding. Signing out clears the items.
     if (!this.deps.creds.get('github') && (await this.deps.run(gh, ['auth', 'status'], this.env()).catch(() => ({ code: 1 }))).code !== 0) return this.replace([], false);
     const found: Found[] = [];
