@@ -151,8 +151,8 @@ export function InboxDialog() {
   const attention = useTerminals((t) => t.attention);
   const sessions = useStore((s) => s.sessions);
   const [index, setIndex] = useState(0);
-  const items: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean }[] = [
-    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true })),
+  const items: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean }[] = [
+    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
@@ -222,6 +222,8 @@ export function InboxDialog() {
                     <span className="truncate text-ink-muted">{it.sub}</span>
                   )}
                 </span>
+                {/* HI-16: a request from a bench attempt says so. */}
+                {it.bench ? <Badge className="shrink-0">Bench</Badge> : null}
                 <Badge tone={PR_KINDS.has(it.kind) ? 'accent' : 'neutral'} className="shrink-0">
                   {kind.label}
                 </Badge>

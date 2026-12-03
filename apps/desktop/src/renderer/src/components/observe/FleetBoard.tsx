@@ -114,7 +114,8 @@ export function FleetBoard() {
   const shownOrder = useRef<string[]>([]);
   const [openFile, setOpenFile] = useState<string | null>(null);
 
-  const mine = useMemo(() => Object.values(sessions).filter((s) => s.workspaceId === workspaceId), [sessions, workspaceId]);
+  // HI-16: bench attempts are not counted on the Fleet board.
+  const mine = useMemo(() => Object.values(sessions).filter((s) => s.workspaceId === workspaceId && !s.benchRunId), [sessions, workspaceId]);
 
   // Lanes, rebuilt on the tick or when a signature field changes. `now` is the tick, so every lane shares one axis.
   const board = useMemo(() => {

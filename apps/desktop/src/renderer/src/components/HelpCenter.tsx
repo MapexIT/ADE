@@ -60,6 +60,7 @@ const TAB_LABELS: Record<Tab, string> = {
   'pull-requests': 'Pull requests',
   worktrees: 'Worktrees',
   landings: 'Landings',
+  bench: 'Bench',
 };
 
 const START_STEPS = [
