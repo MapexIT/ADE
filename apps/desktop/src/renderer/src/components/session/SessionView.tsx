@@ -37,6 +37,9 @@ import { IdentityPicker } from './IdentityPicker.tsx';
 import { ComposerTarget, SendConfirm, useSendGuard } from './ComposerGuard.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
 import { useSessionIdentity } from '../../lib/session-identity.ts';
+// SR-12
+import { AsideButton } from './AsideButton.tsx';
+import { AsideBox, AsidePane, AsidesToggle } from './AsidePane.tsx';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -123,6 +126,7 @@ export function SessionHeader({ session }: { session: Session }) {
       </Button>
       <IdentityPicker session={session} />
       <SubagentsToggle session={session} />
+      <AsidesToggle session={session} />
       <OpenInAgentUi session={session} ended={ended} />
       <Button size="dense" variant="ghost" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />}>
         Protocol
@@ -393,7 +397,15 @@ export function Composer({ session }: { session: Session }) {
   };
 
   if (ended) {
-    return <div className="border-t border-line bg-surface px-4 py-3 text-ink-muted">This session has {session.state === 'landed' ? 'landed' : 'been discarded'}. Its history stays here, read-only.</div>;
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3 text-ink-muted">
+        This session has {session.state === 'landed' ? 'landed' : 'been discarded'}. Its history stays here, read-only.
+        {/* SR-12: an ended session can still be asked aside, from its last checkpoint. */}
+        <span className="ml-auto">
+          <AsideButton session={session} />
+        </span>
+      </div>
+    );
   }
 
   return (
@@ -509,6 +521,7 @@ export function Composer({ session }: { session: Session }) {
         {/* SR-11: a limit another session of this agent reported; this session's own limit is its card. */}
         {view?.quota.reached ? null : <AgentQuotaLine agentId={session.agentId} />}
         <div className="ml-auto flex flex-wrap gap-2">
+          <AsideButton session={session} />
           {reasoning ? (
             <Button size="dense" variant="ghost" onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))} icon={<CircleStop className="size-4" aria-hidden="true" />}>
               Cancel reasoning
@@ -613,9 +626,11 @@ export function SessionView() {
           <PlanPanel sessionId={memoSession.id} />
           <Timeline sessionId={memoSession.id} />
           <NowStrip session={memoSession} />
+          <AsideBox session={memoSession} />
           <Composer session={memoSession} />
         </div>
         <SessionSidePanes session={memoSession} />
+        <AsidePane session={memoSession} />
       </div>
     </main>
   );

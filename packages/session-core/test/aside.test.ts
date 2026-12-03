@@ -43,7 +43,7 @@ function working(): SessionEvent[] {
     ev({ type: 'plan.updated', entries: [{ content: 'Find the bug', status: 'completed', priority: 'medium' }, { content: 'Add a test', status: 'in_progress', priority: 'medium' }] }),
     ev({ type: 'tool.call', toolCallId: 'r1', title: 'Read src/login.ts', kind: 'read', status: 'completed', content: [], locations: ['src/login.ts'] }),
     ev({ type: 'tool.call', toolCallId: 'e1', title: 'Edit src/login.ts', kind: 'edit', status: 'in_progress', content: [], locations: ['src/login.ts'] }),
-    ev({ type: 'tool.update', toolCallId: 'e1', status: 'completed' }),
+    ev({ type: 'tool.update', toolCallId: 'e1', title: null, status: 'completed', content: null }),
     ev({ type: 'tool.call', toolCallId: 'r2', title: 'Read test/login.test.ts', kind: 'read', status: 'in_progress', content: [], locations: ['test/login.test.ts'] }),
   ];
 }

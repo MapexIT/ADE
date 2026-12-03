@@ -52,6 +52,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'review.group-reviewed', keys: ['G'], action: 'Mark the open group as reviewed', scope: 'Review', control: 'Mark as reviewed button under the group', file: 'components/ReviewRepeats.tsx' },
   { id: 'composer.send', keys: ['Enter'], action: 'Send the message', scope: 'Session', control: 'Send (or Queue message) button under the composer', file: 'components/session/SessionView.tsx' },
   { id: 'composer.send-board', keys: ['Ctrl Enter'], action: 'Send the selected boxes', scope: 'Session', control: 'Send button under the board', file: 'components/session/SessionView.tsx' },
+  { id: 'session.aside', keys: ['Ctrl Shift A'], action: 'Ask aside', scope: 'Session', control: 'Ask aside button beside Send under the composer', file: 'components/session/AsideButton.tsx' },
   { id: 'session.cancel', keys: ['Esc'], action: 'Cancel the running turn', scope: 'Session', control: 'Cancel turn button under the composer', file: 'components/session/SessionView.tsx' },
   { id: 'fence.save', keys: ['Ctrl Enter'], action: 'Save the fence', scope: 'Session', control: 'Save fence button', file: 'components/session/FenceChip.tsx' },
   { id: 'catch-up.move', keys: ['J', 'K'], action: 'Next or previous session', scope: 'Catch up', control: 'Each session card (Tab or click)', file: 'components/CatchUp.tsx' },
