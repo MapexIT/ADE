@@ -16,6 +16,8 @@ import {
   type SessionModeState,
   type Stream,
 } from '@agentclientprotocol/sdk';
+// SR-12: `session/fork` is still unstable in ACP, so its types come from the SDK's unstable entry (types only).
+import type { AgentCapabilities as UnstableAgentCapabilities, ForkSessionRequest, ForkSessionResponse } from '@agentclientprotocol/sdk/unstable';
 import { redactSecrets } from './env.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
 import { mapSessionUpdate, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
@@ -331,6 +333,7 @@ export class AcpAgentSession implements AgentSession {
       ...(init.agentInfo?.name ? { agentName: init.agentInfo.name } : {}),
       ...(init.agentInfo?.version ? { agentVersion: init.agentInfo.version } : {}),
       subagents: reportsSubagents(caps),
+      fork: !!(caps as UnstableAgentCapabilities).sessionCapabilities?.fork,
     };
 
     // HTTP servers are passed only to agents that advertise HTTP MCP support (ACP session setup).
@@ -347,6 +350,14 @@ export class AcpAgentSession implements AgentSession {
         this.agentSessionId = this.opts.resumeSessionId;
         modes = res?.modes;
         configOptions = res?.configOptions;
+      } else if (this.opts.forkSessionId) {
+        // SR-12: a copy of an existing conversation, in this process and `cwd`; the original is not touched.
+        if (!this.capabilities.fork) throw new Error('The agent does not advertise session/fork.');
+        const params: ForkSessionRequest = { sessionId: this.opts.forkSessionId, cwd: this.agentCwd, mcpServers, ...meta };
+        const res = await agent.request<ForkSessionResponse, ForkSessionRequest>('session/fork', params);
+        this.agentSessionId = res.sessionId;
+        modes = res.modes;
+        configOptions = res.configOptions;
       } else {
         const res = await agent.request('session/new', { cwd: this.agentCwd, mcpServers, ...meta });
         this.agentSessionId = res.sessionId;

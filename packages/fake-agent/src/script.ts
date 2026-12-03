@@ -29,7 +29,7 @@
  *   mode <id>                       switch to a mode
  *   whichmodel                      say which model the session uses
  *   run <command> [args...]         run a command through the client's terminal (`terminal/create`) and report it
- *   meta                            say the `_meta` the client sent on session/new or session/load
+ *   meta                            say the `_meta` the client sent on session/new, session/load or session/fork
  *   agent <type> | <task> | <prompt>  start a sub-agent; later steps run inside it until `endagent`/`failagent`
  *   endagent <result>               the innermost sub-agent finishes with this report
  *   failagent <error>               the innermost sub-agent fails with this error
@@ -38,6 +38,9 @@
  *                                   start a background shell command: its output file gets the lines over <ms>,
  *                                   then (with an exit code) Claude Code's task notification goes to the transcript
  *   taskstop <id>                   stop a background command with a TaskStop tool call
+ *
+ * With `ADE_FAKE_FORK=1` the agent advertises ACP's unstable `session/fork` (SR-12) and answers it with a copy of the
+ * source session in the new cwd; its `meta` then names the session it was forked from.
  *
  * Sub-agents are reported the way `@agentclientprotocol/claude-agent-acp` reports them to a client without native
  * sub-agent sessions: an Agent tool call (`_meta.claudeCode.toolName`), and every update made inside it stamped with

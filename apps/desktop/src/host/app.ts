@@ -31,6 +31,7 @@ import { McpManager } from './mcp-manager.ts';
 import { commitDetail, commitDiff, gitGraph } from './git-graph.ts';
 import { ReviewAssistant } from './review-assistant.ts';
 import { ReasoningService } from './reasoning-service.ts';
+import { AsideService } from './aside-service.ts'; // SR-12
 import { TelegramNotifier, type FetchLike } from './telegram.ts';
 import { LoopWatch } from './loop-watch.ts';
 import { askOnce } from './one-shot.ts';
@@ -406,6 +407,18 @@ export function createHost(config: HostConfig) {
   const assistant = new ReviewAssistant(repos, runtimes, join(config.userData, 'review-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   const reasoning = new ReasoningService(repos, sessions, runtimes, join(config.userData, 'reasoning-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   reasoning.recover();
+  // SR-12: side questions to a session's own agent, read-only, in temporary worktrees outside every repository.
+  const asides = new AsideService({
+    repos,
+    sessions,
+    runtimes,
+    bus,
+    tmpRoot: join(config.userData, 'aside-tmp'),
+    baseEnv: () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }),
+    sandbox: () => sessions.sandbox,
+    extraWritable: [paths.fakeAgentState],
+  });
+  void asides.recover();
   // PL-06: how ready sessions fit together, trial merges in the object database, and landing in order.
   mkdirSync(join(config.userData, 'integrate-tmp'), { recursive: true });
   const integrate = new IntegrateService({
@@ -1414,6 +1427,21 @@ export function createHost(config: HostConfig) {
     'drift.pieces': ({ findingId }) => drift.pieces(findingId),
     'drift.prompt': ({ findingId, sessionId }) => drift.prompt(findingId, sessionId),
     'drift.intended': ({ findingId, sessionId }) => drift.intended(findingId, sessionId),
+    // SR-12
+    'aside.ask': ({ sessionId, question, followUpOf }) => asides.ask(sessionId, question, followUpOf),
+    'aside.list': ({ sessionId }) => asides.list(sessionId),
+    'aside.cancel': ({ asideId }) => {
+      asides.cancel(asideId);
+      return { ok: true as const };
+    },
+    'aside.delete': async ({ sessionId, asideId }) => {
+      await asides.remove(sessionId, asideId);
+      return { ok: true as const };
+    },
+    'aside.pin': ({ sessionId, asideId, on }) => {
+      asides.pin(sessionId, asideId, on);
+      return { ok: true as const };
+    },
     // RV-24
     'acceptance.get': ({ sessionId }) => acceptance.get(sessionId),
     'acceptance.set': ({ sessionId, criteria }) => acceptance.set(sessionId, criteria),
@@ -1493,6 +1521,7 @@ export function createHost(config: HostConfig) {
     landings, // RV-22
     // PL-12
     drift,
+    asides, // SR-12
     fences,
     catchUp,
     plans,
@@ -1525,6 +1554,7 @@ export function createHost(config: HostConfig) {
       bulk.dispose();
       // PL-12
       drift.dispose();
+      await asides.dispose(); // SR-12
       plans.dispose();
       telegram.dispose();
       await lsp.dispose();

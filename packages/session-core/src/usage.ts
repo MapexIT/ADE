@@ -7,6 +7,7 @@ import {
   type CliUsage,
   type LimitWindow,
   type SessionEvent,
+  type TurnTokens,
   type UsageDay,
   type UsageLimitHit,
   type UsageLiveSession,
@@ -23,7 +24,7 @@ import { clockText } from './quota.ts';
  */
 
 /** The stored events the fold reads. `agent.features` marks every agent (re)start, where the cumulative cost restarts. */
-export const USAGE_EVENTS = ['agent.features', 'turn.ended', 'quota.reached', 'usage.window'] as const satisfies readonly SessionEvent['type'][];
+export const USAGE_EVENTS = ['agent.features', 'turn.ended', 'quota.reached', 'usage.window', 'aside.answered'] as const satisfies readonly SessionEvent['type'][];
 
 export interface UsageSessionInput {
   id: string;
@@ -45,9 +46,21 @@ export interface UsageTurn {
   cached: number | null;
   /** US dollars this turn added; null when the agent reported no cost. */
   cost: number | null;
+  /** SR-12: an aside (a separate read-only run of the agent) rather than a turn of the session. */
+  aside?: boolean;
 }
 
 const num = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+
+/** Uncached input, output and cached tokens of one prompt response; all null when it reported no counts. */
+function tokenCounts(t: TurnTokens | null, cachedInInput: boolean): { input: number | null; output: number | null; cached: number | null } {
+  if (!t || (num(t.input) === null && num(t.output) === null && num(t.total) === null)) return { input: null, output: null, cached: null };
+  const read = num(t.cachedRead) ?? 0;
+  const write = num(t.cachedWrite) ?? 0;
+  const rawInput = num(t.input) ?? 0;
+  // Agents leave a zero cache count out (OpenCode), so a turn with token counts has 0 cached when none is given.
+  return { input: cachedInInput ? Math.max(0, rawInput - read) : rawInput, output: num(t.output) ?? 0, cached: read + write };
+}
 
 /** The turns of one session with their tokens and their share of the cumulative cost. */
 export function usageTurns(session: UsageSessionInput): UsageTurn[] {
@@ -60,20 +73,13 @@ export function usageTurns(session: UsageSessionInput): UsageTurn[] {
       costBase = 0;
       continue;
     }
-    if (e.type !== 'turn.ended') continue;
-    const t = e.tokens ?? null;
-    let input: number | null = null;
-    let output: number | null = null;
-    let cached: number | null = null;
-    if (t && (num(t.input) !== null || num(t.output) !== null || num(t.total) !== null)) {
-      const read = num(t.cachedRead) ?? 0;
-      const write = num(t.cachedWrite) ?? 0;
-      const rawInput = num(t.input) ?? 0;
-      input = reporting.cachedInInput ? Math.max(0, rawInput - read) : rawInput;
-      output = num(t.output) ?? 0;
-      // Agents leave a zero cache count out (OpenCode), so a turn with token counts has 0 cached when none is given.
-      cached = read + write;
+    // SR-12: an aside is its own agent conversation, so its reported cost is its own and the session's count goes on.
+    if (e.type === 'aside.answered') {
+      turns.push({ sessionId: session.id, agentId: session.agentId, at: Date.parse(e.ts), ...tokenCounts(e.tokens, reporting.cachedInInput), cost: num(e.costUsd), aside: true });
+      continue;
     }
+    if (e.type !== 'turn.ended') continue;
+    const { input, output, cached } = tokenCounts(e.tokens ?? null, reporting.cachedInInput);
     const total = num(e.usage?.costUsd);
     let cost: number | null = null;
     if (total !== null) {
@@ -100,8 +106,10 @@ export function usageTotals(turns: readonly UsageTurn[]): UsageTotals {
   const output = sumOrNull(turns.map((t) => t.output), n);
   const cached = sumOrNull(turns.map((t) => t.cached), n);
   const cost = sumOrNull(turns.map((t) => t.cost), n);
+  const asides = turns.filter((t) => t.aside).length;
   return {
-    turns: n,
+    turns: n - asides,
+    asides,
     sessions: new Set(turns.map((t) => t.sessionId)).size,
     input: input.value,
     output: output.value,

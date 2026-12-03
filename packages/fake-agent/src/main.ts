@@ -13,6 +13,7 @@ const connection = serveStdio(stream, {
   ...(process.env.ADE_FAKE_STATE_DIR ? { stateDir: process.env.ADE_FAKE_STATE_DIR } : {}),
   ...(process.env.ADE_FAKE_CLAUDE_CONFIG_DIR ? { claudeConfigDir: process.env.ADE_FAKE_CLAUDE_CONFIG_DIR } : {}),
   chunkDelayMs: Number(process.env.ADE_FAKE_CHUNK_DELAY_MS ?? 1),
+  fork: process.env.ADE_FAKE_FORK === '1',
 });
 
 void connection.closed.then(() => process.exit(0));

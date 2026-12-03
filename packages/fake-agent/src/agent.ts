@@ -60,6 +60,8 @@ export interface FakeAgentOptions {
   chunkDelayMs?: number;
   /** WA-12: where to write Claude Code style transcripts with task notifications. Nothing is written without it. */
   claudeConfigDir?: string;
+  /** SR-12: advertise ACP's unstable `session/fork` and answer it (a copy of a known session in a new cwd). */
+  fork?: boolean;
 }
 
 const promptText = (blocks: ContentBlock[]) =>
@@ -420,7 +422,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         // WA-12: claude-agent-acp answers with a `claudeCode` _meta namespace; ADE reads it as "reports sub-agents".
         _meta: { claudeCode: {} },
         loadSession: Boolean(options.stateDir),
-        ...(options.stateDir ? { sessionCapabilities: { list: {} } } : {}),
+        ...(options.stateDir || options.fork ? { sessionCapabilities: { ...(options.stateDir ? { list: {} } : {}), ...(options.fork ? { fork: {} } : {}) } } : {}),
         promptCapabilities: { image: false, audio: false, embeddedContext: true },
         mcpCapabilities: { http: false, sse: false },
       },
@@ -448,6 +450,21 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       for (const update of saved.history) await send(client, s, update);
       return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };
     })
+    // SR-12: the source session's transcript (from this process or the state folder) is copied into a new session.
+    .onRequest<{ sessionId: string; cwd: string; mcpServers?: { name: string }[]; _meta?: unknown }, unknown>(
+      'session/fork',
+      (raw) => raw as { sessionId: string; cwd: string; mcpServers?: { name: string }[]; _meta?: unknown },
+      async ({ params }) => {
+        if (!options.fork) throw new RequestError(-32601, 'Method not found: session/fork');
+        const p = transcriptPath(params.sessionId);
+        const known = sessions.get(params.sessionId);
+        if (!known && !(p && existsSync(p))) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
+        const history = known ? [...known.history] : (JSON.parse(readFileSync(p!, 'utf8')) as { history: SessionUpdate[] }).history;
+        const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: { ...((params._meta as object | null) ?? {}), forkedFrom: params.sessionId }, agents: [], background: new Map() };
+        sessions.set(s.id, s);
+        return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };
+      },
+    )
     .onRequest('session/list', async ({ params }) => {
       // SR-10: the transcripts in the state folder, as an agent's CLI history.
       const dir = options.stateDir;

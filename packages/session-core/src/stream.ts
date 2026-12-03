@@ -293,6 +293,9 @@ export function streamStep(fold: StreamFold, e: SessionEvent): StreamEntry[] {
       const n = e.entries.length;
       return [make(e, 'stale', n === 1 ? '1 file it read has changed elsewhere' : `${n} files it read have changed elsewhere`, staleKey(e.turnId, e.seq), { path: n === 1 ? e.entries[0]!.path : null })];
     }
+    // SR-12: an aside is not part of the conversation; the only line it gives is this one, under Messages.
+    case 'aside.asked':
+      return [make(e, 'message', `Asked aside: ${excerpt(e.question, 100)}`, null)];
     // PL-12: drift found for this session, one line per find, linked to the turn's card.
     case 'drift.found':
       return [make(e, 'drift', `Drift: ${e.summary}`, `drift:${e.turnId ?? e.seq}`)];

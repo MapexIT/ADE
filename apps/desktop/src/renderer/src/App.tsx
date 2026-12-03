@@ -56,6 +56,7 @@ import { wireComparisons } from './lib/comparisons.ts';
 import { FanOutDialog } from './components/terminal/Comparison.tsx';
 import { recordBlock } from './lib/problems.ts';
 import { useWindowTitle } from './lib/session-identity.ts';
+import { wireAsides } from './lib/aside.ts'; // SR-12
 
 // SM-11: every finished terminal command goes into the searchable history. SM-18: the same (single) listener reads
 // the block for problems; a second onBlockFinished registration would replace this one.
@@ -111,6 +112,8 @@ function useWiring() {
       }),
       // WA-16: the activity stream folds live events into its own store (lib/stream.ts).
       host.on('session.event', streamIntake),
+      // SR-12: asides and their streamed answers go to the Aside pane's store.
+      ...wireAsides(),
     ];
     if (host.connected) void s.init();
     return () => offs.forEach((off) => off());

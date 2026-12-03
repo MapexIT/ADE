@@ -670,6 +670,13 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'acceptance.checked':
       v.acceptanceSeq = event.seq;
       return v;
+    // SR-12: asides are never part of the conversation; the Aside pane folds them (`asideFold` in aside.ts).
+    case 'aside.asked':
+    case 'aside.answered':
+    case 'aside.failed':
+    case 'aside.deleted':
+    case 'aside.pinned':
+      return v;
   }
 }
 
