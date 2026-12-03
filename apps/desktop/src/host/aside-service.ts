@@ -51,6 +51,8 @@ interface Running {
  */
 export class AsideService {
   private readonly running = new Map<string, Running>();
+  /** Asides that passed the limit check and are still preparing (snapshot, brief): they hold a slot already. */
+  private readonly reserved: string[] = [];
 
   constructor(private readonly deps: AsideDeps) {}
 
@@ -89,9 +91,19 @@ export class AsideService {
       const ok = await (runtime as { launchable(): Promise<{ ok: boolean; reason?: string }> }).launchable();
       if (!ok.ok) throw new RpcError('agent_unavailable', ok.reason ?? `${label} cannot be started.`);
     }
-    const mine = [...this.running.values()].filter((r) => r.sessionId === sessionId).length;
+    const mine = [...this.running.values()].filter((r) => r.sessionId === sessionId).length + this.reserved.filter((id) => id === sessionId).length;
     if (mine >= ASIDE_LIMITS.perSession) throw new RpcError('busy', `${ASIDE_LIMITS.perSession} asides are already running for this session. Wait for one or cancel it.`);
-    if (this.running.size >= ASIDE_LIMITS.total) throw new RpcError('busy', `${ASIDE_LIMITS.total} asides are already running in ADE. Wait for one or cancel it.`);
+    if (this.running.size + this.reserved.length >= ASIDE_LIMITS.total) throw new RpcError('busy', `${ASIDE_LIMITS.total} asides are already running in ADE. Wait for one or cancel it.`);
+    // Hold the slot through the awaits below, so two asks at once cannot both pass the check.
+    this.reserved.push(sessionId);
+    try {
+      return await this.begin(s, runtime, sessionId, question, followUpOf);
+    } finally {
+      this.reserved.splice(this.reserved.indexOf(sessionId), 1);
+    }
+  }
+
+  private async begin(s: Session, runtime: AgentRuntime, sessionId: string, question: string, followUpOf: string | null): Promise<{ asideId: string }> {
 
     const events = this.deps.repos.events.list(sessionId);
     let earlier: { question: string; answer: string }[] = [];
