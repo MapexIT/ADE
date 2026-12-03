@@ -101,6 +101,10 @@ function useWiring() {
       host.on('session.usage', (u) => useStore.getState().onUsage(u)),
       host.on('session.changed', ({ session }) => useStore.getState().upsertSession(session)),
       host.on('inbox.changed', (inbox) => useStore.setState({ inbox })),
+      // AP-07: the desktop notification is skipped while ADE has focus, so say it in the window instead.
+      host.on('notify', (n) => {
+        if (n.target === 'inbox' && document.hasFocus()) useStore.getState().toast(`${n.title}: ${n.body}`);
+      }),
       onMain('focus.inbox', () => useStore.getState().set({ inboxOpen: true })),
       onMain('focus.session', ({ sessionId }) => {
         useStore.getState().selectSession(sessionId);

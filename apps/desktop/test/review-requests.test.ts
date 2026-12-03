@@ -30,6 +30,8 @@ interface GhState {
   online?: boolean;
   requested?: Record<string, GhPullRequest[]>;
   mine?: Record<string, GhPullRequest[]>;
+  /** Account-wide review requests from `gh search prs`; left out, the search fails and ADE asks per workspace. */
+  anywhere?: GhPullRequest[];
   merge?: number;
 }
 
@@ -40,6 +42,7 @@ const fakeGh = (state: GhState) => {
     calls.push({ args, cwd });
     if (args[0] === 'auth') return { code: state.signedIn === false ? 1 : 0, stdout: '', stderr: '' };
     if (state.online === false) return { code: 1, stdout: '', stderr: 'offline' };
+    if (args[0] === 'search') return state.anywhere ? { code: 0, stdout: JSON.stringify(state.anywhere), stderr: '' } : { code: 1, stdout: '', stderr: 'unknown command' };
     if (args[1] === 'merge') return { code: state.merge ?? 0, stdout: '', stderr: state.merge ? 'Head branch was modified' : '' };
     const search = args[args.indexOf('--search') + 1];
     const table = search === 'author:@me' ? state.mine : state.requested;
@@ -82,6 +85,32 @@ describe('AP-07: pull requests waiting on your review', () => {
     expect(refreshInbox).toHaveBeenCalledTimes(1);
     await w.poll();
     expect(refreshInbox).toHaveBeenCalledTimes(1);
+  });
+
+  it('finds review requests in every repository with one account-wide search, not only open workspaces', async () => {
+    const state: GhState = { anywhere: [pr(9, 'other/service'), pr(1)], mine: { '/repos/a': [] } };
+    const { run, calls } = fakeGh(state);
+    const { w } = watch(run, { workspaces: [ws('a')] });
+    await w.poll();
+    const search = calls.find((c) => c.args[0] === 'search');
+    expect(search?.args).toEqual(['search', 'prs', '--review-requested=@me', '--state=open', '--limit', '100', '--json', 'number,title,url,createdAt,isDraft,author']);
+    // No per-workspace request lookups once the search worked; own pull requests are still read per workspace.
+    expect(calls.some((c) => c.args.includes('review-requested:@me'))).toBe(false);
+    expect(calls.some((c) => c.args.includes('author:@me'))).toBe(true);
+    expect(w.inbox().map((i) => [i.title, i.sessionTitle])).toEqual([
+      ['#9 Change 9', 'other/service by octocat'],
+      ['#1 Change 1', 'acme/web by octocat'],
+    ]);
+  });
+
+  it('shows account-wide review requests with no workspace open, and notifies the new one', async () => {
+    const state: GhState = { anywhere: [pr(1, 'other/service')] };
+    const { w, notify } = watch(fakeGh(state).run, { workspaces: [] });
+    await w.poll();
+    expect(w.inbox()).toHaveLength(1);
+    state.anywhere = [pr(1, 'other/service'), pr(2, 'other/service')];
+    await w.poll();
+    expect(notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (other/service by octocat)');
   });
 
   it('shows nothing when the user is signed out, and clears what was there', async () => {
