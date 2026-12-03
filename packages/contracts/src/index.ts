@@ -27,3 +27,5 @@ export * from './landings.ts';
 export * from './repeats.ts'; // RV-23
 // PL-12
 export * from './drift.ts';
+// SR-12
+export * from './aside.ts';
