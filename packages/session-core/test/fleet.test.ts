@@ -38,6 +38,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   containment: 'none',
   inPlace: false,
   compareGroup: null,
+  benchRunId: null,
   agentSessionId: null,
   workItemRef: null,
   createdAt: new Date(T0).toISOString(),

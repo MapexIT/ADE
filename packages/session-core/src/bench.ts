@@ -61,7 +61,7 @@ export interface PatchFile {
 const unquote = (p: string) => p.replace(/^"/, '').replace(/"$/, '');
 
 /** The files of a unified diff (`git diff` output) with their added lines. */
-export function parsePatch(patch: string): PatchFile[] {
+export function parseBenchPatch(patch: string): PatchFile[] {
   const out: PatchFile[] = [];
   let cur: PatchFile | null = null;
   let inHunk = false;

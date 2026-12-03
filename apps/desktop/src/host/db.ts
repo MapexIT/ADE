@@ -293,6 +293,21 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS pull_request_tracking_workspace ON pull_request_tracking(workspace_id);
   `,
+  // HI-16: bench runs. Each attempt is an ordinary session marked with the run it belongs to; the run itself (tasks,
+  // configurations, options and every attempt's score) is one JSON row. Deleting a run leaves its sessions to HI-13.
+  `
+  ALTER TABLE sessions ADD COLUMN bench_run_id TEXT;
+  CREATE INDEX IF NOT EXISTS sessions_bench ON sessions(bench_run_id);
+  CREATE TABLE IF NOT EXISTS bench_runs (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    run_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS bench_runs_workspace ON bench_runs(workspace_id, created_at);
+  `,
 ];
 
 export function migrate(db: Database): number {

@@ -16,7 +16,7 @@ import {
   outcomeCounts,
   outsideLanded,
   overLimit,
-  parsePatch,
+  parseBenchPatch,
   plannedAttempts,
   planSentence,
   taskPrompts,
@@ -104,9 +104,9 @@ const attempt = (over: Partial<BenchAttempt> = {}): BenchAttempt => ({
   ...over,
 });
 
-describe('parsePatch and closeness', () => {
+describe('parseBenchPatch and closeness', () => {
   it('reads files, statuses and added lines', () => {
-    const files = parsePatch(LANDED);
+    const files = parseBenchPatch(LANDED);
     expect(files.map((f) => [f.path, f.status, f.added, f.removed])).toEqual([
       ['src/a.ts', 'added', 3, 0],
       ['test/a.test.ts', 'added', 1, 0],
@@ -118,7 +118,7 @@ describe('parsePatch and closeness', () => {
   });
 
   it('counts landed added lines also in the attempt, ignoring whitespace, per file', () => {
-    const c = closeness(parsePatch(LANDED), parsePatch(ATTEMPT), false);
+    const c = closeness(parseBenchPatch(LANDED), parseBenchPatch(ATTEMPT), false);
     expect(c.both).toEqual(['src/a.ts']);
     expect(c.onlyLanded).toEqual(['test/a.test.ts', 'README.md', 'old.test.ts']);
     expect(c.onlyAttempt).toEqual(['src/extra.ts']);
@@ -130,14 +130,14 @@ describe('parsePatch and closeness', () => {
 
   it('matches paths without regard to case only when asked', () => {
     const upper = ATTEMPT.replace(/src\/a\.ts/g, 'SRC/A.ts');
-    expect(closeness(parsePatch(LANDED), parsePatch(upper), true).both).toEqual(['src/a.ts']);
-    expect(closeness(parsePatch(LANDED), parsePatch(upper), false).both).toEqual([]);
+    expect(closeness(parseBenchPatch(LANDED), parseBenchPatch(upper), true).both).toEqual(['src/a.ts']);
+    expect(closeness(parseBenchPatch(LANDED), parseBenchPatch(upper), false).both).toEqual([]);
   });
 });
 
 describe('held-out tests', () => {
   it('selects test files the landed patch added or changed, never deleted ones', () => {
-    expect(heldOutFiles(parsePatch(LANDED))).toEqual(['test/a.test.ts']);
+    expect(heldOutFiles(parseBenchPatch(LANDED))).toEqual(['test/a.test.ts']);
   });
 
   it('names the file the attempt changed itself', () => {

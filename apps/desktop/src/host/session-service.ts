@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError } from '@ade/acp-client';
@@ -57,7 +57,19 @@ export const CLAUDE_NO_CONSOLES_SETTING = 'agents.claudeNoConsoleWindows';
 export function agentSettingsEnv(agentId: string, enabled: boolean, platform: NodeJS.Platform = process.platform): Record<string, string> {
   return agentId === 'claude-code' && platform === 'win32' && enabled ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '1' } : {};
 }
+/** HI-16: who refused a bench attempt's permission request. */
+export const BENCH_REFUSED = 'bench:refused';
 export const snapshotRefName = (sessionId: string) => `refs/ade/snapshots/${sessionId}`;
+
+/** HI-16: a bench attempt in an isolated copy works in a repository of its own (its `.git` is a folder, not a file). */
+export function isIsolatedCopy(session: Pick<Session, 'benchRunId' | 'worktreePath' | 'inPlace'>): boolean {
+  if (!session.benchRunId || !session.worktreePath || session.inPlace) return false;
+  try {
+    return statSync(join(session.worktreePath, '.git')).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 export interface HostPaths {
   userData: string;
@@ -199,6 +211,11 @@ export class SessionService {
   /** SK-01: copies named skills into the agent's skills folder in the worktree. Set by the composition root. */
   installSkills: ((repoRoot: string, worktree: string, agentId: AgentId, names: string[]) => Promise<string[]>) | null = null;
 
+  /** HI-16: true when the session's bench refuses what no workspace rule answers (set by the composition root). */
+  benchRefuses: ((session: Session) => boolean) | null = null;
+  /** HI-16: told the models and modes an agent advertised each time it starts (set by the composition root). */
+  onAgentStarted: ((session: Session, advertised: { models: { id: string; name: string }[]; modes: { id: string; name: string }[]; version: string | null }) => void) | null = null;
+
   /** Other services that add items to Needs you (workflow gates and paused runs). */
   readonly inboxSources: (() => NeedsYouItem[])[] = [];
 
@@ -215,6 +232,7 @@ export class SessionService {
           kind: p.info.kind === 'think' ? 'question' : 'permission',
           title: p.info.title,
           createdAt: new Date().toISOString(),
+          ...(session.benchRunId ? { bench: true } : {}),
         });
       }
     }
@@ -285,7 +303,7 @@ export class SessionService {
     return updated;
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string } = {}): Promise<Session> {
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string } = {}): Promise<Session> {
     const workspace = this.repos.workspaces.get(input.workspaceId);
     if (!workspace) throw new RpcError('not_found', 'Unknown workspace');
     const runtime = this.runtimes.get(input.agentId);
@@ -310,8 +328,14 @@ export class SessionService {
     const worktreesDir = join(this.paths.worktrees, `${slugify(workspace.name, 20)}-${workspace.id.slice(0, 6)}`);
     // CO-03 / CO-15: a name already used by a branch, another session or a leftover folder gets `-2`, `-3`, so a
     // second session for the same work item (or two bulk items with the same name) still gets its own worktree.
-    let branch: string | null = inPlace ? wanted : await this.freeBranch(workspace.rootPath, workspace.id, worktreesDir, wanted);
+    let branch: string | null = inPlace || extra.isolatedRepo ? wanted : await this.freeBranch(workspace.rootPath, workspace.id, worktreesDir, wanted);
     let worktreePath = join(worktreesDir, branch.slice('agent/'.length));
+    if (extra.isolatedRepo) {
+      // HI-16: an isolated copy is its own one-commit repository outside the repository folder; the session works in it.
+      baseCommit = await revParse(extra.isolatedRepo, 'HEAD');
+      branch = await currentBranch(extra.isolatedRepo);
+      worktreePath = extra.isolatedRepo;
+    }
     if (inPlace) {
       // CN-08: the snapshot (tracked and untracked files, without touching the user's index) is the base that
       // review diffs against and that "Discard" restores.
@@ -335,6 +359,7 @@ export class SessionService {
       containment,
       inPlace,
       compareGroup: extra.compareGroup ?? null,
+      benchRunId: extra.benchRunId ?? null,
       // SR-10: a conversation from the agent's own CLI is resumed with session/load once the worktree is ready.
       agentSessionId: input.continueFrom ?? null,
       workItemRef: input.workItemRef ?? null,
@@ -446,13 +471,16 @@ export class SessionService {
         }
         return;
       }
-      await createWorktree({
-        repo: workspace.rootPath,
-        baseCommit: session.baseCommit!,
-        branch: session.branch!,
-        path: session.worktreePath!,
-        relativePaths: session.containment === 'wsl',
-      });
+      // HI-16: an isolated copy already is the session's repository; there is no worktree to add.
+      if (!isIsolatedCopy(session)) {
+        await createWorktree({
+          repo: workspace.rootPath,
+          baseCommit: session.baseCommit!,
+          branch: session.branch!,
+          path: session.worktreePath!,
+          relativePaths: session.containment === 'wsl',
+        });
+      }
       const setup = await this.runSetup(session, workspace.rootPath);
       if (!setup.ok) {
         this.fire(sessionId, 'crashed', `Setup failed: ${setup.message}`);
@@ -566,7 +594,7 @@ export class SessionService {
     let wrapper: LaunchWrapper | null = null;
     if (session.containment !== 'none') {
       if (!this.sandbox) throw new Error('The host sandbox is not available; the session will not start without it.');
-      wrapper = await this.sandbox.wrapperFor(session, workspace.rootPath, [this.paths.fakeAgentState]);
+      wrapper = await this.sandbox.wrapperFor(session, isIsolatedCopy(session) ? session.worktreePath! : workspace.rootPath, [this.paths.fakeAgentState]);
     }
     const mcpServers = await this.mcpServersFor(session.workspaceId, sessionId);
     const launch = (resumeSessionId: string | null) =>
@@ -602,6 +630,11 @@ export class SessionService {
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
     this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false });
     if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
+    try {
+      this.onAgentStarted?.(session, { models: agent.models.map((m) => ({ id: m.id, name: m.name })), modes: agent.modes.map((m) => ({ id: m.id, name: m.name })), version: agent.capabilities.agentVersion ?? null });
+    } catch {
+      // never fails a start
+    }
     agent.onEvent((e) => this.onAgentEvent(sessionId, live, e));
     // WA-13: usage reports go to the context watch as they arrive; the last one is also stored with the turn end.
     // WA-14: a report with only a cost goes out too, for the live usage in the Now strip; the context watch reads
@@ -693,6 +726,14 @@ export class SessionService {
         auto.decidedBy,
       );
       return Promise.resolve(auto.decision);
+    }
+    // HI-16: a bench that refuses what no rule answers refuses here; the refusal is counted in the attempt's score.
+    if (session.benchRunId && this.benchRefuses?.(session)) {
+      const reject = info.options.find((o) => o.kind === 'reject_once') ?? info.options.find((o) => o.kind === 'reject_always');
+      const decision: PermissionDecision = reject ? { outcome: 'selected', optionId: reject.optionId } : { outcome: 'cancelled' };
+      this.recordDecision(sessionId, info.requestId, decision, BENCH_REFUSED, 'Bench: refused because no workspace rule answers it');
+      this.audit(session, 'permission.decided', { requestId: info.requestId, title: info.title, decision, bench: true }, BENCH_REFUSED);
+      return Promise.resolve(decision);
     }
 
     return new Promise<PermissionDecision>((resolve) => {

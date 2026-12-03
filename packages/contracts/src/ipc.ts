@@ -213,6 +213,8 @@ export const NeedsYouItem = z.object({
   nodeId: z.string().optional(),
   title: z.string(),
   createdAt: z.string(),
+  /** HI-16: the request comes from a bench attempt. */
+  bench: z.boolean().optional(),
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 

@@ -1,6 +1,6 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
+import { BENCH_NO_LAND, redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import {
   applyToCheckout,
@@ -140,6 +140,7 @@ export class ReviewService {
    */
   async land(sessionId: string, mode: 'apply' | 'commit', files: string[], message?: string, base?: string): Promise<'clean' | 'three-way' | null> {
     const s = this.requireWorktree(sessionId);
+    if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16: nothing lands from a bench attempt
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     // RV-15 (AC8): which landed files were not reviewed as they are now. Never allowed to fail a landing.
     const unreviewed = await this.progress(sessionId)
@@ -187,6 +188,7 @@ export class ReviewService {
    */
   async commitForLanding(sessionId: string, files: string[], message?: string, base?: string): Promise<{ commit: string }> {
     const s = this.requireWorktree(sessionId);
+    if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     if (s.inPlace) throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are; commit them yourself.');
     if (base && base !== s.baseCommit) await git(['reset', '--soft', base], { cwd: s.worktreePath });

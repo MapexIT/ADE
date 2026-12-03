@@ -68,6 +68,7 @@ function storedSession(workspaceId: string, id: string, state: SessionState = 'l
     containment: 'none',
     inPlace: false,
     compareGroup: null,
+    benchRunId: null,
     agentSessionId: null,
     workItemRef: null,
     createdAt: new Date().toISOString(),

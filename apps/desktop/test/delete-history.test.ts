@@ -23,6 +23,7 @@ const session = (id: string, workspaceId: string, state: string) => ({
   containment: 'none' as const,
   inPlace: false,
   compareGroup: null,
+  benchRunId: null,
   agentSessionId: null,
   workItemRef: null,
   createdAt: '2026-11-27T10:00:00Z',

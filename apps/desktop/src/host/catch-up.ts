@@ -52,7 +52,7 @@ export class CatchUpService {
       `SELECT s.id, s.title, s.agent_id, s.state, s.worktree_path, ss.seq AS seen_seq, ss.seen_at,
          (SELECT MAX(e.seq) FROM events e WHERE e.session_id = s.id) AS last_seq
        FROM sessions s LEFT JOIN session_seen ss ON ss.session_id = s.id
-       WHERE s.workspace_id = ? AND s.state NOT IN ('landed', 'discarded')`,
+       WHERE s.workspace_id = ? AND s.state NOT IN ('landed', 'discarded') AND s.bench_run_id IS NULL`, // HI-16: bench attempts stay out of Catch up
       workspaceId,
     );
     const items: CatchUpItem[] = [];
@@ -108,7 +108,7 @@ export class CatchUpService {
 
   /** Marks every live session of the workspace as seen up to its newest event. */
   seenAll(workspaceId: string): void {
-    const ids = this.db.all<{ id: string }>("SELECT id FROM sessions WHERE workspace_id = ? AND state NOT IN ('landed', 'discarded')", workspaceId);
+    const ids = this.db.all<{ id: string }>("SELECT id FROM sessions WHERE workspace_id = ? AND state NOT IN ('landed', 'discarded') AND bench_run_id IS NULL", workspaceId);
     this.db.transaction(() => {
       for (const r of ids) this.seen(String(r.id));
     });
