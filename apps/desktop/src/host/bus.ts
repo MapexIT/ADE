@@ -1,10 +1,12 @@
-import type { AsideChunk, BenchChanged, LandingsChanged, LimitWindow, UsageView } from '@ade/contracts';
+import type { AsideChunk, GitHubWatchStatus, BenchChanged, LandingsChanged, LimitWindow, UsageView } from '@ade/contracts';
 import type { AgentInstallState, BulkChanged, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
   'session.event': SessionEvent;
   'session.changed': { workspaceId: string; session: Session };
   'inbox.changed': NeedsYouItem[];
+  /** AP-07: the GitHub CLI state and what the pull request check used, after each round. */
+  'github.watchStatus': GitHubWatchStatus;
   'workflow.run': WorkflowRunView;
   /** `target: 'inbox'` for notifications without a session (pull requests): clicking opens Needs you. */
   notify: { sessionId: string; title: string; body: string; target?: 'inbox' };

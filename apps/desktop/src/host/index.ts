@@ -67,6 +67,7 @@ function reportBackground() {
   parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true) });
 }
 host.bus.on('inbox.changed', (e) => broadcast('inbox.changed', e));
+host.bus.on('github.watchStatus', (e) => broadcast('github.watchStatus', e));
 host.bus.on('workflow.run', (e) => broadcast('workflow.run', e));
 host.bus.on('telegram.status', (e) => broadcast('telegram.status', e));
 host.bus.on('agents.install', (e) => broadcast('agents.install', e));

@@ -368,6 +368,7 @@ export function createHost(config: HostConfig) {
     fetch: (url, init) => fetch(url, init),
     ...(process.env.ADE_GITHUB_API ? { apiBase: process.env.ADE_GITHUB_API } : {}),
     refreshInbox: () => sessions.refreshInbox(),
+    onStatus: (status) => bus.emit('github.watchStatus', status),
     notify: (title, body) => bus.emit('notify', { sessionId: '', title, body, target: 'inbox' }),
     settings: repos.settings,
     audit: (entry) => repos.audit.append(entry),
@@ -1171,6 +1172,10 @@ export function createHost(config: HostConfig) {
     'github.squashMerge': async ({ url }) => {
       await reviewRequests.squashMerge(url);
       return { ok: true };
+    },
+    'github.watchStatus': async ({ recheck }) => {
+      if (recheck) await reviewRequests.poll();
+      return reviewRequests.status();
     },
     'github.dismissReview': ({ url }) => {
       reviewRequests.dismiss(url);
