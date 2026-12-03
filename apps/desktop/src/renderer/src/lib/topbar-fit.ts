@@ -10,10 +10,12 @@ import { useLayoutEffect, type DependencyList, type RefObject } from 'react';
  * 2. The right-hand controls are icons (plus their counts); the wordmark goes. The agent pulse always stays.
  * 3. Tighter gaps.
  * 4. The workspace switcher is its icon only; the page tabs and the right-hand buttons are narrower.
+ * 5. The page tabs and the right-hand buttons are narrower still (HI-16 made 16 tabs, which level 4 fits only above
+ *    about 990 px).
  *
  * Words that go are still the controls' accessible names and are in their tooltips.
  */
-export const FIT_MAX = 4;
+export const FIT_MAX = 5;
 
 /** The smallest level at which `fits(level)` holds; `fits` applies the level and measures. FIT_MAX if none does. */
 export function fitLevel(fits: (level: number) => boolean, max = FIT_MAX): number {

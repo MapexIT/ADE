@@ -81,6 +81,7 @@ import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
 // RV-22
 import { LandingsService } from './landings.ts';
+import { BenchService } from './bench.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
@@ -450,6 +451,26 @@ export function createHost(config: HostConfig) {
   mkdirSync(join(config.userData, 'landings-tmp'), { recursive: true });
   const landings = new LandingsService({ repos, bus, checks, resolveCommand, sandbox: () => sessions.sandbox, tmpRoot: join(config.userData, 'landings-tmp') });
   void landings.recover();
+  // HI-16: Bench. Attempts are ordinary sessions; checks and isolated copies live in `<userData>/bench-tmp`.
+  mkdirSync(join(config.userData, 'bench-tmp'), { recursive: true });
+  const bench = new BenchService({
+    repos,
+    bus,
+    sessions,
+    checks,
+    resolveCommand,
+    sandbox: () => sessions.sandbox,
+    agents: () => agents.status(false),
+    sandboxStatus: () => containment.status(),
+    discard: (sessionId) => review.discard(sessionId),
+    receiptsOpen: (sessionId) => receipts.open(sessionId).length,
+    sensitiveCount: async (sessionId) => (await sensitive.list(sessionId)).findings.length,
+    tmpRoot: join(config.userData, 'bench-tmp'),
+    caseInsensitive: process.platform === 'win32',
+  });
+  sessions.benchRefuses = (s) => (s.benchRunId ? (bench.get(s.benchRunId)?.options.refuseUnanswered ?? false) : false);
+  sessions.onAgentStarted = (s, advertised) => bench.noteAdvertised(s.agentId, advertised);
+  void bench.recover();
   // CN-11: the Worktrees page. Slimming marks the session; its next prompt runs the workspace setup first.
   const worktrees = new WorktreesService({
     repos,
@@ -695,7 +716,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings|bench)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       repos.settings.set(key, value);
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
@@ -1332,6 +1353,18 @@ export function createHost(config: HostConfig) {
     },
     'landings.settings.get': ({ workspaceId }) => landings.settings(workspaceId),
     'landings.settings.set': ({ workspaceId, settings }) => landings.saveSettings(workspaceId, settings),
+    // HI-16: Bench.
+    'bench.choices': ({ workspaceId }) => bench.choices(workspaceId),
+    'bench.list': ({ workspaceId }) => bench.list(workspaceId),
+    'bench.start': (input) => bench.start(input),
+    'bench.runAgain': ({ runId }) => bench.runAgain(runId),
+    'bench.stop': ({ runId }) => bench.stop(runId),
+    'bench.delete': async ({ runId }) => {
+      await bench.remove(runId);
+      return { ok: true as const };
+    },
+    'bench.compare': ({ runId, attemptId }) => bench.compare(runId, attemptId),
+    'bench.fork': ({ runId, attemptId, prompt }) => bench.fork(runId, attemptId, prompt),
     'bulk.dismiss': ({ runId }) => {
       bulk.dismiss(runId);
       return { ok: true };
@@ -1519,6 +1552,7 @@ export function createHost(config: HostConfig) {
     staleReads,
     bulk,
     landings, // RV-22
+    bench, // HI-16
     // PL-12
     drift,
     asides, // SR-12
@@ -1565,6 +1599,7 @@ export function createHost(config: HostConfig) {
       worktrees.dispose();
       await turnSearch.dispose();
       await landings.dispose(); // RV-22
+      await bench.dispose(); // HI-16
       await sessions.shutdown();
       db.close();
     },

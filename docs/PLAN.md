@@ -625,6 +625,26 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
       `components/session/FinalAnswer.tsx` with the copy icon button, wired into the timeline. Done when
       `apps/desktop/test/final-answer.test.ts` and `e2e/final-answer.spec.ts` pass.
 
+## Bench (HI-16)
+
+- [x] **HI16-T01** Contracts (`packages/contracts/src/bench.ts` with `BENCH_LIMITS`, the run, attempt and score schemas,
+      eight methods and the `bench.changed` topic, `Session.benchRunId`) and the pure `packages/session-core/src/bench.ts`
+      (prompts, closeness, held-out files and clashes, later-history detector, totals with "at least", cell sentences,
+      Markdown). Done when `packages/session-core/test/bench.test.ts` passes.
+- [x] **HI16-T02** Migration (`bench_runs`, `sessions.bench_run_id`), isolated copies in `SessionService.create`, the
+      `benchRefuses` and `onAgentStarted` hooks, and the refusals in land, pull requests and Integrate; bench sessions
+      left out of the Scorecard and Catch up.
+- [x] **HI16-T03** `BenchService` (`host/bench.ts`): tasks, choices, attempts through the normal start, follow-ups, time
+      and cost limits, scoring, checks in a temporary worktree, cleanup, recovery, fork, compare and delete; fake agent
+      `ifmodel` and `ifmode` steps.
+- [x] **HI16-T04** `apps/desktop/test/bench.test.ts`: two configurations of the fake agent, held-out pass and fail, the
+      later-history mark, land refused, worktrees removed, Scorecard unchanged, an isolated copy with one commit.
+- [x] **HI16-T05** Renderer: the Bench page, New bench dialog, matrix (grid pattern) and table, evidence panel, the Bench
+      group in the sessions list, the Bench badge in Needs you, land and pull request off in Review.
+- [x] **HI16-T06** Docs, `e2e/bench.spec.ts` against the production build, and CI green on Ubuntu.
+- [ ] **HI16-T07** Follow-ups: replace Fork as a session with SR-06 when it is built; a time limit per turn as well as
+      per attempt; an integration test for the cost limit, follow-up replay and Interrupted recovery; receipt and
+      sensitive counts for isolated copies read from the copy rather than the fetched ref.
 ## Ask aside (SR-12)
 
 - [x] **SR12-T01** Feature row SR-12 and the count in `docs/FEATURES.md` (203 before the merge with parallel work);

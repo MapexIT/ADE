@@ -3,7 +3,7 @@ import { sessionNameNow } from '../lib/session-identity.ts';
 import { Archive, Check, Columns2, ListChecks, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel } from '@ade/ui';
-import type { DiffText, PullRequestStatus, ReviewAssessment, TraceFile, TraceLine } from '@ade/contracts';
+import { BENCH_NO_LAND, type DiffText, type PullRequestStatus, type ReviewAssessment, type TraceFile, type TraceLine } from '@ade/contracts';
 import { baselineLandWarning, driftInvolves, isLive } from '@ade/session-core';
 import { driftLandWarning, groupDrift, useDrift } from '../lib/drift.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -634,7 +634,7 @@ export function ReviewScreen() {
               <span className="font-semibold">
                 Land {files.length} of {changes.length} files
               </span>
-              <span className="text-ink-muted">{busy ? 'Wait for the turn to finish before landing.' : 'Nothing lands without one of these actions.'}</span>
+              <span className="text-ink-muted" data-testid="land-note">{session.benchRunId ? BENCH_NO_LAND : busy ? 'Wait for the turn to finish before landing.' : 'Nothing lands without one of these actions.'}</span>
               {session.inPlace ? null : (
                 <>
                   <label htmlFor="commit-msg" className="sr-only">
@@ -648,18 +648,18 @@ export function ReviewScreen() {
               )}
               <div className="ml-auto flex flex-wrap gap-2">
                 {session.inPlace ? (
-                  <Button icon={<Check className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length} onClick={() => land('apply')}>
+                  <Button icon={<Check className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
                     Keep changes
                   </Button>
                 ) : (
                   <>
-                    <Button icon={<FileInput className="size-4" aria-hidden="true" />} disabled={busy || !files.length} onClick={() => land('apply')}>
+                    <Button icon={<FileInput className="size-4" aria-hidden="true" />} disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
                       Apply to my checkout
                     </Button>
-                    <Button icon={<GitCommitHorizontal className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length} onClick={() => land('commit')}>
+                    <Button icon={<GitCommitHorizontal className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('commit')}>
                       Commit to branch
                     </Button>
-                    {pr ? null : <PullRequestButton session={session} files={files} message={commitMessage} disabled={busy || !files.length} onOpened={loadPr} />}
+                    {pr ? null : <PullRequestButton session={session} files={files} message={commitMessage} disabled={busy || !files.length || !!session.benchRunId} onOpened={loadPr} />}
                   </>
                 )}
                 <Button icon={<Trash2 className="size-4" aria-hidden="true" />}

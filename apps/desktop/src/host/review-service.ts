@@ -1,6 +1,6 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
+import { BENCH_NO_LAND, redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import {
   applyToCheckout,
@@ -21,7 +21,7 @@ import {
 import type { Repositories } from './repositories.ts';
 import { landingAfter, landingBefore, landingCommit } from './landing-record.ts';
 import { classifyReview, reviewedBlob, unreviewedAmong } from './review-progress.ts';
-import { snapshotRefName, type HostPaths, type SessionService } from './session-service.ts';
+import { isIsolatedCopy, snapshotRefName, type HostPaths, type SessionService } from './session-service.ts';
 
 const PATCH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -140,6 +140,7 @@ export class ReviewService {
    */
   async land(sessionId: string, mode: 'apply' | 'commit', files: string[], message?: string, base?: string): Promise<'clean' | 'three-way' | null> {
     const s = this.requireWorktree(sessionId);
+    if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16: nothing lands from a bench attempt
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     // RV-15 (AC8): which landed files were not reviewed as they are now. Never allowed to fail a landing.
     const unreviewed = await this.progress(sessionId)
@@ -190,6 +191,7 @@ export class ReviewService {
    */
   async commitForLanding(sessionId: string, files: string[], message?: string, base?: string): Promise<{ commit: string }> {
     const s = this.requireWorktree(sessionId);
+    if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     if (s.inPlace) throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are; commit them yourself.');
     if (base && base !== s.baseCommit) await git(['reset', '--soft', base], { cwd: s.worktreePath });
@@ -271,6 +273,9 @@ export class ReviewService {
       await writeFile(patchPath, await diffPatch(s.worktreePath, s.baseCommit, final));
       await restoreSnapshot(s.worktreePath, s.baseCommit, true);
       await this.dropSessionRefs(s);
+    } else if (s.worktreePath && isIsolatedCopy(s)) {
+      // HI-16: an isolated copy is a temporary repository of its own; remove the folder, never a branch of the checkout.
+      await rm(s.worktreePath, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
     } else if (s.worktreePath && s.baseCommit) {
       const workspace = this.repos.workspaces.get(s.workspaceId)!;
       patchPath = await discardWorktree({

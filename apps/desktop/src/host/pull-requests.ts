@@ -1,5 +1,5 @@
 import { findOnPath } from '@ade/acp-client';
-import { RpcError, type PullRequestStatus, type Session } from '@ade/contracts';
+import { BENCH_NO_LAND, RpcError, type PullRequestStatus, type Session } from '@ade/contracts';
 import { currentBranch, git } from '@ade/git';
 import { isTerminal } from '@ade/session-core';
 import { runFile, type CredentialCache, type Runner } from './connectors.ts';
@@ -92,6 +92,7 @@ export class PullRequestService {
    */
   async open(sessionId: string, input: { files: string[]; title: string; body: string; message?: string; draft: boolean; base?: string }): Promise<{ url: string }> {
     const s = this.worktreeSession(sessionId);
+    if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16: no pull request from a bench attempt
     if (this.record(sessionId)) throw new RpcError('exists', 'This session already has a pull request. Push your changes to it instead.');
     if (!this.gh) throw new RpcError('no_gh', 'The GitHub CLI (gh) is not installed.');
     const root = this.repos.workspaces.get(s.workspaceId)!.rootPath;

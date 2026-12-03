@@ -23,6 +23,8 @@ export const PAGES: readonly { tab: Tab; title: string; description: string; shi
   { tab: 'worktrees', title: 'Worktrees', description: 'What each worktree costs, what runs in it and what is safe to remove', shiftKey: 'd' },
   // RV-22: Ctrl Shift H is free in Electron's default menu, in Monaco and in the terminal (docs/DECISIONS.md).
   { tab: 'landings', title: 'Landings', description: 'Everything that landed in your checkout, what became of it, and a way to take one back', shiftKey: 'h' },
+  // HI-16: Ctrl Shift B is free in Electron's default menu, in Monaco and in the terminal (docs/DECISIONS.md).
+  { tab: 'bench', title: 'Bench', description: 'Replay your landed work on other agents, models and modes, and compare them', shiftKey: 'b' },
 ];
 
 /** Ctrl 1 to 9 for the first nine pages; the tenth (Integrate) is Ctrl 0, the key after 9. */
@@ -34,7 +36,7 @@ export function pageShortcut(tab: Tab): string {
 }
 /** The page a Ctrl digit opens, if any. */
 export const pageForKey = (key: string) => PAGES.find((p, i) => !p.shiftKey && i < 10 && pageKey(i) === key);
-/** The page a Ctrl Shift letter opens, if any (HI-14: Ctrl Shift S is the Scorecard; PL-08: Ctrl Shift P is Plan; RV-19: Ctrl Shift G is Pull requests; CN-11: Ctrl Shift D is Worktrees; RV-22: Ctrl Shift H is Landings). */
+/** The page a Ctrl Shift letter opens, if any (HI-14: Ctrl Shift S is the Scorecard; PL-08: Ctrl Shift P is Plan; RV-19: Ctrl Shift G is Pull requests; CN-11: Ctrl Shift D is Worktrees; RV-22: Ctrl Shift H is Landings; HI-16: Ctrl Shift B is Bench). */
 export function pageForShiftKey(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'key'>) {
   if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return undefined;
   const key = e.key.toLowerCase();

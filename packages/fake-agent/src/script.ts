@@ -38,6 +38,8 @@
  *                                   start a background shell command: its output file gets the lines over <ms>,
  *                                   then (with an exit code) Claude Code's task notification goes to the transcript
  *   taskstop <id>                   stop a background command with a TaskStop tool call
+ *   ifmodel <model> <step>          run the step only when the session uses that model (HI-16 bench configurations)
+ *   ifmode <mode> <step>            run the step only in that mode
  *
  * With `ADE_FAKE_FORK=1` the agent advertises ACP's unstable `session/fork` (SR-12) and answers it with a copy of the
  * source session in the new cwd; its `meta` then names the session it was forked from.
@@ -50,7 +52,10 @@
  * writes a task notification to `<claudeConfigDir>/projects/<cwd folder>/<session id>.jsonl`, and only when a
  * `claudeConfigDir` is given (tests point it at a temp folder, never the real one).
  */
-export type Step =
+/** HI-16: `model` (`ifmodel`) and `mode` (`ifmode`) run the step only with that model or in that mode. */
+export type Step = StepBody & { model?: string; mode?: string };
+
+type StepBody =
   | { op: 'say'; text: string }
   | { op: 'think'; text: string }
   | { op: 'read'; path: string }
@@ -146,6 +151,13 @@ export function parseScript(text: string): Step[] {
       case 'whichmodel':
         steps.push({ op: 'whichmodel' });
         break;
+      case 'ifmodel':
+      case 'ifmode': {
+        const value = arg.split(/\s+/, 1)[0] ?? '';
+        const inner = arg.slice(value.length).trim();
+        if (value && inner) steps.push(...parseScript(inner).map((s) => ({ ...s, ...(head === 'ifmode' ? { mode: value } : { model: value }) })));
+        break;
+      }
       case 'scenario': {
         const script = SCENARIOS[arg];
         if (script) steps.push(...parseScript(script));

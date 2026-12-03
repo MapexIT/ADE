@@ -6,6 +6,7 @@ import { PlanScreen } from './components/PlanScreen.tsx';
 import { PullRequestsScreen } from './components/PullRequestsScreen.tsx';
 import { WorktreesScreen } from './components/WorktreesScreen.tsx';
 import { LandingsScreen } from './components/LandingsScreen.tsx';
+import { BenchScreen } from './components/BenchScreen.tsx';
 import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
 import { pageIn } from './lib/motion.ts';
@@ -200,6 +201,7 @@ export function App() {
               {tab === 'pull-requests' ? <PullRequestsScreen /> : null}
               {tab === 'worktrees' ? <WorktreesScreen /> : null}
               {tab === 'landings' ? <LandingsScreen /> : null}
+              {tab === 'bench' ? <BenchScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}

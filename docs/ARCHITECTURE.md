@@ -734,7 +734,40 @@ start-up), comparing failures with `baselineProblems`. No migration and no sessi
 `landings.tryWithout`, `landings.findCulprit`, `landings.cancel`, `landings.settings.get`, `landings.settings.set`; topic
 `landings.changed` (with the run while one moves on).
 
-## 25. Ask aside (SR-12)
+## 25. Bench (HI-16)
+
+`apps/desktop/src/host/bench.ts` (`BenchService`) replays landed sessions. Runs are rows of a new `bench_runs` table
+(`id`, `workspace_id`, `status`, `run_json`, timestamps; the run, its tasks, configurations, options and attempts with
+their scores are one zod-checked JSON value) and every attempt is an ordinary session with the new
+`sessions.bench_run_id` column (`Session.benchRunId`, like `compareGroup`). A task is a landed session from the RV-22
+fold (`foldLandings`): its `baseCommit`, its first `user.message` (standing notes stripped) and its later prompts, and
+the patch between `refs/ade/landings/<id>/from` and `/to`. A task cannot be chosen, with the reason, when it was deleted,
+ran in place, is a legacy landing without refs, has no base or prompt, or its base is unreachable
+(`git cat-file --batch-check`). Attempts start through `SessionService.create(input, { benchRunId, isolatedRepo })`, the
+same path and PL-02 queue as a single start. Worktree attempts get a normal session worktree at the base. An Isolated
+copy is made with `git --work-tree <tmp> checkout <base> -- .` under a temporary `GIT_INDEX_FILE` (the user's index is
+never touched), then `git init -b ade-bench`, `add -A` and one commit in the copy, which sits under the app's data
+folder; the session works in the copy directly (its `.git` is a folder, so boot creates no worktree). Models and modes
+come from what each agent advertised when it last started (`SessionService.onAgentStarted`, settings key
+`bench.advertised`). Requests no rule or profile answers go to Needs you with `bench: true`, or are refused
+(`benchRefuses`: the first reject option, else cancel). Follow-ups are sent in order after each `turn.ended`. A timer per
+attempt and the reported-cost total stop it; `quota.reached` reads "Stopped: usage limit".
+
+When an attempt ends its final checkpoint is kept as `refs/ade/bench/<runId>/<attemptId>` (an isolated copy's result
+and base are fetched in). Scoring is the pure `packages/session-core/src/bench.ts` over Git's answers: closeness
+(`parseBenchPatch`, files in both and added lines matched ignoring whitespace), held-out files (test files the landed
+patch added or changed) and their clash with the attempt's own edits, files outside the landed paths (`fence.ts` case
+rules), steering (`sessionFacts`), refused count, usage, receipts, sensitive findings, and in Worktree mode
+`laterHistoryHits` over the attempt's commands and reads (later commit hashes, session branches, `refs/ade/`,
+`git log --all`). Checks run with `host/checks.ts` in a temporary detached worktree under `<userData>/bench-tmp`; the
+held-out files are copied from the landing's `to` ref and the test checks run again there. The temporary folder is
+removed after each attempt and at start-up. When a run ends its attempts are discarded through `ReviewService.discard`
+unless Keep worktrees is ticked. Land, commit for landing, Pull request and Integrate refuse bench sessions with
+`BENCH_NO_LAND`; Scorecard and Catch up add `bench_run_id IS NULL`; the Fleet board and the sessions list's groups leave
+them out. On start-up running runs become Interrupted; Run again resumes their unfinished attempts. Requests:
+`bench.choices`, `bench.list`, `bench.start`, `bench.runAgain`, `bench.stop`, `bench.delete`, `bench.compare`,
+`bench.fork`; topic `bench.changed`. No model call and no agent-specific code.
+## 26. Ask aside (SR-12)
 
 A side question to a session's own agent that never reaches its running conversation. `AsideService`
 (`host/aside-service.ts`) takes a snapshot of the session's worktree (`snapshot` from `@ade/git`: uncommitted and
@@ -762,7 +795,7 @@ aside" line (kind `message`); `usageTurns` counts `aside.answered` as aside use 
 running per session, 4 in all, no concurrency slot. Requests: `aside.ask`, `aside.list`, `aside.cancel`,
 `aside.delete`, `aside.pin`. Renderer: `lib/aside.ts` folds the events with `asideFold`; `AsideButton.tsx`,
 `AsidePane.tsx` (ask box, pane, header toggle) and the Peek entry.
-## 26. Acceptance evidence (RV-24)
+## 27. Acceptance evidence (RV-24)
 
 `AcceptanceService` (`apps/desktop/src/host/acceptance.ts`) keeps no table and adds no migration: criteria, evidence
 and ticks are the session events `acceptance.set { criteria, source }`, `acceptance.evidence { turnId, turnIndex,

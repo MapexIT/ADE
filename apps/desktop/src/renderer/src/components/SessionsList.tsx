@@ -23,11 +23,14 @@ import { BulkRunCards, useBulkProgress } from './BulkStart.tsx';
 import { useBulk } from '../lib/bulk.ts';
 import type { BulkRun } from '@ade/contracts';
 
-const GROUPS: { id: SessionGroup; label: string }[] = [
+/** HI-16: bench attempts are left out of the normal groups and sit under Bench. */
+type ListGroup = SessionGroup | 'bench';
+const GROUPS: { id: ListGroup; label: string }[] = [
   { id: 'needs-you', label: 'Needs you' },
   { id: 'working', label: 'Working' },
   { id: 'ready', label: 'Ready for review' },
   { id: 'done', label: 'Done' },
+  { id: 'bench', label: 'Bench' },
 ];
 
 /** PL-01: every session grouped by what it needs from the user; updates live. */
@@ -42,6 +45,7 @@ export function SessionsList() {
   );
   const attention = useTerminals((t) => t.attention);
   const [showDone, setShowDone] = useState(false);
+  const [showBench, setShowBench] = useState(false);
   const workspaceId = useStore((s) => s.workspaceId);
   // WA-13: sessions whose agent context is nearly full.
   const nearlyFull = useNearlyFull(workspaceId);
@@ -84,9 +88,13 @@ export function SessionsList() {
   const [onlyIds, setOnlyIds] = useState<Set<string> | null>(null);
 
   const grouped = useMemo(() => {
-    const out: Record<SessionGroup, Session[]> = { 'needs-you': [], working: [], ready: [], done: [] };
+    const out: Record<ListGroup, Session[]> = { 'needs-you': [], working: [], ready: [], done: [], bench: [] };
     for (const s of Object.values(sessions).sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
       if (onlyIds && !onlyIds.has(s.id)) continue;
+      if (s.benchRunId) {
+        out.bench.push(s);
+        continue;
+      }
       const terminalWaiting = waitingTerminals.some((t) => t.sessionId === s.id);
       // SR-11: a session stopped on a usage limit needs the user until a resume is armed; with one armed it waits
       // under Working, not Ready for review.
@@ -192,6 +200,13 @@ export function SessionsList() {
               onClick={() => setShowDone(true)}
             >
               Done · show {list.length}
+            </Button>
+          );
+        }
+        if (g.id === 'bench' && !showBench) {
+          return (
+            <Button key={g.id} className="justify-start border-dashed text-ink-muted" onClick={() => setShowBench(true)}>
+              Bench · show {list.length}
             </Button>
           );
         }

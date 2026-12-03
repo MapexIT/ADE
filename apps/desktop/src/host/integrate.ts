@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { isAbsolute, join, relative } from 'node:path';
 import {
+  BENCH_NO_LAND,
   INTEGRATE_MAX_SESSIONS,
   RpcError,
   type IntegrateAlone,
@@ -203,7 +204,8 @@ export class IntegrateService {
     const root = this.root(workspaceId);
     const head = await revParse(root, 'HEAD');
     const branch = await currentBranch(root);
-    const all = this.deps.repos.sessions.list(workspaceId).filter(IntegrateService.worktreeSession);
+    // HI-16: bench attempts never land, so they are not offered for integration.
+    const all = this.deps.repos.sessions.list(workspaceId).filter((s) => !s.benchRunId).filter(IntegrateService.worktreeSession);
     type Loaded = IntegrateCandidate & { commit: string; base: string };
     const loaded: Loaded[] = [];
     for (const s of all) {
@@ -289,6 +291,7 @@ export class IntegrateService {
     const members: WorktreeSession[] = order.map((id) => {
       const s = this.deps.repos.sessions.get(id);
       if (!s || s.workspaceId !== workspaceId) throw new RpcError('not_found', 'That session is not in this workspace.');
+      if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
       if (!IntegrateService.worktreeSession(s) || !IntegrateService.isReady(s)) throw new RpcError('not_ready', `"${s.title}" is not ready to integrate.`);
       return s;
     });

@@ -66,7 +66,7 @@ export class ScorecardService {
   private compute(workspaceId: string, days: ScorePeriod, since: string): Scorecard {
     const rows = this.db.all<SessionRow>(
       `SELECT id, agent_id, title, state, worktree_path, compare_group, created_at FROM sessions
-       WHERE workspace_id = ? AND created_at >= ? ORDER BY created_at DESC LIMIT ?`,
+       WHERE workspace_id = ? AND created_at >= ? AND bench_run_id IS NULL ORDER BY created_at DESC LIMIT ?`, // HI-16: bench attempts are not counted
       workspaceId,
       since,
       SCORE_MAX_SESSIONS + 1,

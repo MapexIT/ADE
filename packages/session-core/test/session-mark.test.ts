@@ -31,6 +31,7 @@ function session(id: string, over: Partial<Session> = {}): Session {
     containment: 'none',
     inPlace: false,
     compareGroup: null,
+    benchRunId: null,
     agentSessionId: null,
     workItemRef: null,
     createdAt: `2026-01-01T00:00:0${id.length}Z`,

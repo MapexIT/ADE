@@ -111,10 +111,10 @@ body {
 header[data-fit='1'] [data-fit-hide='1'],
 header[data-fit='2'] :is([data-fit-hide='1'], [data-fit-hide='2']),
 header[data-fit='3'] :is([data-fit-hide='1'], [data-fit-hide='2']),
-header[data-fit='4'] [data-fit-hide] {
+header:is([data-fit='4'], [data-fit='5']) [data-fit-hide] {
   display: none !important;
 }
-header:is([data-fit='2'], [data-fit='3'], [data-fit='4']) [data-fit-sr] {
+header:is([data-fit='2'], [data-fit='3'], [data-fit='4'], [data-fit='5']) [data-fit-sr] {
   position: absolute !important;
   width: 1px;
   height: 1px;
@@ -125,10 +125,10 @@ header:is([data-fit='2'], [data-fit='3'], [data-fit='4']) [data-fit-sr] {
   white-space: nowrap;
   border: 0;
 }
-header:is([data-fit='3'], [data-fit='4']) {
+header:is([data-fit='3'], [data-fit='4'], [data-fit='5']) {
   column-gap: 0.5rem;
 }
-header:is([data-fit='3'], [data-fit='4']) [data-fit-tight] {
+header:is([data-fit='3'], [data-fit='4'], [data-fit='5']) [data-fit-tight] {
   column-gap: 0.25rem;
 }
 header[data-fit='4'] [data-fit-tab] {
@@ -137,8 +137,17 @@ header[data-fit='4'] [data-fit-tab] {
 header[data-fit='4'] [data-fit-right] :is(button, a) {
   padding-inline: 0.5rem;
 }
-header[data-fit='4'] nav[data-fit-tight] {
+header:is([data-fit='4'], [data-fit='5']) nav[data-fit-tight] {
   column-gap: 0.125rem;
+}
+header[data-fit='5'] [data-fit-tab] {
+  padding-inline: 0.25rem;
+}
+header[data-fit='5'] [data-fit-right] :is(button, a) {
+  padding-inline: 0.375rem;
+}
+header[data-fit='5'] {
+  column-gap: 0.25rem;
 }
 
 :focus-visible {

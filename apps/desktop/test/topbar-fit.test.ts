@@ -15,6 +15,6 @@ describe('top bar fit', () => {
   it('ends at the most compact level when nothing fits, without measuring it', () => {
     const tried: number[] = [];
     expect(fitLevel((l) => (tried.push(l), false))).toBe(FIT_MAX);
-    expect(tried).toEqual([0, 1, 2, 3]);
+    expect(tried).toEqual([0, 1, 2, 3, 4]);
   });
 });

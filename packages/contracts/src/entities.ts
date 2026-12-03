@@ -150,6 +150,8 @@ export const Session = z.object({
   inPlace: z.boolean(),
   /** PL-03: sessions started together from one prompt to compare agents share this id. */
   compareGroup: z.string().nullable(),
+  /** HI-16: set on a bench attempt, the bench run it belongs to. Bench attempts never land and stay out of the Scorecard. */
+  benchRunId: z.string().nullable(),
   agentSessionId: z.string().nullable(),
   workItemRef: z.string().nullable(),
   createdAt: z.string(),
