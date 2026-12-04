@@ -1,9 +1,15 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
 test('M7-T05: suggested and drafted commands run from pending blocks; guard rails, history and inline views', async () => {
   const repo = makeRepo();
-  const { app, page } = await launch(userDataDir());
+  // SM-11: bash's own saved history is searched too.
+  const histfile = join(mkdtempSync(join(tmpdir(), 'ade-histfile-')), 'bash_history');
+  writeFileSync(histfile, 'echo ade-saved-probe-one\necho ade-saved-probe-two\n');
+  const { app, page } = await launch(userDataDir(), { HISTFILE: histfile });
   await page.getByRole('button', { name: 'Done' }).click();
   await stubDirectoryPicker(app, repo);
   await page.keyboard.press('Control+o');
@@ -65,6 +71,18 @@ test('M7-T05: suggested and drafted commands run from pending blocks; guard rail
   // SM-11: the commands are in the history.
   await page.getByRole('button', { name: 'Command history' }).click();
   await page.getByLabel('Search commands').fill('git status');
-  await expect(page.getByRole('dialog', { name: 'Command history' }).getByText('git status --short')).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'Command history' });
+  await expect(dialog.getByTitle('git status --short', { exact: true })).toBeVisible();
+  // The shell's saved history, newest first; Up and Down choose, Enter pastes into the terminal.
+  await page.getByLabel('Search commands').fill('ade-saved-probe');
+  const rows = dialog.locator('li[data-row]');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('echo ade-saved-probe-two');
+  await expect(rows.first()).toContainText('Bash history');
+  await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+  await page.getByLabel('Search commands').press('ArrowDown');
+  await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
+  await page.getByLabel('Search commands').press('Enter');
+  await expect(dialog).toBeHidden();
   await app.close();
 });
