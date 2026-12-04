@@ -1,7 +1,7 @@
 import type { Workspace } from '@ade/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { CredentialCache, type Runner } from '../src/host/connectors.ts';
-import { fromSearchItems, latestReviewsFrom, pullOf, repoOf, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
+import { fromPullsQuery, fromSearchItems, GH_CALL_TIMEOUT_MS, latestReviewsFrom, pullOf, PULLS_QUERY, repoOf, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
 
 const ws = (id: string): Workspace => ({ id, rootPath: `/repos/${id}`, name: id, createdAt: '', lastOpenedAt: '' });
 const pr = (n: number, repo = 'acme/web'): GhPullRequest => ({ number: n, title: `Change ${n}`, url: `https://github.com/${repo}/pull/${n}`, createdAt: '2026-11-26T10:00:00Z', author: { login: 'octocat' } });
@@ -327,12 +327,15 @@ describe('AP-07, AP-08 without the GitHub CLI: the stored token', () => {
     const { w, notify, run } = tokenWatch(fetch, withToken());
     await w.poll();
     expect(run).not.toHaveBeenCalled();
-    expect(calls.slice(0, 3).map((c) => c.url)).toEqual([
+    // GraphQL first (the stand-in refuses it, as a token without GraphQL access would), then the REST calls.
+    expect(calls.slice(0, 4).map((c) => c.url)).toEqual([
+      'http://stand-in/graphql',
       'http://stand-in/user',
       `http://stand-in/search/issues?q=${encodeURIComponent('is:pr is:open archived:false review-requested:me')}&per_page=100`,
       `http://stand-in/search/issues?q=${encodeURIComponent('is:pr is:open archived:false author:me')}&sort=updated&order=desc&per_page=100`,
     ]);
     expect(calls[0]!.headers.Authorization).toBe('Bearer stored-token');
+    expect(calls[0]).toMatchObject({ method: 'POST', body: { query: PULLS_QUERY } });
     expect(w.inbox().map((i) => [i.kind, i.title, i.sessionTitle])).toEqual([['review', '#1 Change 1', 'other/service by octocat']]);
     expect(notify).not.toHaveBeenCalled();
     state.requested = [item(1, 'other/service'), item(2, 'other/service')];
@@ -401,5 +404,94 @@ describe('AP-07, AP-08 without the GitHub CLI: the stored token', () => {
     expect(calls).toEqual([]);
     expect(w.inbox()).toEqual([]);
     await expect(w.squashMerge('https://github.com/acme/web/pull/1')).rejects.toThrow(/no GitHub token/);
+  });
+});
+
+describe('AP-07, AP-08: one GraphQL query, time limits and remembered dismissals', () => {
+  const gqlPull = (n: number, extra: Record<string, unknown> = {}) => ({ number: n, title: `Change ${n}`, url: `https://github.com/acme/web/pull/${n}`, createdAt: '2026-12-01T10:00:00Z', isDraft: false, author: { login: 'octocat' }, ...extra });
+  const answer = (requested: unknown[], mine: unknown[] = []) => ({ data: { viewer: { login: 'me', pullRequests: { nodes: mine } }, search: { nodes: requested } } });
+
+  /** A fake gh that answers `gh api graphql` from `state.body`; every other call fails. */
+  const graphGh = (state: { body: unknown; signedIn?: boolean }) => {
+    const calls: string[][] = [];
+    const run: Runner = async (_f, args) => {
+      calls.push(args);
+      if (args[0] === 'auth') return { code: state.signedIn === false ? 1 : 0, stdout: '', stderr: '' };
+      if (args[0] === 'api' && args[1] === 'graphql') return state.body ? { code: 0, stdout: JSON.stringify(state.body), stderr: '' } : { code: 1, stdout: '', stderr: 'offline' };
+      return { code: 1, stdout: '', stderr: 'unexpected' };
+    };
+    return { run, calls };
+  };
+
+  it('reads both lists from a GraphQL answer, in the shape gh gives', () => {
+    const found = fromPullsQuery(
+      answer([gqlPull(1), {}], [gqlPull(5, { headRefOid: 'sha5', reviewDecision: 'APPROVED', latestReviews: { nodes: [{ author: { login: 'alice' }, state: 'APPROVED', submittedAt: 't1' }, null] } })]),
+    );
+    expect(found?.requested.map((p) => p.number)).toEqual([1]);
+    expect(found?.mine[0]).toMatchObject({ number: 5, author: { login: 'me' }, headRefOid: 'sha5', reviewDecision: 'APPROVED', latestReviews: [{ author: { login: 'alice' }, state: 'APPROVED', submittedAt: 't1' }] });
+    expect(fromPullsQuery({ errors: [{ message: 'Bad credentials' }] })).toBeNull();
+    expect(fromPullsQuery(null)).toBeNull();
+  });
+
+  it('asks gh once for both lists, in every repository, without a call per workspace', async () => {
+    const state = { body: answer([gqlPull(1)], [gqlPull(5, { headRefOid: 'sha5', latestReviews: { nodes: [{ author: { login: 'alice' }, state: 'APPROVED', submittedAt: 't1' }] } })]) };
+    const { run, calls } = graphGh(state);
+    const w = new ReviewRequestWatch({ workspaces: () => [ws('a'), ws('b')], creds: new CredentialCache(), run, gh: 'gh', refreshInbox: vi.fn(), notify: vi.fn(), settings: memory(), audit: vi.fn() });
+    await w.poll();
+    expect(calls.map((c) => c.slice(0, 2).join(' '))).toEqual(['auth status', 'api graphql']);
+    expect(calls[1]).toEqual(['api', 'graphql', '-f', `query=${PULLS_QUERY}`]);
+    expect(w.inbox().map((i) => [i.kind, i.title])).toEqual([
+      ['review', '#1 Change 1'],
+      ['reviewed', '#5 Change 5'],
+    ]);
+    expect(w.status()).toMatchObject({ via: 'gh', ok: true, found: 2 });
+  });
+
+  it('gives up on a gh call that hangs, and keeps the watch going', async () => {
+    vi.useFakeTimers();
+    try {
+      const run: Runner = (_f, args) => (args[0] === 'auth' ? Promise.resolve({ code: 0, stdout: '', stderr: '' }) : new Promise(() => undefined));
+      const w = new ReviewRequestWatch({ workspaces: () => [ws('a')], creds: new CredentialCache(), run, gh: 'gh', refreshInbox: vi.fn(), notify: vi.fn(), settings: memory(), audit: vi.fn() });
+      const round = w.poll();
+      // GraphQL, then the search, then the workspace's list: each gives up after the limit.
+      await vi.advanceTimersByTimeAsync(GH_CALL_TIMEOUT_MS * 3 + 10);
+      await round;
+      expect(w.status()).toMatchObject({ via: 'gh', ok: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('remembers a dismissed review request across restarts while it stands, and shows it again once asked anew', async () => {
+    const settings = memory();
+    const state = { body: answer([gqlPull(1), gqlPull(2)]) as unknown };
+    const make = () => new ReviewRequestWatch({ workspaces: () => [], creds: new CredentialCache(), run: graphGh(state as { body: unknown }).run, gh: 'gh', refreshInbox: vi.fn(), notify: vi.fn(), settings, audit: vi.fn() });
+    const w = make();
+    await w.poll();
+    w.dismiss('https://github.com/acme/web/pull/1');
+    expect(w.inbox().map((i) => i.title)).toEqual(['#2 Change 2']);
+    // A restart: a new watch with the same settings still hides it.
+    const again = make();
+    await again.poll();
+    expect(again.inbox().map((i) => i.title)).toEqual(['#2 Change 2']);
+    // Withdrawn, then asked again: it shows again.
+    state.body = answer([gqlPull(2)]);
+    await again.poll();
+    state.body = answer([gqlPull(1), gqlPull(2)]);
+    await again.poll();
+    expect(again.inbox().map((i) => i.title)).toEqual(['#1 Change 1', '#2 Change 2']);
+  });
+
+  it('keeps a dismissed request hidden when GitHub cannot be reached', async () => {
+    const settings = memory();
+    const state = { body: answer([gqlPull(1)]) as unknown };
+    const w = new ReviewRequestWatch({ workspaces: () => [], creds: new CredentialCache(), run: graphGh(state as { body: unknown }).run, gh: 'gh', refreshInbox: vi.fn(), notify: vi.fn(), settings, audit: vi.fn() });
+    await w.poll();
+    w.dismiss('https://github.com/acme/web/pull/1');
+    state.body = null;
+    await w.poll();
+    state.body = answer([gqlPull(1)]);
+    await w.poll();
+    expect(w.inbox()).toEqual([]);
   });
 });

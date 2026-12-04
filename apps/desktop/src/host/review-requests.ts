@@ -69,6 +69,56 @@ export function pullOf(url: string): { owner: string; repo: string; number: numb
   return m ? { owner: m[1]!, repo: m[2]!, number: Number(m[3]) } : null;
 }
 
+/** Longest a single `gh` call in a round may take before the round gives up on it (offline, a hung proxy). */
+export const GH_CALL_TIMEOUT_MS = 30_000;
+
+/** Settings-list prefix for a review request the user dismissed; kept while the request stands. */
+const REQUEST_DISMISSED = 'requested:';
+
+/**
+ * Both lists in one GitHub GraphQL query: the user's newest open pull requests in any repository with their head,
+ * review decision and latest reviews, and every open pull request asking the user (or the user's team) for a review.
+ * Schema: GitHub's GraphQL API (`viewer.pullRequests`, `search(type: ISSUE)`, `PullRequest.latestReviews`).
+ */
+export const PULLS_QUERY = `query {
+  viewer { login pullRequests(states: OPEN, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes {
+    number title url createdAt isDraft headRefOid reviewDecision author { login }
+    latestReviews(first: 20) { nodes { author { login } state submittedAt } } } } }
+  search(query: "is:pr is:open archived:false review-requested:@me", type: ISSUE, first: 100) { nodes {
+    ... on PullRequest { number title url createdAt isDraft author { login } } } }
+}`;
+
+interface GqlPull {
+  number?: number;
+  title?: string;
+  url?: string;
+  createdAt?: string;
+  isDraft?: boolean;
+  headRefOid?: string;
+  reviewDecision?: string | null;
+  author?: { login?: string } | null;
+  latestReviews?: { nodes?: ({ author?: { login?: string } | null; state?: string; submittedAt?: string | null } | null)[] } | null;
+}
+
+/** Both lists from a `PULLS_QUERY` answer, in the shape `gh` gives; null when the answer has errors or no data. Pure. */
+export function fromPullsQuery(body: unknown): { requested: GhPullRequest[]; mine: GhPullRequest[] } | null {
+  const b = body as { data?: { viewer?: { login?: string; pullRequests?: { nodes?: (GqlPull | null)[] } }; search?: { nodes?: (GqlPull | null)[] } }; errors?: unknown[] } | null;
+  if (!b?.data?.viewer || (b.errors && b.errors.length)) return null;
+  const pull = (n: GqlPull | null | undefined): GhPullRequest | null =>
+    n && typeof n.number === 'number' && typeof n.url === 'string'
+      ? { number: n.number, title: n.title ?? '', url: n.url, ...(n.createdAt ? { createdAt: n.createdAt } : {}), isDraft: !!n.isDraft, ...(n.author?.login ? { author: { login: n.author.login } } : {}) }
+      : null;
+  const requested = (b.data.search?.nodes ?? []).map(pull).filter((p): p is GhPullRequest => !!p);
+  const login = b.data.viewer.login;
+  const mine = (b.data.viewer.pullRequests?.nodes ?? []).flatMap((n) => {
+    const p = pull(n);
+    if (!p || !n) return [];
+    const latestReviews = (n.latestReviews?.nodes ?? []).flatMap((r) => (r?.state ? [{ author: { login: r.author?.login ?? '' }, state: r.state, ...(r.submittedAt ? { submittedAt: r.submittedAt } : {}) }] : []));
+    return [{ ...p, ...(login ? { author: { login } } : {}), headRefOid: n.headRefOid ?? '', reviewDecision: n.reviewDecision ?? null, latestReviews }];
+  });
+  return { requested, mine };
+}
+
 /** The GitHub REST API; tests point it at a stand-in. */
 export const GITHUB_API = 'https://api.github.com';
 
@@ -151,7 +201,7 @@ export function toInboxItems(found: Found[], dismissed: ReadonlySet<string> = ne
     const repo = (url: string) => repoOf(url) ?? workspace?.name ?? 'GitHub';
     for (const pr of requested) {
       const id = `review:${pr.url}`;
-      if (!pr.url || seen.has(id)) continue;
+      if (!pr.url || seen.has(id) || dismissed.has(`${REQUEST_DISMISSED}${pr.url}`)) continue;
       const by = pr.author?.login ? ` by ${pr.author.login}` : '';
       seen.set(id, {
         id,
@@ -259,8 +309,30 @@ export class ReviewRequestWatch {
     return { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0', ...(token ? { GH_TOKEN: token } : {}) };
   }
 
+  /** A `gh` call for a round: gives up after `GH_CALL_TIMEOUT_MS` (exit 124) so one hung call cannot stall the watch. */
+  private gh(args: string[], cwd?: string): Promise<{ code: number; stdout: string; stderr: string }> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+      timer = setTimeout(() => resolve({ code: 124, stdout: '', stderr: 'timed out' }), GH_CALL_TIMEOUT_MS);
+      timer.unref?.();
+    });
+    const call = this.deps.run(this.deps.gh!, args, this.env(), cwd).catch(() => ({ code: 1, stdout: '', stderr: '' }));
+    return Promise.race([call, timeout]).finally(() => clearTimeout(timer));
+  }
+
+  /** Both lists with one `gh api graphql` call; null when it fails, and the round falls back to the searches. */
+  private async foundWithGraphql(): Promise<{ requested: GhPullRequest[]; mine: GhPullRequest[] } | null> {
+    const res = await this.gh(['api', 'graphql', '-f', `query=${PULLS_QUERY}`]);
+    if (res.code !== 0) return null;
+    try {
+      return fromPullsQuery(JSON.parse(res.stdout || 'null'));
+    } catch {
+      return null;
+    }
+  }
+
   private async list(cwd: string, search: string, fields: string): Promise<GhPullRequest[] | null> {
-    const res = await this.deps.run(this.deps.gh!, ['pr', 'list', '--search', search, '--state', 'open', '--limit', '50', '--json', fields], this.env(), cwd);
+    const res = await this.gh(['pr', 'list', '--search', search, '--state', 'open', '--limit', '50', '--json', fields], cwd);
     if (res.code !== 0) return null;
     return JSON.parse(res.stdout || '[]') as GhPullRequest[];
   }
@@ -270,9 +342,7 @@ export class ReviewRequestWatch {
    * team the user is in. Null when the search fails (offline, or a `gh` without `search prs`).
    */
   private async requestedAnywhere(): Promise<GhPullRequest[] | null> {
-    const res = await this.deps
-      .run(this.deps.gh!, ['search', 'prs', '--review-requested=@me', '--state=open', '--limit', '100', '--json', 'number,title,url,createdAt,isDraft,author'], this.env())
-      .catch(() => ({ code: 1, stdout: '', stderr: '' }));
+    const res = await this.gh(['search', 'prs', '--review-requested=@me', '--state=open', '--limit', '100', '--json', 'number,title,url,createdAt,isDraft,author']);
     if (res.code !== 0) return null;
     try {
       return JSON.parse(res.stdout || '[]') as GhPullRequest[];
@@ -305,6 +375,11 @@ export class ReviewRequestWatch {
    */
   private async foundWithToken(token: string): Promise<{ requested: GhPullRequest[]; mine: GhPullRequest[] } | null> {
     const get = this.api(token);
+    // One GraphQL request when the token may use it; otherwise the REST calls below.
+    const quick = await get('/graphql', { method: 'POST', body: { query: PULLS_QUERY } })
+      .then(fromPullsQuery)
+      .catch(() => null);
+    if (quick) return quick;
     try {
       const login = ((await get('/user')) as { login?: string } | null)?.login;
       if (!login) return null;
@@ -338,18 +413,15 @@ export class ReviewRequestWatch {
     // Offline or refused: keep what was shown rather than flashing it away.
     if (this.disposed) return;
     if (!found) return this.report({ via: 'token', ok: false });
-    this.folders = new Map();
-    this.heads = new Map(found.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const));
-    this.replace(toInboxItems([{ workspace: null, ...found }], new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
+    this.show([{ workspace: null, ...found }], true);
     this.report({ via: 'token', ok: true });
   }
 
   private async round(): Promise<void> {
     if (!this.deps.gh) return this.roundWithToken();
-    const gh = this.deps.gh;
     // Only for a signed-in user: the user's own `gh` login first, else the stored token. Neither clears the items.
     this.ghLogin = 'own';
-    const signedIn = (await this.deps.run(gh, ['auth', 'status'], this.env()).catch(() => ({ code: 1 }))).code === 0;
+    const signedIn = (await this.gh(['auth', 'status'])).code === 0;
     const cli = signedIn ? 'ready' : 'needs-sign-in';
     if (!signedIn) {
       if (!this.deps.creds.get('github')) {
@@ -359,33 +431,52 @@ export class ReviewRequestWatch {
       this.ghLogin = 'token';
     }
     const via = signedIn ? 'gh' : 'gh-token';
-    // Said at once: reading every workspace can take a while, and the GitHub CLI row should not wait for it.
+    // Said at once, so the GitHub CLI row does not wait for the lists.
     this.publish({ cli, via }, false);
+    // Both lists in one GraphQL call (every repository); the searches below only when that fails.
+    const quick = await this.foundWithGraphql();
+    if (this.disposed) return;
+    if (quick) {
+      this.show([{ workspace: null, ...quick }], true);
+      return this.report({ cli, via, ok: true });
+    }
     const found: Found[] = [];
     // Requests come from one account-wide search, so a review asked in a repository that is not open in ADE still
     // shows. Only when that search fails does ADE fall back to asking in each workspace folder.
     const anywhere = await this.requestedAnywhere();
     if (anywhere) found.push({ workspace: null, requested: anywhere, mine: [] });
-    const workspaces = this.deps.workspaces();
-    for (const workspace of workspaces) {
-      if (this.disposed) return;
-      try {
-        const requested = anywhere ? [] : await this.list(workspace.rootPath, 'review-requested:@me', 'number,title,url,createdAt,isDraft,author');
-        if (!requested) continue;
-        const mine = await this.list(workspace.rootPath, 'author:@me', 'number,title,url,createdAt,isDraft,author,headRefOid,reviewDecision,latestReviews');
-        if (!mine && !anywhere) continue;
-        found.push({ workspace, requested, mine: mine ?? [] });
-      } catch {
-        // Not a GitHub repository, or the folder is gone.
-      }
-    }
+    // Every workspace at once, each call time-limited, so one slow repository does not hold up the rest.
+    const perWorkspace = await Promise.all(
+      this.deps.workspaces().map(async (workspace): Promise<Found | null> => {
+        const requested = anywhere ? [] : await this.list(workspace.rootPath, 'review-requested:@me', 'number,title,url,createdAt,isDraft,author').catch(() => null);
+        if (!requested) return null;
+        const mine = await this.list(workspace.rootPath, 'author:@me', 'number,title,url,createdAt,isDraft,author,headRefOid,reviewDecision,latestReviews').catch(() => null);
+        if (!mine && !anywhere) return null;
+        return { workspace, requested, mine: mine ?? [] };
+      }),
+    );
+    found.push(...perWorkspace.filter((f): f is Found => !!f));
     // When nothing could be reached (offline, GitHub down), keep what was shown rather than flashing it away.
     if (this.disposed) return;
     if (found.length === 0) return this.report({ cli, via, ok: false });
+    this.show(found, !!anywhere);
+    this.report({ cli, via, ok: true });
+  }
+
+  /**
+   * Shows a round's lists. `complete`: the review requests came from an account-wide source, so a dismissed request
+   * that is no longer asked (withdrawn, merged, closed) is forgotten, and a later request shows again.
+   */
+  private show(found: Found[], complete: boolean): void {
+    if (complete) {
+      const asked = new Set(found.flatMap((f) => f.requested.map((pr) => `${REQUEST_DISMISSED}${pr.url}`)));
+      const kept = this.deps.settings.get<string[]>(DISMISSED_KEY, []);
+      const next = kept.filter((k) => !k.startsWith(REQUEST_DISMISSED) || asked.has(k));
+      if (next.length !== kept.length) this.deps.settings.set(DISMISSED_KEY, next);
+    }
     this.folders = new Map(found.flatMap((f) => (f.workspace ? [...f.requested, ...f.mine].map((pr) => [pr.url, f.workspace!] as const) : [])));
     this.heads = new Map(found.flatMap((f) => f.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const)));
     this.replace(toInboxItems(found, new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
-    this.report({ cli, via, ok: true });
   }
 
   private heads = new Map<string, string>();
@@ -449,12 +540,17 @@ export class ReviewRequestWatch {
     this.drop(url);
   }
 
-  /** Hides a reviewed pull request until someone reviews it again. */
+  /**
+   * Dismisses a pull request in Needs you, remembered across restarts: a reviewed one until someone reviews it again,
+   * a review request while it stands (asked again after it was withdrawn, it shows again).
+   */
   dismiss(url: string): void {
-    const item = this.items.find((i) => i.kind === 'reviewed' && i.url === url);
-    if (!item?.reviewKey) return;
-    const dismissed = this.deps.settings.get<string[]>(DISMISSED_KEY, []).filter((k) => !k.startsWith(`${url}@`));
-    this.deps.settings.set(DISMISSED_KEY, [...dismissed, item.reviewKey].slice(-200));
+    const item = this.items.find((i) => (i.kind === 'reviewed' || i.kind === 'review') && i.url === url);
+    if (!item) return;
+    const key = item.kind === 'review' ? `${REQUEST_DISMISSED}${url}` : item.reviewKey;
+    if (!key) return;
+    const dismissed = this.deps.settings.get<string[]>(DISMISSED_KEY, []).filter((k) => k !== key && !k.startsWith(`${url}@`));
+    this.deps.settings.set(DISMISSED_KEY, [...dismissed, key].slice(-500));
     this.drop(url);
   }
 
