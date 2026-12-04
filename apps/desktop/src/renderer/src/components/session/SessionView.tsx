@@ -42,6 +42,8 @@ import { useSessionIdentity } from '../../lib/session-identity.ts';
 import { AsideButton } from './AsideButton.tsx';
 import { AsideBox, AsidePane, AsidesToggle } from './AsidePane.tsx';
 import { ReplyFormatToggle } from './ReplyText.tsx';
+import { PromptSuggestionHint } from './PromptSuggestion.tsx';
+import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -320,6 +322,19 @@ export function Composer({ session }: { session: Session }) {
   const method = composer.reasoning.method;
   const slash = !board && text.startsWith('/') && !text.includes(' ') ? (view?.commands ?? []).filter((c) => `/${c.name}`.startsWith(text)) : [];
   const label = `Message ${agentLabel(session.agentId)}`;
+  // ST-11: the agent's suggested next prompt, offered while the chat box is empty.
+  const suggestion = board ? null : offeredSuggestion(view?.promptSuggestions, text);
+  const takeSuggestion = (value: string) => {
+    guard.noteDraft(text, value);
+    setText(value);
+    requestAnimationFrame(() => {
+      const box = document.getElementById(`composer-${session.id}`);
+      if (box instanceof HTMLTextAreaElement) {
+        box.focus();
+        box.setSelectionRange(value.length, value.length);
+      }
+    });
+  };
   // PL-11: the composer always names its target, and asks first right after a switch.
   const targetName = useSessionIdentity(session.id)?.name ?? session.title;
   const guard = useSendGuard(session);
@@ -390,6 +405,12 @@ export function Composer({ session }: { session: Session }) {
     if (guard.pending && e.key === 'Escape') {
       e.preventDefault();
       guard.cancel();
+      return;
+    }
+    // ST-11: Tab in the empty box takes the agent's suggestion; otherwise Tab moves focus as usual.
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && suggestion) {
+      e.preventDefault();
+      takeSuggestion(suggestion);
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -479,9 +500,11 @@ export function Composer({ session }: { session: Session }) {
             setText(e.target.value);
           }}
           onKeyDown={onKey}
-          placeholder={busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.'}
+          aria-describedby={suggestion ? `suggestion-${session.id}` : undefined}
+          placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
           className="w-full resize-y rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
+        {suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
         {slash.length ? (
           <ul role="listbox" aria-label="Slash commands" className="absolute bottom-full left-0 z-10 mb-1 max-h-56 w-80 overflow-auto rounded-[var(--radius)] ade-pop border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
             {slash.map((c) => (
