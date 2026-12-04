@@ -59,3 +59,44 @@ test('WA-18: agent replies show as Markdown by default, and the header switches 
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Changed **two files**: see `src/a.ts` and [the docs](https://example.com).');
   await app.close();
 });
+
+test('ST-11: the agent suggests the next prompt in the empty chat box; Tab or the button takes it', async () => {
+  const repo = makeRepo();
+  const { app, page } = await launch(userDataDir());
+  await page.getByRole('button', { name: 'Done' }).click();
+  await stubDirectoryPicker(app, repo);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+
+  await page.keyboard.press('Control+n');
+  await page.getByLabel('What should the agent do?').fill('say Done.\nsuggest say Running the tests now');
+  await page.getByRole('radio', { name: /Fake agent/ }).check();
+  await page.getByRole('button', { name: 'Start session' }).click();
+  await expect(page.getByText('Turn 1 · finished')).toBeVisible();
+
+  const box = page.getByRole('textbox', { name: /^Message Fake agent in / });
+  const hint = page.getByTestId('prompt-suggestion');
+  await expect(hint).toContainText('Suggested by the agent:');
+  await expect(hint).toContainText('say Running the tests now');
+  await expect(box).toHaveAttribute('placeholder', 'say Running the tests now');
+  // Tab in the empty box takes it, to edit or send.
+  await box.focus();
+  await page.keyboard.press('Tab');
+  await expect(box).toHaveValue('say Running the tests now');
+  await expect(box).toBeFocused();
+  await expect(hint).toBeHidden();
+  // Cleared, the suggestion is offered again; the button takes it too.
+  await box.fill('');
+  await hint.getByRole('button', { name: /Use suggestion/ }).click();
+  await expect(box).toHaveValue('say Running the tests now');
+  await expect(box).toBeFocused();
+  // Sending it spends the suggestion.
+  await box.press('Enter');
+  await expect(page.getByText('Turn 2 · finished')).toBeVisible();
+  await expect(hint).toBeHidden();
+  // Without a suggestion, Tab moves focus as usual.
+  await box.focus();
+  await page.keyboard.press('Tab');
+  await expect(box).not.toBeFocused();
+  await app.close();
+});
