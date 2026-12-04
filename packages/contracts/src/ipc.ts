@@ -414,7 +414,8 @@ export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
 export const HistoryEntry = z.object({
   command: z.string(),
   cwd: z.string().nullable(),
-  source: z.enum(['terminal', 'run', 'agent']),
+  /** `powershell` and `bash`: the shell's own saved history file (PSReadLine's HistorySavePath, `$HISTFILE`). */
+  source: z.enum(['terminal', 'run', 'agent', 'powershell', 'bash']),
   sessionId: z.string().nullable(),
   exitCode: z.number().int().nullable(),
   at: z.string(),
