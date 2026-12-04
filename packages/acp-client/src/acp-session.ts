@@ -15,9 +15,11 @@ import {
   type SessionConfigOption,
   type SessionModeState,
   type Stream,
-} from '@agentclientprotocol/sdk';
+  // ST-11: the unstable entry, whose schema knows `session.promptSuggestions` and `prompt_suggestions_update`; the
+  // stable one drops both. Same API; its schema is a superset of the stable one.
+} from '@agentclientprotocol/sdk/unstable';
 // SR-12: `session/fork` is still unstable in ACP, so its types come from the SDK's unstable entry (types only).
-import type { AgentCapabilities as UnstableAgentCapabilities, ForkSessionRequest, ForkSessionResponse } from '@agentclientprotocol/sdk/unstable';
+import type { AgentCapabilities as UnstableAgentCapabilities, ClientCapabilities as UnstableClientCapabilities, ForkSessionRequest, ForkSessionResponse } from '@agentclientprotocol/sdk/unstable';
 import { redactSecrets } from './env.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
 import { mapSessionUpdate, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
@@ -317,9 +319,11 @@ export class AcpAgentSession implements AgentSession {
     this.connection = app.connect(stream);
     const agent = this.connection.agent;
 
+    // ST-11: `session.promptSuggestions` (ACP, unstable): ADE offers the agent's suggested next prompt in the composer.
+    const clientCapabilities: UnstableClientCapabilities = { fs: { readTextFile: true, writeTextFile: true }, terminal: true, session: { promptSuggestions: {} } };
     const init: InitializeResponse = await agent.request('initialize', {
       protocolVersion: 1,
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: true },
+      clientCapabilities,
       clientInfo: ADE_CLIENT_INFO,
     });
     const caps = init.agentCapabilities ?? {};

@@ -160,6 +160,8 @@ export interface SessionView {
   items: TimelineItem[];
   plan: PlanEntry[];
   commands: AvailableCommand[];
+  /** ST-11: the next prompts the agent suggests, until a prompt or new work spends them. */
+  promptSuggestions: string[];
   modeId: string | null;
   modes: SessionMode[];
   turnCount: number;
@@ -185,6 +187,7 @@ export const emptyView = (): SessionView => ({
   items: [],
   plan: [],
   commands: [],
+  promptSuggestions: [],
   modeId: null,
   modes: [],
   turnCount: 0,
@@ -279,8 +282,11 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
   switch (event.type) {
     case 'user.message':
       v.items = [...v.items, { kind: 'user', key: `user:${event.seq}`, content: event.content }];
+      // ST-11: a prompt spends the agent's suggestion, and so does new work (ACP withdraws them when work starts).
+      v.promptSuggestions = [];
       return v;
     case 'turn.started':
+      v.promptSuggestions = [];
       v.turnCount = Math.max(v.turnCount, event.index + 1);
       v.activeTurnId = event.turnId;
       v.items = [...v.items, { kind: 'turn', key: turnItemKey(event.turnId), turnId: event.turnId, index: event.index, stopReason: null }];
@@ -435,6 +441,9 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     }
     case 'commands.available':
       v.commands = event.commands;
+      return v;
+    case 'prompt.suggestions':
+      v.promptSuggestions = event.suggestions;
       return v;
     case 'mode.changed':
       v.modeId = event.modeId;
