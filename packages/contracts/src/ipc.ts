@@ -225,16 +225,18 @@ export const NeedsYouItem = z.object({
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
 /**
- * AP-07, AP-08: how ADE looks for pull requests that need the user. `cli`: the GitHub CLI is not-installed, installed
- * but signed out, or ready. `via`: what the last round used (the user's own gh login, gh with the stored token, the
+ * AP-07, AP-08: how ADE looks for pull requests that need the user. `cli`: the GitHub CLI is not-installed, still being
+ * checked (at start-up), installed but signed out, or ready. `seq` grows with every report, so an older one never
+ * replaces a newer one. `via`: what the last round used (the user's own gh login, gh with the stored token, the
  * REST API with the stored token, or nothing). `checkedAt`: when the last round ended; `ok`: whether GitHub answered.
  */
 export const GitHubWatchStatus = z.object({
-  cli: z.enum(['not-installed', 'needs-sign-in', 'ready']),
+  cli: z.enum(['not-installed', 'checking', 'needs-sign-in', 'ready']),
   via: z.enum(['gh', 'gh-token', 'token', 'none']),
   checkedAt: z.string().nullable(),
   ok: z.boolean(),
   found: z.number().int().nonnegative(),
+  seq: z.number().int().nonnegative(),
 });
 export type GitHubWatchStatus = z.infer<typeof GitHubWatchStatus>;
 

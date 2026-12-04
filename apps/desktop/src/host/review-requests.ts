@@ -205,7 +205,7 @@ export class ReviewRequestWatch {
   private disposed = false;
 
   constructor(private readonly deps: ReviewRequestDeps) {
-    this.state = { cli: deps.gh ? 'needs-sign-in' : 'not-installed', via: 'none', checkedAt: null, ok: false, found: 0 };
+    this.state = { cli: deps.gh ? 'checking' : 'not-installed', via: 'none', checkedAt: null, ok: false, found: 0, seq: 0 };
   }
 
   inbox(): NeedsYouItem[] {
@@ -218,9 +218,14 @@ export class ReviewRequestWatch {
     return this.state;
   }
 
-  private report(next: Partial<GitHubWatchStatus>): void {
-    this.state = { ...this.state, ...next, checkedAt: new Date().toISOString(), found: this.items.length };
+  /** Publishes a change. `checked`: a round ended, so the time and count are new too. */
+  private publish(next: Partial<GitHubWatchStatus>, checked: boolean): void {
+    this.state = { ...this.state, ...next, ...(checked ? { checkedAt: new Date().toISOString(), found: this.items.length } : {}), seq: this.state.seq + 1 };
     this.deps.onStatus?.(this.state);
+  }
+
+  private report(next: Partial<GitHubWatchStatus>): void {
+    this.publish(next, true);
   }
 
   /** True when a round can ask anything: `gh` is installed, or the REST fallback is wired (a token may come later). */
@@ -354,6 +359,8 @@ export class ReviewRequestWatch {
       this.ghLogin = 'token';
     }
     const via = signedIn ? 'gh' : 'gh-token';
+    // Said at once: reading every workspace can take a while, and the GitHub CLI row should not wait for it.
+    this.publish({ cli, via }, false);
     const found: Found[] = [];
     // Requests come from one account-wide search, so a review asked in a repository that is not open in ADE still
     // shows. Only when that search fails does ADE fall back to asking in each workspace folder.

@@ -145,12 +145,17 @@ describe('AP-07: pull requests waiting on your review', () => {
     const { run, calls } = fakeGh({ signedIn: false, requested: { '/repos/a': [pr(5)] } });
     const onStatus = vi.fn();
     const w = new ReviewRequestWatch({ workspaces: () => [ws('a')], creds, run, gh: 'gh', refreshInbox: vi.fn(), notify: vi.fn(), settings: memory(), audit: vi.fn(), onStatus });
-    expect(w.status()).toMatchObject({ cli: 'needs-sign-in', via: 'none', checkedAt: null });
+    expect(w.status()).toMatchObject({ cli: 'checking', via: 'none', checkedAt: null, seq: 0 });
     await w.poll();
     expect(calls[0]?.token).toBeUndefined();
     expect(calls.slice(1).every((c) => c.token === 'stored')).toBe(true);
     expect(w.inbox()).toHaveLength(1);
     expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ cli: 'needs-sign-in', via: 'gh-token', ok: true, found: 1 }));
+    // Said as soon as the sign-in is known, before the workspaces are read, then again with the result.
+    expect(onStatus.mock.calls.map((c) => [c[0].via, c[0].checkedAt === null, c[0].seq])).toEqual([
+      ['gh-token', true, 1],
+      ['gh-token', false, 2],
+    ]);
   });
 
   it('does nothing without the GitHub CLI', async () => {
