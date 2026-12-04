@@ -1,5 +1,5 @@
 import type { BackgroundStart, LimitWindow, PromptBlock, SubagentLaunch, ToolContent, ToolKind, TurnTokens } from '@ade/contracts';
-import type { ContentBlock, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk';
+import type { ContentBlock, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk/unstable';
 import type { AgentEvent } from './types.ts';
 
 const TOOL_KINDS: readonly ToolKind[] = ['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other'];
@@ -20,14 +20,17 @@ export function contentText(block: ContentBlock): string {
 
 export function mapToolContent(content: ToolCallContent[] | null | undefined): ToolContent[] {
   if (!content) return [];
-  return content.map((c): ToolContent => {
+  // Content kinds ADE does not know (newer, unstable ones) are skipped, so a newer agent never breaks the timeline.
+  return content.flatMap((c): ToolContent[] => {
     switch (c.type) {
       case 'diff':
-        return { type: 'diff', path: c.path, oldText: c.oldText ?? null, newText: c.newText };
+        return [{ type: 'diff', path: c.path, oldText: c.oldText ?? null, newText: c.newText }];
       case 'terminal':
-        return { type: 'terminal', terminalId: c.terminalId };
+        return [{ type: 'terminal', terminalId: c.terminalId }];
       case 'content':
-        return { type: 'text', text: contentText(c.content) };
+        return [{ type: 'text', text: contentText(c.content) }];
+      default:
+        return [];
     }
   });
 }
@@ -214,6 +217,10 @@ export function mapSessionUpdate(update: SessionUpdate, fallbackMessageId: strin
       return [{ type: 'commands.available', commands: update.availableCommands.map((c) => ({ name: c.name, description: c.description })) }];
     case 'current_mode_update':
       return [{ type: 'mode.changed', modeId: update.currentModeId, available: null }];
+    case 'prompt_suggestions_update': {
+      // ST-11 (ACP, unstable): each suggestion is a prompt; ADE offers its text. An entry it cannot read is skipped.
+      return [{ type: 'prompt.suggestions', suggestions: promptSuggestionTexts(update) }];
+    }
     case 'notice': {
       const n = update as unknown as { message?: string; severity?: string };
       const level = n.severity === 'error' ? 'error' : n.severity === 'warning' ? 'warning' : 'info';
@@ -222,6 +229,23 @@ export function mapSessionUpdate(update: SessionUpdate, fallbackMessageId: strin
     default:
       return [];
   }
+}
+
+/** ST-11: the text of each suggested prompt in a `prompt_suggestions_update`; entries with no text are skipped. */
+export function promptSuggestionTexts(update: unknown): string[] {
+  const list = (update as { suggestions?: unknown }).suggestions;
+  if (!Array.isArray(list)) return [];
+  const out: string[] = [];
+  for (const s of list) {
+    const prompt = (s as { prompt?: unknown } | null)?.prompt;
+    if (!Array.isArray(prompt)) continue;
+    const text = prompt
+      .map((b: unknown) => (b && typeof b === 'object' && (b as { type?: unknown }).type === 'text' && typeof (b as { text?: unknown }).text === 'string' ? (b as { text: string }).text : ''))
+      .join('')
+      .trim();
+    if (text) out.push(text);
+  }
+  return out;
 }
 
 export interface UsageSnapshot {

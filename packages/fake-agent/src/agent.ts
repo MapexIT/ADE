@@ -12,7 +12,8 @@ import {
   type SessionUpdate,
   type StopReason,
   type Stream,
-} from '@agentclientprotocol/sdk';
+  // ST-11: unstable, as claude-agent-acp is, so `session.promptSuggestions` reaches the agent.
+} from '@agentclientprotocol/sdk/unstable';
 import { parseScript, type Step } from './script.ts';
 
 interface FakeSession {
@@ -300,6 +301,9 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         case 'cost':
           await send(client, s, { sessionUpdate: 'usage_update', used: 1200, size: 200000, cost: { amount: step.usd, currency: 'USD' } });
           break;
+        case 'suggest':
+          if (takesSuggestions) await send(client, s, { sessionUpdate: 'prompt_suggestions_update', suggestions: [{ prompt: [{ type: 'text', text: step.text }] }] } as unknown as SessionUpdate);
+          break;
         case 'ratelimit':
           await send(client, s, {
             sessionUpdate: 'usage_update',
@@ -416,8 +420,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     return s.cancelled ? 'cancelled' : 'end_turn';
   }
 
+  // ST-11: whether the client advertised `session.promptSuggestions`; ACP sends suggestions only then.
+  let takesSuggestions = false;
   return agent({ name: 'ade-fake-agent' })
-    .onRequest('initialize', ({ params }) => ({
+    .onRequest('initialize', ({ params }) => {
+      takesSuggestions = (params.clientCapabilities as { session?: { promptSuggestions?: unknown } } | undefined)?.session?.promptSuggestions != null;
+      return {
       protocolVersion: Math.min(params.protocolVersion, 1),
       agentCapabilities: {
         // WA-12: claude-agent-acp answers with a `claudeCode` _meta namespace; ADE reads it as "reports sub-agents".
@@ -429,7 +437,8 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       },
       authMethods: [],
       agentInfo: { name: 'ade-fake-agent', title: 'Fake agent', version: '0.1.0' },
-    }))
+      };
+    })
     .onRequest('authenticate', () => ({}))
     .onRequest('session/new', async ({ params, client }) => {
       const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [], background: new Map() };

@@ -38,6 +38,8 @@
  *                                   start a background shell command: its output file gets the lines over <ms>,
  *                                   then (with an exit code) Claude Code's task notification goes to the transcript
  *   taskstop <id>                   stop a background command with a TaskStop tool call
+ *   suggest <text>                  suggest the next prompt (`prompt_suggestions_update`), as claude-agent-acp does,
+ *                                   only to a client that advertised `session.promptSuggestions`
  *   ifmodel <model> <step>          run the step only when the session uses that model (HI-16 bench configurations)
  *   ifmode <mode> <step>            run the step only in that mode
  *
@@ -87,6 +89,7 @@ type StepBody =
   | { op: 'tokens'; input: number; output: number; cached: number | null }
   | { op: 'cost'; usd: number }
   | { op: 'ratelimit'; status: string; window: string; utilization: number; minutes: number }
+  | { op: 'suggest'; text: string }
   | { op: 'mode'; id: string }
   | { op: 'whichmodel' }
   /** TM-04: asks the client to run a command and waits for it to exit. */
@@ -248,6 +251,9 @@ export function parseScript(text: string): Step[] {
       }
       case 'mode':
         steps.push({ op: 'mode', id: arg });
+        break;
+      case 'suggest':
+        if (arg.trim()) steps.push({ op: 'suggest', text: arg.trim() });
         break;
       case 'agent': {
         const [agentType = '', description = '', ...prompt] = arg.split('|').map((s) => s.trim());

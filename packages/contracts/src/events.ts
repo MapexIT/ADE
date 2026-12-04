@@ -279,6 +279,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     note: z.string().nullable(),
   }),
   z.object({ ...base, type: z.literal('commands.available'), commands: z.array(AvailableCommand) }),
+  /** ST-11: the next prompts the agent suggests, most likely first (ACP `prompt_suggestions_update`); empty withdraws them. */
+  z.object({ ...base, type: z.literal('prompt.suggestions'), suggestions: z.array(z.string()) }),
   z.object({
     ...base,
     type: z.literal('mode.changed'),

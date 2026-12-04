@@ -77,6 +77,13 @@ describe('AcpAgentSession with the fake agent', () => {
     expect(message).toBe('Hello from the fake agent.');
   });
 
+  it('ST-11: advertises prompt suggestions and reports the suggested next prompt', async () => {
+    const { session, events } = await start();
+    await session.prompt(text(['say Done.', 'suggest Run the tests'].join('\n')));
+    // The fake agent, like claude-agent-acp, sends a suggestion only to a client that advertised the capability.
+    expect(events.filter((e) => e.type === 'prompt.suggestions')).toEqual([{ type: 'prompt.suggestions', suggestions: ['Run the tests'] }]);
+  });
+
   it('routes permission requests through the handler', async () => {
     const { session, events } = await start();
     const seen: string[] = [];

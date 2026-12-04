@@ -203,3 +203,19 @@ describe('RV-16 receipts in the timeline', () => {
     expect(again.items.filter((i) => i.kind === 'receipt')).toHaveLength(2);
   });
 });
+
+describe('prompt suggestions (ST-11)', () => {
+  it('holds the agent suggestion until a prompt or new work spends it', () => {
+    seq = 0;
+    let v = applyEvent(emptyView(), ev({ type: 'prompt.suggestions', suggestions: ['Run the tests'] }));
+    expect(v.promptSuggestions).toEqual(['Run the tests']);
+    v = applyEvent(v, ev({ type: 'user.message', content: [{ type: 'text', text: 'Run the tests' }], queued: false }));
+    expect(v.promptSuggestions).toEqual([]);
+    v = applyEvent(v, ev({ type: 'prompt.suggestions', suggestions: ['Commit it'] }));
+    v = applyEvent(v, ev({ type: 'turn.started', turnId: 't2', index: 1 }));
+    expect(v.promptSuggestions).toEqual([]);
+    v = applyEvent(v, ev({ type: 'prompt.suggestions', suggestions: ['Next'] }));
+    v = applyEvent(v, ev({ type: 'prompt.suggestions', suggestions: [] }));
+    expect(v.promptSuggestions).toEqual([]);
+  });
+});
