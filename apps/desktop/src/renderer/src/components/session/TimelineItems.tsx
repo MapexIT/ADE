@@ -23,6 +23,7 @@ import { ErrorNotice, QuotaItem } from './QuotaItem.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
 // WA-17
 import { FinalAnswer } from './FinalAnswer.tsx';
+import { ReplyText } from './ReplyText.tsx';
 import type { FinalAnswerMark } from '../../lib/final-answer.ts';
 
 export const TOOL_KIND_LABELS: Record<string, string> = {
@@ -222,7 +223,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       );
     case 'agent-message':
       if (final) return <FinalAnswer mark={final} />;
-      return <div className="max-w-[85%] whitespace-pre-wrap">{item.text}</div>;
+      return <ReplyText text={item.text} className="max-w-[85%]" />;
     case 'agent-thought':
       return (
         <details className="max-w-[85%] text-ink-muted">
