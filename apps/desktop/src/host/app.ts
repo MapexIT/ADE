@@ -922,6 +922,12 @@ export function createHost(config: HostConfig) {
       return { ok: true, how };
     },
     'sessions.discard': async ({ sessionId }) => ({ patchPath: await review.discard(sessionId) }),
+    'sessions.close': async ({ sessionId }) => {
+      const s = repos.sessions.require(sessionId);
+      if (s.state === 'landed' || s.state === 'discarded') throw new RpcError('invalid_state', 'The session has already ended.');
+      if (await sessions.stopForClose(sessionId)) return { patchPath: null };
+      return { patchPath: await review.discard(sessionId) };
+    },
     'sessions.protocol': ({ sessionId }) => sessions.protocol(sessionId),
     'sessions.compare': (input) => sessions.compare(input),
     'sessions.handOff': async ({ sessionId, agentId, note }) => {

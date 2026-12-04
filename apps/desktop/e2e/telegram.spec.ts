@@ -63,7 +63,7 @@ test('CO-12: Telegram notifications need a token and a password, chats sign in w
   await expect(section.getByText('On · no chat signed in yet')).toBeVisible();
   await expect(section.getByText('@ade_test_bot', { exact: true })).toBeVisible();
   // The top bar shows the state too, and opens the settings.
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Telegram notifications: On · no chat signed in yet' }).click();
 
   // A wrong password, then the right one: both messages are deleted; only the right one signs in.
@@ -74,7 +74,7 @@ test('CO-12: Telegram notifications need a token and a password, chats sign in w
   expect(bot.calls.filter((c) => c.method === 'deleteMessage')).toHaveLength(2);
   await section.getByRole('button', { name: 'Send a test message' }).click();
   await expect.poll(() => bot.sent().some((t) => t.startsWith('ADE · Test notification'))).toBe(true);
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
 
   // A finished turn reaches the signed-in chat, with the workspace name.
   await stubDirectoryPicker(app, repo);
@@ -89,7 +89,7 @@ test('CO-12: Telegram notifications need a token and a password, chats sign in w
   await page.getByRole('button', { name: /^Telegram notifications: On/ }).click();
   await page.getByRole('region', { name: 'Telegram notifications' }).getByRole('switch').click();
   await expect(page.getByRole('region', { name: 'Telegram notifications' }).getByText('Off', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Telegram notifications: Off' })).toBeVisible();
   await app.close();
 
@@ -98,7 +98,7 @@ test('CO-12: Telegram notifications need a token and a password, chats sign in w
   await expect(page.getByRole('button', { name: 'Telegram notifications: Off' })).toBeVisible();
   await page.getByRole('button', { name: 'Telegram notifications: Off' }).click();
   await page.getByRole('region', { name: 'Telegram notifications' }).getByRole('switch').click();
-  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Telegram notifications: On · no chat signed in yet' })).toBeVisible();
   if (process.env.ADE_SHOTS) {
     await page.screenshot({ path: `${process.env.ADE_SHOTS}/tg-topbar.png`, clip: { x: 900, y: 0, width: 1000, height: 80 } });

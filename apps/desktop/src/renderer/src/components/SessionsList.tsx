@@ -15,6 +15,7 @@ import { peekTarget } from '../lib/peek.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { SessionLabel } from './SessionMark.tsx';
+import { CloseSessionButton } from './session/CloseSessionButton.tsx';
 import { useSessionIdentities } from '../lib/session-identity.ts';
 import { useTerminals } from '../lib/terminals.ts';
 import { useNearlyFull } from '../lib/context.ts';
@@ -243,14 +244,14 @@ export function SessionsList() {
                           : 'bg-accent-tint/45 hover:border-accent/70 hover:bg-accent-tint',
                       )}
                     >
-                      <span className={cx('flex min-w-0 items-center font-semibold', isSel && 'pr-6')}>
+                      <span className="flex min-w-0 items-center pr-8 font-semibold">
                         {news.has(s.id) ? <NewsDot /> : null}
                         {/* PL-11: mark, then name; agent and branch below. */}
                         <SessionLabel session={s} />
                       </span>
                       {isSel ? (
                         // Points at the Session panel, which shows this session.
-                        <ChevronRight className={cx('absolute right-2 size-5', g.id === 'done' ? 'bottom-3' : 'top-1/2 -translate-y-1/2', d.attention ? 'text-attention' : 'text-accent-soft')} aria-hidden="true" />
+                        <ChevronRight className={cx('absolute bottom-3 right-2 size-5', d.attention ? 'text-attention' : 'text-accent-soft')} aria-hidden="true" />
                       ) : null}
                       <span className="truncate text-ink-muted">
                         {agentLabel(s.agentId)}
@@ -263,11 +264,14 @@ export function SessionsList() {
                         </span>
                       ) : null}
                     </button>
-                    {g.id === 'done' ? (
-                      <div className="absolute right-2 top-2">
+                    {/* PL-13: every session that has not ended can be closed from its card; ended ones are deleted. */}
+                    <div className="absolute right-2 top-2">
+                      {isTerminal(s.state) ? (
                         <DeleteEntryButton label={`Delete session ${names.get(s.id)?.name ?? s.title}`} onDelete={() => void deleteEnded([s.id])} />
-                      </div>
-                    ) : null}
+                      ) : (
+                        <CloseSessionButton sessionId={s.id} name={names.get(s.id)?.name ?? s.title} />
+                      )}
+                    </div>
                   </motion.li>
                 );
               })}

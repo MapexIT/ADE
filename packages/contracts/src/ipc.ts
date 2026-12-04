@@ -895,6 +895,11 @@ export const hostApi = defineApi({
     Ok.extend({ how: z.enum(['clean', 'three-way']).nullable().optional() }),
   ),
   'sessions.discard': method(z.object({ sessionId: Id }), z.object({ patchPath: z.string().nullable() })),
+  /**
+   * PL-13: closes a session from any state that has not ended: drops its queued messages, cancels a running turn (or
+   * stops the agent), then discards it as RV-08 does (worktree removed, final patch kept 30 days).
+   */
+  'sessions.close': method(z.object({ sessionId: Id }), z.object({ patchPath: z.string().nullable() })),
   'sessions.protocol': method(z.object({ sessionId: Id }), z.array(ProtocolMessage)),
   /** PL-03: one prompt to two or three agents, each in its own worktree. */
   'sessions.compare': method(
