@@ -84,6 +84,12 @@ describe('AcpAgentSession with the fake agent', () => {
     expect(events.filter((e) => e.type === 'prompt.suggestions')).toEqual([{ type: 'prompt.suggestions', suggestions: ['Run the tests'] }]);
   });
 
+  it('ST-11: does not advertise prompt suggestions when they are switched off, so none arrive', async () => {
+    const { session, events } = await start({ promptSuggestions: false });
+    await session.prompt(text(['say Done.', 'suggest Run the tests'].join('\n')));
+    expect(events.some((e) => e.type === 'prompt.suggestions')).toBe(false);
+  });
+
   it('routes permission requests through the handler', async () => {
     const { session, events } = await start();
     const seen: string[] = [];

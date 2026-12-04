@@ -44,6 +44,7 @@ import { AsideBox, AsidePane, AsidesToggle } from './AsidePane.tsx';
 import { ReplyFormatToggle } from './ReplyText.tsx';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
+import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -323,7 +324,8 @@ export function Composer({ session }: { session: Session }) {
   const slash = !board && text.startsWith('/') && !text.includes(' ') ? (view?.commands ?? []).filter((c) => `/${c.name}`.startsWith(text)) : [];
   const label = `Message ${agentLabel(session.agentId)}`;
   // ST-11: the agent's suggested next prompt, offered while the chat box is empty.
-  const suggestion = board ? null : offeredSuggestion(view?.promptSuggestions, text);
+  const suggestionsOn = useSuggestionsEnabled();
+  const suggestion = board || !suggestionsOn ? null : offeredSuggestion(view?.promptSuggestions, text);
   const takeSuggestion = (value: string) => {
     guard.noteDraft(text, value);
     setText(value);

@@ -28,7 +28,7 @@ import {
   type Turn,
 } from '@ade/contracts';
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
-import { assignMark, ChunkCoalescer, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
+import { assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';
@@ -611,6 +611,7 @@ export class SessionService {
         mcpServers,
         ...(resumeSessionId ? { resumeSessionId } : {}),
         ...(resume === 'cli' ? { replayHistory: true } : {}),
+        promptSuggestions: this.repos.settings.get<boolean>(PROMPT_SUGGESTIONS_SETTING, true) !== false,
         baseEnv: {
           ...process.env,
           ADE_FAKE_STATE_DIR: this.paths.fakeAgentState,

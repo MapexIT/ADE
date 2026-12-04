@@ -83,6 +83,11 @@ export interface StartOptions {
   wrapper?: LaunchWrapper;
   /** CN-04: `_meta` for `session/new` and `session/load`, set by the runtime (the agent's own sandbox settings). */
   sessionMeta?: Record<string, unknown>;
+  /**
+   * ST-11: advertise ACP's unstable `session.promptSuggestions`, so the agent sends its suggested next prompt. On unless
+   * set to false; Claude Code makes one extra request per turn for it.
+   */
+  promptSuggestions?: boolean;
 }
 
 export interface PermissionRequestInfo {

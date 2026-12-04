@@ -320,7 +320,12 @@ export class AcpAgentSession implements AgentSession {
     const agent = this.connection.agent;
 
     // ST-11: `session.promptSuggestions` (ACP, unstable): ADE offers the agent's suggested next prompt in the composer.
-    const clientCapabilities: UnstableClientCapabilities = { fs: { readTextFile: true, writeTextFile: true }, terminal: true, session: { promptSuggestions: {} } };
+    // Left out when the user turned suggestions off, so the agent neither predicts nor sends them.
+    const clientCapabilities: UnstableClientCapabilities = {
+      fs: { readTextFile: true, writeTextFile: true },
+      terminal: true,
+      ...(this.opts.promptSuggestions === false ? {} : { session: { promptSuggestions: {} } }),
+    };
     const init: InitializeResponse = await agent.request('initialize', {
       protocolVersion: 1,
       clientCapabilities,
