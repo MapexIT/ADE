@@ -30,8 +30,9 @@ const host = createHost({
   // SR-11 end-to-end: the fake agent stands in for real agents named here (only when the fake agent is enabled).
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_STAND_INS ? { fakeStandIns: fakeStandIns(process.env.ADE_FAKE_STAND_INS) } : {}),
   runnerMcpEntry: join(__dirname, 'runner-mcp.js'),
-  // AP-07: end-to-end runs (the fake agent) must not reach the user's real GitHub account.
-  reviewRequests: !process.env.ADE_FAKE_AGENT_ENTRY,
+  // AP-07: end-to-end runs must not reach the user's real GitHub account. They set ADE_ENABLE_FAKE_AGENT=1; an unpacked
+  // build (`pnpm dev`) also offers the fake agent, but is the user's own app and checks pull requests from start-up.
+  reviewRequests: process.env.ADE_ENABLE_FAKE_AGENT !== '1',
   ...(fakeGh ? { github: { gh: process.execPath, run: fakeGhRun } } : {}),
   // CN-11: end-to-end runs describe processes and ports in a file (only with the fake agent, as the fake `gh`).
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_PROBE ? { systemProbe: new FileProbe(process.env.ADE_FAKE_PROBE) } : {}),
