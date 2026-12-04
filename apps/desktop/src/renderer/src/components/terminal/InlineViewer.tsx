@@ -6,46 +6,7 @@ import { host } from '../../lib/bridge.ts';
 import { joinPath } from '../../lib/format.ts';
 import { attempt } from '../../lib/store.ts';
 import { inlineViewFor } from '../../lib/terminal-intel.ts';
-
-/** Inline Markdown: `code`, **bold** and *italic*, as React text (never HTML). */
-function inline(text: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  const re = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*)/g;
-  let last = 0;
-  for (const m of text.matchAll(re)) {
-    out.push(text.slice(last, m.index));
-    const t = m[0];
-    if (t.startsWith('`')) out.push(<code key={m.index} className="rounded bg-surface px-1">{t.slice(1, -1)}</code>);
-    else if (t.startsWith('**')) out.push(<strong key={m.index}>{t.slice(2, -2)}</strong>);
-    else out.push(<em key={m.index}>{t.slice(1, -1)}</em>);
-    last = (m.index ?? 0) + t.length;
-  }
-  out.push(text.slice(last));
-  return out;
-}
-
-/** A small, safe Markdown renderer: headings, lists, code blocks and paragraphs. */
-function Markdown({ source }: { source: string }) {
-  const blocks: ReactNode[] = [];
-  const lines = source.split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (line.startsWith('```')) {
-      const code: string[] = [];
-      while (++i < lines.length && !lines[i]!.startsWith('```')) code.push(lines[i]!);
-      blocks.push(<pre key={i} className="m-0 overflow-auto rounded bg-surface p-2">{code.join('\n')}</pre>);
-    } else if (/^#{1,6}\s/.test(line)) {
-      const level = /^#+/.exec(line)![0].length;
-      blocks.push(<p key={i} className={level <= 2 ? 'm-0 text-[14px] font-semibold text-ink' : 'm-0 font-semibold text-ink'}>{inline(line.replace(/^#+\s/, ''))}</p>);
-    } else if (/^\s*([-*]|\d+\.)\s/.test(line)) {
-      const items: string[] = [];
-      for (; i < lines.length && /^\s*([-*]|\d+\.)\s/.test(lines[i]!); i++) items.push(lines[i]!.replace(/^\s*([-*]|\d+\.)\s/, ''));
-      i--;
-      blocks.push(<ul key={i} className="m-0 pl-5">{items.map((t, j) => <li key={j}>{inline(t)}</li>)}</ul>);
-    } else if (line.trim()) blocks.push(<p key={i} className="m-0">{inline(line)}</p>);
-  }
-  return <div className="flex flex-col gap-1.5 font-sans text-[13px] text-ink">{blocks}</div>;
-}
+import { Markdown } from '../Markdown.tsx';
 
 function Json({ value, depth = 0 }: { value: unknown; depth?: number }): ReactNode {
   if (value === null || typeof value !== 'object') return <span className="text-accent-soft">{JSON.stringify(value)}</span>;
@@ -77,7 +38,7 @@ export function InlineViewer({ block, cwd }: { block: CommandBlock; cwd: string 
     case 'json':
       return frame('JSON', <div className="max-h-72 overflow-auto"><Json value={view.value} /></div>);
     case 'markdown':
-      return frame('Markdown', <div className="max-h-96 overflow-auto"><Markdown source={view.source} /></div>);
+      return frame('Markdown', <div className="max-h-96 overflow-auto"><Markdown source={view.source} className="font-sans text-[13px] text-ink" /></div>);
     case 'csv':
       return frame(
         'Table',

@@ -3,6 +3,7 @@ import { Button } from '@ade/ui';
 import { useEffect, useState } from 'react';
 import { copyText } from '../../lib/clipboard.ts';
 import type { FinalAnswerMark } from '../../lib/final-answer.ts';
+import { ReplyText } from './ReplyText.tsx';
 
 /**
  * WA-17: a turn's final answer, set apart from the agent's working messages: a violet edge, a labelled header and a
@@ -33,7 +34,7 @@ export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
           {copied ? <Check className="size-5" aria-hidden="true" /> : <Copy className="size-5" aria-hidden="true" />}
         </Button>
       </div>
-      <div className="whitespace-pre-wrap select-text">{mark.text}</div>
+      <ReplyText text={mark.text} />
     </section>
   );
 }

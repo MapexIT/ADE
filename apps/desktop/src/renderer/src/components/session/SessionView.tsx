@@ -41,6 +41,7 @@ import { useSessionIdentity } from '../../lib/session-identity.ts';
 // SR-12
 import { AsideButton } from './AsideButton.tsx';
 import { AsideBox, AsidePane, AsidesToggle } from './AsidePane.tsx';
+import { ReplyFormatToggle } from './ReplyText.tsx';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -130,6 +131,7 @@ export function SessionHeader({ session }: { session: Session }) {
       <SubagentsToggle session={session} />
       <AsidesToggle session={session} />
       <OpenInAgentUi session={session} ended={ended} />
+      <ReplyFormatToggle />
       <Button size="dense" variant="ghost" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />}>
         Protocol
       </Button>
