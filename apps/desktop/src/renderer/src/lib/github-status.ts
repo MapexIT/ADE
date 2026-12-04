@@ -9,12 +9,13 @@ export const useGitHubStatus = create<{ status: GitHubWatchStatus | null; load: 
   status: null,
   load: async (recheck = false) => {
     const status = await host.call('github.watchStatus', { recheck }).catch(() => null);
-    if (status) set({ status });
+    // A late answer must not replace a newer report that arrived while it was on its way.
+    if (status) set((s) => (s.status && s.status.seq > status.seq ? s : { status }));
   },
 }));
 
 /** Follows the host's status after each round. Returns the unsubscribe. */
 export function followGitHubStatus(): () => void {
   void useGitHubStatus.getState().load();
-  return host.on('github.watchStatus', (status) => useGitHubStatus.setState({ status }));
+  return host.on('github.watchStatus', (status) => useGitHubStatus.setState((s) => (s.status && s.status.seq > status.seq ? s : { status })));
 }
