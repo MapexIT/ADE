@@ -48,6 +48,7 @@ import { ComposerState, LoopSettings, PromptBoxes, ReceiptSettings, TerminalLayo
 import { changedFiles, diffPatch, git, ignoredPaths } from '@ade/git';
 import { RECEIPT_EVENTS, ReceiptService } from './receipts.ts';
 import { ReviewRequestWatch } from './review-requests.ts';
+import { readTail, ShellHistory } from './shell-history.ts';
 import { WorkItemService } from './work-items.ts';
 import { commandResolver } from './executors.ts';
 import { WorkflowService } from './workflow-service.ts';
@@ -359,6 +360,14 @@ export function createHost(config: HostConfig) {
     return sync.onLanded(s, action, detail);
   };
   // AP-07, AP-08: pull requests that need the user, at start-up and every three minutes (needs `gh`, signed in).
+  // SM-11: PowerShell's and bash's own saved history, read-only, for Command history.
+  const shellHistory = new ShellHistory({
+    readTail,
+    run: runFile,
+    powershells: () => [findOnPath('pwsh'), findOnPath('powershell')].filter((p): p is string => !!p),
+    env: process.env,
+    platform: process.platform,
+  });
   const reviewRequests = new ReviewRequestWatch({
     workspaces: () => repos.workspaces.list(),
     creds: credentials,
@@ -1070,7 +1079,13 @@ export function createHost(config: HostConfig) {
       repos.history.record({ workspaceId, sessionId, command, cwd, exitCode });
       return { ok: true };
     },
-    'history.search': ({ workspaceId, query }) => repos.history.search(query, workspaceId),
+    'history.search': async ({ workspaceId, query }) => {
+      // SM-11: ADE's own records first, then the shells' saved history (what was typed before ADE or outside it).
+      const own = repos.history.search(query, workspaceId);
+      const known = new Set(own.map((e) => e.command));
+      const saved = (await shellHistory.search(query).catch(() => [])).filter((e) => !known.has(e.command) && (known.add(e.command), true));
+      return [...own, ...saved];
+    },
     'history.clear': ({ workspaceId, commands }) => ({ deleted: repos.history.clear(workspaceId, commands) }),
     'problems.record': ({ workspaceId, sessionId, commandKey, exitCode, turnCount, cut, problems }) => {
       const previous = repos.problems.latest(workspaceId, sessionId, commandKey);
