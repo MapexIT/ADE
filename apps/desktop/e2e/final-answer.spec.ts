@@ -98,5 +98,19 @@ test('ST-11: the agent suggests the next prompt in the empty chat box; Tab or th
   await box.focus();
   await page.keyboard.press('Tab');
   await expect(box).not.toBeFocused();
+  // Settings can switch suggestions off; one already offered goes at once.
+  await box.fill('say Again.\nsuggest say Later');
+  await box.press('Enter');
+  await expect(page.getByText('Turn 3 · finished')).toBeVisible();
+  await expect(hint).toContainText('say Later');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const toggle = settings.getByRole('checkbox', { name: /Show the agent's suggested next prompt/ });
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  await settings.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await expect(settings).toBeHidden();
+  await expect(hint).toBeHidden();
+  await expect(box).not.toHaveAttribute('placeholder', 'say Later');
   await app.close();
 });

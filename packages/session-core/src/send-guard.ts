@@ -6,6 +6,8 @@
 
 export const SEND_GUARD_MS = 2000;
 export const SEND_GUARD_SETTING = 'sessions.confirmAfterSwitch';
+/** ST-11: whether ADE asks agents for a suggested next prompt (on unless switched off; read when a session starts). */
+export const PROMPT_SUGGESTIONS_SETTING = 'sessions.promptSuggestions';
 
 export interface SendGuardInput {
   /** The setting; on unless the user switched it off. */
