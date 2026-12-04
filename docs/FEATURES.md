@@ -167,7 +167,7 @@ Linux.
 | SM-08 | Fix with agent | MVP | A failed block offers one action that starts a turn with command, output and exit code attached. |
 | SM-09 | Suggested commands | v1 | An agent proposes a command as a pending block; Enter runs it. |
 | SM-10 | Ask in the prompt | v1 | A question in the prompt is drafted into a command by the selected agent. |
-| SM-11 | Command history search | v1 | Search across terminals, worktrees and sessions. |
+| SM-11 | Command history search | v1 | Search across terminals, worktrees and sessions, and the history the shells saved themselves: PowerShell's PSReadLine file (where `(Get-PSReadLineOption).HistorySavePath` says, asked once per PowerShell, else PSReadLine's default path) and bash's `$HISTFILE` or `~/.bash_history`, labelled PowerShell history and Bash history, newest first, each command once, read-only (the last 4 MB of each file). Up and Down choose a result and Enter pastes it into the terminal without running it, as at a shell prompt. Smart bash terminals append each command to the history file when it finishes (`history -a`), so up arrow in another terminal and this search see it at once; PowerShell's PSReadLine already saves as it goes, and up arrow in a smart PowerShell recalls its saved history. |
 | SM-12 | Inline viewers | v1 | Images, Markdown, JSON, CSV and test results render inside a block. |
 | SM-13 | Layouts | v1 | Saved splits and tabs per workspace, restored with scrollback. |
 | SM-14 | Guard rails | v1 | Confirmation before destructive commands and multi-line pastes; secret warning before sending to an agent. |
