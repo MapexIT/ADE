@@ -1188,6 +1188,25 @@ export class SessionService {
     return true;
   }
 
+  /**
+   * PL-13: brings a session to a state it can be discarded from. Queued messages are dropped (so ending the turn sends
+   * nothing more), a running turn is cancelled and given 5 seconds to end, and an agent still busy after that is
+   * stopped and the session marked interrupted. Returns true when it was still queued and is now discarded.
+   */
+  async stopForClose(sessionId: string, graceMs = 5000): Promise<boolean> {
+    for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
+    if (this.cancelQueued(sessionId)) return true;
+    const busy = () => this.hasActiveTurn(sessionId) || this.booting.has(sessionId) || this.sending.has(sessionId);
+    if (this.hasActiveTurn(sessionId)) await this.cancel(sessionId).catch(() => undefined);
+    const until = Date.now() + graceMs;
+    while (busy() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    if (isLive(this.repos.sessions.require(sessionId).state)) {
+      await this.stopAgent(sessionId);
+      this.fire(sessionId, 'crashed', 'Stopped to close the session');
+    }
+    return false;
+  }
+
   /** Moves a session to a terminal state after a land or discard. */
   async finish(sessionId: string, trigger: 'land' | 'discard'): Promise<void> {
     await this.stopAgent(sessionId);

@@ -125,6 +125,51 @@ describe('skills (SK-01 to SK-05)', () => {
     ).toContain('name: house-style');
   });
 
+  it('finds skills in every CLI folder, nested synced ones and Claude Code plugins (SK-02)', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const put = (dir: string, name: string) => {
+      mkdirSync(join(dir, name), { recursive: true });
+      writeFileSync(join(dir, name, 'SKILL.md'), renderSkillMd(name, `About ${name}.`, 'Body'));
+    };
+    put(join(repo, '.gemini', 'skills'), 'repo-gemini');
+    put(join(repo, '.opencode', 'skills'), 'repo-opencode');
+    put(join(home, '.claude', 'skills'), 'user-claude');
+    put(join(home, '.claude', 'skills', 'synced', 'bucket-1'), 'synced-one');
+    put(join(home, '.codex', 'skills', '.system'), 'codex-system');
+    put(join(home, '.config', 'opencode', 'skills'), 'user-opencode');
+    put(join(home, '.gemini', 'skills'), 'user-gemini');
+    const plugin = join(home, '.claude', 'plugins', 'cache', 'acme', 'tools', '1.0.0');
+    put(join(plugin, 'skills'), 'plugin-skill');
+    const elsewhere = join(home, '.claude', 'plugins', 'cache', 'acme', 'other', '1.0.0');
+    put(join(elsewhere, 'skills'), 'other-project-skill');
+    writeFileSync(
+      join(home, '.claude', 'plugins', 'installed_plugins.json'),
+      JSON.stringify({
+        version: 2,
+        plugins: {
+          'tools@acme': [{ scope: 'user', installPath: plugin }],
+          'other@acme': [{ scope: 'project', installPath: elsewhere, projectPath: join(root, 'another-repo') }],
+        },
+      }),
+    );
+
+    const found = (await host.handlers['skills.list']({ workspaceId: ws.id })).filter((s) => s.location === 'installed');
+    const by = Object.fromEntries(found.map((s) => [s.name, { folder: s.agentFolder, readBy: s.readBy }]));
+    expect(by).toEqual({
+      'repo-opencode': { folder: '.opencode/skills', readBy: ['opencode'] },
+      'repo-gemini': { folder: '.gemini/skills', readBy: ['gemini'] },
+      'user-claude': { folder: '~/.claude/skills', readBy: ['claude-code', 'opencode'] },
+      'synced-one': { folder: '~/.claude/skills', readBy: ['claude-code'] },
+      'codex-system': { folder: '~/.codex/skills', readBy: ['codex'] },
+      'user-opencode': { folder: '~/.config/opencode/skills', readBy: ['opencode'] },
+      'user-gemini': { folder: '~/.gemini/skills', readBy: ['gemini'] },
+      'plugin-skill': { folder: 'Claude Code plugin tools', readBy: ['claude-code'] },
+    });
+    // A nested skill opens like any other.
+    const synced = found.find((s) => s.name === 'synced-one')!;
+    expect((await host.handlers['skills.read']({ workspaceId: ws.id, id: synced.id })).content).toContain('About synced-one.');
+  });
+
   it('loads skills into one session only, outside the change set (SK-01)', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     await host.handlers['skills.save']({

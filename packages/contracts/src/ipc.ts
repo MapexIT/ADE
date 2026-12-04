@@ -772,6 +772,8 @@ export const Skill = z.object({
   path: z.string(),
   /** SK-05: agents whose user skills folder holds a copy ADE synced. */
   syncedTo: z.array(z.enum(['claude-code', 'codex', 'opencode', 'gemini'])),
+  /** SK-02: for installed skills, the agent CLIs that load it from where it was found. */
+  readBy: z.array(z.enum(['claude-code', 'codex', 'opencode', 'gemini'])).default([]),
   problems: z.array(z.string()),
   /** HI-15: who made it, from the `owner` and `owner-machine` metadata an export stamps; null when unknown. */
   owner: SkillOwner.nullable(),
@@ -893,6 +895,11 @@ export const hostApi = defineApi({
     Ok.extend({ how: z.enum(['clean', 'three-way']).nullable().optional() }),
   ),
   'sessions.discard': method(z.object({ sessionId: Id }), z.object({ patchPath: z.string().nullable() })),
+  /**
+   * PL-13: closes a session from any state that has not ended: drops its queued messages, cancels a running turn (or
+   * stops the agent), then discards it as RV-08 does (worktree removed, final patch kept 30 days).
+   */
+  'sessions.close': method(z.object({ sessionId: Id }), z.object({ patchPath: z.string().nullable() })),
   'sessions.protocol': method(z.object({ sessionId: Id }), z.array(ProtocolMessage)),
   /** PL-03: one prompt to two or three agents, each in its own worktree. */
   'sessions.compare': method(

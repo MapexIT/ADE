@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { RpcError, SKILL_FILE_LIMITS, SkillFilePath, type AgentId, type Skill, type SkillOwner } from '@ade/contracts';
 import { git } from '@ade/git';
 import { parse, stringify } from 'yaml';
+import { claudePluginSkillDirs, skillSources, type SkillAgent } from './skill-sources.ts';
 
 /**
  * Where each agent discovers skills (verified in M0/M6, see docs/DECISIONS.md):
@@ -106,29 +107,44 @@ export class SkillService {
   constructor(
     private readonly personalDir: string,
     private readonly home: string,
+    /** Codex's `$CODEX_HOME`; null means `~/.codex`. */
+    private readonly codexHome: string | null = null,
   ) {}
 
+  /**
+   * The skills in `dir`, one `<name>/SKILL.md` folder each. With `nested`, a folder without `SKILL.md` is searched
+   * further down (to `nested.depth` levels), and a skill found there is read only by `nested.readBy`.
+   */
   private async scan(
     dir: string,
     location: Skill['location'],
     idPrefix: string,
     agentFolder: string | null,
+    readBy: SkillAgent[] = [],
+    nested?: { depth: number; readBy: SkillAgent[] },
+    rel = '',
   ): Promise<Skill[]> {
-    const names = await readdir(dir).catch(() => [] as string[]);
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
     const out: Skill[] = [];
-    for (const folder of names.sort()) {
-      const file = join(dir, folder, 'SKILL.md');
-      const text = await readFile(file, 'utf8').catch(() => null);
-      if (text === null) continue;
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!entry.isDirectory() || entry.name === 'node_modules') continue;
+      const folder = entry.name;
+      const text = await readFile(join(dir, folder, 'SKILL.md'), 'utf8').catch(() => null);
+      if (text === null) {
+        if (nested && nested.depth > 0)
+          out.push(...(await this.scan(join(dir, folder), location, idPrefix, agentFolder, nested.readBy, { ...nested, depth: nested.depth - 1 }, `${rel}${folder}/`)));
+        continue;
+      }
       const p = parseSkillMd(text, folder);
       out.push({
-        id: `${idPrefix}${folder}`,
+        id: `${idPrefix}${rel}${folder}`,
         name: p.name,
         description: p.description,
         location,
         agentFolder,
         path: join(dir, folder),
         syncedTo: [],
+        readBy,
         problems: p.problems,
         owner: ownerFromMetadata(p.metadata),
       });
@@ -144,16 +160,12 @@ export class SkillService {
     own.push(...(await this.scan(this.personalDir, 'personal', 'personal:', null)));
     for (const s of own) s.syncedTo = await this.syncedTo(s.name);
 
+    // SK-02: every folder each agent CLI reads, in the repository and for the user, and Claude Code's plugins.
     const installed: Skill[] = [];
     const seen = new Set<string>();
-    const dirs: [string, string][] = [];
-    if (repoRoot)
-      for (const d of new Set(Object.values(PROJECT_SKILL_DIRS)))
-        dirs.push([join(repoRoot, d), d.split(sep).join('/')]);
-    for (const d of new Set(Object.values(userSkillDirs(this.home))))
-      dirs.push([d, `~/${relative(this.home, d).split(sep).join('/')}`]);
-    for (const [dir, label] of dirs) {
-      for (const s of await this.scan(dir, 'installed', `installed:${label}/`, label)) {
+    const sources = [...skillSources(this.home, repoRoot, this.codexHome), ...(await claudePluginSkillDirs(this.home, repoRoot))];
+    for (const src of sources) {
+      for (const s of await this.scan(src.dir, 'installed', `installed:${src.label}/`, src.label, src.readBy, src.nested)) {
         // Copies ADE synced are shown on the library skill, not again as installed.
         if (await this.isManaged(s.path)) continue;
         if (seen.has(s.id)) continue;
