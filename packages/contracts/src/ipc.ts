@@ -1050,7 +1050,7 @@ export const hostApi = defineApi({
   'inbox.list': method(z.object({}), z.array(NeedsYouItem)),
   /** AP-08: squash and merge one of the user's reviewed pull requests (only from its button in Needs you). */
   'github.squashMerge': method(z.object({ url: z.string().url().max(500) }), Ok),
-  /** AP-08: hide a reviewed pull request until it is reviewed again. */
+  /** AP-07, AP-08: dismiss a pull request in Needs you: a reviewed one until it is reviewed again, a review request while it stands. */
   'github.dismissReview': method(z.object({ url: z.string().url().max(500) }), Ok),
   /** AP-07: whether the GitHub CLI is ready and what the pull request check uses; `recheck` runs a round first. */
   'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),

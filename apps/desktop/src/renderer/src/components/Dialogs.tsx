@@ -140,6 +140,20 @@ export function ReviewedActions({ url }: { url: string }) {
   );
 }
 
+/** AP-07: a review request can be opened on GitHub or dismissed; a dismissed one stays hidden while the request stands. */
+export function RequestActions({ url, title }: { url: string; title: string }) {
+  return (
+    <div className="flex flex-wrap gap-2 pt-2 pl-7">
+      <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
+        Open on GitHub
+      </Button>
+      <Button size="dense" variant="ghost" aria-label={`Dismiss: ${title}`} onClick={() => void attempt(() => host.call('github.dismissReview', { url }))}>
+        Dismiss
+      </Button>
+    </div>
+  );
+}
+
 export function InboxDialog() {
   const open = useStore((s) => s.inboxOpen);
   const inbox = useStore((s) => s.inbox);
@@ -229,6 +243,7 @@ export function InboxDialog() {
                 </Badge>
               </button>
               {it.kind === 'reviewed' && it.url ? <ReviewedActions url={it.url} /> : null}
+              {it.kind === 'review' && it.url ? <RequestActions url={it.url} title={it.title} /> : null}
               {it.kind === 'permission' && it.requestId && it.sessionId ? (
                 // A and R answer the selected approval; these buttons answer this one. Their own keys stay theirs.
                 <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
