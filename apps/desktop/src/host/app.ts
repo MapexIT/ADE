@@ -553,7 +553,8 @@ export function createHost(config: HostConfig) {
     const ws = session ? repos.workspaces.get(session.workspaceId) : null;
     void telegram.notify(title, [body, ws ? `Workspace: ${ws.name}` : ''].filter(Boolean).join('\n'));
   });
-  const skills = new SkillService(join(config.userData, 'skills'), config.homeDir ?? homedir());
+  // A test home leaves CODEX_HOME out, so tests never read the real Codex folder.
+  const skills = new SkillService(join(config.userData, 'skills'), config.homeDir ?? homedir(), config.homeDir ? null : process.env.CODEX_HOME || null);
   sessions.installSkills = async (repoRoot, worktree, agentId, names) =>
     skills.install(worktree, agentId, await skills.resolve(repoRoot, names));
   const rootOrNull = (workspaceId: string | null) => (workspaceId ? workspaceRoot(workspaceId) : null);

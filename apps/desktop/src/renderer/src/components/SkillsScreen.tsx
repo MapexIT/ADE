@@ -12,7 +12,7 @@ const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const LOCATIONS: { id: Skill['location']; label: string }[] = [
   { id: 'repository', label: 'In this repository' },
   { id: 'personal', label: 'Personal library' },
-  { id: 'installed', label: 'Installed in agents' },
+  { id: 'installed', label: 'Found in agent folders' },
 ];
 const SYNC_LABELS: Record<string, string> = {
   'claude-code': 'Claude Code',
@@ -50,6 +50,18 @@ export function SkillsScreen() {
     [workspaceId],
   );
   useEffect(() => void reload(), [reload]);
+  // SK-02: skills added to an agent's folder outside ADE show up when ADE comes back to the front.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') void reload();
+    };
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      window.removeEventListener('focus', again);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [reload]);
 
   // Skills ADE can export: the repository and personal ones, not those another tool installed.
   const library = useMemo(() => skills.filter((s) => s.location !== 'installed'), [skills]);
@@ -77,6 +89,9 @@ export function SkillsScreen() {
             />
           </>
         ) : null}
+        <Button icon={<RefreshCw className="size-4" aria-hidden="true" />} size="dense" onClick={() => void reload().then(() => toast('Skills folders scanned again.', 'info'))}>
+          Scan again
+        </Button>
         <Button icon={<Sparkles className="size-4" aria-hidden="true" />} size="dense" onClick={() => setPane({ kind: 'draft' })} disabled={!workspaceId}>
           Draft with an agent
         </Button>
@@ -110,7 +125,9 @@ export function SkillsScreen() {
                   <p className="m-0 text-[12px] text-ink-muted">
                     {loc.id === 'repository'
                       ? 'Skills in .ade/skills/ are versioned with the code.'
-                      : 'None.'}
+                      : loc.id === 'installed'
+                        ? "None found in the skills folders of Claude Code, Codex, OpenCode or Gemini CLI, in this repository or your home folder."
+                        : 'None.'}
                   </p>
                 ) : null}
                 {items.map((s) => (
@@ -130,6 +147,9 @@ export function SkillsScreen() {
                     <span className="line-clamp-2 text-[12px] text-ink-muted">
                       {s.description || 'No description'}
                     </span>
+                    {s.readBy.length ? (
+                      <span className="text-[12px] text-ink-muted">Used by {s.readBy.map((a) => SYNC_LABELS[a]).join(', ')}</span>
+                    ) : null}
                     <span className="flex flex-wrap gap-1">
                       {s.agentFolder ? <Badge>{s.agentFolder}</Badge> : null}
                       {s.syncedTo.length ? <Badge tone="ok">Synced</Badge> : null}
