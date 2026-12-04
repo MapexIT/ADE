@@ -20,6 +20,9 @@ __ade_preexec() {
 
 __ade_prompt_command() {
   local ec=$?
+  # SM-11: each command goes to the history file as it finishes (as PSReadLine does), so up arrow in another
+  # terminal and Command history in ADE see it without waiting for this shell to exit.
+  builtin history -a 2>/dev/null
   printf '\e]133;D;%s\a' "$ec"
   printf '\e]7;file://%s%s\a' "${HOSTNAME:-localhost}" "$PWD"
   return $ec
