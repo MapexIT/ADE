@@ -1,13 +1,15 @@
 import { useSendGuardSetting } from '../lib/session-identity.ts';
+import { setNotificationsMuted, useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
-import { Bot, Check, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Hourglass, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
+import { Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Hourglass, Info, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
-import { ContextSettings, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type ProtocolMessage } from '@ade/contracts';
+import { ANSWER_KINDS, ContextSettings, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type ProtocolMessage } from '@ade/contracts';
+import { Tooltip } from './Tooltip.tsx';
 import { useContextSettings } from '../lib/context.ts';
 import { useQuota } from '../lib/quota.ts';
 import { Command } from 'cmdk';
@@ -166,6 +168,8 @@ export function InboxDialog() {
   const attention = useTerminals((t) => t.attention);
   const sessions = useStore((s) => s.sessions);
   const [index, setIndex] = useState(0);
+  // AP-12: mute and dismiss all.
+  const muted = useNotificationsMuted();
   const items: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean }[] = [
     ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
@@ -196,8 +200,45 @@ export function InboxDialog() {
     if (!option) return go(sessionId);
     void attempt(() => host.call('sessions.answerPermission', { sessionId, requestId, optionId: option.optionId }));
   };
+  // AP-12: everything but what waits for an answer can be dismissed at once.
+  const answerKinds = new Set<string>([...ANSWER_KINDS, 'terminal']);
+  const dismissable = items.filter((i) => !answerKinds.has(i.kind)).length;
+  const waiting = items.length - dismissable;
+  const dismissAll = async () => {
+    for (const id of Object.keys(attention)) useTerminals.getState().clearAttention(id);
+    const res = await attempt(() => host.call('inbox.dismissAll', {}));
+    setIndex(0);
+    if (res) useStore.getState().toast(waiting ? `Dismissed. ${waiting} still ${waiting === 1 ? 'waits' : 'wait'} for your answer.` : 'Dismissed everything.');
+  };
   return (
-    <Modal open={open} onOpenChange={(o) => set({ inboxOpen: o })} title="Needs you" description="Arrow keys move, Enter opens (pull requests open on GitHub), A allows once, R rejects.">
+    <Modal
+      open={open}
+      onOpenChange={(o) => set({ inboxOpen: o })}
+      title="Needs you"
+      description="Arrow keys move, Enter opens (pull requests open on GitHub), A allows once, R rejects."
+      // AP-12: after the list, so opening still focuses the list, not a control.
+      footer={
+        <div className="flex w-full items-center gap-2">
+          <Button size="dense" variant="secondary" disabled={!dismissable} onClick={() => void dismissAll()} icon={<CheckCheck className="size-4" aria-hidden="true" />}>
+            Dismiss all
+          </Button>
+          <span className="min-w-0 flex-1 text-[12px] text-ink-muted">{waiting ? 'Approvals, questions and gates stay until you answer them.' : ''}</span>
+          <Tooltip label={muted ? 'Unmute notifications' : 'Mute notifications'} description={muted ? 'Desktop notifications are muted. Needs you still lists everything.' : 'Stop desktop notifications. Needs you still lists everything.'}>
+            <Button
+              size="dense"
+              variant="ghost"
+              className={cx('w-9 shrink-0 px-0', muted && '!border-accent !bg-accent-tint !text-accent-soft')}
+              aria-label={muted ? 'Unmute notifications' : 'Mute notifications'}
+              aria-pressed={muted}
+              data-testid="mute-notifications"
+              onClick={() => void setNotificationsMuted(!muted)}
+            >
+              {muted ? <BellOff className="size-4" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
+            </Button>
+          </Tooltip>
+        </div>
+      }
+    >
       <ul
         role="listbox"
         aria-label="Needs you"

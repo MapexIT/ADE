@@ -1,4 +1,5 @@
 import type { TerminalInfo, WatchFired } from '@ade/contracts';
+import { useNotificationMute } from './notifications-mute.ts';
 import { watchNotificationText, watchReasonText } from '@ade/shell-integration/watch';
 import { host, main, pty } from './bridge.ts';
 import { useStore } from './store.ts';
@@ -37,7 +38,8 @@ export function wireWatch() {
   onWatchFired((terminal, f) => {
     const s = useStore.getState();
     s.toast(`${f.command.slice(0, 80)} · ${watchReasonText(f)}`, f.reason === 'failed' ? 'danger' : 'info');
-    void main('main.notify', {
+    // AP-12: muted, the toast still shows; nothing goes to the desktop.
+    if (!useNotificationMute.getState().muted) void main('main.notify', {
       title: TITLES[f.reason],
       body: `${f.command.slice(0, 80)} in ${place(terminal)}. ${watchNotificationText(f)}`.slice(0, 1000),
       ...(terminal.sessionId ? { sessionId: terminal.sessionId } : {}),

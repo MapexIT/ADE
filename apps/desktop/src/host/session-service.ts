@@ -26,6 +26,7 @@ import {
   type SetSessionIdentity,
   type SessionState,
   type Turn,
+  ANSWER_KINDS,
 } from '@ade/contracts';
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
 import { assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
@@ -79,6 +80,13 @@ export interface HostPaths {
   patches: string;
   fakeAgentState: string;
 }
+
+/** AP-12: the Needs you items the user dismissed, by `dismissKey`. */
+const INBOX_DISMISSED_KEY = 'inbox.dismissed';
+const ANSWER = new Set<string>(ANSWER_KINDS);
+const dismissable = (i: NeedsYouItem) => !ANSWER.has(i.kind);
+/** An item comes back when it changes: a new title, or a newer review of a pull request. */
+const dismissKey = (i: NeedsYouItem) => `${i.kind}|${i.id}|${i.reviewKey ?? i.title}`;
 
 interface PendingPermission {
   info: PermissionRequestInfo;
@@ -249,7 +257,23 @@ export class SessionService {
   /** Other services that add items to Needs you (workflow gates and paused runs). */
   readonly inboxSources: (() => NeedsYouItem[])[] = [];
 
+  /** AP-12: dismisses every item that does not wait for an answer. A dismissed item stays hidden until it changes. */
+  dismissInbox(): number {
+    const all = this.allInbox();
+    const keys = all.filter(dismissable).map(dismissKey);
+    const still = new Set(all.map(dismissKey));
+    const kept = this.repos.settings.get<string[]>(INBOX_DISMISSED_KEY, []).filter((k) => still.has(k));
+    this.repos.settings.set(INBOX_DISMISSED_KEY, [...new Set([...kept, ...keys])].slice(-500));
+    this.refreshInbox();
+    return keys.length;
+  }
+
   inbox(): NeedsYouItem[] {
+    const dismissed = new Set(this.repos.settings.get<string[]>(INBOX_DISMISSED_KEY, []));
+    return this.allInbox().filter((i) => !dismissable(i) || !dismissed.has(dismissKey(i)));
+  }
+
+  private allInbox(): NeedsYouItem[] {
     const items: NeedsYouItem[] = this.inboxSources.flatMap((source) => source());
     for (const [sessionId, live] of this.live) {
       const session = this.repos.sessions.get(sessionId);
@@ -261,6 +285,18 @@ export class SessionService {
           sessionTitle: sessionName(this.repos, session),
           kind: p.info.kind === 'think' ? 'question' : 'permission',
           title: p.info.title,
+          createdAt: new Date().toISOString(),
+          ...(session.benchRunId ? { bench: true } : {}),
+        });
+      }
+      // AP-10: questions asked in a form wait here too.
+      for (const q of this.questions.waitingIn(sessionId)) {
+        items.push({
+          id: q.requestId,
+          sessionId,
+          sessionTitle: sessionName(this.repos, session),
+          kind: 'question',
+          title: q.questions.length === 1 ? q.questions[0]!.text : q.message,
           createdAt: new Date().toISOString(),
           ...(session.benchRunId ? { bench: true } : {}),
         });

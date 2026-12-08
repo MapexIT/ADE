@@ -1200,6 +1200,7 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'inbox.list': () => sessions.inbox(),
+    'inbox.dismissAll': () => ({ dismissed: sessions.dismissInbox() }),
     'github.squashMerge': async ({ url }) => {
       await reviewRequests.squashMerge(url);
       return { ok: true };
