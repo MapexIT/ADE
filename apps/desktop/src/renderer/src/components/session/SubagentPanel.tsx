@@ -29,6 +29,7 @@ import { useStore } from '../../lib/store.ts';
 import { useTick } from '../../lib/teams.ts';
 import { CLI_POLL_MS, useCliSubagents, useTaskOutput, type TaskSource } from '../../lib/subagents.ts';
 import { Modal } from '../Modal.tsx';
+import { HeaderAction } from './HeaderAction.tsx';
 import { ToolContentView, TOOL_KIND_LABELS } from './TimelineItems.tsx';
 
 const EMPTY_STATE = emptySubagents();
@@ -606,17 +607,13 @@ export function SubagentsToggle({ session }: { session: Session }) {
   const open = useStore((s) => s.subagents?.sessionId === session.id);
   const set = useStore((s) => s.set);
   return (
-    <Button
-      size="dense"
-      variant="ghost"
-      aria-pressed={open}
-      className={cx(open && 'border-accent bg-accent-tint')}
+    <HeaderAction
+      pressed={open}
       onClick={() => set({ subagents: open ? null : { sessionId: session.id, source: 'session', cwd: null, selected: null } })}
-      title={total ? `${total} sub-agent${total === 1 ? '' : 's'} and background task${total === 1 ? '' : 's'}${running ? `, ${running} running` : ''}` : 'Sub-agents and background tasks this session starts show here'}
-      icon={<Layers className="size-4" aria-hidden="true" />}
-    >
-      Background work{total ? ` · ${total}` : ''}
-      {running ? <span className="text-accent-soft">· {running} running</span> : null}
-    </Button>
+      label={`Background work${total ? ` · ${total}` : ''}${running ? ` · ${running} running` : ''}`}
+      description={total ? `${total} sub-agent${total === 1 ? '' : 's'} and background task${total === 1 ? '' : 's'}${running ? `, ${running} running` : ''}` : 'Sub-agents and background tasks this session starts show here'}
+      icon={<Layers className={cx('size-4', running > 0 && 'text-accent-soft')} aria-hidden="true" />}
+      badge={total || null}
+    />
   );
 }

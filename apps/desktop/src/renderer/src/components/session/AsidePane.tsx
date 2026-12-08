@@ -8,6 +8,7 @@ import { host } from '../../lib/bridge.ts';
 import { copyText } from '../../lib/clipboard.ts';
 import { useAsides, useAsideStore } from '../../lib/aside.ts';
 import { useStore } from '../../lib/store.ts';
+import { HeaderAction } from './HeaderAction.tsx';
 
 const ended = (s: Session) => s.state === 'landed' || s.state === 'discarded';
 
@@ -18,19 +19,15 @@ export function AsidesToggle({ session }: { session: Session }) {
   const toggle = useAsideStore((s) => s.togglePane);
   const running = asides.filter((a) => a.status === 'running').length;
   return (
-    <Button
-      size="dense"
-      variant="ghost"
-      aria-pressed={open}
-      className={cx(open && 'border-accent bg-accent-tint')}
+    <HeaderAction
+      pressed={open}
       onClick={() => toggle(session.id)}
-      title="Side questions to this session's agent. The agent keeps working and does not see them."
+      label={`Asides (${asides.length})${running ? ` · ${running} running` : ''}`}
+      description="Side questions to this session's agent. The agent keeps working and does not see them."
       icon={<MessageCircleQuestion className="size-4" aria-hidden="true" />}
+      badge={asides.length || null}
       data-testid="asides-toggle"
-    >
-      Asides ({asides.length})
-      {running ? <span className="text-accent-soft">· {running} running</span> : null}
-    </Button>
+    />
   );
 }
 

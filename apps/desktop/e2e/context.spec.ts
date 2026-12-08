@@ -27,7 +27,7 @@ test('WA-13: the context chip says nearly full, and Fresh start continues in a n
   await open(page, 'plan Read; Patch\nusage 100000 200000\nsay Halfway there.', 'Context task');
   await expect(page.getByText('Turn 1 · finished')).toBeVisible();
 
-  const header = page.getByRole('heading', { name: 'Context task' }).locator('..');
+  const header = page.getByTestId('session-header').filter({ has: page.getByRole('heading', { name: 'Context task' }) });
   await expect(header.getByRole('button', { name: /^Context 50%\./ })).toBeVisible();
   // The usage line no longer calls context "tokens"; the agent reported only cost.
   await expect(header).toContainText('$0.01');

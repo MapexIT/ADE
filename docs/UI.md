@@ -289,7 +289,7 @@ Default to three visible regions at most. Everything else opens on demand and re
   then agent and branch in muted ink when asked; size `md` in the session header, Peek header, Review and Observe
   detail headings, `sm` everywhere else. The composer's first line is "TO" (11 px uppercase muted) and the label; the
   "Sending to" step is an attention-tint row with an attention-line border above the box, rising 4 px over 160 ms
-  (still under reduced motion), with Cancel and Send; Enter sends and Escape cancels from the box. Rename (ghost, shapes
+  (still under reduced motion), with Cancel and Send; Enter sends and Escape cancels from the box. Rename (shapes
   icon) in the session header opens a 24rem popover: the preview, Name, a Fill segmented radio group (Solid, Outline,
   Half) and a four-column Shape radio grid whose cells say "In use" for a mark another live session holds. The window
   title is "<name> · ADE" on the Sessions and Review pages. No new shortcut.
@@ -364,6 +364,15 @@ Default to three visible regions at most. Everything else opens on demand and re
   label, and "Show as a table" (`aria-pressed`) for the same numbers as a table. The cards are a polite live region;
   bars grow in `--motion` and stand still under reduced motion. The readout is a rounded chip like the context chip,
   right after it: "Claude Code today: 182k tokens · $1.20" (cost only from an agent that reports it).
+
+- Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
+  Row one: the `md` session label at 14 px, the state badge and any attention badges (May be looping, to check, In your
+  checkout), then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 28 px icon buttons
+  (`HeaderAction.tsx`: Compare, Hand off, Rename, Background work and Asides with their count beside the icon, Open in
+  the agent's UI, Markdown or Plain text, Protocol) and Auto Answers at the same height. Each icon button keeps its full
+  name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
+  facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission
+  profile, work item) as 24 px chips at 11 px that wrap.
 
 ## Keyboard shortcuts
 
