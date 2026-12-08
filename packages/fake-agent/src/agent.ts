@@ -301,6 +301,33 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         case 'cost':
           await send(client, s, { sessionUpdate: 'usage_update', used: 1200, size: 200000, cost: { amount: step.usd, currency: 'USD' } });
           break;
+        case 'form': {
+          // AS-01: Claude Code's AskUserQuestion as claude-agent-acp 0.109 presents it (dist/elicitation.js).
+          if (!takesForms) {
+            await stream(client, s, 'agent_message_chunk', 'No form support, so no question. ');
+            break;
+          }
+          const single = step.questions.length === 1;
+          const properties: Record<string, unknown> = {};
+          step.questions.forEach((q, i) => {
+            properties[`question_${i}`] = { type: 'string', title: `Q${i + 1}`, ...(single ? {} : { description: q.text }), oneOf: q.answers.map((a) => ({ const: a, title: a })) };
+            properties[`question_${i}_custom`] = { type: 'string', title: 'Other', description: 'Type your own answer, or add a note to the option you chose above (optional).' };
+          });
+          const res = (await client.request('elicitation/create' as never, {
+            mode: 'form',
+            sessionId: s.id,
+            message: single ? step.questions[0]!.text : 'Please answer the following questions.',
+            requestedSchema: { type: 'object', properties },
+          } as never)) as { action: string; content?: Record<string, unknown> };
+          if (res.action === 'cancel') return 'cancelled';
+          if (res.action !== 'accept') {
+            await stream(client, s, 'agent_message_chunk', 'You skipped the question. ');
+            break;
+          }
+          const said = step.questions.map((_, i) => String(res.content?.[`question_${i}`] ?? 'nothing')).join(' and ');
+          await stream(client, s, 'agent_message_chunk', `You answered ${said}. `);
+          break;
+        }
         case 'suggest':
           if (takesSuggestions) await send(client, s, { sessionUpdate: 'prompt_suggestions_update', suggestions: [{ prompt: [{ type: 'text', text: step.text }] }] } as unknown as SessionUpdate);
           break;
@@ -422,9 +449,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
 
   // ST-11: whether the client advertised `session.promptSuggestions`; ACP sends suggestions only then.
   let takesSuggestions = false;
+  // AS-01: whether the client advertised form elicitation; claude-agent-acp asks AskUserQuestion only then.
+  let takesForms = false;
   return agent({ name: 'ade-fake-agent' })
     .onRequest('initialize', ({ params }) => {
       takesSuggestions = (params.clientCapabilities as { session?: { promptSuggestions?: unknown } } | undefined)?.session?.promptSuggestions != null;
+      takesForms = (params.clientCapabilities as { elicitation?: { form?: unknown } } | undefined)?.elicitation?.form != null;
       return {
       protocolVersion: Math.min(params.protocolVersion, 1),
       agentCapabilities: {

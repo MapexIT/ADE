@@ -38,6 +38,10 @@
  *                                   start a background shell command: its output file gets the lines over <ms>,
  *                                   then (with an exit code) Claude Code's task notification goes to the transcript
  *   taskstop <id>                   stop a background command with a TaskStop tool call
+ *   form <text> | <a> | <b>         ask one question as claude-agent-acp sends AskUserQuestion (a form elicitation,
+ *                                   `question_0` with `oneOf` options and a `question_0_custom` box), only to a client
+ *                                   that advertised `elicitation.form`; says the answer, or that it was skipped
+ *   forms <q1> | <a> | <b> ; <q2> | <c> | <d>   the same with several questions in one form
  *   suggest <text>                  suggest the next prompt (`prompt_suggestions_update`), as claude-agent-acp does,
  *                                   only to a client that advertised `session.promptSuggestions`
  *   ifmodel <model> <step>          run the step only when the session uses that model (HI-16 bench configurations)
@@ -74,6 +78,7 @@ type StepBody =
   | { op: 'ghost'; path: string; content: string }
   | { op: 'ask'; command: string }
   | { op: 'question'; text: string; answers: string[] }
+  | { op: 'form'; questions: { text: string; answers: string[] }[] }
   | { op: 'plan'; entries: string[] }
   | { op: 'fail'; message: string }
   | { op: 'hang' }
@@ -203,6 +208,16 @@ export function parseScript(text: string): Step[] {
       case 'question': {
         const [q = '', ...answers] = arg.split('|').map((s) => s.trim());
         steps.push({ op: 'question', text: q, answers: answers.length ? answers : ['Yes', 'No'] });
+        break;
+      }
+      case 'form':
+      case 'forms': {
+        const questions = arg
+          .split(';')
+          .map((part) => part.split('|').map((x) => x.trim()))
+          .filter(([q]) => !!q)
+          .map(([q = '', ...answers]) => ({ text: q, answers: answers.length ? answers : ['Yes', 'No'] }));
+        if (questions.length) steps.push({ op: 'form', questions });
         break;
       }
       case 'plan':
