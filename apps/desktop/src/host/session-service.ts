@@ -33,6 +33,7 @@ import type { EventBus } from './bus.ts';
 import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';
 import { readWorkspaceConfig, toArgv } from './workspace-config.ts';
+import { QuestionDesk } from './questions.ts';
 import { sessionName } from './session-names.ts';
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
 
@@ -137,6 +138,29 @@ export class SessionService {
     private readonly policy: PermissionPolicy = profilePolicy,
     private readonly platform: NodeJS.Platform = process.platform,
   ) {}
+
+  /** AP-10 and AP-11: the agent's questions, and Auto Answers. */
+  readonly questions = new QuestionDesk({
+    append: (sessionId, event) => void this.append(sessionId, event, this.live.get(sessionId)?.turn?.id ?? null),
+    events: (sessionId) => this.repos.events.list(sessionId) as readonly { type: string; enabled?: boolean }[],
+    audit: (sessionId, action, detail, actor) => this.audit(this.repos.sessions.require(sessionId), action, detail, actor),
+    waiting: (sessionId, title) => {
+      const live = this.live.get(sessionId);
+      if (live) this.flush(sessionId, live);
+      if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
+      else this.refreshInbox();
+      this.notify(sessionId, 'The agent has a question', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${title}`);
+    },
+    settled: (sessionId) => this.settleWaiting(sessionId),
+  });
+
+  /** Back to work once neither a permission request nor a question waits for the user. */
+  private settleWaiting(sessionId: string) {
+    const live = this.live.get(sessionId);
+    const session = this.repos.sessions.require(sessionId);
+    if ((live?.pending.size ?? 0) === 0 && this.questions.count(sessionId) === 0 && session.state === 'waiting-on-user') this.fire(sessionId, 'user-answered');
+    else this.refreshInbox();
+  }
 
   // ---------------------------------------------------------------- events and state
 
@@ -661,6 +685,10 @@ export class SessionService {
       });
     });
     agent.onPermissionRequest((info, signal) => this.onPermissionRequest(sessionId, live, info, signal));
+    agent.onQuestion?.((info, signal) => {
+      this.flush(sessionId, live);
+      return this.questions.ask(sessionId, info, signal);
+    });
     void agent.exited.then((exit) => {
       if (this.live.get(sessionId) === live && !live.closing) this.onCrash(sessionId, live, exit.error ?? `The agent exited (code ${exit.code}).`);
     });
@@ -765,8 +793,7 @@ export class SessionService {
     this.recordDecision(sessionId, requestId, decision, decidedBy, note);
     const session = this.repos.sessions.require(sessionId);
     this.audit(session, 'permission.decided', { requestId, title: pending.info.title, decision, note }, decidedBy);
-    if (live.pending.size === 0 && session.state === 'waiting-on-user') this.fire(sessionId, 'user-answered');
-    else this.refreshInbox();
+    this.settleWaiting(sessionId);
     pending.resolve(decision);
     return true;
   }
@@ -776,6 +803,7 @@ export class SessionService {
     if (live.turnTimer) clearTimeout(live.turnTimer);
     for (const [requestId] of live.pending) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
     live.pending.clear();
+    this.questions.dropSession(sessionId);
     this.repos.turns.closeDangling(sessionId, 'crashed');
     this.append(sessionId, { type: 'notice', level: 'error', text: `The agent stopped unexpectedly: ${error.slice(0, 1000)}` });
     if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'Session failed', sessionName(this.repos, this.repos.sessions.require(sessionId)));
@@ -1171,6 +1199,7 @@ export class SessionService {
     live.closing = true;
     if (live.turnTimer) clearTimeout(live.turnTimer);
     this.live.delete(sessionId);
+    this.questions.dropSession(sessionId);
     await live.agent.close();
   }
 

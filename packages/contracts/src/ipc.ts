@@ -15,6 +15,7 @@ import {
   WorkItem,
   WorkItemRole,
   CliSession,
+  QuestionAnswers,
   Workspace,
 } from './entities.ts';
 import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, SessionUsage, ToolKind } from './events.ts';
@@ -850,6 +851,10 @@ export const hostApi = defineApi({
   /** TM-04: stops a command the agent is running through ADE. `killed` is false when it had already ended. */
   'sessions.killCommand': method(z.object({ sessionId: Id, terminalId: z.string().min(1).max(200) }), z.object({ killed: z.boolean() })),
   'sessions.interrupt': method(z.object({ sessionId: Id, content: z.array(PromptBlock).min(1) }), Ok),
+  /** AP-10: answers the agent's questions, or skips them (`answers` empty). */
+  'sessions.answerQuestion': method(z.object({ sessionId: Id, requestId: z.string().min(1).max(200), answers: QuestionAnswers, skip: z.boolean().default(false) }), Ok),
+  /** AP-11: Auto Answers for a session: questions are answered with the recommended option and the turn goes on. */
+  'sessions.setAutoAnswers': method(z.object({ sessionId: Id, enabled: z.boolean() }), Ok),
   'sessions.answerPermission': method(
     z.object({ sessionId: Id, requestId: Id, optionId: z.string().nullable(), note: z.string().max(10_000).optional() }),
     Ok,

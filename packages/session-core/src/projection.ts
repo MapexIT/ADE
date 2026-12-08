@@ -1,5 +1,7 @@
 import { TRANSIENT_EVENTS } from '@ade/contracts';
 import type {
+  AgentQuestion,
+  QuestionAnswers,
   AvailableCommand,
   LoopLevel,
   LoopPattern,
@@ -50,6 +52,17 @@ export type TimelineItem =
       decision: PermissionDecision | null;
       decidedBy: string | null;
       note: string | null;
+    }
+  /** AP-10: the agent's questions, and how they were answered once they were. */
+  | {
+      kind: 'question';
+      key: string;
+      requestId: string;
+      message: string;
+      questions: AgentQuestion[];
+      outcome: 'answered' | 'skipped' | 'cancelled' | null;
+      answers: QuestionAnswers;
+      answeredBy: string | null;
     }
   | { kind: 'turn'; key: string; turnId: string; index: number; stopReason: string | null }
   | { kind: 'notice'; key: string; level: 'info' | 'warning' | 'error'; text: string }
@@ -162,6 +175,10 @@ export interface SessionView {
   commands: AvailableCommand[];
   /** ST-11: the next prompts the agent suggests, until a prompt or new work spends them. */
   promptSuggestions: string[];
+  /** AP-10: request ids of questions still waiting for an answer. */
+  pendingQuestions: string[];
+  /** AP-11: Auto Answers is on for this session. */
+  autoAnswers: boolean;
   modeId: string | null;
   modes: SessionMode[];
   turnCount: number;
@@ -188,6 +205,8 @@ export const emptyView = (): SessionView => ({
   plan: [],
   commands: [],
   promptSuggestions: [],
+  pendingQuestions: [],
+  autoAnswers: false,
   modeId: null,
   modes: [],
   turnCount: 0,
@@ -441,6 +460,26 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     }
     case 'commands.available':
       v.commands = event.commands;
+      return v;
+    case 'question.asked':
+      v.pendingQuestions = [...v.pendingQuestions, event.requestId];
+      v.items = [
+        ...v.items,
+        { kind: 'question', key: `question:${event.requestId}`, requestId: event.requestId, message: event.message, questions: event.questions, outcome: null, answers: {}, answeredBy: null },
+      ];
+      return v;
+    case 'question.answered': {
+      v.pendingQuestions = v.pendingQuestions.filter((id) => id !== event.requestId);
+      const updated = replaceWhere(
+        v.items,
+        (i) => i.kind === 'question' && i.requestId === event.requestId,
+        (i) => ({ ...(i as Extract<TimelineItem, { kind: 'question' }>), outcome: event.outcome, answers: event.answers, answeredBy: event.answeredBy }),
+      );
+      if (updated) v.items = updated;
+      return v;
+    }
+    case 'auto_answers.changed':
+      v.autoAnswers = event.enabled;
       return v;
     case 'prompt.suggestions':
       v.promptSuggestions = event.suggestions;

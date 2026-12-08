@@ -42,6 +42,7 @@ import { useSessionIdentity } from '../../lib/session-identity.ts';
 import { AsideButton } from './AsideButton.tsx';
 import { AsideBox, AsidePane, AsidesToggle } from './AsidePane.tsx';
 import { ReplyFormatToggle } from './ReplyText.tsx';
+import { AutoAnswersToggle } from './AutoAnswers.tsx';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
 import { usePanelSession } from '../../lib/panel-session.ts';
@@ -136,6 +137,7 @@ export function SessionHeader({ session }: { session: Session }) {
       <AsidesToggle session={session} />
       <OpenInAgentUi session={session} ended={ended} />
       <ReplyFormatToggle />
+      <AutoAnswersToggle sessionId={session.id} disabled={ended} />
       <Button size="dense" variant="ghost" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />}>
         Protocol
       </Button>

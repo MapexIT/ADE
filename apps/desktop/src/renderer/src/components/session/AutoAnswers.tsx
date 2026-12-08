@@ -1,0 +1,39 @@
+import { CircleCheckBig, Circle } from 'lucide-react';
+import { cx } from '@ade/ui';
+import { host } from '../../lib/bridge.ts';
+import { attempt, useStore } from '../../lib/store.ts';
+
+/**
+ * AP-11: Auto Answers for this session. A real checkbox, drawn as one button: lit violet with a filled check while on,
+ * plain with an empty circle while off, and the state also said in words.
+ */
+export function AutoAnswersToggle({ sessionId, disabled }: { sessionId: string; disabled?: boolean }) {
+  const on = useStore((s) => s.views[sessionId]?.autoAnswers ?? false);
+  const Icon = on ? CircleCheckBig : Circle;
+  return (
+    <label
+      title={on ? 'Auto Answers is on: the agent’s questions are answered with the recommended option and it keeps working.' : 'Auto Answers is off: the agent’s questions wait for you.'}
+      className={cx(
+        'relative inline-flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[var(--radius)] border px-3 text-[13px] transition-[background-color,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none',
+        'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent',
+        on
+          ? 'border-accent bg-accent-strong font-semibold text-accent-ink shadow-[0_0_0_1px_var(--accent),0_6px_18px_-6px_var(--accent-glow)]'
+          : 'border-line bg-transparent text-ink-muted hover:border-line-strong hover:text-ink',
+        disabled && 'cursor-not-allowed opacity-45',
+      )}
+      data-testid="auto-answers"
+      data-state={on ? 'on' : 'off'}
+    >
+      <input
+        type="checkbox"
+        className="sr-only"
+        checked={on}
+        disabled={disabled}
+        onChange={(e) => void attempt(() => host.call('sessions.setAutoAnswers', { sessionId, enabled: e.target.checked }))}
+      />
+      <Icon className="size-4" aria-hidden="true" />
+      Auto Answers
+      <span className={cx('rounded-[var(--radius-small)] px-1.5 text-[11px] font-semibold uppercase tracking-wide', on ? 'bg-black/20' : 'border border-line')}>{on ? 'On' : 'Off'}</span>
+    </label>
+  );
+}

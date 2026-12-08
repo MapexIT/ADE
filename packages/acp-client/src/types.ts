@@ -1,6 +1,8 @@
 import type {
   AgentCapabilities,
   AgentId,
+  AgentQuestion,
+  QuestionAnswers,
   DistributiveOmit,
   LimitWindow,
   NewSessionEvent,
@@ -101,6 +103,19 @@ export interface PermissionRequestInfo {
 
 export type PermissionHandler = (request: PermissionRequestInfo, signal: AbortSignal) => Promise<PermissionDecision>;
 
+/** AP-10: questions the agent asked in a form (ACP `elicitation/create`, form mode). */
+export interface QuestionRequestInfo {
+  requestId: string;
+  toolCallId: string | null;
+  message: string;
+  questions: AgentQuestion[];
+}
+
+/** AP-10: answered (with answers by question id), skipped (none given), or cancelled (the turn was cancelled). */
+export type QuestionReply = { outcome: 'answered'; answers: QuestionAnswers } | { outcome: 'skipped' } | { outcome: 'cancelled' };
+
+export type QuestionHandler = (request: QuestionRequestInfo, signal: AbortSignal) => Promise<QuestionReply>;
+
 export type StopReason = 'end_turn' | 'max_tokens' | 'max_turn_requests' | 'refusal' | 'cancelled';
 
 /** One running agent conversation. Implementations adapt a concrete protocol (ACP) to this seam. */
@@ -126,6 +141,8 @@ export interface AgentSession {
   setModel(modelId: string): Promise<void>;
   onEvent(listener: (event: AgentEvent) => void): () => void;
   onPermissionRequest(handler: PermissionHandler): void;
+  /** AP-10: questions the agent asks in a form. Without a handler they are declined, as before ADE showed them. */
+  onQuestion?(handler: QuestionHandler): void;
   /** TM-04: stops a command the agent started through `terminal/create` (its whole process tree). */
   killCommand(terminalId: string): Promise<boolean>;
   /** CN-11: pids of the commands it runs through ADE now. Optional for runtimes without commands. */
