@@ -185,6 +185,27 @@ export const PermissionDecision = z.union([
 ]);
 export type PermissionDecision = z.infer<typeof PermissionDecision>;
 
+/** AS-01: one option of an agent's question; `value` is what goes back to the agent. */
+export const QuestionOption = z.object({ value: z.string(), label: z.string(), description: z.string().nullable() });
+export type QuestionOption = z.infer<typeof QuestionOption>;
+
+/**
+ * AS-01: one question of a form the agent sent (ACP form elicitation, as Claude Code's AskUserQuestion sends it).
+ * `id` is the form field it answers.
+ */
+export const AgentQuestion = z.object({
+  id: z.string(),
+  header: z.string().nullable(),
+  text: z.string(),
+  multiSelect: z.boolean(),
+  options: z.array(QuestionOption).min(1),
+});
+export type AgentQuestion = z.infer<typeof AgentQuestion>;
+
+/** AS-01: answers by question id: one value, or several for a multi-select question. */
+export const QuestionAnswers = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
+export type QuestionAnswers = z.infer<typeof QuestionAnswers>;
+
 export const PermissionRequest = z.object({
   id: z.string(),
   sessionId: z.string(),

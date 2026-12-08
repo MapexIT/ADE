@@ -22,9 +22,9 @@ import {
 import type { AgentCapabilities as UnstableAgentCapabilities, ClientCapabilities as UnstableClientCapabilities, ForkSessionRequest, ForkSessionResponse } from '@agentclientprotocol/sdk/unstable';
 import { redactSecrets } from './env.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
-import { mapSessionUpdate, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
+import { formQuestions, mapSessionUpdate, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
-import type { AgentEvent, AgentSession, McpServerSpec, PermissionHandler, StartOptions, StopReason } from './types.ts';
+import type { AgentEvent, AgentSession, McpServerSpec, PermissionHandler, QuestionHandler, StartOptions, StopReason } from './types.ts';
 
 export const ADE_CLIENT_INFO = { name: 'ade', title: 'ADE', version: '0.1.0' };
 
@@ -90,6 +90,7 @@ export class AcpAgentSession implements AgentSession {
   /** SR-10: events replayed before anyone listened, kept only with `replayHistory`. */
   private backlog: AgentEvent[] | null = null;
   private permissionHandler: PermissionHandler | null = null;
+  private questionHandler: QuestionHandler | null = null;
   private readonly pendingPermissions = new Map<string, AbortController>();
   private readonly terminals = new Map<string, LocalTerminal>();
   private connection!: ClientConnection;
@@ -227,6 +228,28 @@ export class AcpAgentSession implements AgentSession {
           this.pendingPermissions.delete(requestId);
         }
       })
+      // AS-01: a form of questions (Claude Code's AskUserQuestion). ADE shows choice questions; a form it cannot show
+      // (no choices, a URL, or not tied to this session) is declined, as an agent without a form-capable client sees.
+      .onRequest('elicitation/create', async ({ params, signal }) => {
+        const p = params as { mode?: unknown; message?: unknown; requestedSchema?: unknown; toolCallId?: unknown; sessionId?: unknown };
+        const questions = p.mode === 'form' && p.sessionId === this.agentSessionId ? formQuestions(typeof p.message === 'string' ? p.message : '', p.requestedSchema) : null;
+        const handler = this.questionHandler;
+        if (!questions || !handler) return { action: 'decline' };
+        const requestId = randomUUID();
+        const controller = new AbortController();
+        signal.addEventListener('abort', () => controller.abort());
+        this.pendingPermissions.set(requestId, controller);
+        try {
+          const reply = await handler(
+            { requestId, toolCallId: typeof p.toolCallId === 'string' ? p.toolCallId : null, message: typeof p.message === 'string' ? p.message : '', questions },
+            controller.signal,
+          );
+          if (reply.outcome === 'answered') return { action: 'accept', content: reply.answers };
+          return { action: reply.outcome === 'skipped' ? 'decline' : 'cancel' };
+        } finally {
+          this.pendingPermissions.delete(requestId);
+        }
+      })
       .onRequest('fs/read_text_file', async ({ params }) => {
         const text = await readFile(this.inside(params.path), 'utf8');
         if (params.line == null && params.limit == null) return { content: text };
@@ -324,6 +347,8 @@ export class AcpAgentSession implements AgentSession {
     const clientCapabilities: UnstableClientCapabilities = {
       fs: { readTextFile: true, writeTextFile: true },
       terminal: true,
+      // AS-01: form elicitations, so Claude Code may ask its questions (without this it disallows AskUserQuestion).
+      elicitation: { form: {} },
       ...(this.opts.promptSuggestions === false ? {} : { session: { promptSuggestions: {} } }),
     };
     const init: InitializeResponse = await agent.request('initialize', {
@@ -401,6 +426,10 @@ export class AcpAgentSession implements AgentSession {
 
   onPermissionRequest(handler: PermissionHandler): void {
     this.permissionHandler = handler;
+  }
+
+  onQuestion(handler: QuestionHandler): void {
+    this.questionHandler = handler;
   }
 
   /** CN-11: the commands this agent runs through ADE right now (`terminal/create`), by pid. */

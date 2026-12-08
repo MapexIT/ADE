@@ -1,4 +1,4 @@
-import type { BackgroundStart, LimitWindow, PromptBlock, SubagentLaunch, ToolContent, ToolKind, TurnTokens } from '@ade/contracts';
+import type { AgentQuestion, BackgroundStart, LimitWindow, PromptBlock, SubagentLaunch, ToolContent, ToolKind, TurnTokens } from '@ade/contracts';
 import type { ContentBlock, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk/unstable';
 import type { AgentEvent } from './types.ts';
 
@@ -340,4 +340,42 @@ export function readLimitWindow(meta: unknown): LimitWindow | null {
     };
   }
   return null;
+}
+
+/**
+ * AS-01: the choice questions in an ACP form elicitation's `requestedSchema`, as Claude Code's AskUserQuestion sends
+ * them (claude-agent-acp 0.109, `dist/elicitation.js`): one property per question, a string with `oneOf` options for a
+ * single choice or an array whose `items.anyOf` lists them for several; the question text is the property's
+ * `description`, or the form's `message` when it asks one question; the `title` is a short header. Properties without
+ * options (the per-question "Other" boxes, or any other field) are not questions. Returns null when the form has no
+ * choice question, so the caller can decline a form ADE cannot show.
+ */
+export function formQuestions(message: string, requestedSchema: unknown): AgentQuestion[] | null {
+  const props = (requestedSchema as { properties?: unknown } | null)?.properties;
+  if (!props || typeof props !== 'object') return null;
+  const entries = Object.entries(props as Record<string, unknown>);
+  const out: AgentQuestion[] = [];
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const readOptions = (list: unknown) =>
+    Array.isArray(list)
+      ? list.flatMap((o) => {
+          const value = typeof (o as { const?: unknown })?.const === 'string' ? (o as { const: string }).const : null;
+          if (value === null) return [];
+          return [{ value, label: str((o as { title?: unknown }).title) ?? value, description: str((o as { description?: unknown }).description) }];
+        })
+      : [];
+  for (const [id, raw] of entries) {
+    const p = raw as { type?: unknown; title?: unknown; description?: unknown; oneOf?: unknown; enum?: unknown; items?: { anyOf?: unknown; enum?: unknown } };
+    const multiSelect = p?.type === 'array';
+    let options = multiSelect ? readOptions(p.items?.anyOf) : readOptions(p?.oneOf);
+    const plain = multiSelect ? p.items?.enum : p?.enum;
+    if (!options.length && Array.isArray(plain)) options = plain.filter((v): v is string => typeof v === 'string').map((v) => ({ value: v, label: v, description: null }));
+    if (!options.length) continue;
+    out.push({ id, header: str(p.title), text: str(p.description) ?? '', multiSelect, options });
+  }
+  if (!out.length) return null;
+  // One question: the form's message is its text.
+  if (out.length === 1 && !out[0]!.text) out[0]!.text = message;
+  for (const q of out) if (!q.text) q.text = q.header ?? message;
+  return out;
 }

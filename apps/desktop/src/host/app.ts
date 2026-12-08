@@ -879,6 +879,15 @@ export function createHost(config: HostConfig) {
       await sessions.interrupt(sessionId, content);
       return { ok: true };
     },
+    'sessions.answerQuestion': ({ sessionId, requestId, answers, skip }) => {
+      sessions.questions.answer(sessionId, requestId, answers, skip);
+      return { ok: true };
+    },
+    'sessions.setAutoAnswers': ({ sessionId, enabled }) => {
+      repos.sessions.require(sessionId);
+      sessions.questions.setAutoAnswers(sessionId, enabled);
+      return { ok: true };
+    },
     'sessions.answerPermission': ({ sessionId, requestId, optionId, note }) => {
       sessions.answerPermission(sessionId, requestId, optionId, note);
       return { ok: true };
