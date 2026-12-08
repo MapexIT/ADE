@@ -1,4 +1,5 @@
 import { Ban, Bot, Check, CheckCheck, MessageSquareX, Pencil, Save, SquareTerminal, Trash2, X } from 'lucide-react';
+import { QuestionCard } from './QuestionCard.tsx';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, ToolContent } from '@ade/contracts';
 import { backgroundStatusText, type TimelineItem } from '@ade/session-core';
@@ -249,6 +250,8 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       );
     case 'permission':
       return <ApprovalCard item={item} sessionId={sessionId} />;
+    case 'question':
+      return <QuestionCard item={item} sessionId={sessionId} />;
     case 'turn':
       return (
         <div className="flex items-center gap-3 text-[12px] text-ink-muted" role="separator">

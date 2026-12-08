@@ -1,5 +1,8 @@
 import type { AgentQuestion, QuestionAnswers, QuestionOption } from '@ade/contracts';
 
+/** Who answered when Auto Answers did, in events and the audit log. */
+export const AUTO_ANSWERS_BY = 'auto-answers';
+
 /**
  * AS-02: Claude Code's convention for a recommended option: it puts it first and ends its label with "(Recommended)".
  * An option is recommended when its label says so; otherwise the first option is.

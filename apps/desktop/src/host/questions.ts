@@ -1,9 +1,6 @@
 import type { QuestionReply, QuestionRequestInfo } from '@ade/acp-client';
 import { RpcError, type AgentQuestion, type DistributiveOmit, type NewSessionEvent, type QuestionAnswers } from '@ade/contracts';
-import { autoAnswersOn, recommendedAnswers } from '@ade/session-core';
-
-/** Who answered when Auto Answers did (AS-02), in events and the audit log. */
-export const AUTO_ANSWERS = 'auto-answers';
+import { AUTO_ANSWERS_BY as AUTO_ANSWERS, autoAnswersOn, recommendedAnswers } from '@ade/session-core';
 
 /** What the question desk needs from the session service. */
 export interface QuestionDeskDeps {
