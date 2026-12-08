@@ -14,7 +14,7 @@ export function AutoAnswersToggle({ sessionId, disabled }: { sessionId: string; 
     <label
       title={on ? 'Auto Answers is on: the agent’s questions are answered with the recommended option and it keeps working.' : 'Auto Answers is off: the agent’s questions wait for you.'}
       className={cx(
-        'relative inline-flex min-h-9 cursor-pointer select-none items-center gap-2 rounded-[var(--radius)] border px-3 text-[13px] transition-[background-color,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none',
+        'relative inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-[var(--radius-small)] border px-2 text-[12px] transition-[background-color,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none',
         'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent',
         on
           ? 'border-accent bg-accent-strong font-semibold text-accent-ink shadow-[0_0_0_1px_var(--accent),0_6px_18px_-6px_var(--accent-glow)]'
@@ -31,9 +31,9 @@ export function AutoAnswersToggle({ sessionId, disabled }: { sessionId: string; 
         disabled={disabled}
         onChange={(e) => void attempt(() => host.call('sessions.setAutoAnswers', { sessionId, enabled: e.target.checked }))}
       />
-      <Icon className="size-4" aria-hidden="true" />
+      <Icon className="size-3.5" aria-hidden="true" />
       Auto Answers
-      <span className={cx('rounded-[var(--radius-small)] px-1.5 text-[11px] font-semibold uppercase tracking-wide', on ? 'bg-black/20' : 'border border-line')}>{on ? 'On' : 'Off'}</span>
+      <span className={cx('rounded-[var(--radius-small)] px-1 text-[10px] leading-4 font-semibold uppercase tracking-wide', on ? 'bg-black/20' : 'border border-line')}>{on ? 'On' : 'Off'}</span>
     </label>
   );
 }

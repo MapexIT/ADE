@@ -26,7 +26,7 @@ test('RV-16: unproven claims are flagged, proven or marked as checked, and named
   await expect(first).toContainText('ADE saw no test command in this turn.');
   await expect(first).toContainText('1 file changed, no commands. 2 things to check.');
   await expect(first.getByText('Not seen', { exact: true })).toHaveCount(2);
-  const header = page.getByRole('heading', { name: 'Receipt task' }).locator('..');
+  const header = page.getByTestId('session-header').filter({ has: page.getByRole('heading', { name: 'Receipt task' }) });
   await expect(header.getByText('2 to check')).toBeVisible();
   if (process.env.ADE_SHOTS) {
     // A taller window, so the whole card fits below the session header.
@@ -75,7 +75,7 @@ test('RV-16: unproven claims are flagged, proven or marked as checked, and named
   await expect(after).toHaveCount(2);
   await expect(after.filter({ hasText: 'Says the build succeeds.' })).toContainText('Marked as checked by you.');
   await expect(after.filter({ hasText: 'Supported' })).toContainText('Run npm test (completed) passed after the last change.');
-  await expect(page.getByRole('heading', { name: 'Receipt task' }).locator('..').getByText(/to check$/)).toHaveCount(0);
+  await expect(page.getByTestId('session-header').filter({ has: page.getByRole('heading', { name: 'Receipt task' }) }).getByText(/to check$/)).toHaveCount(0);
   await app.close();
 });
 

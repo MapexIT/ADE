@@ -43,6 +43,7 @@ import { AsideButton } from './AsideButton.tsx';
 import { AsideBox, AsidePane, AsidesToggle } from './AsidePane.tsx';
 import { ReplyFormatToggle } from './ReplyText.tsx';
 import { AutoAnswersToggle } from './AutoAnswers.tsx';
+import { HeaderAction } from './HeaderAction.tsx';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
 import { usePanelSession } from '../../lib/panel-session.ts';
@@ -71,76 +72,84 @@ export function SessionHeader({ session }: { session: Session }) {
   const usageText = usageLine(view?.usage ?? null);
   return (
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
-    <div className="flex flex-wrap items-center gap-2 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-4 py-3">
-      {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
-      <h1 className="m-0 flex min-w-0 text-[16px] font-semibold" data-testid="session-header-name">
-        <SessionLabel session={session} size="md" />
-      </h1>
-      <Badge tone={stateTone(session.state)} className="font-semibold">
-        {STATE_LABELS[session.state]}
-      </Badge>
-      {loop ? (
-        <Badge tone="attention" title={loopTitle(loop)}>
-          <Repeat2 className="size-3.5" aria-hidden="true" />
-          May be looping
+    // Two tight rows: who and what state with the actions (icons with tooltips), then the facts as small chips.
+    <div data-testid="session-header" className="flex flex-col gap-1 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-3 py-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
+        <h1 className="m-0 flex min-w-0 text-[14px] font-semibold" data-testid="session-header-name">
+          <SessionLabel session={session} size="md" />
+        </h1>
+        <Badge tone={stateTone(session.state)} className="font-semibold">
+          {STATE_LABELS[session.state]}
         </Badge>
-      ) : null}
-      {receiptOpen.length ? (
-        <Badge tone="attention" title={receiptOpen.map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`).join('\n')}>
-          <ReceiptText className="size-3.5" aria-hidden="true" />
-          {receiptOpen.length} to check
+        {loop ? (
+          <Badge tone="attention" title={loopTitle(loop)}>
+            <Repeat2 className="size-3.5" aria-hidden="true" />
+            May be looping
+          </Badge>
+        ) : null}
+        {receiptOpen.length ? (
+          <Badge tone="attention" title={receiptOpen.map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`).join('\n')}>
+            <ReceiptText className="size-3.5" aria-hidden="true" />
+            {receiptOpen.length} to check
+          </Badge>
+        ) : null}
+        {session.inPlace ? (
+          <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
+            In your checkout
+          </Badge>
+        ) : null}
+        <span className="ml-auto min-w-0 truncate text-[12px] text-ink-muted" data-testid="session-header-meta">
+          Turn {Math.max(1, view?.turnCount ?? 0)} · {elapsed(session.createdAt, session.endedAt)} · {usageText}
+        </span>
+        <div className="flex shrink-0 items-center gap-0.5" aria-label="Session actions" role="group">
+          {session.compareGroup ? (
+            <HeaderAction label="Compare" description="Compare this session with the others started from the same prompt" onClick={() => set({ compareGroup: session.compareGroup })} icon={<Columns2 className="size-4" aria-hidden="true" />} />
+          ) : null}
+          <HeaderAction
+            label="Hand off"
+            description={isLive(session.state) ? 'Wait for the turn to finish' : 'Continue this work with another agent'}
+            disabled={ended || isLive(session.state)}
+            onClick={() => set({ handOffSessionId: session.id })}
+            icon={<ArrowRightLeft className="size-4" aria-hidden="true" />}
+          />
+          <IdentityPicker session={session} />
+          <SubagentsToggle session={session} />
+          <AsidesToggle session={session} />
+          <OpenInAgentUi session={session} ended={ended} />
+          <ReplyFormatToggle />
+          <HeaderAction label="Protocol" description="Every ACP message between ADE and the agent" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />} />
+        </div>
+        <AutoAnswersToggle sessionId={session.id} disabled={ended} />
+      </div>
+      {/* The facts: small chips that wrap. Chip buttons are brought down to the badges' height. */}
+      <div className="flex flex-wrap items-center gap-1 [&>*]:px-1.5 [&>*]:text-[11px] [&_button]:min-h-6 [&_button]:py-0">
+        <Badge>
+          {agentLabel(session.agentId)}
+          {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
         </Badge>
-      ) : null}
-      <Badge>
-        {agentLabel(session.agentId)}
-        {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
-      </Badge>
-      {session.branch ? <Badge className="font-mono text-[12px]">{session.branch}</Badge> : null}
-      <Badge
-        tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'attention'}
-        title={
-          session.containment === 'none'
-            ? 'Derived from the agent and this platform, never assumed'
-            : `${session.containment === 'wsl' ? 'Inside WSL2 and bubblewrap' : 'Inside bubblewrap'}: writes are limited to the worktree, its Git data and the agent's own folders. Reads and the network are not limited.`
-        }
-      >
-        {SANDBOX_LABELS[session.sandboxState]}
-        {session.containment === 'wsl' ? ' in WSL' : ''}
-      </Badge>
-      <FenceChip session={session} />
-      <ContextChip session={session} />
-      <UsageReadout agentId={session.agentId} />
-      <StaleChip session={session} />
-      <DriftChip session={session} />
-      <QuotaChip session={session} />
-      <AcceptanceChip session={session} />
-      {session.inPlace ? (
-        <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
-          In your checkout
+        {session.branch ? <Badge className="font-mono text-[12px]">{session.branch}</Badge> : null}
+        <Badge
+          tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'attention'}
+          title={
+            session.containment === 'none'
+              ? 'Derived from the agent and this platform, never assumed'
+              : `${session.containment === 'wsl' ? 'Inside WSL2 and bubblewrap' : 'Inside bubblewrap'}: writes are limited to the worktree, its Git data and the agent's own folders. Reads and the network are not limited.`
+          }
+        >
+          {SANDBOX_LABELS[session.sandboxState]}
+          {session.containment === 'wsl' ? ' in WSL' : ''}
         </Badge>
-      ) : null}
-      <Badge>{PROFILE_LABELS[session.permissionProfile]}</Badge>
-      {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
-      <span className="ml-auto text-ink-muted">
-        Turn {Math.max(1, view?.turnCount ?? 0)} · {elapsed(session.createdAt, session.endedAt)} · {usageText}
-      </span>
-      {session.compareGroup ? (
-        <Button size="dense" variant="ghost" onClick={() => set({ compareGroup: session.compareGroup })} icon={<Columns2 className="size-4" aria-hidden="true" />}>
-          Compare
-        </Button>
-      ) : null}
-      <Button size="dense" variant="ghost" disabled={ended || isLive(session.state)} title={isLive(session.state) ? 'Wait for the turn to finish' : undefined} onClick={() => set({ handOffSessionId: session.id })} icon={<ArrowRightLeft className="size-4" aria-hidden="true" />}>
-        Hand off
-      </Button>
-      <IdentityPicker session={session} />
-      <SubagentsToggle session={session} />
-      <AsidesToggle session={session} />
-      <OpenInAgentUi session={session} ended={ended} />
-      <ReplyFormatToggle />
-      <AutoAnswersToggle sessionId={session.id} disabled={ended} />
-      <Button size="dense" variant="ghost" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />}>
-        Protocol
-      </Button>
+        <FenceChip session={session} />
+        <ContextChip session={session} />
+        <UsageReadout agentId={session.agentId} />
+        <StaleChip session={session} />
+        <DriftChip session={session} />
+        <QuotaChip session={session} />
+        <AcceptanceChip session={session} />
+        <Badge>{PROFILE_LABELS[session.permissionProfile]}</Badge>
+        {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
+      </div>
     </div>
   );
 }
@@ -166,11 +175,11 @@ function OpenInAgentUi({ session, ended }: { session: Session; ended: boolean })
   if (!ui || !agent?.path || ended || !session.worktreePath) return null;
   const wsl = session.containment === 'wsl';
   return (
-    <Button icon={<ExternalLink className="size-4" aria-hidden="true" />}
-      size="dense"
-      variant="ghost"
+    <HeaderAction
+      icon={<ExternalLink className="size-4" aria-hidden="true" />}
+      label={`Open in ${agent.label}`}
+      description={wsl ? 'This session runs inside WSL; open the agent from a WSL shell.' : isLive(session.state) ? 'Wait for the turn to finish' : "Continue this conversation in the agent's own terminal UI"}
       disabled={wsl || isLive(session.state)}
-      title={wsl ? 'This session runs inside WSL; open the agent from a WSL shell.' : isLive(session.state) ? 'Wait for the turn to finish' : undefined}
       onClick={() =>
         ask({
           title: `Open in ${agent.label}'s own UI?`,
@@ -185,9 +194,7 @@ function OpenInAgentUi({ session, ended }: { session: Session; ended: boolean })
             }),
         })
       }
-    >
-      Open in {agent.label}
-    </Button>
+    />
   );
 }
 

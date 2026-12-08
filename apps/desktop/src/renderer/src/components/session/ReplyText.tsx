@@ -1,5 +1,5 @@
 import { Pilcrow } from 'lucide-react';
-import { Button } from '@ade/ui';
+import { HeaderAction } from './HeaderAction.tsx';
 import { useReplyFormat } from '../../lib/reply-format.ts';
 import { Markdown } from '../Markdown.tsx';
 
@@ -16,16 +16,13 @@ export function ReplyFormatToggle() {
   const setFormat = useReplyFormat((s) => s.setFormat);
   const markdown = format === 'markdown';
   return (
-    <Button
-      size="dense"
-      variant="ghost"
-      aria-pressed={markdown}
+    <HeaderAction
+      pressed={markdown}
       data-testid="reply-format"
-      title={markdown ? 'Replies show formatted. Select to show the plain text the agent sent.' : 'Replies show as plain text. Select to format them as Markdown.'}
+      label={markdown ? 'Markdown' : 'Plain text'}
+      description={markdown ? 'Replies show formatted. Select to show the plain text the agent sent.' : 'Replies show as plain text. Select to format them as Markdown.'}
       onClick={() => setFormat(markdown ? 'plain' : 'markdown')}
       icon={<Pilcrow className="size-4" aria-hidden="true" />}
-    >
-      {markdown ? 'Markdown' : 'Plain text'}
-    </Button>
+    />
   );
 }

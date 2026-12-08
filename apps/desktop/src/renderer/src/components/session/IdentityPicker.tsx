@@ -9,7 +9,7 @@ import { attempt, useStore } from '../../lib/store.ts';
 import { useSessionIdentities, useSessionIdentity } from '../../lib/session-identity.ts';
 import { inputClass } from '../Modal.tsx';
 import { MarkGlyph, SessionMark } from '../SessionMark.tsx';
-import { Tooltip } from '../Tooltip.tsx';
+import { HeaderAction } from './HeaderAction.tsx';
 
 /**
  * PL-11: Rename and Change mark, from the session header. A small popover with the name and a grid of the 24
@@ -19,13 +19,9 @@ export function IdentityPicker({ session }: { session: Session }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tooltip label="Rename or change mark" description="The name and mark this session shows everywhere">
-        <Popover.Trigger asChild>
-          <Button size="dense" variant="ghost" icon={<Shapes className="size-4" aria-hidden="true" />}>
-            Rename
-          </Button>
-        </Popover.Trigger>
-      </Tooltip>
+      <Popover.Trigger asChild>
+        <HeaderAction label="Rename" description="Rename or change the mark this session shows everywhere" icon={<Shapes className="size-4" aria-hidden="true" />} />
+      </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           align="start"

@@ -24,7 +24,7 @@ test('WA-10: a looping agent is flagged in the timeline, the inbox and Observe, 
   const card = page.getByRole('region', { name: 'Loop warning' });
   await expect(card).toContainText('Repeated the same step 4 times: Read README.md');
   await expect(card).toContainText('The agent reported no new edit in between.');
-  const header = page.getByRole('heading', { name: 'Looping task' }).locator('..');
+  const header = page.getByTestId('session-header').filter({ has: page.getByRole('heading', { name: 'Looping task' }) });
   await expect(header.getByText('May be looping')).toBeVisible();
 
   await expect(page.getByRole('button', { name: 'Needs you: 1' })).toBeVisible();
@@ -66,7 +66,7 @@ test('WA-10: "Not a loop" dismisses the warning for the rest of the turn', async
   const card = page.getByRole('region', { name: 'Loop warning' });
   await card.getByRole('button', { name: 'Not a loop' }).click();
   await expect(card).toContainText('Dismissed. ADE will not warn again in this turn.');
-  const header = page.getByRole('heading', { name: 'Looping task' }).locator('..');
+  const header = page.getByTestId('session-header').filter({ has: page.getByRole('heading', { name: 'Looping task' }) });
   await expect(header.getByText('May be looping')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Needs you: 0' })).toBeVisible();
 

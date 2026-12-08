@@ -55,7 +55,7 @@ test('SR-11: a usage limit card, an armed resume, and Continue with another agen
     .getByLabel('Resume at (your local time)')
     .fill(`${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`);
   await card.getByRole('button', { name: 'Arm' }).click();
-  const header = page.getByRole('heading', { name: 'Limit task' }).locator('..');
+  const header = page.getByTestId('session-header').filter({ has: page.getByRole('heading', { name: 'Limit task' }) });
   await expect(header.getByRole('status')).toContainText(/Resumes at \d\d:\d\d/);
   await expect(header.getByRole('button', { name: 'Cancel the armed resume' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Sessions' })).toContainText(/Waiting for a usage limit · resumes at \d\d:\d\d/);
