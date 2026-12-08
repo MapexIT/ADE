@@ -19,6 +19,7 @@ import {
   type WorktreesView,
 } from '@ade/contracts';
 import { discardWorktree, git, removeWorktree, slugify } from '@ade/git';
+import { purgeLater, trashDir } from './trash.ts';
 import {
   attribute,
   bytesText,
@@ -634,8 +635,8 @@ export class WorktreesService {
     } else {
       const s = t.session;
       patchPath = s.baseCommit
-        ? await discardWorktree({ repo: ws.rootPath, worktree: t.path, branch: s.branch, baseCommit: s.baseCommit, sessionId, patchPath: join(this.deps.paths.patches, `${sessionId}.patch`) })
-        : (await removeWorktree(ws.rootPath, t.path, s.branch), null);
+        ? await discardWorktree({ repo: ws.rootPath, worktree: t.path, branch: s.branch, baseCommit: s.baseCommit, sessionId, patchPath: join(this.deps.paths.patches, `${sessionId}.patch`), trashDir: trashDir(this.deps.paths.worktrees), onTrashed: purgeLater })
+        : (await removeWorktree(ws.rootPath, t.path, s.branch, trashDir(this.deps.paths.worktrees)).then((moved) => moved && purgeLater(moved)), null);
       this.deps.repos.audit.append({ workspaceId, sessionId, actor: 'user', action: 'worktree.remove', detail: { path: t.path, verdict: verdict.kind, patchPath } });
       this.deps.record(sessionId, { type: 'notice', level: 'info', text: `You removed this session's worktree. ${lossSentence(verdict)} The history stays.` });
     }

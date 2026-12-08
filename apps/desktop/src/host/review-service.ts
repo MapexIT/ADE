@@ -1,5 +1,6 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { purgeLater, trashDir } from './trash.ts';
 import { BENCH_NO_LAND, redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import {
@@ -285,6 +286,8 @@ export class ReviewService {
         baseCommit: s.baseCommit,
         sessionId,
         patchPath: join(this.paths.patches, `${sessionId}.patch`),
+        trashDir: trashDir(this.paths.worktrees),
+        onTrashed: purgeLater,
       });
     }
     this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'user', action: 'session.discarded', detail: { patchPath } });

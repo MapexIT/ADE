@@ -1255,20 +1255,24 @@ export class SessionService {
 
   /**
    * PL-13: brings a session to a state it can be discarded from. Queued messages are dropped (so ending the turn sends
-   * nothing more), a running turn is cancelled and given 5 seconds to end, and an agent still busy after that is
-   * stopped and the session marked interrupted. Returns true when it was still queued and is now discarded.
+   * nothing more); otherwise the agent is stopped at once (no polite cancel-and-wait, since the session is being
+   * discarded) and the session marked interrupted. Returns true when it was still queued and is now discarded.
    */
-  async stopForClose(sessionId: string, graceMs = 5000): Promise<boolean> {
+  async stopForClose(sessionId: string): Promise<boolean> {
     for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
     if (this.cancelQueued(sessionId)) return true;
-    const busy = () => this.hasActiveTurn(sessionId) || this.booting.has(sessionId) || this.sending.has(sessionId);
-    if (this.hasActiveTurn(sessionId)) await this.cancel(sessionId).catch(() => undefined);
-    const until = Date.now() + graceMs;
-    while (busy() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
-    if (isLive(this.repos.sessions.require(sessionId).state)) {
-      await this.stopAgent(sessionId);
-      this.fire(sessionId, 'crashed', 'Stopped to close the session');
+    // The session is being discarded, so the turn is not cancelled politely and waited for: the agent is stopped at
+    // once (its process tree killed). A session still starting gets a moment to finish booting first.
+    const until = Date.now() + 2000;
+    while (this.booting.has(sessionId) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+    const live = this.live.get(sessionId);
+    if (live) {
+      for (const [requestId] of live.pending) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
+      live.pending.clear();
     }
+    await this.stopAgent(sessionId);
+    if (this.repos.turns.list(sessionId).some((t) => !t.endedAt)) this.repos.turns.closeDangling(sessionId, 'cancelled');
+    if (isLive(this.repos.sessions.require(sessionId).state)) this.fire(sessionId, 'crashed', 'Stopped to close the session');
     return false;
   }
 

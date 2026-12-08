@@ -1,6 +1,6 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { FileChange } from '@ade/contracts';
 import { CHECKPOINT_IDENTITY, git, GitError } from './runner.ts';
 
@@ -64,7 +64,8 @@ export async function gitCommonDir(cwd: string): Promise<string> {
 /** Deletes every ref under `prefix` (for example `refs/ade/checkpoints/<session>/`). */
 export async function deleteRefs(repo: string, prefix: string): Promise<void> {
   const refs = (await git(['for-each-ref', '--format=%(refname)', prefix], { cwd: repo })).split('\n').filter(Boolean);
-  for (const r of refs) await git(['update-ref', '-d', r], { cwd: repo });
+  // PL-13: one process for every ref, not one each.
+  if (refs.length) await git(['update-ref', '--stdin'], { cwd: repo, input: refs.map((r) => `delete ${r}\n`).join('') });
 }
 
 /** Puts `files` back to how they were in `commit`, deleting the ones it lacks. Never touches the index. */
@@ -121,7 +122,23 @@ export async function restorePaths(cwd: string, commit: string, paths: string[])
   return { restored, failed };
 }
 
-export async function removeWorktree(repo: string, path: string, branch: string | null): Promise<void> {
+export async function removeWorktree(repo: string, path: string, branch: string | null, trashDir?: string): Promise<string | null> {
+  // PL-13: with a trash folder (on the same drive), the worktree is moved there at once and Git forgets it; the
+  // caller deletes the moved folder later, so closing never waits for thousands of files (node_modules) to go.
+  if (trashDir) {
+    const moved = join(trashDir, `${basename(path)}-${Date.now().toString(36)}`);
+    const ok = await mkdir(trashDir, { recursive: true })
+      .then(() => rename(path, moved))
+      .then(
+        () => true,
+        () => false,
+      );
+    if (ok) {
+      await git(['worktree', 'prune'], { cwd: repo });
+      if (branch) await git(['branch', '-D', branch], { cwd: repo }).catch(() => undefined);
+      return moved;
+    }
+  }
   try {
     await git(['worktree', 'remove', '--force', path], { cwd: repo });
   } catch (err) {
@@ -131,6 +148,7 @@ export async function removeWorktree(repo: string, path: string, branch: string 
     await git(['worktree', 'prune'], { cwd: repo });
   }
   if (branch) await git(['branch', '-D', branch], { cwd: repo }).catch(() => undefined);
+  return null;
 }
 
 /** Untracked files that are not ignored, relative to `cwd`. */
@@ -432,6 +450,9 @@ export async function discardWorktree(opts: {
   baseCommit: string;
   sessionId: string;
   patchPath: string;
+  /** PL-13: move the worktree here instead of deleting it in place; `onTrashed` says where it went. */
+  trashDir?: string;
+  onTrashed?: (moved: string) => void;
 }): Promise<string | null> {
   let saved: string | null = null;
   try {
@@ -443,8 +464,11 @@ export async function discardWorktree(opts: {
   } catch {
     // worktree already gone; nothing to keep
   }
-  await removeWorktree(opts.repo, opts.worktree, opts.branch);
-  await deleteRefs(opts.repo, `refs/ade/checkpoints/${opts.sessionId}/`);
+  const [moved] = await Promise.all([
+    removeWorktree(opts.repo, opts.worktree, opts.branch, opts.trashDir),
+    deleteRefs(opts.repo, `refs/ade/checkpoints/${opts.sessionId}/`),
+  ]);
+  if (moved) opts.onTrashed?.(moved);
   return saved;
 }
 

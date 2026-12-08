@@ -303,6 +303,32 @@ describe('landing', () => {
     expect((await git(['branch', '--list', 'agent/session-1'], { cwd: repo })).trim()).toBe('');
     expect((await git(['for-each-ref', 'refs/ade/'], { cwd: repo })).trim()).toBe('');
   });
+
+  it('PL-13: with a trash folder, moves the worktree aside and Git forgets it', async () => {
+    const base = await newWorktree();
+    await snapshot(wt, checkpointRef('s1', 0));
+    await snapshot(wt, checkpointRef('s1', 1));
+    writeFileSync(join(wt, 'gone.txt'), 'bye\n');
+    const trash = join(root, 'trash');
+    let moved: string | null = null;
+    const saved = await discardWorktree({
+      repo,
+      worktree: wt,
+      branch: 'agent/session-1',
+      baseCommit: base,
+      sessionId: 's1',
+      patchPath: join(root, 'patches', 's1.patch'),
+      trashDir: trash,
+      onTrashed: (m) => (moved = m),
+    });
+    expect(saved).not.toBeNull();
+    expect(existsSync(wt)).toBe(false);
+    expect(moved).not.toBeNull();
+    expect(existsSync(join(moved!, 'gone.txt'))).toBe(true);
+    expect(await git(['worktree', 'list', '--porcelain'], { cwd: repo })).not.toContain('session-1');
+    expect((await git(['branch', '--list', 'agent/session-1'], { cwd: repo })).trim()).toBe('');
+    expect((await git(['for-each-ref', 'refs/ade/'], { cwd: repo })).trim()).toBe('');
+  });
 });
 
 describe('sensitive-change helpers (RV-18)', () => {
