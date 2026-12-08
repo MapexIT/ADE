@@ -1,9 +1,10 @@
-import { Check, ChevronDown, PanelsTopLeft, RotateCcw } from 'lucide-react';
+import { Check, ChevronDown, PanelsTopLeft, Plus, RotateCcw } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button } from '@ade/ui';
 import { useState, useSyncExternalStore } from 'react';
 import { Tooltip } from './Tooltip.tsx';
-import { closePanel, defaultLayout, PANELS, showPanel, workspaceLayout } from '../lib/layout.ts';
+import { addAnotherPanel, closePanel, defaultLayout, PANELS, panelsOf, PINNABLE, showPanel, workspaceLayout } from '../lib/layout.ts';
+import { selectedSession, useStore } from '../lib/store.ts';
 
 const itemClass =
   'flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint';
@@ -17,6 +18,7 @@ export function PanelsMenu() {
     () => workspaceLayout.api?.panels.map((p) => p.id).join(',') ?? '',
   );
   const api = workspaceLayout.api;
+  const selected = useStore(selectedSession);
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Tooltip label="Panels" description="Show, hide or reset the panels of this page">
@@ -34,7 +36,7 @@ export function PanelsMenu() {
           className="z-50 min-w-48 rounded-[var(--radius)] ade-pop border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl"
         >
           {PANELS.map((p) => {
-            const shown = !!api?.getPanel(p.id);
+            const shown = !!api && panelsOf(api, p.id).length > 0;
             return (
               <Menu.CheckboxItem
                 key={p.id}
@@ -47,6 +49,20 @@ export function PanelsMenu() {
                 </span>
                 {p.title}
               </Menu.CheckboxItem>
+            );
+          })}
+          <Menu.Separator className="my-1 h-px bg-line" />
+          {/* PL-14: another panel of the same type; session, inspector and terminal ones pin to the selected session. */}
+          <Menu.Label className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Add another</Menu.Label>
+          {PANELS.map((p) => {
+            const pins = PINNABLE.includes(p.id) && !!selected;
+            return (
+              <Menu.Item key={`add-${p.id}`} onSelect={() => api && addAnotherPanel(api, p.id, pins ? selected!.id : null)} className={itemClass}>
+                <Plus className="size-4 text-ink-muted" aria-hidden="true" />
+                <span className="min-w-0 truncate">
+                  {p.title} panel{pins ? <span className="text-ink-muted"> · pinned to {selected!.title.length > 28 ? `${selected!.title.slice(0, 27)}…` : selected!.title}</span> : null}
+                </span>
+              </Menu.Item>
             );
           })}
           <Menu.Separator className="my-1 h-px bg-line" />

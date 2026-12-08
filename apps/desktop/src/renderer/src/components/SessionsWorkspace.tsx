@@ -4,8 +4,10 @@ import 'dockview-react/dist/styles/dockview.css';
 import { Button } from '@ade/ui';
 import { useEffect, useRef } from 'react';
 import { host } from '../lib/bridge.ts';
-import { defaultLayout, PANELS, showPanel, workspaceLayout } from '../lib/layout.ts';
-import { selectedSession, useStore } from '../lib/store.ts';
+import { defaultLayout, PANELS, showPanel, workspaceLayout, type PanelParams } from '../lib/layout.ts';
+import { useStore } from '../lib/store.ts';
+import { PanelSessionContext, panelSession } from '../lib/panel-session.ts';
+import { PinnedBar } from './PinnedBar.tsx';
 import { CatchUpRoot } from './CatchUp.tsx';
 import { EditorPanel } from './EditorPanel.tsx';
 import { Inspector } from './Inspector.tsx';
@@ -15,14 +17,38 @@ import { TerminalPanel } from './terminal/TerminalsScreen.tsx';
 
 const LAYOUT_KEY = 'layout.sessions.v1';
 
-/** The tab names the selected session, so the list and the panel that shows it read as one. */
-function SessionPanel({ api }: IDockviewPanelProps) {
-  const title = useStore((s) => selectedSession(s)?.title ?? null);
-  useEffect(() => {
-    api.setTitle(title ? `Session · ${title.length > 40 ? `${title.slice(0, 39)}…` : title}` : 'Session');
-  }, [api, title]);
-  return <SessionView />;
+const short = (title: string) => (title.length > 40 ? `${title.slice(0, 39)}…` : title);
+
+/**
+ * PL-14: a session, inspector or terminal panel, following the selection or pinned to one session (its params). The
+ * tab names the session it shows; a pinned one says so, in words, on its tab and in a bar at its top.
+ */
+function sessionBound(label: string, Body: React.FunctionComponent, nameInTab: boolean) {
+  return function Bound({ api, params }: IDockviewPanelProps<PanelParams>) {
+    const pinned = params?.sessionId ?? null;
+    const shown = useStore((s) => panelSession(s, pinned));
+    const isPinned = !!(pinned && shown?.id === pinned);
+    useEffect(() => {
+      const name = shown ? short(shown.title) : null;
+      api.setTitle(isPinned ? `${label} · ${name} · pinned` : nameInTab && name ? `${label} · ${name}` : label);
+    }, [api, shown, isPinned]);
+    return (
+      <PanelSessionContext.Provider value={pinned}>
+        <div className="flex h-full min-h-0 flex-col">
+          {isPinned ? <PinnedBar sessionId={pinned!} onFollow={() => api.updateParameters({ sessionId: null })} /> : null}
+          <div className="min-h-0 flex-1">
+            <Body />
+          </div>
+        </div>
+      </PanelSessionContext.Provider>
+    );
+  };
 }
+
+/** The tab names the selected session, so the list and the panel that shows it read as one. */
+const SessionPanel = sessionBound('Session', SessionView, true);
+const InspectorPanel = sessionBound('Inspector', Inspector, false);
+const TerminalPanelBound = sessionBound('Terminal', TerminalPanel, false);
 
 function SessionsPanel({ api }: IDockviewPanelProps) {
   const count = useStore((s) => Object.keys(s.sessions).length);
@@ -35,8 +61,8 @@ function SessionsPanel({ api }: IDockviewPanelProps) {
 const components: Record<string, React.FunctionComponent<IDockviewPanelProps>> = {
   sessions: SessionsPanel,
   session: SessionPanel,
-  inspector: () => <Inspector />,
-  terminal: () => <TerminalPanel />,
+  inspector: InspectorPanel,
+  terminal: TerminalPanelBound,
   editor: () => <EditorPanel />,
 };
 

@@ -51,3 +51,48 @@ test('the empty sessions list mirrors the empty inspector', async () => {
   expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
   await app.close();
 });
+
+test('PL-14: another session panel pins to the selected session; two sessions show side by side', async () => {
+  const repo = makeRepo();
+  const { app, page } = await launch(userDataDir());
+  await page.getByRole('button', { name: 'Done' }).click();
+  await stubDirectoryPicker(app, repo);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+
+  for (const [title, reply] of [['Alpha task', 'Alpha reply here'], ['Beta task', 'Beta reply here']] as const) {
+    await page.keyboard.press('Control+n');
+    await page.getByLabel('What should the agent do?').fill(`say ${reply}`);
+    await page.getByLabel('Title (optional)').fill(title);
+    await page.getByRole('radio', { name: /Fake agent/ }).check();
+    await page.getByRole('button', { name: 'Start session' }).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(page.getByText('Turn 1 · finished')).toBeVisible({ timeout: 30_000 });
+  }
+  // Beta is selected; pin a second session panel to it, then select Alpha in the list.
+  await page.getByRole('button', { name: 'Panels' }).click();
+  await page.getByRole('menuitem', { name: /Session panel · pinned to Beta task/ }).click();
+  await expect(tab(page, 'Session · Beta task · pinned')).toBeVisible();
+  await page.getByRole('region', { name: 'Ready for review' }).getByRole('button', { name: /Alpha task/ }).first().click();
+  await expect(tab(page, 'Session · Alpha task')).toBeVisible();
+  await expect(tab(page, 'Session · Beta task · pinned')).toBeVisible();
+  // Both timelines are on screen at once.
+  await expect(page.getByText('Alpha reply here').first()).toBeVisible();
+  await expect(page.getByText('Beta reply here').first()).toBeVisible();
+  const bar = page.getByTestId('pinned-bar');
+  await expect(bar).toContainText('Pinned to');
+  await expect(bar).toContainText('Beta task');
+
+  // The checkbox stays ticked while any session panel is open; another terminal panel can be added too.
+  await page.getByRole('button', { name: 'Panels' }).click();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Session', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('menuitem', { name: /Terminal panel · pinned to Alpha task/ }).click();
+  await expect(tab(page, 'Terminal · Alpha task · pinned')).toBeVisible();
+
+  await expect(page.getByRole('menu')).toBeHidden();
+  // Follow the selected session again: the pinned panel now shows Alpha too, and says nothing about pinning.
+  await bar.filter({ hasText: 'Beta task' }).getByRole('button', { name: 'Follow the selected session' }).click();
+  await expect(tab(page, 'Session · Alpha task')).toHaveCount(2);
+  await expect(page.getByTestId('pinned-bar').filter({ hasText: 'Beta task' })).toHaveCount(0);
+  await app.close();
+});
