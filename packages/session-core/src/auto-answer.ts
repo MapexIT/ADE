@@ -4,7 +4,7 @@ import type { AgentQuestion, QuestionAnswers, QuestionOption } from '@ade/contra
 export const AUTO_ANSWERS_BY = 'auto-answers';
 
 /**
- * AS-02: Claude Code's convention for a recommended option: it puts it first and ends its label with "(Recommended)".
+ * AP-11: Claude Code's convention for a recommended option: it puts it first and ends its label with "(Recommended)".
  * An option is recommended when its label says so; otherwise the first option is.
  */
 const RECOMMENDED = /\(\s*recommended\s*\)\s*$/i;
@@ -26,7 +26,7 @@ export function recommendedAnswers(questions: readonly AgentQuestion[]): Questio
   return out;
 }
 
-/** AS-02: whether Auto Answers is on, from the session's events (the last switch wins; off until switched on). Pure. */
+/** AP-11: whether Auto Answers is on, from the session's events (the last switch wins; off until switched on). Pure. */
 export function autoAnswersOn(events: readonly { type: string; enabled?: boolean }[]): boolean {
   for (let i = events.length - 1; i >= 0; i--) if (events[i]!.type === 'auto_answers.changed') return events[i]!.enabled === true;
   return false;

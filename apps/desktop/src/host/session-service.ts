@@ -139,7 +139,7 @@ export class SessionService {
     private readonly platform: NodeJS.Platform = process.platform,
   ) {}
 
-  /** AS-01 and AS-02: the agent's questions, and Auto Answers. */
+  /** AP-10 and AP-11: the agent's questions, and Auto Answers. */
   readonly questions = new QuestionDesk({
     append: (sessionId, event) => void this.append(sessionId, event, this.live.get(sessionId)?.turn?.id ?? null),
     events: (sessionId) => this.repos.events.list(sessionId) as readonly { type: string; enabled?: boolean }[],

@@ -4,7 +4,7 @@ import { autoAnswersOn, recommendedAnswers, recommendedOption } from '../src/aut
 const opt = (label: string) => ({ value: label, label, description: null });
 const q = (id: string, labels: string[], multiSelect = false) => ({ id, header: null, text: id, multiSelect, options: labels.map(opt) });
 
-describe('AS-02: the recommended answer', () => {
+describe('AP-11: the recommended answer', () => {
   it('picks the option labelled recommended, wherever it is, else the first', () => {
     expect(recommendedOption(q('a', ['One', 'Two (Recommended)'])).value).toBe('Two (Recommended)');
     expect(recommendedOption(q('a', ['One', 'Two (recommended) '])).value).toBe('Two (recommended) ');

@@ -302,7 +302,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
           await send(client, s, { sessionUpdate: 'usage_update', used: 1200, size: 200000, cost: { amount: step.usd, currency: 'USD' } });
           break;
         case 'form': {
-          // AS-01: Claude Code's AskUserQuestion as claude-agent-acp 0.109 presents it (dist/elicitation.js).
+          // AP-10: Claude Code's AskUserQuestion as claude-agent-acp 0.109 presents it (dist/elicitation.js).
           if (!takesForms) {
             await stream(client, s, 'agent_message_chunk', 'No form support, so no question. ');
             break;
@@ -449,7 +449,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
 
   // ST-11: whether the client advertised `session.promptSuggestions`; ACP sends suggestions only then.
   let takesSuggestions = false;
-  // AS-01: whether the client advertised form elicitation; claude-agent-acp asks AskUserQuestion only then.
+  // AP-10: whether the client advertised form elicitation; claude-agent-acp asks AskUserQuestion only then.
   let takesForms = false;
   return agent({ name: 'ade-fake-agent' })
     .onRequest('initialize', ({ params }) => {

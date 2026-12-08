@@ -343,7 +343,7 @@ export function readLimitWindow(meta: unknown): LimitWindow | null {
 }
 
 /**
- * AS-01: the choice questions in an ACP form elicitation's `requestedSchema`, as Claude Code's AskUserQuestion sends
+ * AP-10: the choice questions in an ACP form elicitation's `requestedSchema`, as Claude Code's AskUserQuestion sends
  * them (claude-agent-acp 0.109, `dist/elicitation.js`): one property per question, a string with `oneOf` options for a
  * single choice or an array whose `items.anyOf` lists them for several; the question text is the property's
  * `description`, or the form's `message` when it asks one question; the `title` is a short header. Properties without

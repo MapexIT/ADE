@@ -228,7 +228,7 @@ export class AcpAgentSession implements AgentSession {
           this.pendingPermissions.delete(requestId);
         }
       })
-      // AS-01: a form of questions (Claude Code's AskUserQuestion). ADE shows choice questions; a form it cannot show
+      // AP-10: a form of questions (Claude Code's AskUserQuestion). ADE shows choice questions; a form it cannot show
       // (no choices, a URL, or not tied to this session) is declined, as an agent without a form-capable client sees.
       .onRequest('elicitation/create', async ({ params, signal }) => {
         const p = params as { mode?: unknown; message?: unknown; requestedSchema?: unknown; toolCallId?: unknown; sessionId?: unknown };
@@ -347,7 +347,7 @@ export class AcpAgentSession implements AgentSession {
     const clientCapabilities: UnstableClientCapabilities = {
       fs: { readTextFile: true, writeTextFile: true },
       terminal: true,
-      // AS-01: form elicitations, so Claude Code may ask its questions (without this it disallows AskUserQuestion).
+      // AP-10: form elicitations, so Claude Code may ask its questions (without this it disallows AskUserQuestion).
       elicitation: { form: {} },
       ...(this.opts.promptSuggestions === false ? {} : { session: { promptSuggestions: {} } }),
     };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formQuestions } from '../src/mapping.ts';
 
-describe('AS-01: questions from a form elicitation', () => {
+describe('AP-10: questions from a form elicitation', () => {
   it("reads Claude Code's AskUserQuestion form: one question takes the message, Other boxes are not questions", () => {
     const schema = {
       type: 'object',

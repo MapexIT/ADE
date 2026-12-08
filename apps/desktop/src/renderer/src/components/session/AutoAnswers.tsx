@@ -4,7 +4,7 @@ import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 
 /**
- * AS-02: Auto Answers for this session. A real checkbox, drawn as one button: lit violet with a filled check while on,
+ * AP-11: Auto Answers for this session. A real checkbox, drawn as one button: lit violet with a filled check while on,
  * plain with an empty circle while off, and the state also said in words.
  */
 export function AutoAnswersToggle({ sessionId, disabled }: { sessionId: string; disabled?: boolean }) {

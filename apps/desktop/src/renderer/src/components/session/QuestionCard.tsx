@@ -11,7 +11,7 @@ type QuestionItem = Extract<TimelineItem, { kind: 'question' }>;
 
 const labelOf = (q: AgentQuestion, value: string) => q.options.find((o) => o.value === value)?.label ?? value;
 
-/** AS-01: the agent's questions. Waiting: one choice per question, the recommended one preselected. Answered: a line. */
+/** AP-10: the agent's questions. Waiting: one choice per question, the recommended one preselected. Answered: a line. */
 export function QuestionCard({ item, sessionId }: { item: QuestionItem; sessionId: string }) {
   const session = useStore((s) => s.sessions[sessionId]);
   const [answers, setAnswers] = useState<QuestionAnswers>(() => recommendedAnswers(item.questions));

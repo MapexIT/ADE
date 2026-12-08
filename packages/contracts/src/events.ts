@@ -279,10 +279,10 @@ export const SessionEvent = z.discriminatedUnion('type', [
     note: z.string().nullable(),
   }),
   z.object({ ...base, type: z.literal('commands.available'), commands: z.array(AvailableCommand) }),
-  /** AS-01: the agent asked one or more questions and waits for the answers. */
+  /** AP-10: the agent asked one or more questions and waits for the answers. */
   z.object({ ...base, type: z.literal('question.asked'), requestId: z.string(), message: z.string(), questions: z.array(AgentQuestion) }),
   /**
-   * AS-01: how the questions were answered. `answered` carries the answers; `skipped` sends none (the agent is told
+   * AP-10: how the questions were answered. `answered` carries the answers; `skipped` sends none (the agent is told
    * they were skipped); `cancelled` withdrew them (turn cancelled). `answeredBy` is `user` or `auto-answers`.
    */
   z.object({
@@ -293,7 +293,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
     answers: QuestionAnswers,
     answeredBy: z.string(),
   }),
-  /** AS-02: Auto Answers switched on or off for this session. */
+  /** AP-11: Auto Answers switched on or off for this session. */
   z.object({ ...base, type: z.literal('auto_answers.changed'), enabled: z.boolean() }),
   /** ST-11: the next prompts the agent suggests, most likely first (ACP `prompt_suggestions_update`); empty withdraws them. */
   z.object({ ...base, type: z.literal('prompt.suggestions'), suggestions: z.array(z.string()) }),

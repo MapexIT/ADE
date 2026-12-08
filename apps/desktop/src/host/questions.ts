@@ -19,7 +19,7 @@ interface Pending {
 }
 
 /**
- * AS-01 and AS-02: the agent's questions. Each waits for the user, unless Auto Answers is on for the session, in which
+ * AP-10 and AP-11: the agent's questions. Each waits for the user, unless Auto Answers is on for the session, in which
  * case it is answered at once with the recommended option of every question (and logged as answered by Auto Answers).
  * Switching Auto Answers on also answers the questions already waiting.
  */

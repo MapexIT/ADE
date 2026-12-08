@@ -53,7 +53,7 @@ export type TimelineItem =
       decidedBy: string | null;
       note: string | null;
     }
-  /** AS-01: the agent's questions, and how they were answered once they were. */
+  /** AP-10: the agent's questions, and how they were answered once they were. */
   | {
       kind: 'question';
       key: string;
@@ -175,9 +175,9 @@ export interface SessionView {
   commands: AvailableCommand[];
   /** ST-11: the next prompts the agent suggests, until a prompt or new work spends them. */
   promptSuggestions: string[];
-  /** AS-01: request ids of questions still waiting for an answer. */
+  /** AP-10: request ids of questions still waiting for an answer. */
   pendingQuestions: string[];
-  /** AS-02: Auto Answers is on for this session. */
+  /** AP-11: Auto Answers is on for this session. */
   autoAnswers: boolean;
   modeId: string | null;
   modes: SessionMode[];

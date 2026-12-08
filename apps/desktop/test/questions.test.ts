@@ -68,7 +68,7 @@ const said = (id: string) =>
 const asked = (id: string) => host.repos.events.list(id).filter((e) => e.type === 'question.asked');
 const answered = (id: string) => host.repos.events.list(id).filter((e) => e.type === 'question.answered');
 
-describe('AS-01 questions from the agent', () => {
+describe('AP-10 questions from the agent', () => {
   it('waits for the user, who answers; the agent gets the chosen option', async () => {
     const { s } = await start('form Which database? | Postgres | SQLite');
     await waitFor(() => state(s.id) === 'waiting-on-user' && asked(s.id).length === 1);
@@ -102,7 +102,7 @@ describe('AS-01 questions from the agent', () => {
   });
 });
 
-describe('AS-02 Auto Answers', () => {
+describe('AP-11 Auto Answers', () => {
   it('answers with the recommended option at once, every time, so the turn keeps going', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     const s = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('say Starting.'), permissionProfile: 'ask', bringChanges: false });

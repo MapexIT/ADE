@@ -103,7 +103,7 @@ export interface PermissionRequestInfo {
 
 export type PermissionHandler = (request: PermissionRequestInfo, signal: AbortSignal) => Promise<PermissionDecision>;
 
-/** AS-01: questions the agent asked in a form (ACP `elicitation/create`, form mode). */
+/** AP-10: questions the agent asked in a form (ACP `elicitation/create`, form mode). */
 export interface QuestionRequestInfo {
   requestId: string;
   toolCallId: string | null;
@@ -111,7 +111,7 @@ export interface QuestionRequestInfo {
   questions: AgentQuestion[];
 }
 
-/** AS-01: answered (with answers by question id), skipped (none given), or cancelled (the turn was cancelled). */
+/** AP-10: answered (with answers by question id), skipped (none given), or cancelled (the turn was cancelled). */
 export type QuestionReply = { outcome: 'answered'; answers: QuestionAnswers } | { outcome: 'skipped' } | { outcome: 'cancelled' };
 
 export type QuestionHandler = (request: QuestionRequestInfo, signal: AbortSignal) => Promise<QuestionReply>;
@@ -141,7 +141,7 @@ export interface AgentSession {
   setModel(modelId: string): Promise<void>;
   onEvent(listener: (event: AgentEvent) => void): () => void;
   onPermissionRequest(handler: PermissionHandler): void;
-  /** AS-01: questions the agent asks in a form. Without a handler they are declined, as before ADE showed them. */
+  /** AP-10: questions the agent asks in a form. Without a handler they are declined, as before ADE showed them. */
   onQuestion?(handler: QuestionHandler): void;
   /** TM-04: stops a command the agent started through `terminal/create` (its whole process tree). */
   killCommand(terminalId: string): Promise<boolean>;
