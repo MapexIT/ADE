@@ -7,6 +7,7 @@ import { EventBus } from './bus.ts';
 import { migrate, openDatabase } from './db.ts';
 import { Repositories } from './repositories.ts';
 import { ReviewService } from './review-service.ts';
+import { sweepTrash } from './trash.ts';
 import { TraceService } from './trace.ts';
 import { SensitiveService } from './sensitive.ts';
 import { RepeatsService } from './repeats.ts'; // RV-23
@@ -1571,6 +1572,7 @@ export function createHost(config: HostConfig) {
   sessions.backfillIdentities();
   workflows.recover();
   void review.prunePatches();
+  void sweepTrash(paths.worktrees); // PL-13: worktrees moved aside when ADE quit mid-delete
 
   return {
     handlers,

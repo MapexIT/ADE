@@ -18,14 +18,34 @@ export function killTree(pid: number, platform: NodeJS.Platform = process.platfo
         // already gone
       }
     }
-    setTimeout(() => {
+    // PL-13: finished as soon as the group has exited; SIGKILL whatever is left after 1.5 s.
+    const alive = () => {
       try {
-        process.kill(-pid, 'SIGKILL');
+        process.kill(-pid, 0);
+        return true;
       } catch {
-        // already gone
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
       }
-      done();
-    }, 1500).unref();
+    };
+    const started = Date.now();
+    const tick = () => {
+      if (!alive()) return done();
+      if (Date.now() - started >= 1500) {
+        try {
+          process.kill(-pid, 'SIGKILL');
+        } catch {
+          // already gone
+        }
+        return done();
+      }
+      setTimeout(tick, 25).unref();
+    };
+    setTimeout(tick, 25).unref();
   });
 }
 
