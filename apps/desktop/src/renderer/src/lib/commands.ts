@@ -6,7 +6,7 @@ import { askForProof, receiptsOf } from './receipts.ts';
 import { host, main } from './bridge.ts';
 import { PAGES } from './pages.ts';
 import { shortcut as keysOf } from './shortcuts.ts';
-import { defaultLayout, PANELS, showPanel, workspaceLayout } from './layout.ts';
+import { addAnotherPanel, defaultLayout, PANELS, PINNABLE, showPanel, workspaceLayout } from './layout.ts';
 import { reviewActions } from './review.ts';
 import { attempt, useStore } from './store.ts';
 import { fixNewProblems, latestProblems, problemKey, useProblems } from './problems.ts';
@@ -91,6 +91,16 @@ export function buildCommands(): Command[] {
       run: () => {
         s.setTab('sessions');
         if (workspaceLayout.api) showPanel(workspaceLayout.api, p.id);
+      },
+    })),
+    // PL-14: another panel of a type, pinned to the selected session where that makes sense.
+    ...PANELS.map((p) => ({
+      id: `panel.add.${p.id}`,
+      title: PINNABLE.includes(p.id) ? `Add another ${p.title.toLowerCase()} panel for the selected session` : `Add another ${p.title.toLowerCase()} panel`,
+      group: 'Navigate' as const,
+      run: () => {
+        s.setTab('sessions');
+        if (workspaceLayout.api) addAnotherPanel(workspaceLayout.api, p.id, PINNABLE.includes(p.id) ? s.selectedSessionId : null);
       },
     })),
     {

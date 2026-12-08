@@ -5,6 +5,7 @@ import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { AgentId, ShellKind, TerminalInfo } from '@ade/contracts';
 import { STATE_LABELS } from '@ade/session-core';
 import { useMemo, useState } from 'react';
+import { usePanelSession } from '../../lib/panel-session.ts';
 import { agentLabel, basename, liveWorktree } from '../../lib/format.ts';
 import { attempt, currentWorkspace, selectedSession, useStore, EMPTY } from '../../lib/store.ts';
 import { useTerminals } from '../../lib/terminals.ts';
@@ -250,7 +251,10 @@ export function TerminalsScreen() {
 
 /** Bottom strip in the sessions layout: the selected session's terminals (TM-02). */
 export function TerminalPanel() {
-  const session = useStore(selectedSession);
+  // PL-14: a pinned panel shows its own session's terminals; the others follow the selection.
+  const session = usePanelSession();
+  // Each terminal panel remembers its own tab, so two panels can show two terminals.
+  const [own, setOwn] = useState<string | null>(null);
   const workspace = useStore(currentWorkspace);
   const terminals = useTerminals((t) => t.terminals);
   const active = useTerminals((t) => t.active);
@@ -259,7 +263,7 @@ export function TerminalPanel() {
   const attention = useTerminals((t) => t.attention);
   const sessionId = liveWorktree(session) ? session!.id : null;
   const list = Object.values(terminals).filter((t) => t.sessionId === sessionId);
-  const current = list.find((t) => t.id === active) ?? list[0];
+  const current = list.find((t) => t.id === own) ?? list.find((t) => t.id === active) ?? list[0];
   const cwd = liveWorktree(session) ?? workspace?.rootPath ?? null;
   return (
     <section aria-label="Terminal" className="flex h-full min-h-0 flex-col bg-surface-sunken">
@@ -268,7 +272,10 @@ export function TerminalPanel() {
           <span key={t.id} className="flex items-center">
             <button
               type="button"
-              onClick={() => setActive(t.id)}
+              onClick={() => {
+                setOwn(t.id);
+                setActive(t.id);
+              }}
               className={cx(
                 'min-h-9 border-b-2 px-3 text-[12.5px]',
                 current?.id === t.id ? 'border-accent text-ink' : 'border-transparent text-ink-muted',

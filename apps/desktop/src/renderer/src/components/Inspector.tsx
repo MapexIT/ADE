@@ -5,7 +5,8 @@ import type { FileChange } from '@ade/contracts';
 import { isLive } from '@ade/session-core';
 import { useEffect, useState } from 'react';
 import { host, main } from '../lib/bridge.ts';
-import { attempt, currentWorkspace, selectedSession, useStore, EMPTY } from '../lib/store.ts';
+import { attempt, currentWorkspace, useStore, EMPTY } from '../lib/store.ts';
+import { usePanelSession } from '../lib/panel-session.ts';
 import { FileTree } from './FileTree.tsx';
 import { liveWorktree } from '../lib/format.ts';
 
@@ -56,7 +57,8 @@ export function ChangeRow({ c }: { c: FileChange }) {
 
 /** Right-hand inspector: changes, checkpoints and files for the selected session. */
 export function Inspector() {
-  const session = useStore(selectedSession);
+  // PL-14: a pinned panel shows its own session; the others follow the selection.
+  const session = usePanelSession();
   const workspace = useStore(currentWorkspace);
   const turns = useStore((s) => (session ? (s.turns[session.id] ?? EMPTY) : EMPTY));
   const setTab = useStore((s) => s.setTab);

@@ -8,7 +8,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, attachmentText, elapsed, joinPath, PROFILE_LABELS, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
-import { attempt, selectedSession, useStore, EMPTY } from '../../lib/store.ts';
+import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
 import { agentUiCommand } from '../../lib/agent-ui.ts';
 import { useTerminals } from '../../lib/terminals.ts';
@@ -45,6 +45,7 @@ import { ReplyFormatToggle } from './ReplyText.tsx';
 import { AutoAnswersToggle } from './AutoAnswers.tsx';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
+import { usePanelSession } from '../../lib/panel-session.ts';
 import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
 
 function stateTone(s: Session['state']) {
@@ -634,7 +635,8 @@ function SessionWave({ session }: { session: Session }) {
 }
 
 export function SessionView() {
-  const session = useStore(selectedSession);
+  // PL-14: a pinned panel shows its own session; the others follow the selection.
+  const session = usePanelSession();
   const set = useStore((s) => s.set);
   const hasWorkspace = useStore((s) => !!s.workspaceId);
   const memoSession = useMemo(() => session, [session]);

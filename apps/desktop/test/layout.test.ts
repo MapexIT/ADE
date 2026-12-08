@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PANELS, placePanel } from '../src/renderer/src/lib/layout.ts';
+import type { Session } from '@ade/contracts';
+import { nextPanelId, PANELS, panelSession, panelType, placePanel } from '../src/renderer/src/lib/layout.ts';
 
 const openSet =
   (...ids: string[]) =>
@@ -42,5 +43,34 @@ describe('panel placement', () => {
   it('keeps split sizes only for splits', () => {
     expect(placePanel('sessions', openSet('session'))).toMatchObject({ initialWidth: 280 });
     expect(placePanel('terminal', openSet('session'))).toMatchObject({ initialHeight: 240 });
+  });
+});
+
+describe('PL-14: several panels of one type', () => {
+  it('reads the type of first and later panels, and nothing else', () => {
+    expect(panelType('session')).toBe('session');
+    expect(panelType('terminal-2')).toBe('terminal');
+    expect(panelType('editor-12')).toBe('editor');
+    expect(panelType('session-1')).toBeNull();
+    expect(panelType('session-x')).toBeNull();
+    expect(panelType('board')).toBeNull();
+  });
+
+  it('gives a later panel the lowest free number, and the plain id when it is free', () => {
+    expect(nextPanelId('session', [])).toBe('session');
+    expect(nextPanelId('session', ['session'])).toBe('session-2');
+    expect(nextPanelId('session', ['session', 'session-2', 'session-4'])).toBe('session-3');
+    expect(nextPanelId('session', ['session-2'])).toBe('session');
+  });
+
+  it('shows the pinned session while it exists, else the selected one', () => {
+    const a = { id: 'a', title: 'A' } as Session;
+    const b = { id: 'b', title: 'B' } as Session;
+    const state = { sessions: { a, b }, selectedSessionId: 'a' };
+    expect(panelSession(state, undefined)).toBe(a);
+    expect(panelSession(state, null)).toBe(a);
+    expect(panelSession(state, 'b')).toBe(b);
+    expect(panelSession(state, 'gone')).toBe(a);
+    expect(panelSession({ sessions: {}, selectedSessionId: null }, 'gone')).toBeNull();
   });
 });
