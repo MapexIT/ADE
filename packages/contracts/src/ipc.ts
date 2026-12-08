@@ -205,6 +205,11 @@ export type LoopSettings = z.infer<typeof LoopSettings>;
 export const ReceiptSettings = z.object({ enabled: z.boolean().default(true), notify: z.boolean().default(true) });
 export type ReceiptSettings = z.infer<typeof ReceiptSettings>;
 
+/** AP-12: desktop notifications are muted while this setting is true (Needs you keeps listing everything). */
+export const NOTIFICATIONS_MUTED_SETTING = 'notifications.muted';
+/** AP-12: Needs you items that wait for an answer and so cannot be dismissed. */
+export const ANSWER_KINDS = ['permission', 'question', 'gate', 'paused'] as const;
+
 export const NeedsYouItem = z.object({
   id: z.string(),
   /** The session the item belongs to; for workflow items, the run's latest session or an empty string. */
@@ -1060,6 +1065,8 @@ export const hostApi = defineApi({
   'sessions.detach': method(z.object({ sessionId: Id }), z.object({ agentSessionId: z.string().nullable() })),
 
   'inbox.list': method(z.object({}), z.array(NeedsYouItem)),
+  /** AP-12: dismisses every Needs you item that does not wait for an answer; returns how many went. */
+  'inbox.dismissAll': method(z.object({}), z.object({ dismissed: z.number().int() })),
   /** AP-08: squash and merge one of the user's reviewed pull requests (only from its button in Needs you). */
   'github.squashMerge': method(z.object({ url: z.string().url().max(500) }), Ok),
   /** AP-07, AP-08: dismiss a pull request in Needs you: a reviewed one until it is reviewed again, a review request while it stands. */

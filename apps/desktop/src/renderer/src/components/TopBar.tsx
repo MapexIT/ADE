@@ -1,4 +1,5 @@
-import { Activity, Bell, FlaskConical, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, BellOff, FlaskConical, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button, cx, Kbd, Logo } from '@ade/ui';
 import { pickAndOpenWorkspace } from '../lib/commands.ts';
@@ -45,6 +46,8 @@ export function TopBar() {
   const workspaces = useStore((s) => s.workspaces);
   const selectWorkspace = useStore((s) => s.selectWorkspace);
   const inboxCount = useStore((s) => s.inbox.length);
+  // AP-12: the bell is crossed out while desktop notifications are muted.
+  const muted = useNotificationsMuted();
   const set = useStore((s) => s.set);
   const telegram = useTelegram((t) => t.status);
   useEffect(() => followTelegram(), []);
@@ -154,9 +157,9 @@ export function TopBar() {
             size="dense"
             variant={inboxCount ? 'attention' : 'secondary'}
             onClick={() => set({ inboxOpen: true })}
-            aria-label={`Needs you: ${inboxCount}`}
+            aria-label={`Needs you: ${inboxCount}${muted ? ', notifications muted' : ''}`}
             aria-keyshortcuts={shortcut('inbox.open').aria}
-            icon={<Bell className="size-4" aria-hidden="true" />}
+            icon={muted ? <BellOff className="size-4" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
           >
             <span className="hidden xl:inline" data-fit-hide="2">Needs you:</span> {inboxCount}
           </Button>

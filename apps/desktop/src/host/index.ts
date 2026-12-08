@@ -3,7 +3,7 @@
  * port directly (they bypass main). Notifications go to main through the parent port.
  */
 import type { MessagePortMain } from 'electron';
-import { AgentId, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
+import { AgentId, NOTIFICATIONS_MUTED_SETTING, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
 import { join } from 'node:path';
 import { createHost, defaultAdapterEntry } from './app.ts';
 import { runFile, type Runner } from './connectors.ts';
@@ -89,7 +89,8 @@ host.bus.on('aside.chunk', (e) => broadcast('aside.chunk', e)); // SR-12
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));
 host.bus.on('notify', (e) => {
   broadcast('notify', e);
-  parent.postMessage({ type: 'notify', ...e });
+  // AP-12: muted, nothing reaches the desktop; Needs you still lists it.
+  if (host.repos.settings.get<boolean>(NOTIFICATIONS_MUTED_SETTING, false) !== true) parent.postMessage({ type: 'notify', ...e });
 });
 
 // HI-08: the preview window lives in main; the agent's tools reach it through these requests.

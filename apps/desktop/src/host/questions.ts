@@ -47,6 +47,11 @@ export class QuestionDesk {
     if (enabled) for (const p of [...(this.pending.get(sessionId)?.values() ?? [])]) this.finish(sessionId, p.info.requestId, { outcome: 'answered', answers: recommendedAnswers(p.info.questions) }, AUTO_ANSWERS);
   }
 
+  /** The questions waiting for the user in a session (for Needs you). */
+  waitingIn(sessionId: string): QuestionRequestInfo[] {
+    return [...(this.pending.get(sessionId)?.values() ?? [])].map((p) => p.info);
+  }
+
   /** How many questions wait for the user in a session. */
   count(sessionId: string): number {
     return this.pending.get(sessionId)?.size ?? 0;

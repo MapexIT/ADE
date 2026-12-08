@@ -147,3 +147,17 @@ describe('answers are checked against the options asked', () => {
     expect(() => checkedAnswers(questions, { a: ['x', 'y'] })).toThrow(/takes one answer/);
   });
 });
+
+describe('AP-12 Needs you: dismiss all', () => {
+  it('dismisses what does not wait for an answer, keeps a waiting question, and brings back an item that changed', async () => {
+    let title = 'An agent may be going round in circles';
+    host.sessions.inboxSources.push(() => [{ id: 'loop:x', sessionId: 'x', sessionTitle: 'Loop task', kind: 'loop', title, createdAt: new Date().toISOString() }]);
+    const { s } = await start('form Which one? | A | B');
+    await waitFor(() => host.sessions.inbox().some((i) => i.kind === 'question'));
+    expect(host.sessions.inbox().map((i) => i.kind).sort()).toEqual(['loop', 'question']);
+    expect(host.handlers['inbox.dismissAll']({})).toEqual({ dismissed: 1 });
+    expect(host.sessions.inbox().map((i) => `${i.kind}:${i.sessionId}`)).toEqual([`question:${s.id}`]);
+    title = 'ADE stopped a looping turn';
+    expect(host.sessions.inbox().map((i) => i.kind).sort()).toEqual(['loop', 'question']);
+  });
+});
