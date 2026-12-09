@@ -389,7 +389,7 @@ export class SessionService {
     });
 
     const id = randomUUID();
-    const title = input.title?.trim() || titleFrom(input.prompt);
+    const title = input.title?.trim() || (input.prompt.length ? titleFrom(input.prompt) : 'Continued conversation');
     const wanted = input.branch ?? `agent/${input.workItemRef ? `${slugify(input.workItemRef, 20)}-${slugify(title, 30)}` : `${slugify(title, 30)}-${id.slice(0, 6)}`}`;
     const worktreesDir = join(this.paths.worktrees, `${slugify(workspace.name, 20)}-${workspace.id.slice(0, 6)}`);
     // CO-03 / CO-15: a name already used by a branch, another session or a leftover folder gets `-2`, `-3`, so a
@@ -439,10 +439,11 @@ export class SessionService {
     this.append(id, { type: 'session.identity', shape: session.identity!.shape, fill: session.identity!.fill, name: null, by: 'auto' });
     // GN-01: a reasoned first prompt is not queued: it is reasoned about once the agent is ready, then sent.
     // ED-05: standing notes go after the user's own words, in a block of their own.
-    const notes = this.lessonNotes?.(workspace.id, input.lessonIds) ?? null;
+    // SR-10: a continued conversation started without a message gets no notes either: nothing is sent until the user writes.
+    const notes = input.prompt.length ? (this.lessonNotes?.(workspace.id, input.lessonIds) ?? null) : null;
     const prompt: PromptBlock[] = notes ? [...input.prompt, { type: 'text', text: notes.text }] : input.prompt;
     const reasoned = input.reasoning && input.reasoning.method !== 'io' && this.firstReasoned ? { content: prompt, settings: ReasoningSettings.parse(input.reasoning) } : undefined;
-    if (!reasoned) this.origins.set(this.repos.queue.push(id, prompt), 'composer');
+    if (!reasoned && prompt.length) this.origins.set(this.repos.queue.push(id, prompt), 'composer');
     this.bootOptions.set(id, {
       bringChanges: input.bringChanges ?? false,
       ...(input.modeId ? { modeId: input.modeId } : {}),
@@ -535,6 +536,7 @@ export class SessionService {
           await this.firstReasoned?.(sessionId, opts.reasoned.content, opts.reasoned.settings);
           await this.sendNext(sessionId);
         }
+        this.readyIfIdle(sessionId);
         return;
       }
       // HI-16: an isolated copy already is the session's repository; there is no worktree to add.
@@ -574,6 +576,7 @@ export class SessionService {
         await this.firstReasoned?.(sessionId, opts.reasoned.content, opts.reasoned.settings);
         await this.sendNext(sessionId);
       }
+      this.readyIfIdle(sessionId);
     } catch (err) {
       const message = err instanceof AgentAuthRequiredError ? `${err.message} Open the agent's own terminal UI to sign in.` : (err as Error).message;
       this.append(sessionId, { type: 'notice', level: 'error', text: message });
@@ -582,6 +585,13 @@ export class SessionService {
     } finally {
       this.booting.delete(sessionId);
     }
+  }
+
+  /** SR-10: a session that started with nothing to send (a continued CLI conversation) waits ready for the user. */
+  private readyIfIdle(sessionId: string): void {
+    if (this.repos.sessions.require(sessionId).state !== 'starting') return;
+    if (this.live.get(sessionId)?.turn || this.sending.has(sessionId) || this.repos.queue.list(sessionId).length) return;
+    this.fire(sessionId, 'agent-ready', 'The conversation is loaded; write the next message');
   }
 
   /** CN-11: set by the composition root; true when the session's worktree was slimmed since its last setup. */

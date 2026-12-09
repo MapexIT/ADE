@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hostApi } from '@ade/contracts';
 import { createHost, type Host } from '../src/host/app.ts';
 import { removeTemp } from './cleanup.ts';
 
@@ -83,5 +84,32 @@ describe('SR-10 continue a conversation from the agent CLI', () => {
     // Once continued, it is no longer offered.
     const again = await host.handlers['sessions.cliList']({ workspaceId: ws.id });
     expect(again.sessions.some((x) => x.sessionId === 'cli-1')).toBe(false);
+  });
+
+  it('continues with no first message: the conversation loads and the session waits ready, nothing sent', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    cliConversation('cli-2', ws.rootPath, 'Tidy the parser');
+    const session = await host.handlers['sessions.create']({
+      workspaceId: ws.id,
+      agentId: 'fake',
+      title: 'Tidy the parser',
+      prompt: [],
+      permissionProfile: 'ask',
+      bringChanges: false,
+      continueFrom: 'cli-2',
+    });
+    await waitFor(() => host.repos.sessions.require(session.id).state === 'ready');
+    expect(host.repos.turns.list(session.id)).toHaveLength(0);
+    expect(host.repos.queue.list(session.id)).toHaveLength(0);
+    const events = host.repos.events.list(session.id);
+    expect(events.some((e) => e.type === 'agent.message' && e.text === 'Earlier answer from the CLI')).toBe(true);
+    expect(events.some((e) => e.type === 'user.message')).toBe(false);
+  });
+
+  it('needs a first message unless it continues a conversation', () => {
+    const base = { workspaceId: '00000000-0000-4000-8000-000000000000', agentId: 'fake', permissionProfile: 'ask', bringChanges: false } as const;
+    const schema = hostApi['sessions.create'].input;
+    expect(schema.safeParse({ ...base, prompt: [] }).success).toBe(false);
+    expect(schema.safeParse({ ...base, prompt: [], continueFrom: 'cli-1' }).success).toBe(true);
   });
 });

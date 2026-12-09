@@ -256,7 +256,8 @@ export const CreateSessionInput = z.object({
   workspaceId: Id,
   agentId: AgentId,
   title: z.string().max(200).optional(),
-  prompt: z.array(PromptBlock).min(1),
+  /** The first message. SR-10: may be empty only when continuing a CLI conversation (the user writes next). */
+  prompt: z.array(PromptBlock),
   permissionProfile: PermissionProfile,
   baseRef: z.string().max(200).optional(),
   bringChanges: z.boolean().default(false),
@@ -827,7 +828,10 @@ export const hostApi = defineApi({
   'sessions.get': method(z.object({ sessionId: Id }), SessionDetail),
   /** WA-16: the newest stored lines of the workspace's activity stream (the backfill when the stream opens). */
   'observe.recent': method(z.object({ workspaceId: Id }), StreamRecent),
-  'sessions.create': method(CreateSessionInput, Session),
+  'sessions.create': method(
+    CreateSessionInput.refine((i) => i.prompt.length > 0 || !!i.continueFrom, { message: 'A first message is needed', path: ['prompt'] }),
+    Session,
+  ),
   /** HI-13: deletes ended (landed or discarded) sessions and their stored history; all ended ones without ids. */
   'sessions.deleteEnded': method(z.object({ workspaceId: Id, sessionIds: z.array(Id).min(1).max(500).optional() }), z.object({ deleted: z.array(Id) })),
   /** SR-10: conversations started in the agents' own CLIs in this repository, newest first, that ADE can continue. */
@@ -913,7 +917,7 @@ export const hostApi = defineApi({
   'sessions.protocol': method(z.object({ sessionId: Id }), z.array(ProtocolMessage)),
   /** PL-03: one prompt to two or three agents, each in its own worktree. */
   'sessions.compare': method(
-    CreateSessionInput.omit({ agentId: true, inPlace: true, modelId: true, modeId: true }).extend({ agentIds: z.array(AgentId).min(2).max(3) }),
+    CreateSessionInput.omit({ agentId: true, inPlace: true, modelId: true, modeId: true }).extend({ agentIds: z.array(AgentId).min(2).max(3), prompt: z.array(PromptBlock).min(1) }),
     z.array(Session),
   ),
   /** SR-07: the same worktree continues with another agent, given the last message and the diff. */

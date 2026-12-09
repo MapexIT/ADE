@@ -15,6 +15,7 @@ const ALLOWED: [SessionState, SessionTrigger, SessionState][] = [
   ['queued', 'discard', 'discarded'],
   ['starting', 'prompt', 'working'],
   ['starting', 'crashed', 'interrupted'],
+  ['starting', 'agent-ready', 'ready'],
   ['working', 'needs-user', 'waiting-on-user'],
   ['waiting-on-user', 'user-answered', 'working'],
   ['working', 'turn-ended', 'ready'],

@@ -2,7 +2,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
-test('SR-10: a conversation from the agent CLI is listed and continues in a new session with its history', async () => {
+test('SR-10: a conversation from the agent CLI is listed and continues in a new session with its history, without the New session step', async () => {
   const data = userDataDir();
   const repo = makeRepo();
   const { app, page } = await launch(data);
@@ -16,9 +16,13 @@ test('SR-10: a conversation from the agent CLI is listed and continues in a new 
   await page.getByRole('button', { name: 'Continue from a CLI' }).click();
   await expect(page.getByRole('list', { name: 'CLI conversations' }).or(page.getByText('No conversations found'))).toBeVisible({ timeout: 60000 });
   await page.getByRole('button', { name: /Fix the flaky parser test/ }).click();
-  await page.getByLabel('What should the agent do next?').fill('say carrying on');
-  await expect(page.getByRole('radio', { name: /Fake agent/ })).toBeChecked();
-  await page.getByRole('button', { name: 'Start session' }).click();
+  // No New session step: the session opens at once with the conversation loaded, ready for the next message.
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByText('Earlier answer from the CLI')).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId('session-header')).toContainText('Ready');
+  const box = page.getByRole('textbox', { name: /^Message/ });
+  await box.fill('say carrying on');
+  await box.press('Enter');
+  await expect(page.getByText('carrying on', { exact: false }).last()).toBeVisible({ timeout: 30000 });
   await app.close();
 });
