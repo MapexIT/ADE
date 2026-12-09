@@ -69,7 +69,7 @@ export function AsideBox({ session }: { session: Session }) {
       id={`aside-box-${session.id}`}
       aria-label="Ask aside"
       onSubmit={(e) => void submit(e)}
-      className="ade-item-in flex flex-col gap-2 border-t border-line border-l-[3px] border-l-accent bg-surface-sunken px-4 py-3"
+      className="ade-item-in flex flex-col gap-2 border-t border-accent/25 bg-surface-sunken/60 px-4 py-3 first:border-t-0"
       data-testid="aside-box"
     >
       <p id={sentence} className="m-0 text-[13px] font-semibold text-ink">
