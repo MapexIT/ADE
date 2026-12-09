@@ -184,7 +184,7 @@ export function NowStrip({ session }: { session: Session }) {
   const follow = useStepsUi((u) => u.follow);
   if (!ran && session.state !== 'starting') return null;
   return (
-    <section aria-label="Now" className="flex shrink-0 flex-col gap-1 border-t border-line bg-surface-sunken px-4 py-2 text-[12px]">
+    <section aria-label="Now" className="flex shrink-0 flex-col gap-1 border-t border-accent/25 px-4 py-2 text-[12px] first:border-t-0">
       <Announce sessionId={session.id} />
       <div className="flex min-w-0 items-center gap-3">
         <span className="min-w-0 flex-1">
