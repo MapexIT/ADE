@@ -6,6 +6,7 @@ import type { SessionState } from '@ade/contracts';
  */
 export type SessionTrigger =
   | 'dequeue' // queued -> starting
+  | 'agent-ready' // starting -> ready (SR-10: a continued conversation started with nothing to send)
   | 'prompt' // starting | ready -> working; interrupted -> working (agent session reloaded)
   | 'needs-user' // working -> waiting-on-user (permission request or question)
   | 'user-answered' // waiting-on-user -> working
@@ -17,6 +18,7 @@ export type SessionTrigger =
 
 export const SESSION_TRIGGERS: readonly SessionTrigger[] = [
   'dequeue',
+  'agent-ready',
   'prompt',
   'needs-user',
   'user-answered',
@@ -29,7 +31,8 @@ export const SESSION_TRIGGERS: readonly SessionTrigger[] = [
 
 const TABLE: Record<SessionState, Partial<Record<SessionTrigger, SessionState>>> = {
   queued: { dequeue: 'starting', discard: 'discarded' },
-  starting: { prompt: 'working', crashed: 'interrupted' },
+  // SR-10: a continued CLI conversation started without a message is ready once the agent has loaded it.
+  starting: { prompt: 'working', 'agent-ready': 'ready', crashed: 'interrupted' },
   working: { 'needs-user': 'waiting-on-user', 'turn-ended': 'ready', crashed: 'interrupted' },
   'waiting-on-user': { 'user-answered': 'working', crashed: 'interrupted' },
   ready: { prompt: 'working', land: 'landed', discard: 'discarded' },

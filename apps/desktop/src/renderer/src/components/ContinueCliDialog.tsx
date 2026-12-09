@@ -1,9 +1,9 @@
 import { ChevronRight, History, RefreshCw } from 'lucide-react';
-import { Button, EmptyState, Waiting } from '@ade/ui';
+import { Button, EmptyState, Spinner, Waiting } from '@ade/ui';
 import { AGENT_LABELS, type CliSession } from '@ade/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { host } from '../lib/bridge.ts';
-import { useStore } from '../lib/store.ts';
+import { attempt, useStore } from '../lib/store.ts';
 import { Modal } from './Modal.tsx';
 
 const when = (iso: string | null) => {
@@ -15,7 +15,8 @@ const when = (iso: string | null) => {
 /**
  * SR-10: lists the conversations Claude Code, Codex and OpenCode keep for this repository (ACP `session/list`).
  * Gemini CLI does not advertise `session/list` (it has `loadSession` only), so it is shown as not supported.
- * Choosing one opens New session with that agent, where the user writes the next message.
+ * Choosing one starts the session at once (SR-10, no New session step): the conversation loads in a new worktree and
+ * the session opens on the Sessions page, ready for the next message in its composer.
  */
 export function ContinueCliDialog() {
   const open = useStore((s) => s.cliSessionsOpen);
@@ -23,6 +24,7 @@ export function ContinueCliDialog() {
   const set = useStore((s) => s.set);
   const [result, setResult] = useState<{ sessions: CliSession[]; problems: { agentId: string; message: string }[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!workspaceId) return;
@@ -36,8 +38,30 @@ export function ContinueCliDialog() {
   }, [open, load]);
 
   const close = () => set({ cliSessionsOpen: false });
-  const choose = (s: CliSession) =>
-    set({ cliSessionsOpen: false, newSession: { continueFrom: { agentId: s.agentId, sessionId: s.sessionId, title: s.title }, ...(s.title ? { title: s.title } : {}) } });
+  const choose = async (s: CliSession) => {
+    if (!workspaceId || starting) return;
+    const key = `${s.agentId}:${s.sessionId}`;
+    setStarting(key);
+    // The same defaults New session starts with: ask before acting, nothing brought from the checkout, the host's
+    // sandbox default. No first message: the user writes it in the composer once the conversation is loaded.
+    const session = await attempt(() =>
+      host.call('sessions.create', {
+        workspaceId,
+        agentId: s.agentId,
+        prompt: [],
+        permissionProfile: 'ask',
+        bringChanges: false,
+        continueFrom: s.sessionId,
+        ...(s.title ? { title: s.title.slice(0, 200) } : {}),
+      }),
+    );
+    setStarting(null);
+    if (!session) return;
+    const store = useStore.getState();
+    store.upsertSession(session);
+    store.selectSession(session.id);
+    set({ cliSessionsOpen: false, tab: 'sessions' });
+  };
 
   return (
     <Modal
@@ -73,8 +97,10 @@ export function ContinueCliDialog() {
                 <li key={`${s.agentId}:${s.sessionId}`}>
                   <button
                     type="button"
-                    onClick={() => choose(s)}
-                    className="flex w-full items-center gap-3 rounded-[var(--radius)] border border-line bg-surface px-3 py-2.5 text-left transition-colors duration-[var(--motion)] hover:border-accent"
+                    onClick={() => void choose(s)}
+                    disabled={!!starting}
+                    aria-busy={starting === `${s.agentId}:${s.sessionId}` || undefined}
+                    className="flex w-full items-center gap-3 rounded-[var(--radius)] border border-line bg-surface px-3 py-2.5 text-left transition-colors duration-[var(--motion)] hover:border-accent disabled:cursor-wait disabled:opacity-60"
                   >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate font-semibold">{s.title ?? 'Untitled conversation'}</span>
@@ -83,7 +109,11 @@ export function ContinueCliDialog() {
                         {when(s.updatedAt) ? ` · ${when(s.updatedAt)}` : ''}
                       </span>
                     </span>
-                    <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                    {starting === `${s.agentId}:${s.sessionId}` ? (
+                      <Spinner label="Continuing" />
+                    ) : (
+                      <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                    )}
                   </button>
                 </li>
               ))}
