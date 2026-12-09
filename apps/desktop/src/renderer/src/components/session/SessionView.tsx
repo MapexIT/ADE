@@ -435,7 +435,7 @@ export function Composer({ session }: { session: Session }) {
 
   if (ended) {
     return (
-      <div className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-3 text-ink-muted first:border-t-0">
+      <div className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-2 text-ink-muted first:border-t-0">
         This session has {session.state === 'landed' ? 'landed' : 'been discarded'}. Its history stays here, read-only.
         {/* SR-12: an ended session can still be asked aside, from its last checkpoint. */}
         <span className="ml-auto">
@@ -446,7 +446,7 @@ export function Composer({ session }: { session: Session }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t border-accent/25 px-4 py-3 first:border-t-0">
+    <div className="flex flex-col gap-1.5 border-t border-accent/25 px-4 py-2 first:border-t-0">
       <div className="flex flex-wrap items-center gap-2">
         <ComposerTarget session={session} htmlFor={board ? undefined : `composer-${session.id}`} />
         <div role="radiogroup" aria-label="Prompt style" className="ml-auto flex gap-0.5 rounded-[var(--radius)] border border-line bg-surface-sunken p-0.5">
@@ -514,7 +514,7 @@ export function Composer({ session }: { session: Session }) {
           onKeyDown={onKey}
           aria-describedby={suggestion ? `suggestion-${session.id}` : undefined}
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
-          className="w-full resize-y rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+          className="w-full resize-y rounded-[var(--radius)] border border-line bg-bg px-2.5 py-2 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
         {suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
         {slash.length ? (

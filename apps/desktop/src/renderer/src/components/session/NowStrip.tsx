@@ -1,11 +1,30 @@
 import { Eye, EyeOff, ListOrdered, ArrowDownToLine } from 'lucide-react';
 import { Button, cx } from '@ade/ui';
 import type { Session } from '@ade/contracts';
-import { currentStep, isLive, openTurn, previousStep, quietFor, STEP_STATE_LABELS, stepLine, type ActivityPhase, type Step } from '@ade/session-core';
+import {
+  currentStep,
+  isLive,
+  openTurn,
+  previousStep,
+  quietFor,
+  STEP_STATE_LABELS,
+  stepLine,
+  type ActivityPhase,
+  type Step,
+} from '@ade/session-core';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useStore } from '../../lib/store.ts';
 import { reasoningLine } from '../../lib/teams.ts';
-import { clockText, stepDurationWords, tailLines, tailSource, turnEndLine, usageWords, useSecond, useStepsUi } from '../../lib/steps.ts';
+import {
+  clockText,
+  stepDurationWords,
+  tailLines,
+  tailSource,
+  turnEndLine,
+  usageWords,
+  useSecond,
+  useStepsUi,
+} from '../../lib/steps.ts';
 import { Orb } from '../observe/visuals.tsx';
 
 /** WA-14: the orb's look for a step. */
@@ -59,7 +78,10 @@ export function NowLine({ session, compact = false }: { session: Session; compac
     const since = step.state === 'waiting' && step.waitingSince !== null ? step.waitingSince : step.startedAt;
     body = (
       <>
-        <span key={step.id} className={cx('ade-now-fade', step.state === 'running' && !compact && 'ade-shimmer')}>
+        <span
+          key={step.id}
+          className={cx('ade-now-fade', step.state === 'running' && !compact && 'ade-shimmer')}
+        >
           Step {step.n} · {stepHeadline(step)}
         </span>{' '}
         · <Clock since={since} />
@@ -100,9 +122,9 @@ function Before({ sessionId }: { sessionId: string }) {
   const prev = useStore((s) => (s.steps[sessionId] ? previousStep(s.steps[sessionId]!) : null));
   const open = useStore((s) => !!s.steps[sessionId] && openTurn(s.steps[sessionId]!) !== null);
   const now = useSecond();
-  if (!prev || !open || prev.endedAt === null) return <span className="min-w-0 flex-1" />;
+  if (!prev || !open || prev.endedAt === null) return null;
   return (
-    <span className="min-w-0 flex-1 truncate text-ink-muted" data-testid="now-before">
+    <span className="min-w-0 truncate pl-5 text-ink-muted" data-testid="now-before">
       Before: {stepLine(prev)} · {stepDurationWords(prev, now)} · {STEP_STATE_LABELS[prev.state]}
       {prev.result ? ` · ${prev.result}` : ''}
     </span>
@@ -121,7 +143,11 @@ function PlanAndUsage({ sessionId }: { sessionId: string }) {
     if (live) return usageWords(live);
     // Not reported live in this run: what the stored events say (the context fold and the last turn's cost).
     const v = s.views[sessionId];
-    return usageWords({ used: v?.context.used ?? null, size: v?.context.size ?? null, costUsd: v?.usage?.costUsd ?? null });
+    return usageWords({
+      used: v?.context.used ?? null,
+      size: v?.context.size ?? null,
+      costUsd: v?.usage?.costUsd ?? null,
+    });
   });
   return (
     <span className="flex min-w-0 shrink items-center gap-2 text-ink-muted">
@@ -159,7 +185,11 @@ function Tail({ sessionId }: { sessionId: string }) {
   }, [sessionId]);
   if (!lines.length) return null;
   return (
-    <pre aria-hidden="true" data-testid="now-tail" className="m-0 ml-5 overflow-hidden border-l border-line pl-2 font-mono text-[12px] leading-[18px] text-ink-muted">
+    <pre
+      aria-hidden="true"
+      data-testid="now-tail"
+      className="m-0 ml-5 overflow-hidden border-l border-line pl-2 font-mono text-[12px] leading-[18px] text-ink-muted"
+    >
       {lines.map((l, i) => (
         <span key={i} className="block truncate">
           {l}
@@ -184,47 +214,57 @@ export function NowStrip({ session }: { session: Session }) {
   const follow = useStepsUi((u) => u.follow);
   if (!ran && session.state !== 'starting') return null;
   return (
-    <section aria-label="Now" className="flex shrink-0 flex-col gap-1 border-t border-accent/25 px-4 py-2 text-[12px] first:border-t-0">
+    <section
+      aria-label="Now"
+      className="flex shrink-0 flex-col gap-0.5 border-t border-accent/25 px-4 py-1 text-[12px] first:border-t-0"
+    >
       <Announce sessionId={session.id} />
       <div className="flex min-w-0 items-center gap-3">
         <span className="min-w-0 flex-1">
           <NowLine session={session} />
         </span>
         <PlanAndUsage sessionId={session.id} />
+        {/* The strip's actions share the first line, so it takes one row when nothing ran before. */}
+        <span className="flex shrink-0 items-center gap-0.5 [&_button]:!min-h-7 [&_button]:px-2">
+          <Button
+            size="dense"
+            variant="ghost"
+            onClick={() => workspaceId && setHide(workspaceId, !hide)}
+            icon={
+              hide ? (
+                <Eye className="size-3.5" aria-hidden="true" />
+              ) : (
+                <EyeOff className="size-3.5" aria-hidden="true" />
+              )
+            }
+          >
+            {hide ? 'Show output' : 'Hide output'}
+          </Button>
+          <Button
+            size="dense"
+            variant="ghost"
+            aria-pressed={paneOpen}
+            className={cx(paneOpen && 'border-accent bg-accent-tint')}
+            onClick={() => togglePane(session.id)}
+            title="Every step of every turn, numbered and timed"
+            icon={<ListOrdered className="size-3.5" aria-hidden="true" />}
+          >
+            Steps
+          </Button>
+          <Button
+            size="dense"
+            variant="ghost"
+            aria-pressed={following}
+            className={cx(following && 'border-accent bg-accent-tint')}
+            onClick={() => follow(session.id)}
+            title="Scroll the timeline to the newest item and keep following it"
+            icon={<ArrowDownToLine className="size-3.5" aria-hidden="true" />}
+          >
+            Follow
+          </Button>
+        </span>
       </div>
-      <div className="flex min-w-0 items-center gap-2 pl-5">
-        <Before sessionId={session.id} />
-        <Button
-          size="dense"
-          variant="ghost"
-          onClick={() => workspaceId && setHide(workspaceId, !hide)}
-          icon={hide ? <Eye className="size-3.5" aria-hidden="true" /> : <EyeOff className="size-3.5" aria-hidden="true" />}
-        >
-          {hide ? 'Show output' : 'Hide output'}
-        </Button>
-        <Button
-          size="dense"
-          variant="ghost"
-          aria-pressed={paneOpen}
-          className={cx(paneOpen && 'border-accent bg-accent-tint')}
-          onClick={() => togglePane(session.id)}
-          title="Every step of every turn, numbered and timed"
-          icon={<ListOrdered className="size-3.5" aria-hidden="true" />}
-        >
-          Steps
-        </Button>
-        <Button
-          size="dense"
-          variant="ghost"
-          aria-pressed={following}
-          className={cx(following && 'border-accent bg-accent-tint')}
-          onClick={() => follow(session.id)}
-          title="Scroll the timeline to the newest item and keep following it"
-          icon={<ArrowDownToLine className="size-3.5" aria-hidden="true" />}
-        >
-          Follow
-        </Button>
-      </div>
+      <Before sessionId={session.id} />
       {hide ? null : <Tail sessionId={session.id} />}
     </section>
   );
