@@ -49,6 +49,7 @@ export class AgentService {
         path: install?.path ?? null,
         version: install?.version ?? null,
         reason: launch.ok ? null : launch.reason,
+        fullAccessWithoutSandbox: rt.fullAccessWithoutSandbox,
       });
     }
     this.cache = out;

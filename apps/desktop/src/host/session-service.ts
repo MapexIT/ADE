@@ -379,8 +379,16 @@ export class SessionService {
 
     const containment = await this.containmentFor(input.agentId, input.hostSandbox);
     const sandboxState = containment !== 'none' ? 'sandboxed' : runtime.sandboxFor(input.permissionProfile, this.platform);
-    if (input.permissionProfile === 'autonomous' && sandboxState !== 'sandboxed') {
-      throw new RpcError('autonomous_requires_sandbox', 'Autonomous is only available when the session is sandboxed.');
+    // CN-09: without a sandbox, Autonomous is full access on the user's machine: only confirmed, and only for an agent
+    // that offers it.
+    const fullAccess = input.permissionProfile === 'autonomous' && sandboxState !== 'sandboxed';
+    if (fullAccess && !(input.fullAccess === true && runtime.fullAccessWithoutSandbox === true)) {
+      throw new RpcError(
+        'autonomous_requires_sandbox',
+        runtime.fullAccessWithoutSandbox
+          ? 'Autonomous without a sandbox is full access to this machine: confirm it first.'
+          : 'Autonomous is only available when the session is sandboxed.',
+      );
     }
     const inPlace = input.inPlace ?? false;
     if (inPlace) this.checkInPlace(workspace.id, input);
@@ -452,7 +460,7 @@ export class SessionService {
       ...(reasoned ? { reasoned } : {}),
       ...(input.continueFrom ? { continued: true } : {}),
     });
-    this.audit(session, 'session.created', { agent: input.agentId, profile: input.permissionProfile, baseCommit, branch: session.branch, containment, inPlace, ...(input.continueFrom ? { continuedFrom: input.continueFrom } : {}), ...(notes ? { lessons: notes.ids } : {}) });
+    this.audit(session, 'session.created', { agent: input.agentId, profile: input.permissionProfile, baseCommit, branch: session.branch, containment, inPlace, ...(fullAccess ? { fullAccess: true } : {}), ...(input.continueFrom ? { continuedFrom: input.continueFrom } : {}), ...(notes ? { lessons: notes.ids } : {}) });
     this.bus.emit('session.changed', { workspaceId: workspace.id, session });
     if (state === 'starting') void this.boot(id);
     if (this.onCreated) this.inBackground(this.onCreated(session));

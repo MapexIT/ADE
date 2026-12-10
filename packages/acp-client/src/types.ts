@@ -160,4 +160,9 @@ export interface AgentRuntime {
   start(opts: StartOptions): Promise<AgentSession>;
   /** Sandbox state for a profile on this platform. Never optimistic: unverified means not sandboxed. */
   sandboxFor(profile: PermissionProfile, platform: NodeJS.Platform): SandboxState;
+  /**
+   * CN-09: whether the user may run this agent with full access (Autonomous) when no OS sandbox contains the session,
+   * after confirming it. Left out, Autonomous needs a sandboxed session.
+   */
+  readonly fullAccessWithoutSandbox?: boolean;
 }
