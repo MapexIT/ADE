@@ -34,7 +34,7 @@ export const profilePolicy: PermissionPolicy = {
         return allow ? { decision: { outcome: 'selected', optionId: allow.optionId }, decidedBy: 'profile:auto-edit' } : null;
       }
       case 'autonomous': {
-        // Sandboxed sessions, or (CN-09) full access the user confirmed for an agent that offers it.
+        // Sandboxed sessions, or (CN-12) full access the user confirmed for an agent that offers it.
         const allow = pick(request, ['allow_once']);
         return allow ? { decision: { outcome: 'selected', optionId: allow.optionId }, decidedBy: 'profile:autonomous' } : null;
       }

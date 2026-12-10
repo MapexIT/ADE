@@ -220,7 +220,7 @@ describe('host with the fake agent', () => {
     ).rejects.toMatchObject({ code: 'autonomous_requires_sandbox' });
   });
 
-  it('CN-09: confirmed full access runs Autonomous without a sandbox, says so, and audits it', async () => {
+  it('CN-12: confirmed full access runs Autonomous without a sandbox, says so, and audits it', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('ask make deploy'), permissionProfile: 'autonomous', bringChanges: false, hostSandbox: false, fullAccess: true });
     expect(session.sandboxState).toBe('not-sandboxed');

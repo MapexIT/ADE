@@ -40,7 +40,7 @@ interface Descriptor {
    * results. Absent means the agent has no sandbox ADE can switch on (the session is not sandboxed).
    */
   agentSandbox?(profile: PermissionProfile, platform: NodeJS.Platform): AgentSandbox;
-  /** CN-09: full access (Autonomous) may be confirmed for an unsandboxed session. */
+  /** CN-12: full access (Autonomous) may be confirmed for an unsandboxed session. */
   fullAccessWithoutSandbox?: boolean;
 }
 
@@ -237,7 +237,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       // Bin names from the adapters' package.json (claude-agent-acp 0.109, codex-acp 2.8).
       foreignLaunch: () => ({ command: 'claude-agent-acp', args: [] }),
       agentSandbox: claudeSandbox,
-      // CN-09: the user asked for Claude Code's full access (its bypassPermissions mode) without a sandbox.
+      // CN-12: the user asked for Claude Code's full access (its bypassPermissions mode) without a sandbox.
       fullAccessWithoutSandbox: true,
     },
     {
@@ -262,7 +262,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       launch: () => nodeLaunch(locator, entry),
       // The fake agent is plain JavaScript, so a `node` inside the distribution can run ADE's copy.
       foreignLaunch: (wrapper) => ({ command: 'node', args: [wrapper.toAgentPath(entry)] }),
-      // Lets the tests cover CN-09 without a real agent.
+      // Lets the tests cover CN-12 without a real agent.
       fullAccessWithoutSandbox: true,
     });
   }

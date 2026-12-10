@@ -379,7 +379,7 @@ export class SessionService {
 
     const containment = await this.containmentFor(input.agentId, input.hostSandbox);
     const sandboxState = containment !== 'none' ? 'sandboxed' : runtime.sandboxFor(input.permissionProfile, this.platform);
-    // CN-09: without a sandbox, Autonomous is full access on the user's machine: only confirmed, and only for an agent
+    // CN-12: without a sandbox, Autonomous is full access on the user's machine: only confirmed, and only for an agent
     // that offers it.
     const fullAccess = input.permissionProfile === 'autonomous' && sandboxState !== 'sandboxed';
     if (fullAccess && !(input.fullAccess === true && runtime.fullAccessWithoutSandbox === true)) {
