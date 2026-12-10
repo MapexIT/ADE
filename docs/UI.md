@@ -373,6 +373,10 @@ Default to three visible regions at most. Everything else opens on demand and re
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
   facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission
   profile, work item) as 24 px chips at 11 px that wrap.
+- New session layout: two balanced columns (3 : 2). On the left, the prompt box grows to the height of the settings
+  beside it, with Title and Base branch side by side under it; on the right, the agents as 40 px rows, the sandbox (with
+  "How to turn on the sandbox" folded under it when the sandbox is not available), the permission profile with the
+  full access confirmation (CN-12) on the accent tint, and the checkboxes. No column ends with a large empty area.
 - Folding (WA-04): the session header and the message area under the timeline each have a chevron fold button in their
   top right corner (`SessionFold.tsx`). Both start open. The folded header is one row: the session label, the state and
   attention badges, then "On and off" indicators as 24 px icons (Auto Answers, Markdown replies, sandbox, Asides pane,
