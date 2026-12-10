@@ -15,6 +15,7 @@ import { AgentOverrideFields, useAgentOverrides } from './workflows/AgentOverrid
 import { SessionLessons, useSessionLessons } from './Lessons.tsx';
 import { preferredAgentId } from '../lib/default-agent.ts';
 import { BULK_LIMIT, parseTaskList } from '@ade/session-core';
+import { SandboxSetup } from './SandboxSetup.tsx';
 
 const PROFILES: { id: PermissionProfile; hint: string }[] = [
   { id: 'ask', hint: 'Ask before edits and commands.' },
@@ -22,6 +23,9 @@ const PROFILES: { id: PermissionProfile; hint: string }[] = [
   { id: 'read-only', hint: 'Edits and commands are refused automatically.' },
   { id: 'autonomous', hint: 'Nothing asks. Only for sandboxed sessions.' },
 ];
+
+/** CN-12: Autonomous for a session no sandbox contains, for an agent that offers it. */
+const FULL_ACCESS_HINT = 'Nothing asks. Without the sandbox the agent can change any file and run any command your account can, outside the worktree too.';
 
 /** CN-07: shown next to the sandbox checkbox, so nobody reads more into "sandboxed" than it enforces. */
 export const SANDBOX_SCOPE = 'Writes are limited to the worktree, its Git data and the agent\'s own folders. Reads and the network are not limited.';
@@ -45,6 +49,7 @@ export function NewSessionDialog() {
   const [title, setTitle] = useState('');
   const [baseRef, setBaseRef] = useState('HEAD');
   const [profile, setProfile] = useState<PermissionProfile>('ask');
+  const [fullAccessConfirmed, setFullAccessConfirmed] = useState(false);
   const [bringChanges, setBringChanges] = useState(false);
   const [containment, setContainment] = useState<ContainmentStatus | null>(null);
   const [sandboxed, setSandboxed] = useState(false);
@@ -74,6 +79,7 @@ export function NewSessionDialog() {
     setCompareIds([]);
     setTasksText('');
     setProfile('ask');
+    setFullAccessConfirmed(false);
     setBringChanges(false);
     setInPlace(false);
     setReasoning(DEFAULT_SETTINGS);
@@ -123,6 +129,18 @@ export function NewSessionDialog() {
       : agentMissingInSandbox
         ? `${mode === 'compare' ? 'An agent you chose' : (agent?.label ?? 'This agent')} is not installed inside ${containment.distro ?? 'the sandbox'}.`
         : SANDBOX_SCOPE;
+  // CN-12: without the sandbox, Autonomous is full access, offered for an agent that allows it and only after a
+  // confirmation. Compare keeps needing the sandbox.
+  const fullAccessOffered = mode === 'agent' && !sandboxOn && !!agent?.fullAccessWithoutSandbox;
+  const fullAccess = profile === 'autonomous' && !sandboxOn;
+  const profileHint = fullAccess && fullAccessOffered ? FULL_ACCESS_HINT : PROFILES.find((p) => p.id === profile)?.hint;
+  const recheckSandbox = async () => {
+    const s = await attempt(() => host.call('containment.status', { refresh: true }));
+    if (s) {
+      setContainment(s);
+      if (s.available && s.defaultOn) setSandboxed(true);
+    }
+  };
   const startDisabledReason = !workspaceId
     ? 'Open a repository first.'
     : !agent
@@ -131,9 +149,11 @@ export function NewSessionDialog() {
         ? (agent.reason ?? `${agent.label} needs you to sign in through its own terminal UI.`)
         : !prompt.trim()
           ? 'Write what the agent should do.'
-          : profile === 'autonomous' && !sandboxOn
+          : fullAccess && !fullAccessOffered
             ? 'Autonomous needs a sandboxed session.'
-            : null;
+            : fullAccess && !fullAccessConfirmed
+              ? 'Confirm full access without the sandbox first.'
+              : null;
 
   const compareDisabledReason = !workspaceId
     ? 'Open a repository first.'
@@ -212,6 +232,7 @@ export function NewSessionDialog() {
         permissionProfile: profile,
         bringChanges: inPlace ? false : bringChanges,
         hostSandbox: sandboxOn,
+        ...(fullAccess ? { fullAccess: true } : {}),
         ...(inPlace ? { inPlace: true } : {}),
         ...(title.trim() ? { title: title.trim() } : {}),
         ...(!inPlace && baseRef.trim() && baseRef.trim() !== 'HEAD' ? { baseRef: baseRef.trim() } : {}),
@@ -307,9 +328,11 @@ export function NewSessionDialog() {
           <textarea id="ns-tasks" rows={9} value={tasksText} onChange={(e) => setTasksText(e.target.value)} className={cx(inputClass, 'py-2.5 font-mono')} autoFocus />
         </Field>
       ) : (
-      <div className="grid gap-4 md:grid-cols-[1fr_280px]">
-        <div className="flex flex-col gap-4">
+      // Two balanced columns: the prompt grows to the height of the settings beside it, so no space is left empty.
+      <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
           <Field
+            className="flex-1"
             label={
               prefill?.continueFrom
                 ? 'What should the agent do next?'
@@ -323,25 +346,38 @@ export function NewSessionDialog() {
           >
             <textarea
               id="ns-prompt"
-              rows={7}
+              rows={5}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              className={cx(inputClass, 'py-2.5')}
+              className={cx(inputClass, 'min-h-32 flex-1 resize-none py-2.5')}
               autoFocus
             />
           </Field>
-          <Field
-            label={mode === 'workflow' ? 'Title (fills {{workItem.title}})' : 'Title (optional)'}
-            htmlFor="ns-title"
-            hint={mode === 'agent' ? 'Also names the branch.' : undefined}
-          >
-            <input
-              id="ns-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className={inputClass}
-            />
-          </Field>
+          <div className={cx('grid gap-4', mode !== 'workflow' && 'sm:grid-cols-2')}>
+            <Field
+              label={mode === 'workflow' ? 'Title (fills {{workItem.title}})' : 'Title (optional)'}
+              htmlFor="ns-title"
+              hint={mode === 'agent' ? 'Also names the branch.' : undefined}
+            >
+              <input
+                id="ns-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className={inputClass}
+              />
+            </Field>
+            {mode !== 'workflow' ? (
+              <Field label="Base branch or commit" htmlFor="ns-base">
+                <input
+                  id="ns-base"
+                  value={inPlace ? 'Your checkout' : baseRef}
+                  disabled={inPlace}
+                  onChange={(e) => setBaseRef(e.target.value)}
+                  className={cx(inputClass, 'font-mono')}
+                />
+              </Field>
+            ) : null}
+          </div>
           {mode !== 'workflow' ? <SessionLessons state={sessionLessons} /> : null}
           {mode === 'agent' ? (
             <div className="flex flex-col gap-1.5">
@@ -407,15 +443,15 @@ export function NewSessionDialog() {
             <AgentOverrideFields state={stand} />
           </div>
         ) : (
-          <div className="flex flex-col gap-4">
-            <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+          <div className="flex min-w-0 flex-col gap-4">
+            <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
               <legend className="mb-1.5 text-[12px] font-semibold text-ink-muted">{mode === 'compare' ? 'Agents (two or three)' : 'Agent'}</legend>
               {agents.length === 0 ? <Waiting>Checking agents…</Waiting> : null}
               {agents.map((a) => (
                 <label
                   key={a.id}
                   className={cx(
-                    'flex min-h-11 items-center gap-2 rounded-[var(--radius)] border px-3',
+                    'flex min-h-10 items-center gap-2 rounded-[var(--radius)] border px-3',
                     (mode === 'compare' ? compareIds.includes(a.id) : agentId === a.id) ? 'border-accent bg-accent-tint' : 'border-line',
                     a.health === 'not-installed' && 'opacity-60',
                   )}
@@ -459,15 +495,6 @@ export function NewSessionDialog() {
               ) : null}
               {mode !== 'compare' && agentId ? <AgentQuotaLine agentId={agentId} /> : null}
             </fieldset>
-            <Field label="Base branch or commit" htmlFor="ns-base">
-              <input
-                id="ns-base"
-                value={inPlace ? 'Your checkout' : baseRef}
-                disabled={inPlace}
-                onChange={(e) => setBaseRef(e.target.value)}
-                className={cx(inputClass, 'font-mono')}
-              />
-            </Field>
             <div className="flex flex-col gap-1">
               <label className={cx('flex min-h-11 items-center gap-2', sandboxBlocked && 'opacity-60')}>
                 <input
@@ -480,26 +507,49 @@ export function NewSessionDialog() {
                 {sandboxLabel}
               </label>
               <span className="text-[12px] text-ink-muted">{sandboxHint}</span>
+              {containment && sandboxBlocked ? (
+                <SandboxSetup
+                  status={containment}
+                  agent={{ id: agent?.id ?? null, label: agent?.label ?? 'the agent', missing: agentMissingInSandbox }}
+                  onRecheck={recheckSandbox}
+                />
+              ) : null}
             </div>
             <Field
               label="Permission profile"
               htmlFor="ns-profile"
-              hint={PROFILES.find((p) => p.id === profile)?.hint}
+              hint={profileHint}
             >
               <select
                 id="ns-profile"
                 value={profile}
-                onChange={(e) => setProfile(e.target.value as PermissionProfile)}
+                onChange={(e) => {
+                  setProfile(e.target.value as PermissionProfile);
+                  setFullAccessConfirmed(false);
+                }}
                 className={inputClass}
               >
                 {PROFILES.map((p) => (
-                  <option key={p.id} value={p.id} disabled={p.id === 'autonomous' && !sandboxOn}>
-                    {PROFILE_LABELS[p.id]}
-                    {p.id === 'autonomous' ? ' (needs a sandbox)' : ''}
+                  <option key={p.id} value={p.id} disabled={p.id === 'autonomous' && !sandboxOn && !fullAccessOffered}>
+                    {p.id !== 'autonomous' || sandboxOn ? PROFILE_LABELS[p.id] : fullAccessOffered ? 'Full access, without the sandbox' : `${PROFILE_LABELS[p.id]} (needs a sandbox)`}
                   </option>
                 ))}
               </select>
             </Field>
+            {fullAccess && fullAccessOffered ? (
+              <label className="flex items-start gap-2 rounded-[var(--radius)] border border-accent bg-accent-tint p-2.5 text-[12px]">
+                <input
+                  type="checkbox"
+                  checked={fullAccessConfirmed}
+                  onChange={(e) => setFullAccessConfirmed(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]"
+                />
+                <span>
+                  I understand that {agent?.label ?? 'the agent'} runs without the sandbox and nothing asks me first. The header shows the
+                  session's real sandbox state, and every step stays in its history.
+                </span>
+              </label>
+            ) : null}
             <label className={cx('flex min-h-11 items-center gap-2', inPlace && 'opacity-60')}>
               <input
                 type="checkbox"
