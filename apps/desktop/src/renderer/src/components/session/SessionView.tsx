@@ -44,6 +44,8 @@ import { AsideBox, AsidePane, AsidesToggle } from './AsidePane.tsx';
 import { ReplyFormatToggle } from './ReplyText.tsx';
 import { AutoAnswersToggle } from './AutoAnswers.tsx';
 import { HeaderAction } from './HeaderAction.tsx';
+import { FoldToggle, HeaderIndicators } from './SessionFold.tsx';
+import { useSessionFold } from '../../lib/session-fold.ts';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
 import { usePanelSession } from '../../lib/panel-session.ts';
@@ -70,10 +72,12 @@ export function SessionHeader({ session }: { session: Session }) {
   // WA-13: how full the context is goes to the context chip; this line says only what the agent reports as tokens
   // and cost. ACP usage reports carry no input or output token counts, so for ACP agents it is the cost alone.
   const usageText = usageLine(view?.usage ?? null);
+  const open = useSessionFold((s) => s.open.header);
   return (
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
     // Two tight rows: who and what state with the actions (icons with tooltips), then the facts as small chips.
-    <div data-testid="session-header" className="flex flex-col gap-1 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-3 py-1.5">
+    <div data-testid="session-header" className="flex items-start gap-2 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-3 py-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
         <h1 className="m-0 flex min-w-0 text-[14px] font-semibold" data-testid="session-header-name">
@@ -99,6 +103,8 @@ export function SessionHeader({ session }: { session: Session }) {
             In your checkout
           </Badge>
         ) : null}
+        {open ? (
+          <>
         <span className="ml-auto min-w-0 truncate text-[12px] text-ink-muted" data-testid="session-header-meta">
           Turn {Math.max(1, view?.turnCount ?? 0)} · {elapsed(session.createdAt, session.endedAt)} · {usageText}
         </span>
@@ -121,9 +127,16 @@ export function SessionHeader({ session }: { session: Session }) {
           <HeaderAction label="Protocol" description="Every ACP message between ADE and the agent" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />} />
         </div>
         <AutoAnswersToggle sessionId={session.id} disabled={ended} />
+          </>
+        ) : (
+          // Folded: one row, with what is on and off as icons and the fold button in the top right corner.
+          <span className="mr-auto">
+            <HeaderIndicators session={session} />
+          </span>
+        )}
       </div>
       {/* The facts: small chips that wrap. Chip buttons are brought down to the badges' height. */}
-      <div className="flex flex-wrap items-center gap-1 [&>*]:px-1.5 [&>*]:text-[11px] [&_button]:min-h-6 [&_button]:py-0">
+      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-1 [&>*]:px-1.5 [&>*]:text-[11px] [&_button]:min-h-6 [&_button]:py-0">
         <Badge>
           {agentLabel(session.agentId)}
           {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
@@ -150,6 +163,9 @@ export function SessionHeader({ session }: { session: Session }) {
         <Badge>{PROFILE_LABELS[session.permissionProfile]}</Badge>
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
       </div>
+      </div>
+      {/* WA-04: always in the top right corner, open or folded. */}
+      <FoldToggle area="header" controls={`session-header-facts-${session.id}`} />
     </div>
   );
 }
@@ -329,6 +345,8 @@ export function Composer({ session }: { session: Session }) {
   const busy = isLive(session.state) || session.state === 'queued';
   const ended = session.state === 'landed' || session.state === 'discarded';
   const board = composer.mode === 'board';
+  // WA-04: folded, the message area is one row: the message box, Send and the fold button.
+  const open = useSessionFold((s) => s.open.footer);
   const reasoning = !!view?.reasoningRunId;
   const method = composer.reasoning.method;
   const slash = !board && text.startsWith('/') && !text.includes(' ') ? (view?.commands ?? []).filter((c) => `/${c.name}`.startsWith(text)) : [];
@@ -433,62 +451,8 @@ export function Composer({ session }: { session: Session }) {
     if (e.key === 'Escape' && busy) void attempt(() => host.call('sessions.cancel', { sessionId: session.id }));
   };
 
-  if (ended) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-2 text-ink-muted first:border-t-0">
-        This session has {session.state === 'landed' ? 'landed' : 'been discarded'}. Its history stays here, read-only.
-        {/* SR-12: an ended session can still be asked aside, from its last checkpoint. */}
-        <span className="ml-auto">
-          <AsideButton session={session} />
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-1.5 border-t border-accent/25 px-4 py-2 first:border-t-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <ComposerTarget session={session} htmlFor={board ? undefined : `composer-${session.id}`} />
-        <div role="radiogroup" aria-label="Prompt style" className="ml-auto flex gap-0.5 rounded-[var(--radius)] border border-line bg-surface-sunken p-0.5">
-          {(
-            [
-              ['chat', 'Chat', MessageSquareText],
-              ['board', 'Board', LayoutGrid],
-            ] as const
-          ).map(([mode, name, Icon]) => (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={composer.mode === mode}
-              onClick={() => updateComposer(session.id, (s) => ({ ...s, mode }))}
-              className={cx(
-                'flex min-h-7 items-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-[12px]',
-                composer.mode === mode ? 'bg-accent-tint font-semibold text-ink' : 'text-ink-muted hover:text-ink',
-              )}
-            >
-              <Icon className="size-3.5" aria-hidden="true" />
-              {name}
-            </button>
-          ))}
-        </div>
-      </div>
-      {attachments.length ? (
-        <div className="flex flex-wrap gap-1.5" aria-label="Attachments">
-          {attachments.map((a, i) => (
-            <span key={i} className="inline-flex items-center gap-1.5 rounded-[var(--radius-small)] border border-accent bg-accent-tint px-2 py-0.5 text-[12px] text-accent-soft">
-              {a.type === 'resource' ? a.name : a.type === 'image' ? 'Image' : 'Text'}
-              <button type="button" aria-label={`Remove ${a.type === 'resource' ? a.name : 'attachment'}`} onClick={() => detach(session.id, i)} className="min-h-6 min-w-6 rounded-full hover:bg-surface">
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
-      {guard.pending ? (
-        <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={guard.cancel} />
-      ) : null}
-      {board ? (
+  const input = (
+    board ? (
         <div
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -504,7 +468,7 @@ export function Composer({ session }: { session: Session }) {
       <div className="relative">
         <textarea
           id={`composer-${session.id}`}
-          rows={2}
+          rows={open ? 2 : 1}
           value={text}
           aria-label={`${label} in ${targetName}`}
           onChange={(e) => {
@@ -530,37 +494,11 @@ export function Composer({ session }: { session: Session }) {
           </ul>
         ) : null}
       </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="dense" onClick={() => setPicker(true)} disabled={!session.worktreePath} icon={<Paperclip className="size-4" aria-hidden="true" />}>
-          Attach file
-        </Button>
-        {view?.modes.length ? (
-          <>
-            <label htmlFor={`mode-${session.id}`} className="sr-only">
-              Mode
-            </label>
-            <select
-              id={`mode-${session.id}`}
-              value={view.modeId ?? ''}
-              onChange={(e) => void attempt(() => host.call('sessions.setMode', { sessionId: session.id, modeId: e.target.value }))}
-              className="min-h-9 rounded-[var(--radius)] border border-line bg-surface px-3 text-ink"
-            >
-              {view.modes.map((m) => (
-                <option key={m.id} value={m.id}>
-                  Mode: {m.name}
-                </option>
-              ))}
-            </select>
-          </>
-        ) : (
-          <span className="text-[12px] text-ink-muted">Modes: not supported</span>
-        )}
-        <ReasoningPicker sessionId={session.id} agent={agentLabel(session.agentId)} />
-        {/* SR-11: a limit another session of this agent reported; this session's own limit is its card. */}
-        {view?.quota.reached ? null : <AgentQuotaLine agentId={session.agentId} />}
-        <div className="ml-auto flex flex-wrap gap-2">
-          <AsideButton session={session} />
+      )
+  );
+
+  const actions = (
+    <>
           {reasoning ? (
             <Button size="dense" variant="ghost" onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))} icon={<CircleStop className="size-4" aria-hidden="true" />}>
               Cancel reasoning
@@ -613,8 +551,112 @@ export function Composer({ session }: { session: Session }) {
               Send
             </Button>
           )}
+    </>
+  );
+
+  if (ended) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t border-accent/25 px-4 py-2 text-ink-muted first:border-t-0">
+        This session has {session.state === 'landed' ? 'landed' : 'been discarded'}. Its history stays here, read-only.
+        {/* SR-12: an ended session can still be asked aside, from its last checkpoint. */}
+        <span className="ml-auto flex items-center gap-2">
+          <AsideButton session={session} />
+          <FoldToggle area="footer" />
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 border-t border-accent/25 px-4 py-2 first:border-t-0" data-testid="composer" data-folded={open ? undefined : 'true'}>
+      <div className="flex flex-wrap items-center gap-2" hidden={!open}>
+        <ComposerTarget session={session} htmlFor={board ? undefined : `composer-${session.id}`} />
+        <div role="radiogroup" aria-label="Prompt style" className="ml-auto flex gap-0.5 rounded-[var(--radius)] border border-line bg-surface-sunken p-0.5">
+          {(
+            [
+              ['chat', 'Chat', MessageSquareText],
+              ['board', 'Board', LayoutGrid],
+            ] as const
+          ).map(([mode, name, Icon]) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={composer.mode === mode}
+              onClick={() => updateComposer(session.id, (s) => ({ ...s, mode }))}
+              className={cx(
+                'flex min-h-7 items-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-[12px]',
+                composer.mode === mode ? 'bg-accent-tint font-semibold text-ink' : 'text-ink-muted hover:text-ink',
+              )}
+            >
+              <Icon className="size-3.5" aria-hidden="true" />
+              {name}
+            </button>
+          ))}
+        </div>
+        <FoldToggle area="footer" />
+      </div>
+      {attachments.length ? (
+        <div className="flex flex-wrap gap-1.5" aria-label="Attachments">
+          {attachments.map((a, i) => (
+            <span key={i} className="inline-flex items-center gap-1.5 rounded-[var(--radius-small)] border border-accent bg-accent-tint px-2 py-0.5 text-[12px] text-accent-soft">
+              {a.type === 'resource' ? a.name : a.type === 'image' ? 'Image' : 'Text'}
+              <button type="button" aria-label={`Remove ${a.type === 'resource' ? a.name : 'attachment'}`} onClick={() => detach(session.id, i)} className="min-h-6 min-w-6 rounded-full hover:bg-surface">
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {guard.pending ? (
+        <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={guard.cancel} />
+      ) : null}
+      {open ? (
+        input
+      ) : (
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">{input}</div>
+          <div className="flex shrink-0 items-center gap-2 pb-1.5">
+            {actions}
+            <FoldToggle area="footer" />
+          </div>
+        </div>
+      )}
+      {open ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="dense" onClick={() => setPicker(true)} disabled={!session.worktreePath} icon={<Paperclip className="size-4" aria-hidden="true" />}>
+          Attach file
+        </Button>
+        {view?.modes.length ? (
+          <>
+            <label htmlFor={`mode-${session.id}`} className="sr-only">
+              Mode
+            </label>
+            <select
+              id={`mode-${session.id}`}
+              value={view.modeId ?? ''}
+              onChange={(e) => void attempt(() => host.call('sessions.setMode', { sessionId: session.id, modeId: e.target.value }))}
+              className="min-h-9 rounded-[var(--radius)] border border-line bg-surface px-3 text-ink"
+            >
+              {view.modes.map((m) => (
+                <option key={m.id} value={m.id}>
+                  Mode: {m.name}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : (
+          <span className="text-[12px] text-ink-muted">Modes: not supported</span>
+        )}
+        <ReasoningPicker sessionId={session.id} agent={agentLabel(session.agentId)} />
+        {/* SR-11: a limit another session of this agent reported; this session's own limit is its card. */}
+        {view?.quota.reached ? null : <AgentQuotaLine agentId={session.agentId} />}
+        <div className="ml-auto flex flex-wrap gap-2">
+          <AsideButton session={session} />
+          {actions}
         </div>
       </div>
+      ) : null}
       {picker && session.worktreePath ? (
         <FilePicker
           root={session.worktreePath}
@@ -647,6 +689,7 @@ export function SessionView() {
   const set = useStore((s) => s.set);
   const hasWorkspace = useStore((s) => !!s.workspaceId);
   const memoSession = useMemo(() => session, [session]);
+  const footerOpen = useSessionFold((s) => s.open.footer);
   if (!memoSession) {
     return (
       <EmptyState icon={<MessagesSquare className="size-5" />}
@@ -668,8 +711,12 @@ export function SessionView() {
           {/* The user's side (what runs now, asides, the composer) wears the header's violet edge and tint, so the
               agent's timeline reads apart from it. */}
           <div className="flex shrink-0 flex-col border-t border-l-[3px] border-t-accent/40 border-l-accent bg-accent-tint" data-testid="session-footer">
-            <NowStrip session={memoSession} />
-            <AsideBox session={memoSession} />
+            {footerOpen ? (
+              <>
+                <NowStrip session={memoSession} />
+                <AsideBox session={memoSession} />
+              </>
+            ) : null}
             <Composer session={memoSession} />
           </div>
         </div>

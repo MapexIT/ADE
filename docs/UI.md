@@ -373,6 +373,14 @@ Default to three visible regions at most. Everything else opens on demand and re
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
   facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission
   profile, work item) as 24 px chips at 11 px that wrap.
+- Folding (WA-04): the session header and the message area under the timeline each have a chevron fold button in their
+  top right corner (`SessionFold.tsx`). Both start open. The folded header is one row: the session label, the state and
+  attention badges, then "On and off" indicators as 24 px icons (Auto Answers, Markdown replies, sandbox, Asides pane,
+  Background work pane). An indicator that is on is accent-outlined on the accent tint, and one that is off is muted.
+  Each one says its state in words, in its tooltip and to a screen reader. The folded message area hides what runs now,
+  the aside box and the composer's controls, and keeps one row with the message box, Send (or the busy-turn buttons)
+  and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`
+  (`ade.session.fold`) and applies to every session.
 
 ## Keyboard shortcuts
 
