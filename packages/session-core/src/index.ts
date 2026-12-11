@@ -42,3 +42,5 @@ export * from './aside.ts';
 // RV-24
 export * from './acceptance.ts';
 export * from './auto-answer.ts';
+// PL-15
+export * from './territory.ts';
