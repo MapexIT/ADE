@@ -59,7 +59,8 @@ export const PlanEntry = z.object({
 });
 export type PlanEntry = z.infer<typeof PlanEntry>;
 
-export const AvailableCommand = z.object({ name: z.string(), description: z.string() });
+/** ST-04: a slash command the agent advertised (ACP `available_commands_update`); `hint` describes its input, if any. */
+export const AvailableCommand = z.object({ name: z.string(), description: z.string(), hint: z.string().optional() });
 export type AvailableCommand = z.infer<typeof AvailableCommand>;
 
 /**
