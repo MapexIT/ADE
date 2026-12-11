@@ -6,7 +6,7 @@ import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts
 
 test('HI-12: the Git page is the branch graph; moving through it shows each commit, its files and diffs', async () => {
   const repo = makeRepo();
-  const run = (...args: string[]) => execFileSync('git', args, { cwd: repo });
+  const run = (...args: string[]) => execFileSync('git', args, { windowsHide: true, cwd: repo });
   const commit = (file: string, text: string, message: string) => {
     writeFileSync(join(repo, file), text);
     run('add', '-A');

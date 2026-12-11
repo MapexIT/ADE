@@ -12,7 +12,7 @@ describe('CR-16 deleting run configurations', () => {
     const repo = join(root, 'repo');
     mkdirSync(repo);
     writeFileSync(join(repo, 'package.json'), JSON.stringify({ scripts: { test: 'vitest', build: 'tsc' } }));
-    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+    execFileSync('git', ['init', '-q', '-b', 'main'], { windowsHide: true, cwd: repo });
     const host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {} });
     try {
       const h = host.handlers;

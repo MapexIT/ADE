@@ -94,8 +94,8 @@ test('WF-19: a workflow run shows the step it is at, live on the strip and the c
   const repo = makeRepo();
   mkdirSync(join(repo, '.ade', 'workflows'), { recursive: true });
   writeFileSync(join(repo, '.ade', 'workflows', 'flow.yaml'), FLOW);
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'workflow'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'workflow'], { windowsHide: true, cwd: repo });
 
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();

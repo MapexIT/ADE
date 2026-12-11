@@ -8,7 +8,7 @@ export function makeRepo(): string {
   const root = mkdtempSync(join(tmpdir(), 'ade-e2e-'));
   const repo = join(root, 'demo-repo');
   mkdirSync(repo);
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo });
+  const git = (...args: string[]) => execFileSync('git', args, { windowsHide: true, cwd: repo });
   git('init', '-q', '-b', 'main');
   git('config', 'user.name', 'E2E');
   git('config', 'user.email', 'e2e@example.invalid');

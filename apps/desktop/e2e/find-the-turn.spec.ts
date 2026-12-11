@@ -18,8 +18,8 @@ test('RV-21: Find the turn names the turn that broke a check, drafts a message a
     "if (require('fs').existsSync('bad.txt')) { console.log('src/bad.ts(1,1): error TS9999: bad.txt should not be here'); process.exit(1); }\n",
   );
   writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'demo' }, null, 2));
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'check'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'check'], { windowsHide: true, cwd: repo });
 
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();

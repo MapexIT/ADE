@@ -17,8 +17,8 @@ test('RV-23: Review groups a rename, lists the odd one and what was left behind,
   const repo = makeRepo();
   mkdirSync(join(repo, 'src'));
   for (const [p, c] of Object.entries(base)) writeFileSync(join(repo, p), c);
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'sources'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'sources'], { windowsHide: true, cwd: repo });
 
   const { app, page } = await launch(userDataDir());
   try {

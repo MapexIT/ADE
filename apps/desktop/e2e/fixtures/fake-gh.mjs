@@ -33,7 +33,7 @@ if (cmd === 'auth' && sub === 'status') {
   const branch = flag(args, '--head');
   const number = state.prs.length + 1;
   const url = `https://github.com/acme/demo/pull/${number}`;
-  const head = execFileSync('git', ['rev-parse', `refs/heads/${branch}`], { cwd: process.cwd(), encoding: 'utf8' }).trim();
+  const head = execFileSync('git', ['rev-parse', `refs/heads/${branch}`], { windowsHide: true, cwd: process.cwd(), encoding: 'utf8' }).trim();
   state.prs.push({
     number,
     url,

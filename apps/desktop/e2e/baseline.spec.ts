@@ -14,8 +14,8 @@ test('RV-20: Check the base sorts failures into new and failed before, and tests
   );
   writeFileSync(join(repo, 'marker.txt'), 'ok\n');
   writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'demo' }, null, 2));
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'checks'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'checks'], { windowsHide: true, cwd: repo });
 
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();

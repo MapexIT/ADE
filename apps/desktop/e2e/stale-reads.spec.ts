@@ -27,7 +27,7 @@ test('PL-10: a file the agent read changes in the checkout; the chip, card, diff
 
     // Someone commits a change to the file in the checkout; ADE notices when the window gains focus.
     writeFileSync(join(repo, 'README.md'), '# Demo, renamed\n');
-    execFileSync('git', ['commit', '-q', '-am', 'Rename the demo'], { cwd: repo });
+    execFileSync('git', ['commit', '-q', '-am', 'Rename the demo'], { windowsHide: true, cwd: repo });
     await expect
       .poll(
         async () => {

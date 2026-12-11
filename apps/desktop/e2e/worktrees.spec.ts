@@ -26,8 +26,8 @@ test('CN-11: measure, slim with setup before the next prompt, a port from anothe
   writeFileSync(join(repo, '.gitignore'), 'node_modules/\n');
   mkdirSync(join(repo, '.ade'));
   writeFileSync(join(repo, '.ade', 'workspace.yaml'), `setup:\n  - ["${node}", "-e", "const f = require('fs'); f.mkdirSync('node_modules', { recursive: true }); f.appendFileSync('node_modules/setup-ran.txt', 'x')"]\n`);
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'setup'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'setup'], { windowsHide: true, cwd: repo });
   const probe = join(root, 'probe.json');
   writeFileSync(probe, JSON.stringify({ processes: [], ports: [] }));
   const data = userDataDir();

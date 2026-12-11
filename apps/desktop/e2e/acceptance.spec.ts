@@ -8,8 +8,8 @@ test('RV-24: the header chip counts criteria, Review shows the evidence section,
   const repo = makeRepo();
   mkdirSync(join(repo, 'src'));
   writeFileSync(join(repo, 'src', 'a.ts'), 'export const a = 1;\n');
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'sources'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'sources'], { windowsHide: true, cwd: repo });
 
   const { app, page } = await launch(userDataDir());
   try {
