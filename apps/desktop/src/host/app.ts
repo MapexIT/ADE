@@ -65,7 +65,7 @@ import { StaleReadsService } from './stale-reads.ts';
 import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
-import { restorePaths, snapshot } from '@ade/git';
+import { restorePaths, snapshot, revParse, treeSizes } from '@ade/git';
 import { ScorecardService } from './scorecard.ts';
 import { CatchUpService } from './catch-up.ts';
 import { readCliTranscript } from './claude-transcript.ts';
@@ -83,6 +83,7 @@ import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
 // RV-22
 import { LandingsService } from './landings.ts';
+import { TerritoryService } from './territory.ts';
 import { BenchService } from './bench.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
@@ -715,6 +716,22 @@ export function createHost(config: HostConfig) {
     caseInsensitive: process.platform === 'win32',
   });
 
+  // PL-15: who works where in the checkout. Read only.
+  const territory = new TerritoryService({
+    bus,
+    caseInsensitive: process.platform === 'win32',
+    workspaceRoot: (workspaceId) => repos.workspaces.get(workspaceId)?.rootPath ?? null,
+    workspaceOf: (sessionId) => repos.sessions.get(sessionId)?.workspaceId ?? null,
+    sessions: (workspaceId) => repos.sessions.list(workspaceId),
+    turns: (sessionId) => repos.turns.list(sessionId),
+    touched: (sessionId) => sessions.touchedFiles(sessionId),
+    fence: (sessionId) => fences.globsOf(sessionId),
+    reads: (sessionId) => staleReads.reads(sessionId),
+    pendingTasks: (workspaceId) => plans.pendingTasks(workspaceId),
+    landings: (workspaceId) => landings.view(workspaceId),
+    git: { revParse, treeSizes, changedFiles },
+  });
+
   /** WA-12: Claude Code transcripts are read only for a folder ADE works in: an open workspace or a session's worktree. */
   const knownFolder = (cwd: string) => {
     const same = (p: string | null) => !!p && relPath(p, cwd) === '';
@@ -841,6 +858,8 @@ export function createHost(config: HostConfig) {
     },
     'sessions.create': async (input) => {
       const session = await sessions.create(input);
+      // PL-15: Territory's "Start session here" fences the new session to the forecast's patterns.
+      if (input.fence?.length) await fences.set(session.id, input.fence, false);
       // The composer keeps the method the session started with.
       if (input.reasoning) repos.settings.set(`composer.${session.id}`, { mode: 'chat', reasoning: input.reasoning });
       return session;
@@ -1395,6 +1414,7 @@ export function createHost(config: HostConfig) {
     'landings.settings.get': ({ workspaceId }) => landings.settings(workspaceId),
     'landings.settings.set': ({ workspaceId, settings }) => landings.saveSettings(workspaceId, settings),
     // HI-16: Bench.
+    'territory.view': ({ workspaceId }) => territory.view(workspaceId), // PL-15
     'bench.choices': ({ workspaceId }) => bench.choices(workspaceId),
     'bench.list': ({ workspaceId }) => bench.list(workspaceId),
     'bench.start': (input) => bench.start(input),
@@ -1595,6 +1615,7 @@ export function createHost(config: HostConfig) {
     bulk,
     landings, // RV-22
     bench, // HI-16
+    territory, // PL-15
     // PL-12
     drift,
     asides, // SR-12
@@ -1632,6 +1653,7 @@ export function createHost(config: HostConfig) {
       drift.dispose();
       await asides.dispose(); // SR-12
       plans.dispose();
+      territory.dispose(); // PL-15
       telegram.dispose();
       await lsp.dispose();
       await preview.dispose();

@@ -129,6 +129,23 @@ export class PlanService {
     return out;
   }
 
+  /**
+   * PL-15: tasks of every valid plan that have not started yet (Ready or Blocked: no attempt that is not discarded)
+   * and name paths, for Territory's Planned layer. Plans that cannot be read are skipped.
+   */
+  async pendingTasks(workspaceId: string): Promise<{ planPath: string; planTitle: string; taskId: string; title: string; paths: string[] }[]> {
+    const out: { planPath: string; planTitle: string; taskId: string; title: string; paths: string[] }[] = [];
+    for (const path of await this.store.names(workspaceId).catch(() => [] as string[])) {
+      const parsed = await this.store.read(workspaceId, path).catch(() => null);
+      if (!parsed?.plan) continue;
+      for (const r of this.rows(workspaceId, path, parsed.plan)) {
+        if ((r.state !== 'ready' && r.state !== 'blocked') || !r.task.paths.length) continue;
+        out.push({ planPath: path, planTitle: parsed.plan.title, taskId: r.task.id, title: r.task.title, paths: [...r.task.paths] });
+      }
+    }
+    return out;
+  }
+
   async get(workspaceId: string, path: string): Promise<PlanView> {
     return this.view(workspaceId, path, await this.load(workspaceId, path));
   }

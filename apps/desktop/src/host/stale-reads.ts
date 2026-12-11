@@ -105,6 +105,20 @@ export class StaleReadsService {
     return this.compute(sessionId);
   }
 
+  /**
+   * PL-15: the files the session's agent read (tracked at its base), most recent first, and whether the agent reports
+   * reads at all. Null for sessions with no worktree or base, and for ended ones.
+   */
+  async reads(sessionId: string): Promise<{ supported: boolean; paths: string[] } | null> {
+    const s = this.deps.repos.sessions.get(sessionId);
+    if (!s || isTerminal(s.state) || !s.worktreePath || !s.baseCommit) return null;
+    const events = this.deps.repos.events.listOfTypes(sessionId, STALE_EVENTS);
+    const tracked = await this.tracked(s.worktreePath, s.baseCommit);
+    const ci = this.deps.caseInsensitive;
+    const set = readSet(events, this.roots(s.worktreePath), (p) => tracked.get(ci ? p.toLowerCase() : p) ?? null);
+    return { supported: readsSupported(set), paths: set.entries.map((e) => e.path) };
+  }
+
   async diff(sessionId: string, path: string): Promise<StaleDiff> {
     const s = this.requireWorktree(sessionId);
     const view = await this.get(sessionId);
