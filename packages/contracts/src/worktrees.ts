@@ -112,7 +112,8 @@ export const WorktreeRow = z.object({
 });
 export type WorktreeRow = z.infer<typeof WorktreeRow>;
 
-export const LeftoverKind = z.enum(['folder-without-session', 'session-without-folder', 'prunable-record', 'temporary']);
+/** `agent-worktree`: a Claude Code worktree in `.claude/worktrees` of the repository or of the folder it is in. */
+export const LeftoverKind = z.enum(['folder-without-session', 'session-without-folder', 'prunable-record', 'temporary', 'agent-worktree']);
 export type LeftoverKind = z.infer<typeof LeftoverKind>;
 
 export const WorktreeLeftover = z.object({
@@ -122,8 +123,13 @@ export const WorktreeLeftover = z.object({
   ageMs: z.number().nonnegative().nullable(),
   inUse: z.boolean(),
   sessionId: z.string().nullable(),
-  /** For a temporary worktree: Baseline, Integrate or Workflow run. For a session: its title. */
+  /**
+   * For a temporary worktree: Baseline, Integrate or Workflow run. For a session: its title. For an agent worktree:
+   * where it was found ("In the repository" or "In the folder above").
+   */
   label: z.string().nullable(),
+  /** An agent worktree's uncommitted and untracked files; null when Git could not tell. Removal needs zero. */
+  changes: z.number().int().nonnegative().nullable().optional(),
 });
 export type WorktreeLeftover = z.infer<typeof WorktreeLeftover>;
 

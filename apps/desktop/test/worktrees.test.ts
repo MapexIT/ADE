@@ -1,4 +1,4 @@
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Session } from '@ade/contracts';
@@ -264,5 +264,32 @@ describe('worktrees: actions', () => {
     await host.handlers['worktrees.removeLeftover']({ workspaceId, path: tmp });
     expect(existsSync(tmp)).toBe(false);
     expect((await view()).leftovers).toEqual([]);
+  });
+
+  it("lists Claude Code's worktrees in the repository and the folder above, and removes one only when nothing is uncommitted", async () => {
+    await makeRepo();
+    // Claude Code started in the folder the repository is in, and in the repository itself.
+    // The long, real paths: Windows temp folders may come as short (8.3) names.
+    const above = join(realpathSync.native(root), '.claude', 'worktrees', 'agent-1');
+    const inside = join(realpathSync.native(repo), '.claude', 'worktrees', 'agent-2');
+    await git(['worktree', 'add', '-q', '-b', 'claude/one', above], { cwd: repo });
+    await git(['worktree', 'add', '-q', '-b', 'claude/two', inside], { cwd: repo });
+    writeFileSync(join(inside, 'draft.txt'), 'work in progress\n');
+
+    const left = (await view()).leftovers.filter((l) => l.kind === 'agent-worktree');
+    expect(left).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: above, label: 'In the folder above', changes: 0, inUse: false }),
+        expect.objectContaining({ path: inside, label: 'In the repository', changes: 1 }),
+      ]),
+    );
+    // Work that exists only there is never deleted from ADE.
+    await expect(host.handlers['worktrees.removeLeftover']({ workspaceId, path: inside })).rejects.toMatchObject({ code: 'busy' });
+    expect(existsSync(join(inside, 'draft.txt'))).toBe(true);
+    // A clean one goes through Git; its branch stays.
+    await host.handlers['worktrees.removeLeftover']({ workspaceId, path: above });
+    expect(existsSync(above)).toBe(false);
+    expect(await git(['branch', '--list', 'claude/one'], { cwd: repo })).toContain('claude/one');
+    expect(await git(['worktree', 'list'], { cwd: repo })).not.toContain('agent-1');
   });
 });

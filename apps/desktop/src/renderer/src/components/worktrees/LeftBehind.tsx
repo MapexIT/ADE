@@ -12,11 +12,13 @@ const KIND_TEXT: Record<WorktreeLeftover['kind'], string> = {
   'session-without-folder': 'Folder is gone',
   'prunable-record': 'Git record of a folder that is gone',
   temporary: 'Temporary worktree',
+  'agent-worktree': 'Claude Code worktree',
 };
 
 /**
  * CN-11 Left behind: folders in ADE's worktree directory that no session owns, sessions whose folder is gone, Git
- * worktree records that can be pruned, and ADE's own temporary worktrees. Closed (and says so) when empty.
+ * worktree records that can be pruned, ADE's own temporary worktrees, and Claude Code's worktrees in `.claude/worktrees` of
+ * the repository and of the folder it is in. Closed (and says so) when empty.
  */
 export function LeftBehind({ workspaceId, items }: { workspaceId: string; items: WorktreeLeftover[] }) {
   const toast = useStore((s) => s.toast);
@@ -47,18 +49,24 @@ export function LeftBehind({ workspaceId, items }: { workspaceId: string; items:
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12px] text-ink-muted">
                     {i.label && i.kind === 'temporary' ? `${KIND_TEXT[i.kind]} (${i.label})` : KIND_TEXT[i.kind]}
-                    {i.label && i.kind === 'session-without-folder' ? ` · ${i.label}` : ''}
+                    {i.label && (i.kind === 'session-without-folder' || i.kind === 'agent-worktree') ? ` · ${i.label}` : ''}
                   </span>
                   <span className="block truncate font-mono text-[12px]" title={i.path}>
                     {i.path}
                   </span>
                 </span>
                 <span className="text-[12px] text-ink-muted">
-                  {[i.bytes !== null ? bytesText(i.bytes) : null, i.ageMs !== null ? `last used ${worktreeAgo(i.ageMs)}` : null].filter(Boolean).join(' · ')}
+                  {[
+                    i.bytes !== null ? bytesText(i.bytes) : null,
+                    i.ageMs !== null ? `last used ${worktreeAgo(i.ageMs)}` : null,
+                    i.kind === 'agent-worktree' ? (i.changes === null || i.changes === undefined ? 'changes unknown' : i.changes ? `${i.changes} uncommitted ${i.changes === 1 ? 'file' : 'files'}` : 'nothing uncommitted') : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
                 {i.inUse ? (
                   <span className="text-[12px] font-semibold">In use</span>
-                ) : i.kind === 'folder-without-session' || i.kind === 'temporary' ? (
+                ) : i.kind === 'folder-without-session' || i.kind === 'temporary' || (i.kind === 'agent-worktree' && i.changes === 0) ? (
                   <Button size="dense" variant="ghost" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setRemoving(i)} aria-label={`Remove folder ${i.path}`}>
                     Remove folder
                   </Button>
@@ -73,7 +81,7 @@ export function LeftBehind({ workspaceId, items }: { workspaceId: string; items:
         open={!!removing}
         title="Remove this folder?"
         confirmLabel="Remove folder"
-        twoStep={removing?.kind === 'folder-without-session'}
+        twoStep={removing?.kind === 'folder-without-session' || removing?.kind === 'agent-worktree'}
         onClose={() => setRemoving(null)}
         onConfirm={async () => {
           const target = removing;
@@ -86,7 +94,9 @@ export function LeftBehind({ workspaceId, items }: { workspaceId: string; items:
         <p className="m-0">
           {removing?.kind === 'temporary'
             ? 'This is a temporary worktree ADE made for a check or a run. Nothing in it is your work.'
-            : 'No session owns this folder. Everything in it is deleted, including any work that exists only here.'}
+            : removing?.kind === 'agent-worktree'
+              ? 'Claude Code made this worktree. Git removes it and nothing uncommitted is in it; its branch and commits stay.'
+              : 'No session owns this folder. Everything in it is deleted, including any work that exists only here.'}
           {removing?.bytes !== null && removing?.bytes !== undefined ? ` ${bytesText(removing.bytes)} is freed.` : ''}
         </p>
       </ArmedConfirm>

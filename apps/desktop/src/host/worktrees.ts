@@ -1,6 +1,6 @@
 import { existsSync, type Dirent } from 'node:fs';
 import { lstat, readdir, rm, stat, statfs } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   RpcError,
   redactSecrets,
@@ -141,6 +141,18 @@ export async function measureFolder(root: string, ignored: readonly string[], ca
 /** Ignored paths as Git prints them (folders end with `/`). */
 export async function listIgnored(cwd: string): Promise<string[]> {
   return ignoredFolders(await git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], { cwd }));
+}
+
+/**
+ * Where agents other than ADE keep worktrees for this repository: Claude Code's `.claude/worktrees` in the repository
+ * and in the folder the repository is in (Claude Code started one level up). Pure.
+ */
+export function agentWorktreeDirs(repoRoot: string): { dir: string; label: string }[] {
+  const root = resolve(repoRoot);
+  const parent = dirname(root);
+  const dirs = [{ dir: join(root, '.claude', 'worktrees'), label: 'In the repository' }];
+  if (parent !== root) dirs.push({ dir: join(parent, '.claude', 'worktrees'), label: 'In the folder above' });
+  return dirs;
 }
 
 /** `git status --porcelain -z`: changed tracked files and untracked files. */
@@ -720,6 +732,17 @@ export class WorktreesService {
       const path = lines.find((l) => l.startsWith('worktree '))?.slice(9);
       if (path && lines.some((l) => l.startsWith('prunable'))) out.push({ kind: 'prunable-record', path, bytes: null, ageMs: null, inUse: false, sessionId: null, label: null });
     }
+    // Claude Code's own worktrees, beside ADE's: shown so their size and processes are visible too.
+    for (const { dir, label } of agentWorktreeDirs(ws.rootPath)) {
+      for (const name of await readdir(dir).catch(() => [] as string[])) {
+        const p = join(dir, name);
+        if (owned.has(this.key(p))) continue;
+        const st = await stat(p).catch(() => null);
+        if (!st?.isDirectory()) continue;
+        const status = await statusOf(p).catch(() => null);
+        out.push({ kind: 'agent-worktree', path: p, bytes: sizes[p]?.total ?? null, ageMs: await this.ageOf(p), inUse: hasProcess(p), sessionId: null, label, changes: status ? status.uncommitted.length + status.untracked.length : null });
+      }
+    }
     const temps: { dir: string; label: string }[] = [
       { dir: this.deps.paths.baselineTmp, label: 'Baseline' },
       { dir: this.deps.paths.integrateTmp, label: 'Integrate' },
@@ -740,7 +763,7 @@ export class WorktreesService {
       }
     }
     this.leftoverPaths.clear();
-    for (const l of out) if (l.kind === 'folder-without-session' || l.kind === 'temporary') this.leftoverPaths.add(l.path);
+    for (const l of out) if (l.kind === 'folder-without-session' || l.kind === 'temporary' || l.kind === 'agent-worktree') this.leftoverPaths.add(l.path);
     return out;
   }
 
@@ -752,8 +775,19 @@ export class WorktreesService {
   async removeLeftover(workspaceId: string, path: string): Promise<void> {
     const ws = this.workspace(workspaceId);
     const item = (await this.leftovers(workspaceId)).find((l) => l.path === path);
-    if (!item || (item.kind !== 'folder-without-session' && item.kind !== 'temporary')) throw new RpcError('not_found', 'That folder is not left behind any more.');
+    if (!item || (item.kind !== 'folder-without-session' && item.kind !== 'temporary' && item.kind !== 'agent-worktree')) throw new RpcError('not_found', 'That folder is not left behind any more.');
     if (item.inUse) throw new RpcError('busy', 'That folder is in use.');
+    if (item.kind === 'agent-worktree') {
+      // Work that exists only in an agent's worktree is never deleted from here; its branch stays.
+      if (item.changes !== 0) throw new RpcError('busy', item.changes ? `That worktree has ${item.changes} uncommitted ${item.changes === 1 ? 'file' : 'files'}. Commit or discard them in it first.` : 'Git could not say whether that worktree has uncommitted work, so it stays.');
+      const common = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: item.path }).catch(() => '');
+      const repo = common.trim() ? dirname(common.trim()) : ws.rootPath;
+      await removeWorktree(repo, item.path, null);
+      this.deps.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: 'worktree.removeLeftover', detail: { path: item.path, kind: item.kind, bytes: item.bytes } });
+      this.forgetSize(workspaceId, item.path);
+      this.deps.emit(workspaceId);
+      return;
+    }
     // A folder Git still knows as a worktree is removed through Git; anything else is deleted.
     await removeWorktree(ws.rootPath, item.path, null).catch(() => rm(item.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
     if (existsSync(item.path)) await rm(item.path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
