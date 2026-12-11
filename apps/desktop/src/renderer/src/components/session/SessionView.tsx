@@ -478,7 +478,7 @@ export function Composer({ session }: { session: Session }) {
           onKeyDown={onKey}
           aria-describedby={suggestion ? `suggestion-${session.id}` : undefined}
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
-          className="w-full resize-y rounded-[var(--radius)] border border-line bg-bg px-2.5 py-2 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+          className="block w-full resize-y rounded-[var(--radius)] border border-line bg-bg px-2.5 py-2 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
         {suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
         {slash.length ? (
@@ -594,7 +594,6 @@ export function Composer({ session }: { session: Session }) {
             </button>
           ))}
         </div>
-        <FoldToggle area="footer" />
       </div>
       {attachments.length ? (
         <div className="flex flex-wrap gap-1.5" aria-label="Attachments">
@@ -611,17 +610,14 @@ export function Composer({ session }: { session: Session }) {
       {guard.pending ? (
         <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={guard.cancel} />
       ) : null}
-      {open ? (
-        input
-      ) : (
-        <div className="flex items-end gap-2">
-          <div className="min-w-0 flex-1">{input}</div>
-          <div className="flex shrink-0 items-center gap-2 pb-1.5">
-            {actions}
-            <FoldToggle area="footer" />
-          </div>
+      {/* WA-04: the message box, Send and the fold button share one row, open or folded. */}
+      <div className="flex items-end gap-2" data-testid="composer-row">
+        <div className="min-w-0 flex-1">{input}</div>
+        <div className="flex shrink-0 items-center gap-2">
+          {actions}
+          <FoldToggle area="footer" />
         </div>
-      )}
+      </div>
       {open ? (
       <div className="flex flex-wrap items-center gap-2">
         <Button size="dense" onClick={() => setPicker(true)} disabled={!session.worktreePath} icon={<Paperclip className="size-4" aria-hidden="true" />}>
@@ -653,7 +649,6 @@ export function Composer({ session }: { session: Session }) {
         {view?.quota.reached ? null : <AgentQuotaLine agentId={session.agentId} />}
         <div className="ml-auto flex flex-wrap gap-2">
           <AsideButton session={session} />
-          {actions}
         </div>
       </div>
       ) : null}

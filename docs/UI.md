@@ -377,12 +377,14 @@ Default to three visible regions at most. Everything else opens on demand and re
   beside it, with Title and Base branch side by side under it; on the right, the agents as 40 px rows, the sandbox (with
   "How to turn on the sandbox" folded under it when the sandbox is not available), the permission profile with the
   full access confirmation (CN-12) on the accent tint, and the checkboxes. No column ends with a large empty area.
+- Composer row (WA-04): the message box, Send (or the busy-turn buttons) and the fold button share one row, open or
+  folded; Attach file, Mode, Generation and Ask aside sit on the row under it.
 - Folding (WA-04): the session header and the message area under the timeline each have a chevron fold button in their
   top right corner (`SessionFold.tsx`). Both start open. The folded header is one row: the session label, the state and
   attention badges, then "On and off" indicators as 24 px icons (Auto Answers, Markdown replies, sandbox, Asides pane,
   Background work pane). An indicator that is on is accent-outlined on the accent tint, and one that is off is muted.
   Each one says its state in words, in its tooltip and to a screen reader. The folded message area hides what runs now,
-  the aside box and the composer's controls, and keeps one row with the message box, Send (or the busy-turn buttons)
+  the aside box and the composer's controls, and keeps the row with the message box, Send (or the busy-turn buttons)
   and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`
   (`ade.session.fold`) and applies to every session.
 
