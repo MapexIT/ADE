@@ -378,6 +378,24 @@ export async function treePaths(cwd: string, commit: string): Promise<string[]> 
 }
 
 /**
+ * PL-15: every blob in a commit's tree with its size in bytes, from one `git ls-tree -r -l -z`. Submodules and
+ * other entries without a size are left out.
+ */
+export async function treeSizes(cwd: string, commit: string): Promise<{ path: string; bytes: number }[]> {
+  const out: { path: string; bytes: number }[] = [];
+  // -z -l: "<mode> SP <type> SP <object> SP+ <size> TAB <path>" NUL; the size is padded and "-" for a non-blob.
+  for (const entry of (await git(['ls-tree', '-r', '-l', '-z', commit], { cwd })).split('\0')) {
+    const tab = entry.indexOf('\t');
+    if (tab === -1) continue;
+    const meta = entry.slice(0, tab).trim().split(/\s+/);
+    if (meta[1] !== 'blob') continue;
+    const bytes = Number(meta[3]);
+    if (Number.isFinite(bytes)) out.push({ path: entry.slice(tab + 1), bytes });
+  }
+  return out;
+}
+
+/**
  * RV-18: which of `needles` occur anywhere in a commit's text files (`git grep -F -i -o`, binary files skipped),
  * lower-cased. Exit code 1 means none.
  */

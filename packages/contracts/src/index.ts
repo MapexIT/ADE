@@ -33,5 +33,7 @@ export * from './bench.ts';
 export * from './aside.ts';
 // RV-24
 export * from './acceptance.ts';
+// PL-15
+export * from './territory.ts';
 // CO-16
 export * from './crosstalk.ts';

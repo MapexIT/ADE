@@ -49,6 +49,8 @@ import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, Landin
 import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from './drift.ts';
 // SR-12
 import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
+// PL-15
+import { TerritoryChanged, TerritoryInputs, TerritoryView } from './territory.ts';
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
 // CO-16
@@ -293,6 +295,8 @@ export const CreateSessionInput = z.object({
   lessonIds: z.array(Id).max(50).optional(),
   /** CO-15: the branch a bulk start previewed; `-2`, `-3` is added when it is taken. Left out, it is named from the title. */
   branch: z.string().regex(/^agent\/[a-z0-9][a-z0-9-]{0,99}$/).optional(),
+  /** PL-15: the session's fence (CN-10), set as soon as the session exists (Territory's "Start session here"). */
+  fence: FenceGlobs.optional(),
 });
 export type CreateSessionInput = z.input<typeof CreateSessionInput>;
 
@@ -1287,6 +1291,8 @@ export const hostApi = defineApi({
   'bench.delete': method(BenchInputs.remove, Ok),
   'bench.compare': method(BenchInputs.compare, BenchCompare),
   'bench.fork': method(BenchInputs.fork, Session),
+  // PL-15: Territory, who works where in the checkout. Read only.
+  'territory.view': method(TerritoryInputs.view, TerritoryView),
   // RV-23
   /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */
   'repeats.get': method(RepeatsInputs.get, RepeatsView),
@@ -1346,6 +1352,8 @@ export const hostTopics = defineTopics({
   'landings.changed': LandingsChanged,
   // HI-16: a bench run changed (an attempt started, ended or was scored), or was deleted.
   'bench.changed': BenchChanged,
+  // PL-15: a turn ended, a session changed state, a fence was set or something landed; an open Territory page reloads.
+  'territory.changed': TerritoryChanged,
   // PL-12
   'drift.changed': DriftChanged,
   // SR-12: a running aside's answer, piece by piece (the whole answer is stored at the end).

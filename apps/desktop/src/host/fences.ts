@@ -105,6 +105,11 @@ export class FenceService {
     return { globs, changed: changed.length, outside: out, overlaps: this.overlaps(session, globs) };
   }
 
+  /** PL-15: the session's fence as saved now (empty when it has none). */
+  globsOf(sessionId: string): string[] {
+    return [...this.fence(sessionId)];
+  }
+
   async suggest(sessionId: string): Promise<{ globs: string[] }> {
     const session = this.require(sessionId);
     const changed = await this.changeSet(session).catch(() => [] as string[]);

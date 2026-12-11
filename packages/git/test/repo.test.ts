@@ -26,6 +26,7 @@ import {
   snapshot,
   tracksFileMode,
   treePaths,
+  treeSizes,
 } from '../src/index.ts';
 
 const ID = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.invalid' };
@@ -372,5 +373,16 @@ describe('sensitive-change helpers (RV-18)', () => {
     expect(await presentInCommit(repo, head, ['docs.known.dev', 'evil.example.org'])).toEqual(new Set(['docs.known.dev']));
     expect(await presentInCommit(repo, head, ['nothing.here'])).toEqual(new Set());
     expect(await presentInCommit(repo, head, [])).toEqual(new Set());
+  });
+
+  it('PL-15: lists every blob of a commit with its size', async () => {
+    mkdirSync(join(repo, 'deep dir', 'sub'), { recursive: true });
+    writeFileSync(join(repo, 'deep dir', 'sub', 'ten.txt'), '0123456789');
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'sizes'], { cwd: repo, env: ID });
+    const sizes = await treeSizes(repo, await revParse(repo, 'HEAD'));
+    expect(sizes.map((s) => s.path).sort()).toEqual((await treePaths(repo, 'HEAD')).sort());
+    expect(sizes.find((s) => s.path === 'deep dir/sub/ten.txt')).toEqual({ path: 'deep dir/sub/ten.txt', bytes: 10 });
+    expect(sizes.find((s) => s.path === 'README.md')!.bytes).toBe(7);
   });
 });
