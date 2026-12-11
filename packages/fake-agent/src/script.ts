@@ -46,6 +46,9 @@
  *                                   only to a client that advertised `session.promptSuggestions`
  *   ifmodel <model> <step>          run the step only when the session uses that model (HI-16 bench configurations)
  *   ifmode <mode> <step>            run the step only in that mode
+ *   mcptool <server> <tool> [<json>]  call a tool on an HTTP MCP server the client passed (needs ADE_FAKE_MCP_HTTP=1,
+ *                                   so the agent advertises HTTP MCP) and report it as a tool call whose content is
+ *                                   the tool's text answer (CO-16)
  *
  * With `ADE_FAKE_FORK=1` the agent advertises ACP's unstable `session/fork` (SR-12) and answers it with a copy of the
  * source session in the new cwd; its `meta` then names the session it was forked from.
@@ -108,7 +111,9 @@ type StepBody =
   | { op: 'cmd'; command: string }
   /** WA-12: background shell commands. `exitCode` null keeps it running. */
   | { op: 'bg'; id: string; exitCode: number | null; ms: number; command: string; lines: string[] }
-  | { op: 'taskstop'; id: string };
+  | { op: 'taskstop'; id: string }
+  /** CO-16: an MCP tool call over HTTP. */
+  | { op: 'mcptool'; server: string; tool: string; args: Record<string, unknown> };
 
 export const SCENARIOS: Record<string, string> = {
   message: 'say Hello from the fake agent.',
@@ -136,6 +141,10 @@ export const SCENARIOS: Record<string, string> = {
     'failagent The test runner could not start: no test script.',
     'say All sub-agents reported back.',
   ].join('\n'),
+  /** CO-16: the crosstalk tools (needs ADE_FAKE_MCP_HTTP=1 and crosstalk switched on for the workspace). */
+  'crosstalk-peers': 'mcptool ade-crosstalk list_peers\nsay I listed my peers.',
+  'crosstalk-claim': 'mcptool ade-crosstalk claim {"paths":["src/**"],"reason":"Working in src"}\nsay I claimed src.',
+  'crosstalk-landed': 'mcptool ade-crosstalk landed_since_my_base\nsay I checked what landed.',
   /** WA-12: three background shell commands: one finishes, one fails, one keeps running. */
   background: [
     'say Starting the checks in the background.',
@@ -293,6 +302,19 @@ export function parseScript(text: string): Step[] {
       case 'taskstop':
         if (arg) steps.push({ op: 'taskstop', id: arg });
         break;
+      case 'mcptool': {
+        const [server = '', tool = ''] = arg.split(/\s+/, 2);
+        const json = arg.slice(arg.indexOf(tool, server.length) + tool.length).trim();
+        let args: Record<string, unknown> = {};
+        try {
+          const parsed: unknown = json ? JSON.parse(json) : {};
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) args = parsed as Record<string, unknown>;
+        } catch {
+          break;
+        }
+        if (server && tool) steps.push({ op: 'mcptool', server, tool, args });
+        break;
+      }
       case 'run': {
         // Double quotes group an argument that contains spaces (a path such as C:\Program Files\...).
         const [command = '', ...args] = [...arg.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2] ?? '');

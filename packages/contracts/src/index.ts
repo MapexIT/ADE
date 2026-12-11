@@ -35,3 +35,5 @@ export * from './aside.ts';
 export * from './acceptance.ts';
 // PL-15
 export * from './territory.ts';
+// CO-16
+export * from './crosstalk.ts';

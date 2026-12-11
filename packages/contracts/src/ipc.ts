@@ -53,6 +53,8 @@ import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
 import { TerritoryChanged, TerritoryInputs, TerritoryView } from './territory.ts';
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
+// CO-16
+import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -91,6 +93,8 @@ export const McpServerEntry = z.object({
   missing: z.array(z.string()),
   keys: z.array(z.string()),
   note: z.string().nullable(),
+  /** CO-16: a built-in server switched per workspace (the open one) rather than for the whole machine. */
+  perWorkspace: z.boolean().optional(),
   /** The full definition, for editing (personal servers only). */
   config: McpServerConfig.nullable(),
 });
@@ -210,14 +214,14 @@ export type ReceiptSettings = z.infer<typeof ReceiptSettings>;
 /** AP-12: desktop notifications are muted while this setting is true (Needs you keeps listing everything). */
 export const NOTIFICATIONS_MUTED_SETTING = 'notifications.muted';
 /** AP-12: Needs you items that wait for an answer and so cannot be dismissed. */
-export const ANSWER_KINDS = ['permission', 'question', 'gate', 'paused'] as const;
+export const ANSWER_KINDS = ['permission', 'question', 'gate', 'paused', 'note'] as const;
 
 export const NeedsYouItem = z.object({
   id: z.string(),
   /** The session the item belongs to; for workflow items, the run's latest session or an empty string. */
   sessionId: z.string(),
   sessionTitle: z.string(),
-  kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed', 'quota']),
+  kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed', 'quota', 'note']),
   /** AP-07: set for pull requests waiting on the user's review (`sessionId` is then empty). */
   url: z.string().url().optional(),
   /** AP-08: for `reviewed` items, the pull request and its latest review; a newer review brings a dismissed one back. */
@@ -229,6 +233,8 @@ export const NeedsYouItem = z.object({
   createdAt: z.string(),
   /** HI-16: the request comes from a bench attempt. */
   bench: z.boolean().optional(),
+  /** CO-16: for `note` items, the note waiting for Deliver, Edit or Drop (`sessionId` is the target). */
+  note: PendingNote.optional(),
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
@@ -1309,6 +1315,9 @@ export const hostApi = defineApi({
   'acceptance.set': method(AcceptanceInputs.set, AcceptanceView),
   'acceptance.check': method(AcceptanceInputs.check, AcceptanceView),
   'acceptance.runCited': method(AcceptanceInputs.run, AcceptanceRunResult),
+  // CO-16: a note one agent left for another reaches it only through these.
+  'crosstalk.deliver': method(CrosstalkInputs.deliver, CrosstalkDelivered),
+  'crosstalk.drop': method(CrosstalkInputs.drop, Ok),
 });
 export type HostApi = typeof hostApi;
 

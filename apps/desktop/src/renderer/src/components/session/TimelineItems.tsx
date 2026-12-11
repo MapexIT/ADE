@@ -21,6 +21,7 @@ import { DriftItem } from './DriftItem.tsx';
 import { ReasoningItem } from './ReasoningItem.tsx';
 import { CompactionItem, FreshStartDivider } from './ContextItem.tsx';
 import { ErrorNotice, QuotaItem } from './QuotaItem.tsx';
+import { ClaimItem, NoteFromLabel, NoteItem } from './CrosstalkItems.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
 // WA-17
 import { FinalAnswer } from './FinalAnswer.tsx';
@@ -207,6 +208,8 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
     case 'user':
       return (
         <div className="flex flex-col gap-2">
+          {/* CO-16: a note another session's agent left, which the user delivered. */}
+          {item.noteFrom ? <NoteFromLabel from={item.noteFrom} /> : null}
           <div className="ml-auto max-w-[75%] rounded-[var(--radius)] bg-accent-tint px-3 py-2.5 whitespace-pre-wrap">
             {item.content.map((b, i) =>
               b.type === 'text' ? (
@@ -283,6 +286,11 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       return <FreshStartDivider item={item} />;
     case 'quota':
       return <QuotaItem item={item} sessionId={sessionId} />;
+    // CO-16
+    case 'crosstalk-claim':
+      return <ClaimItem item={item} />;
+    case 'crosstalk-note':
+      return <NoteItem item={item} />;
     case 'notice':
       // SR-11: an error notice offers "Mark as usage limit…" for a limit ADE did not recognise.
       if (item.level === 'error') return <ErrorNotice text={`Error: ${item.text}`} sessionId={sessionId} />;

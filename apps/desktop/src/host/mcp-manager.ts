@@ -23,6 +23,14 @@ export interface BuiltInServer {
   defaultOn: boolean;
   note: string;
   missing(): string[];
+  /** CO-16: switched per workspace: the setting is `<setting>.<workspaceId>`. */
+  perWorkspace?: boolean;
+}
+
+/** The setting key that holds a built-in server's switch, or null when it is per workspace and none is open. */
+export function builtInKey(b: Pick<BuiltInServer, 'setting' | 'perWorkspace'>, workspaceId: string | null): string | null {
+  if (!b.perWorkspace) return b.setting;
+  return workspaceId ? `${b.setting}.${workspaceId}` : null;
 }
 
 /** Connects to a server, lists its tools and disconnects. Injected so tests need no real server. */
@@ -134,7 +142,9 @@ export class McpManager {
     } else {
       const b = this.builtIns().find((x) => x.name === name);
       if (!b) throw new RpcError('not_found', `There is no built-in server called ${name}.`);
-      this.repos.settings.set(b.setting, enabled);
+      const key = builtInKey(b, workspaceId);
+      if (!key) throw new RpcError('invalid', 'Open a repository first: this server is switched per workspace.');
+      this.repos.settings.set(key, enabled);
     }
   }
 
@@ -171,7 +181,8 @@ export class McpManager {
       name: b.name,
       kind: b.kind,
       target: b.target,
-      enabled: this.repos.settings.get<boolean>(b.setting, b.defaultOn),
+      enabled: this.builtInEnabled(b, workspaceId),
+      ...(b.perWorkspace ? { perWorkspace: true } : {}),
       editable: false,
       checkable: false,
       missing: b.missing(),
@@ -187,6 +198,12 @@ export class McpManager {
       ],
       workspaceFile: file,
     };
+  }
+
+  /** Whether a built-in server is switched on (for a per-workspace one, in that workspace). */
+  builtInEnabled(b: BuiltInServer, workspaceId: string | null): boolean {
+    const key = builtInKey(b, workspaceId);
+    return key ? this.repos.settings.get<boolean>(key, b.defaultOn) : false;
   }
 
   /** The personal and repository servers a new session receives: switched on, with every variable set. */

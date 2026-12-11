@@ -96,6 +96,7 @@ const ORIGIN_PREFIX: Record<string, string> = {
   fence: 'You (about the fence)',
   'fresh-start': 'Fresh start brief',
   'quota-resume': 'Resume after a usage limit',
+  crosstalk: 'You (delivered a note)',
 };
 
 const EDIT_VERB: Partial<Record<ToolKind, string>> = { edit: 'Edited', delete: 'Deleted', move: 'Moved' };

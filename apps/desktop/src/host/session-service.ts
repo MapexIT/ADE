@@ -15,6 +15,7 @@ import {
   type DistributiveOmit,
   type AgentCapabilities,
   type MessageOrigin,
+  type NoteFrom,
   type NeedsYouItem,
   type NewSessionEvent,
   type PermissionDecision,
@@ -137,6 +138,8 @@ export class SessionService {
   lessonNotes: ((workspaceId: string, lessonIds: string[] | undefined) => { text: string; ids: string[] } | null) | null = null;
   /** ED-05: where each queued message came from, by queue id; recorded on its user.message. Lost on restart. */
   private readonly origins = new Map<string, MessageOrigin>();
+  /** CO-16: the sender of each queued note the user delivered, by queue id; recorded on its user.message. */
+  private readonly noteFroms = new Map<string, NoteFrom>();
 
   constructor(
     private readonly repos: Repositories,
@@ -884,6 +887,8 @@ export class SessionService {
       // turn is live, and only cleared here when it never started.
       const origin = this.origins.get(next.id);
       this.origins.delete(next.id);
+      const noteFrom = this.noteFroms.get(next.id);
+      this.noteFroms.delete(next.id);
       await this.runTurn(
         sessionId,
         next.content,
@@ -892,13 +897,14 @@ export class SessionService {
           this.sending.delete(sessionId);
         },
         origin,
+        noteFrom,
       );
     } finally {
       if (!started) this.sending.delete(sessionId);
     }
   }
 
-  private async runTurn(sessionId: string, content: PromptBlock[], onStarted?: () => void, origin?: MessageOrigin): Promise<void> {
+  private async runTurn(sessionId: string, content: PromptBlock[], onStarted?: () => void, origin?: MessageOrigin, noteFrom?: NoteFrom): Promise<void> {
     let session = this.repos.sessions.require(sessionId);
     const limits = this.limits();
     if (this.repos.turns.list(sessionId).length >= limits.maxTurns) {
@@ -915,7 +921,7 @@ export class SessionService {
     const turn = this.repos.turns.start(sessionId, startCommit);
     live.turn = turn;
     onStarted?.();
-    this.append(sessionId, { type: 'user.message', content, queued: false, ...(origin ? { origin } : {}) }, turn.id);
+    this.append(sessionId, { type: 'user.message', content, queued: false, ...(origin ? { origin } : {}), ...(noteFrom ? { noteFrom } : {}) }, turn.id);
     this.append(sessionId, { type: 'turn.started', turnId: turn.id, index: turn.index }, turn.id);
     if (startCommit) this.append(sessionId, { type: 'checkpoint.created', turnId: turn.id, ref: startCommit, at: 'start' }, turn.id);
     if (session.state === 'interrupted') this.fire(sessionId, 'prompt', 'Reopened');
@@ -964,11 +970,12 @@ export class SessionService {
   // ---------------------------------------------------------------- user actions
 
   /** SR-01 / SR-02: send now when idle, otherwise store as a queued message. */
-  async prompt(sessionId: string, content: PromptBlock[], origin: MessageOrigin = 'composer'): Promise<{ id: string; queued: boolean }> {
+  async prompt(sessionId: string, content: PromptBlock[], origin: MessageOrigin = 'composer', noteFrom?: NoteFrom): Promise<{ id: string; queued: boolean }> {
     const session = this.repos.sessions.require(sessionId);
     if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
     const id = this.repos.queue.push(sessionId, content);
     this.origins.set(id, origin);
+    if (noteFrom) this.noteFroms.set(id, noteFrom);
     // A session that finished booting can stay in "starting" until its first turn; it is only busy while booting.
     const busy = this.hasActiveTurn(sessionId) || ['queued', 'working', 'waiting-on-user'].includes(session.state) || (session.state === 'starting' && this.booting.has(sessionId));
     if (!busy) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
@@ -988,6 +995,7 @@ export class SessionService {
 
   unqueue(sessionId: string, id: string) {
     if (!this.repos.queue.remove(sessionId, id)) throw new RpcError('not_found', 'That message was already sent.');
+    this.noteFroms.delete(id);
     const session = this.repos.sessions.require(sessionId);
     this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
   }
