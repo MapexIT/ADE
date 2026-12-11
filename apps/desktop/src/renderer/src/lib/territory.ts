@@ -1,5 +1,5 @@
-import type { TerritoryClaim, TerritoryLayer, TerritoryOwner, TerritoryView } from '@ade/contracts';
-import { bytesText, childFolders, contestLabel, contestOf, type Contest, type ForecastHit } from '@ade/session-core';
+import { FenceGlob, type TerritoryClaim, type TerritoryLayer, type TerritoryOwner, type TerritoryView } from '@ade/contracts';
+import { bytesText, childFolders, contestLabel, contestOf, splitPatterns, type Contest, type ForecastHit } from '@ade/session-core';
 import { create } from 'zustand';
 import { host } from './bridge.ts';
 
@@ -224,4 +224,16 @@ export function headerLine(view: Pick<TerritoryView, 'totalFiles' | 'totalBytes'
   const parts = [plural(view.totalFiles, 'tracked file'), bytesText(view.totalBytes), view.liveSessions ? plural(view.liveSessions, 'live session') : 'No agents at work'];
   if (view.truncated) parts.push('Only the first 200,000 files are drawn');
   return parts.join(' · ');
+}
+
+/** The patterns typed, each checked as a fence pattern (CN-10); the first problem in words. */
+export function parsePatterns(text: string): { globs: string[]; error: string | null } {
+  const globs: string[] = [];
+  for (const p of splitPatterns(text)) {
+    const parsed = FenceGlob.safeParse(p);
+    if (!parsed.success) return { globs: [], error: `${p}: ${parsed.error.issues[0]?.message ?? 'not a pattern'}` };
+    globs.push(parsed.data);
+  }
+  if (globs.length > 20) return { globs: [], error: 'Use at most 20 patterns.' };
+  return { globs, error: null };
 }

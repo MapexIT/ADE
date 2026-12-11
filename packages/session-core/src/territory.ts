@@ -53,11 +53,10 @@ class FolderIndex {
   private readonly fileKeys = new Map<string, string>();
   /** Every tracked file with its compare key, for pattern matching. */
   readonly files: { path: string; key: string }[] = [];
+  private readonly ci: boolean;
 
-  constructor(
-    tracked: readonly TrackedFile[],
-    private readonly ci: boolean,
-  ) {
+  constructor(tracked: readonly TrackedFile[], ci: boolean) {
+    this.ci = ci;
     this.ensure('');
     for (const f of tracked) {
       const path = fencePath(f.path);
