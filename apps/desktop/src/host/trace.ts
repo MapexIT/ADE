@@ -60,8 +60,8 @@ export class TraceService {
   }
 
   /** RV-18: the traces of several files from one checkpoint chain, for findings that need their line's turn. */
-  async traceMany(sessionId: string, paths: readonly string[]): Promise<Map<string, TraceFile>> {
-    const ctx = await this.context(sessionId);
+  async traceMany(sessionId: string, paths: readonly string[], at?: string): Promise<Map<string, TraceFile>> {
+    const ctx = await this.context(sessionId, at);
     const out = new Map<string, TraceFile>();
     for (const path of new Set(paths)) {
       const change = ctx.changes.find((c) => c.path === path);
@@ -98,10 +98,11 @@ export class TraceService {
     return s as Context['session'];
   }
 
-  private async context(sessionId: string): Promise<Context> {
+  /** `at`: trace up to this snapshot instead of a fresh one (RV-25 traces the snapshot its coverage run measured). */
+  private async context(sessionId: string, at?: string): Promise<Context> {
     const session = this.requireWorktree(sessionId);
     const cwd = session.worktreePath;
-    const current = await snapshot(cwd, null, 'ADE trace', session.inPlace);
+    const current = at ?? (await snapshot(cwd, null, 'ADE trace', session.inPlace));
     const turns = this.repos.turns.list(sessionId);
     const undos = this.repos.audit.forSession(sessionId, 'turn.undone').map((e) => ({ turnIndex: Number(e.detail.turnIndex), ts: e.ts }));
     const chain = checkpointChain(session.baseCommit, turns, current, undoneTurns(turns, undos));

@@ -158,7 +158,9 @@ export class ReviewService {
     const sensitive = (await this.sensitiveWarnings?.(sessionId, files).catch(() => [] as string[])) ?? [];
     // RV-24: acceptance criteria not shown. Never fails or blocks a landing.
     const acceptanceOpen = (await this.acceptanceWarnings?.(sessionId).catch(() => [] as string[])) ?? [];
-    const acceptance = acceptanceOpen.length ? { acceptance: acceptanceOpen } : {};
+    // RV-25: added lines no test ran, one sentence. Never fails or blocks a landing.
+    const untested = (await this.coverageWarnings?.(sessionId).catch(() => [] as string[])) ?? [];
+    const acceptance = { ...(acceptanceOpen.length ? { acceptance: acceptanceOpen } : {}), ...(untested.length ? { untested } : {}) };
     if (s.inPlace) {
       await this.keepInPlace(s, mode, files, unreviewed, receiptWarnings, sensitive, acceptance);
       return null;
@@ -217,6 +219,9 @@ export class ReviewService {
   /** RV-24: acceptance criteria not shown, one line each, for the land audit entry. Set by the composition root. */
   acceptanceWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
 
+  /** RV-25: the untested-lines sentence for the land audit entry. Set by the composition root. */
+  coverageWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
+
   /** Records a land in the audit log and the timeline, then ends the session. */
   async recordLanding(sessionId: string, mode: 'apply' | 'commit', files: string[], detail: Record<string, unknown>, action: string): Promise<void> {
     const s = this.repos.sessions.require(sessionId);
@@ -238,7 +243,7 @@ export class ReviewService {
     unreviewed: string[],
     receiptWarnings: string[],
     sensitive: string[],
-    acceptance: { acceptance?: string[] } = {},
+    acceptance: { acceptance?: string[]; untested?: string[] } = {},
   ): Promise<void> {
     if (mode === 'commit') {
       throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are. Choose "Keep changes" and commit them yourself.');
