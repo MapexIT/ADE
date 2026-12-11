@@ -35,3 +35,7 @@ export * from './aside.ts';
 export * from './acceptance.ts';
 // RV-25
 export * from './coverage.ts';
+// PL-15
+export * from './territory.ts';
+// CO-16
+export * from './crosstalk.ts';

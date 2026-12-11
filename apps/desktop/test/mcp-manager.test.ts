@@ -41,6 +41,7 @@ describe('CO-13 MCP manager', () => {
       ['workspace', 'repo-echo', true],
       ['built-in', 'ade-runner', true],
       ['built-in', 'ade-preview', true],
+      ['built-in', 'ade-crosstalk', false],
       ['built-in', 'shortcut', false],
     ]);
     expect(servers.find((s) => s.name === 'repo-docs')).toMatchObject({ kind: 'http', missing: ['$ADE_TEST_MISSING_TOKEN'], keys: ['Authorization'], editable: false, config: null });

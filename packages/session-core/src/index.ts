@@ -45,3 +45,5 @@ export * from './auto-answer.ts';
 // RV-25
 export * from './coverage.ts';
 export * from './coverage-view.ts';
+// PL-15
+export * from './territory.ts';

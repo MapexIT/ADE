@@ -7,7 +7,7 @@ import type { ActiveRun } from './runs.ts';
 import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
 import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
 
-export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench';
+export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory';
 
 /** SM-09, SM-10: a command proposed by an agent, waiting for the user to run or dismiss it. */
 export interface Suggestion {
@@ -48,6 +48,8 @@ export interface NewSessionPrefill {
   handOff?: { summary?: string; checkOutput?: string };
   /** SR-06: start from this commit (an earlier turn's checkpoint). */
   baseRef?: string;
+  /** PL-15: the session's fence (CN-10 patterns), from Territory's "Start session here". */
+  fence?: string[];
   /** SR-10: continue this conversation from the agent's own CLI. */
   continueFrom?: { agentId: AgentId; sessionId: string; title: string | null };
   /** Open with "Compare agents" selected (PL-03). */

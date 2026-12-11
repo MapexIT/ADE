@@ -61,6 +61,7 @@ const TAB_LABELS: Record<Tab, string> = {
   worktrees: 'Worktrees',
   landings: 'Landings',
   bench: 'Bench',
+  territory: 'Territory',
 };
 
 const START_STEPS = [

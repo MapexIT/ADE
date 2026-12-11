@@ -390,6 +390,7 @@ export const ORIGIN_WORDS: Record<MessageOrigin, string> = {
   fence: 'Fence message',
   'fresh-start': 'Fresh start brief',
   'quota-resume': 'Resume after a usage limit',
+  crosstalk: 'Note from another session',
 };
 
 export const ROUTE_WORDS = {

@@ -49,10 +49,14 @@ import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, Landin
 import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from './drift.ts';
 // SR-12
 import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
+// PL-15
+import { TerritoryChanged, TerritoryInputs, TerritoryView } from './territory.ts';
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
 // RV-25
 import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from './coverage.ts';
+// CO-16
+import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -91,6 +95,8 @@ export const McpServerEntry = z.object({
   missing: z.array(z.string()),
   keys: z.array(z.string()),
   note: z.string().nullable(),
+  /** CO-16: a built-in server switched per workspace (the open one) rather than for the whole machine. */
+  perWorkspace: z.boolean().optional(),
   /** The full definition, for editing (personal servers only). */
   config: McpServerConfig.nullable(),
 });
@@ -210,14 +216,14 @@ export type ReceiptSettings = z.infer<typeof ReceiptSettings>;
 /** AP-12: desktop notifications are muted while this setting is true (Needs you keeps listing everything). */
 export const NOTIFICATIONS_MUTED_SETTING = 'notifications.muted';
 /** AP-12: Needs you items that wait for an answer and so cannot be dismissed. */
-export const ANSWER_KINDS = ['permission', 'question', 'gate', 'paused'] as const;
+export const ANSWER_KINDS = ['permission', 'question', 'gate', 'paused', 'note'] as const;
 
 export const NeedsYouItem = z.object({
   id: z.string(),
   /** The session the item belongs to; for workflow items, the run's latest session or an empty string. */
   sessionId: z.string(),
   sessionTitle: z.string(),
-  kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed', 'quota']),
+  kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed', 'quota', 'note']),
   /** AP-07: set for pull requests waiting on the user's review (`sessionId` is then empty). */
   url: z.string().url().optional(),
   /** AP-08: for `reviewed` items, the pull request and its latest review; a newer review brings a dismissed one back. */
@@ -229,6 +235,8 @@ export const NeedsYouItem = z.object({
   createdAt: z.string(),
   /** HI-16: the request comes from a bench attempt. */
   bench: z.boolean().optional(),
+  /** CO-16: for `note` items, the note waiting for Deliver, Edit or Drop (`sessionId` is the target). */
+  note: PendingNote.optional(),
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
@@ -289,6 +297,8 @@ export const CreateSessionInput = z.object({
   lessonIds: z.array(Id).max(50).optional(),
   /** CO-15: the branch a bulk start previewed; `-2`, `-3` is added when it is taken. Left out, it is named from the title. */
   branch: z.string().regex(/^agent\/[a-z0-9][a-z0-9-]{0,99}$/).optional(),
+  /** PL-15: the session's fence (CN-10), set as soon as the session exists (Territory's "Start session here"). */
+  fence: FenceGlobs.optional(),
 });
 export type CreateSessionInput = z.input<typeof CreateSessionInput>;
 
@@ -1283,6 +1293,8 @@ export const hostApi = defineApi({
   'bench.delete': method(BenchInputs.remove, Ok),
   'bench.compare': method(BenchInputs.compare, BenchCompare),
   'bench.fork': method(BenchInputs.fork, Session),
+  // PL-15: Territory, who works where in the checkout. Read only.
+  'territory.view': method(TerritoryInputs.view, TerritoryView),
   // RV-23
   /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */
   'repeats.get': method(RepeatsInputs.get, RepeatsView),
@@ -1310,6 +1322,9 @@ export const hostApi = defineApi({
   'coverage.run': method(CoverageInputs.run, CoverageView),
   'coverage.cancel': method(CoverageInputs.cancel, CoverageView),
   'coverage.prompt': method(CoverageInputs.prompt, CoveragePrompt),
+  // CO-16: a note one agent left for another reaches it only through these.
+  'crosstalk.deliver': method(CrosstalkInputs.deliver, CrosstalkDelivered),
+  'crosstalk.drop': method(CrosstalkInputs.drop, Ok),
 });
 export type HostApi = typeof hostApi;
 
@@ -1345,6 +1360,8 @@ export const hostTopics = defineTopics({
   'landings.changed': LandingsChanged,
   // HI-16: a bench run changed (an attempt started, ended or was scored), or was deleted.
   'bench.changed': BenchChanged,
+  // PL-15: a turn ended, a session changed state, a fence was set or something landed; an open Territory page reloads.
+  'territory.changed': TerritoryChanged,
   // PL-12
   'drift.changed': DriftChanged,
   // SR-12: a running aside's answer, piece by piece (the whole answer is stored at the end).

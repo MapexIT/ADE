@@ -16,6 +16,7 @@ import { SessionLessons, useSessionLessons } from './Lessons.tsx';
 import { preferredAgentId } from '../lib/default-agent.ts';
 import { BULK_LIMIT, parseTaskList } from '@ade/session-core';
 import { SandboxSetup } from './SandboxSetup.tsx';
+import { parsePatterns } from '../lib/territory.ts';
 import { inputHintText, useAgentCommands, useKnownCommands, withCommand } from '../lib/agent-commands.ts';
 import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './session/CommandPicker.tsx';
 
@@ -50,6 +51,9 @@ export function NewSessionDialog() {
   const [prompt, setPrompt] = useState('');
   const [title, setTitle] = useState('');
   const [baseRef, setBaseRef] = useState('HEAD');
+  /** PL-15: the fence Territory's forecast filled in, editable here. */
+  const [fenceText, setFenceText] = useState('');
+  const fence = useMemo(() => parsePatterns(fenceText), [fenceText]);
   const [profile, setProfile] = useState<PermissionProfile>('ask');
   const [fullAccessConfirmed, setFullAccessConfirmed] = useState(false);
   const [bringChanges, setBringChanges] = useState(false);
@@ -78,6 +82,7 @@ export function NewSessionDialog() {
     setPrompt(prefill?.prompt ?? (item ? `${item.title}\n\n${item.description}`.trim() : ''));
     setTitle(prefill?.title ?? item?.title ?? '');
     setBaseRef(prefill?.baseRef ?? 'HEAD');
+    setFenceText(prefill?.fence?.join(', ') ?? '');
     setCompareIds([]);
     setTasksText('');
     setProfile('ask');
@@ -155,7 +160,9 @@ export function NewSessionDialog() {
             ? 'Autonomous needs a sandboxed session.'
             : fullAccess && !fullAccessConfirmed
               ? 'Confirm full access without the sandbox first.'
-              : null;
+              : mode === 'agent' && fence.error
+                ? `Fix the fence: ${fence.error}`
+                : null;
 
   const compareDisabledReason = !workspaceId
     ? 'Open a repository first.'
@@ -262,6 +269,7 @@ export function NewSessionDialog() {
         ...(prefill?.skills?.length ? { skills: prefill.skills } : {}),
         ...(reasoning.method !== 'io' ? { reasoning } : {}),
         ...(prefill?.continueFrom ? { continueFrom: prefill.continueFrom.sessionId } : {}),
+        ...(mode === 'agent' && fence.globs.length ? { fence: fence.globs } : {}),
         ...lessonIds,
       }),
     );
@@ -417,6 +425,11 @@ export function NewSessionDialog() {
               </Field>
             ) : null}
           </div>
+          {mode === 'agent' && prefill?.fence ? (
+            <Field label="Fence (CN-10)" htmlFor="ns-fence" hint={fence.error ?? 'The paths this session may change, separated by commas. A fence does not stop an agent. ADE reports what crosses it.'}>
+              <input id="ns-fence" value={fenceText} onChange={(e) => setFenceText(e.target.value)} spellCheck={false} aria-invalid={!!fence.error || undefined} className={cx(inputClass, 'font-mono')} />
+            </Field>
+          ) : null}
           {mode !== 'workflow' ? <SessionLessons state={sessionLessons} /> : null}
           {mode === 'agent' ? (
             <div className="flex flex-col gap-1.5">

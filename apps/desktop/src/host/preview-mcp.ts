@@ -1,11 +1,9 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { LoopbackMcp, type LoopbackSpec } from './loopback-mcp.ts';
 
 /** HI-08: what drives the preview window. Main implements it (see main/index.ts); tests use a fake. */
 export interface PreviewDriver {
@@ -21,12 +19,10 @@ const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?(\/
 /**
  * HI-08: an MCP server (streamable HTTP, loopback only) that lets a session's agent drive the preview window:
  * open a local URL, click, type, read the text and take screenshots, which appear in the session's timeline.
- * Each session gets its own bearer token, so a request always belongs to one session.
+ * Each session gets its own bearer token, so a request always belongs to one session (see `LoopbackMcp`).
  */
 export class PreviewMcp {
-  private server: Server | null = null;
-  private port = 0;
-  private readonly tokens = new Map<string, string>();
+  private readonly http = new LoopbackMcp('ade-preview', (sessionId) => this.build(sessionId));
   private current: string | null = null;
 
   constructor(
@@ -38,14 +34,8 @@ export class PreviewMcp {
   }
 
   /** The MCP server spec for a session (started on first use). */
-  async specFor(sessionId: string): Promise<{ name: string; url: string; headers: Record<string, string> }> {
-    await this.start();
-    let token = [...this.tokens].find(([, s]) => s === sessionId)?.[0];
-    if (!token) {
-      token = randomBytes(24).toString('hex');
-      this.tokens.set(token, sessionId);
-    }
-    return { name: 'ade-preview', url: `http://127.0.0.1:${this.port}/mcp`, headers: { Authorization: `Bearer ${token}` } };
+  specFor(sessionId: string): Promise<LoopbackSpec> {
+    return this.http.specFor(sessionId);
   }
 
   private build(sessionId: string): McpServer {
@@ -85,34 +75,7 @@ export class PreviewMcp {
     return server;
   }
 
-  private start(): Promise<void> {
-    if (this.server) return Promise.resolve();
-    this.server = createServer((req, res) => {
-      const token = /^Bearer (\w+)$/.exec(req.headers.authorization ?? '')?.[1];
-      const sessionId = token ? this.tokens.get(token) : undefined;
-      if (!sessionId || !req.url?.startsWith('/mcp')) {
-        res.writeHead(401).end();
-        return;
-      }
-      // Stateless: a fresh server and transport for every request (SDK 1.32 streamable HTTP).
-      const server = this.build(sessionId);
-      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-      res.on('close', () => {
-        void transport.close();
-        void server.close();
-      });
-      void server.connect(transport).then(() => transport.handleRequest(req, res));
-    });
-    return new Promise((resolve) => {
-      this.server!.listen(0, '127.0.0.1', () => {
-        this.port = (this.server!.address() as AddressInfo).port;
-        resolve();
-      });
-    });
-  }
-
-  async dispose() {
-    await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
-    this.server = null;
+  dispose(): Promise<void> {
+    return this.http.dispose();
   }
 }

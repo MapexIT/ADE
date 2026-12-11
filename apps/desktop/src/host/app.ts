@@ -42,6 +42,9 @@ import { LessonService } from './lessons.ts';
 import { exportAudit, searchSessions } from './history-search.ts';
 import { LspService } from './lsp.ts';
 import { PreviewMcp, type PreviewDriver } from './preview-mcp.ts';
+// CO-16
+import { CrosstalkService } from './crosstalk.ts';
+import { CROSSTALK_SERVER, CROSSTALK_SETTING } from '@ade/contracts';
 import { readFileSync, rmSync } from 'node:fs';
 import { relative as relPath } from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -65,7 +68,7 @@ import { StaleReadsService } from './stale-reads.ts';
 import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
-import { restorePaths, snapshot } from '@ade/git';
+import { restorePaths, snapshot, revParse, treeSizes } from '@ade/git';
 import { ScorecardService } from './scorecard.ts';
 import { CatchUpService } from './catch-up.ts';
 import { readCliTranscript } from './claude-transcript.ts';
@@ -83,6 +86,7 @@ import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
 // RV-22
 import { LandingsService } from './landings.ts';
+import { TerritoryService } from './territory.ts';
 import { BenchService } from './bench.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
@@ -260,6 +264,18 @@ export function createHost(config: HostConfig) {
     audit: (entry) => repos.audit.append(entry),
     caseInsensitive: process.platform === 'win32',
   });
+  // CO-16: crosstalk, ADE's MCP server for workspace awareness; notes reach another agent only when the user delivers.
+  const crosstalk = new CrosstalkService({
+    repos,
+    bus,
+    record: (sessionId, event) => sessions.record(sessionId, event),
+    prompt: (sessionId, content, origin, noteFrom) => sessions.prompt(sessionId, content, origin, noteFrom),
+    refreshInbox: () => sessions.refreshInbox(),
+    git: { changedFiles, snapshot, git },
+    caseInsensitive: process.platform === 'win32',
+  });
+  sessions.inboxSources.push(() => crosstalk.inbox());
+  crosstalk.recover();
   const resolveCommand = commandResolver(config.node, config.nodeEnv);
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
   review.receiptWarnings = (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`);
@@ -408,6 +424,16 @@ export function createHost(config: HostConfig) {
       defaultOn: true,
       note: 'Lets agents open, click, read and screenshot the preview window. Only agents that support HTTP MCP receive it.',
       missing: () => (previewDriver ? [] : ['the preview window']),
+    },
+    {
+      name: CROSSTALK_SERVER,
+      kind: 'http',
+      target: 'Built into ADE (local only)',
+      setting: CROSSTALK_SETTING,
+      defaultOn: false,
+      perWorkspace: true,
+      note: 'Crosstalk: lets agents see the other sessions of this workspace (names, fences, plans, changed files; never prompts or diffs), stake claims (a claim, not a lock) and leave notes that reach another session only when you deliver them. Switched per workspace. Only agents that support HTTP MCP receive it.',
+      missing: () => [],
     },
     {
       name: 'shortcut',
@@ -731,6 +757,22 @@ export function createHost(config: HostConfig) {
     caseInsensitive: process.platform === 'win32',
   });
 
+  // PL-15: who works where in the checkout. Read only.
+  const territory = new TerritoryService({
+    bus,
+    caseInsensitive: process.platform === 'win32',
+    workspaceRoot: (workspaceId) => repos.workspaces.get(workspaceId)?.rootPath ?? null,
+    workspaceOf: (sessionId) => repos.sessions.get(sessionId)?.workspaceId ?? null,
+    sessions: (workspaceId) => repos.sessions.list(workspaceId),
+    turns: (sessionId) => repos.turns.list(sessionId),
+    touched: (sessionId) => sessions.touchedFiles(sessionId),
+    fence: (sessionId) => fences.globsOf(sessionId),
+    reads: (sessionId) => staleReads.reads(sessionId),
+    pendingTasks: (workspaceId) => plans.pendingTasks(workspaceId),
+    landings: (workspaceId) => landings.view(workspaceId),
+    git: { revParse, treeSizes, changedFiles },
+  });
+
   /** WA-12: Claude Code transcripts are read only for a folder ADE works in: an open workspace or a session's worktree. */
   const knownFolder = (cwd: string) => {
     const same = (p: string | null) => !!p && relPath(p, cwd) === '';
@@ -857,6 +899,8 @@ export function createHost(config: HostConfig) {
     },
     'sessions.create': async (input) => {
       const session = await sessions.create(input);
+      // PL-15: Territory's "Start session here" fences the new session to the forecast's patterns.
+      if (input.fence?.length) await fences.set(session.id, input.fence, false);
       // The composer keeps the method the session started with.
       if (input.reasoning) repos.settings.set(`composer.${session.id}`, { mode: 'chat', reasoning: input.reasoning });
       return session;
@@ -1411,6 +1455,7 @@ export function createHost(config: HostConfig) {
     'landings.settings.get': ({ workspaceId }) => landings.settings(workspaceId),
     'landings.settings.set': ({ workspaceId, settings }) => landings.saveSettings(workspaceId, settings),
     // HI-16: Bench.
+    'territory.view': ({ workspaceId }) => territory.view(workspaceId), // PL-15
     'bench.choices': ({ workspaceId }) => bench.choices(workspaceId),
     'bench.list': ({ workspaceId }) => bench.list(workspaceId),
     'bench.start': (input) => bench.start(input),
@@ -1542,6 +1587,12 @@ export function createHost(config: HostConfig) {
     'coverage.run': ({ sessionId, mode }) => coverage.run(sessionId, mode),
     'coverage.cancel': ({ sessionId }) => coverage.cancel(sessionId),
     'coverage.prompt': ({ sessionId }) => coverage.prompt(sessionId),
+    // CO-16
+    'crosstalk.deliver': ({ noteId, text }) => crosstalk.deliver(noteId, text),
+    'crosstalk.drop': ({ noteId }) => {
+      crosstalk.drop(noteId);
+      return { ok: true as const };
+    },
   };
 
   // CO-04: connectors are passed to agents as MCP servers only when the user opted in, because the agent then
@@ -1576,6 +1627,8 @@ export function createHost(config: HostConfig) {
     }
     // HI-08: the preview tools, when ADE can drive a preview window (agents without HTTP MCP do not get them).
     if (previewDriver && repos.settings.get<boolean>('preview.forAgents', true)) servers.push(await preview.specFor(sessionId));
+    // CO-16: crosstalk, when switched on for this workspace (agents without HTTP MCP do not get it).
+    if (crosstalk.enabled(workspaceId)) servers.push(await crosstalk.mcp.specFor(sessionId));
     // CO-10: the user's personal servers, for every workspace.
     const personal = chosen.personal;
     servers.push(...personal.servers);
@@ -1616,10 +1669,12 @@ export function createHost(config: HostConfig) {
     bulk,
     landings, // RV-22
     bench, // HI-16
+    territory, // PL-15
     // PL-12
     drift,
     asides, // SR-12
     fences,
+    crosstalk, // CO-16
     catchUp,
     plans,
     paths,
@@ -1653,9 +1708,11 @@ export function createHost(config: HostConfig) {
       drift.dispose();
       await asides.dispose(); // SR-12
       plans.dispose();
+      territory.dispose(); // PL-15
       telegram.dispose();
       await lsp.dispose();
       await preview.dispose();
+      await crosstalk.dispose(); // CO-16
       await workflows.dispose();
       await integrate.dispose();
       await baseline.dispose();

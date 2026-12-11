@@ -822,7 +822,29 @@ projection moves `acceptanceSeq` on events that can change the view and the rend
 timeline, steps, catch-up and the activity stream ignore the three events. No model, no network beyond the user's own
 `gh`, no agent-specific code; Ask for proof and Tell the agent only fill the message box.
 
-## 28. Untested changes (RV-25)
+## 28. Territory (PL-15)
+
+`TerritoryService` (`apps/desktop/src/host/territory.ts`) serves the Territory page; no table, no migration, no session
+events. The map is the checkout's HEAD: one `git ls-tree -r -l -z` (`treeSizes` in `packages/git`), cached per root and
+commit, at most 200,000 files. Owners come from three `OwnerSource`s, each asked on its own: `SessionSource` (live,
+non-bench sessions: `changedFiles` from base to the newest checkpoint, cached per checkpoint, plus PL-04's
+`SessionService.touchedFiles`; the PL-10 read set from `StaleReadsService.reads`; the CN-10 fence from
+`FenceService.globsOf`), `PlanSource` (`PlanService.pendingTasks`: Ready or Blocked tasks with paths) and `LandingSource`
+(`LandingsService.view`: uncommitted landings, files As landed or Changed since). The pure
+`packages/session-core/src/territory.ts` folds them: `buildFolders` gives one entry per folder (tracked bytes and files,
+own bytes and files, claims on the subtree and on the folder's own files; new paths count on their deepest existing
+folder, patterns use their literal prefix to skip files that cannot match, case ignored on Windows), `contestOf` and
+`contestLabel` say which cells two owners change, fence or plan, and `forecast` lists what a pattern meets (CN-10's
+`inFence` and `fencesOverlap`). Request `territory.view`; topic `territory.changed`, 300 ms after the last `turn.ended`,
+`session.state_changed`, `fence.set`, `fence.restored`, `session.landed` or `checkpoint.created`, or a
+`session.changed`, `plans.changed` or `landings.changed` without a run. `CreateSessionInput.fence` lets "Start session
+here" fence a new session: `sessions.create` calls `FenceService.set` right after `SessionService.create`. Renderer:
+`components/TerritoryScreen.tsx`, `components/territory/*` (`TreemapView` as an ARIA tree grid, `TerritoryTable`,
+`CellPanel`, `ForecastBox`), `lib/territory.ts` (the view store, `cellsAt` for both map and table, words, intensity,
+pattern parsing) and `lib/treemap.ts` (the squarified layout, linear in the number of cells). The forecast runs in the
+renderer on the view as the user types.
+
+## 29. Untested changes (RV-25)
 
 `CoverageService` (`apps/desktop/src/host/coverage.ts`) keeps no table and adds no migration. `coverage.run { mode }`
 queues a job (one per workspace at a time); the job takes a snapshot of the session (`ReviewService.allTurnsRange`),

@@ -5,6 +5,8 @@ import type {
   AvailableCommand,
   LoopLevel,
   LoopPattern,
+  NoteFrom,
+  NoteOutcome,
   PermissionDecision,
   PermissionOption,
   PlanEntry,
@@ -28,7 +30,12 @@ import { applyContextEvent, emptyContextFold, nearlyFullText, percentOf, type Co
 import { applyQuotaEvent, emptyQuota } from './quota.ts';
 
 export type TimelineItem =
-  | { kind: 'user'; key: string; content: PromptBlock[] }
+  /** CO-16: `noteFrom` is set on a note another session's agent left, which the user delivered. */
+  | { kind: 'user'; key: string; content: PromptBlock[]; noteFrom?: NoteFrom }
+  /** CO-16: this session's agent staked a claim on paths (a claim, not a lock). */
+  | { kind: 'crosstalk-claim'; key: string; paths: string[]; reason: string }
+  /** CO-16: this session's agent left a note for a peer; `outcome` is null while it waits for the user. */
+  | { kind: 'crosstalk-note'; key: string; noteId: string; toSessionId: string; toName: string; text: string; outcome: NoteOutcome | null; deliveredText: string | null; edited: boolean }
   | { kind: 'agent-message'; key: string; messageId: string; text: string; streaming: boolean }
   | { kind: 'agent-thought'; key: string; messageId: string; text: string; streaming: boolean }
   | {
@@ -300,7 +307,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
   const v: SessionView = { ...view, lastSeq: transient ? view.lastSeq : event.seq };
   switch (event.type) {
     case 'user.message':
-      v.items = [...v.items, { kind: 'user', key: `user:${event.seq}`, content: event.content }];
+      v.items = [...v.items, { kind: 'user', key: `user:${event.seq}`, content: event.content, ...(event.noteFrom ? { noteFrom: event.noteFrom } : {}) }];
       // ST-11: a prompt spends the agent's suggestion, and so does new work (ACP withdraws them when work starts).
       v.promptSuggestions = [];
       return v;
@@ -725,6 +732,19 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'aside.failed':
     case 'aside.deleted':
     case 'aside.pinned':
+      return v;
+    // CO-16
+    case 'crosstalk.claim':
+      v.items = [...v.items, { kind: 'crosstalk-claim', key: `claim:${event.seq}`, paths: [...event.paths], reason: event.reason }];
+      return v;
+    case 'crosstalk.note':
+      v.items = [
+        ...v.items,
+        { kind: 'crosstalk-note', key: `note:${event.noteId}`, noteId: event.noteId, toSessionId: event.toSessionId, toName: event.toName, text: event.text, outcome: null, deliveredText: null, edited: false },
+      ];
+      return v;
+    case 'crosstalk.note_resolved':
+      v.items = v.items.map((i) => (i.kind === 'crosstalk-note' && i.noteId === event.noteId ? { ...i, outcome: event.outcome, deliveredText: event.text, edited: event.edited } : i));
       return v;
   }
 }

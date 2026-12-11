@@ -15,6 +15,7 @@ import {
   // ST-11: unstable, as claude-agent-acp is, so `session.promptSuggestions` reaches the agent.
 } from '@agentclientprotocol/sdk/unstable';
 import { parseScript, type Step } from './script.ts';
+import { callHttpTool, type HttpMcpServer } from './mcp-call.ts';
 
 interface FakeSession {
   id: string;
@@ -26,6 +27,8 @@ interface FakeSession {
   cancelled: boolean;
   /** Names of the MCP servers the client passed on session/new or session/load. */
   mcp: string[];
+  /** CO-16: the HTTP MCP servers the client passed (only when the agent advertised HTTP MCP), for `mcptool`. */
+  http: HttpMcpServer[];
   /** The `_meta` the client passed on session/new or session/load. */
   meta: unknown;
   /** WA-12: the tool call ids of the sub-agents running now, innermost last. */
@@ -64,7 +67,16 @@ export interface FakeAgentOptions {
   claudeConfigDir?: string;
   /** SR-12: advertise ACP's unstable `session/fork` and answer it (a copy of a known session in a new cwd). */
   fork?: boolean;
+  /** CO-16: advertise HTTP MCP (`mcpCapabilities.http`), so the client passes HTTP servers and `mcptool` can call them. */
+  mcpHttp?: boolean;
 }
+
+/** CO-16: the HTTP servers among those ACP passed, with their headers as a record. */
+const httpServers = (list: readonly unknown[] | undefined): HttpMcpServer[] =>
+  (list ?? []).flatMap((raw) => {
+    const m = raw as { type?: string; name?: string; url?: string; headers?: { name: string; value: string }[] };
+    return m.type === 'http' && m.name && m.url ? [{ name: m.name, url: m.url, headers: Object.fromEntries((m.headers ?? []).map((h) => [h.name, h.value])) }] : [];
+  });
 
 const promptText = (blocks: ContentBlock[]) =>
   blocks
@@ -393,6 +405,20 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
           });
           break;
         }
+        case 'mcptool': {
+          // CO-16: one MCP tool call on a server the client passed, reported as an ordinary tool call card.
+          const toolCallId = randomUUID();
+          await send(client, s, { sessionUpdate: 'tool_call', toolCallId, title: `${step.server}: ${step.tool}`, kind: 'other', status: 'in_progress', rawInput: step.args });
+          const server = s.http.find((m) => m.name === step.server);
+          let answer: { text: string; isError: boolean };
+          try {
+            answer = server ? await callHttpTool(server, step.tool, step.args) : { text: `No HTTP MCP server called ${step.server} was passed.`, isError: true };
+          } catch (err) {
+            answer = { text: (err as Error).message, isError: true };
+          }
+          await send(client, s, { sessionUpdate: 'tool_call_update', toolCallId, status: answer.isError ? 'failed' : 'completed', content: [{ type: 'content', content: { type: 'text', text: answer.text } }] });
+          break;
+        }
         case 'cmd': {
           const toolCallId = randomUUID();
           await send(client, s, { sessionUpdate: 'tool_call', toolCallId, title: step.command, kind: 'execute', status: 'in_progress', rawInput: { command: step.command } });
@@ -464,7 +490,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         loadSession: Boolean(options.stateDir),
         ...(options.stateDir || options.fork ? { sessionCapabilities: { ...(options.stateDir ? { list: {} } : {}), ...(options.fork ? { fork: {} } : {}) } } : {}),
         promptCapabilities: { image: false, audio: false, embeddedContext: true },
-        mcpCapabilities: { http: false, sse: false },
+        mcpCapabilities: { http: options.mcpHttp === true, sse: false },
       },
       authMethods: [],
       agentInfo: { name: 'ade-fake-agent', title: 'Fake agent', version: '0.1.0' },
@@ -472,7 +498,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     })
     .onRequest('authenticate', () => ({}))
     .onRequest('session/new', async ({ params, client }) => {
-      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [], background: new Map() };
+      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
       sessions.set(s.id, s);
       setTimeout(() => {
         void client.notify('session/update', {
@@ -486,7 +512,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const p = transcriptPath(params.sessionId);
       if (!p || !existsSync(p)) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
       const saved = JSON.parse(readFileSync(p, 'utf8')) as { cwd: string; modeId: string; history: SessionUpdate[] };
-      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: params._meta ?? null, agents: [], background: new Map() };
+      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
       sessions.set(s.id, s);
       for (const update of saved.history) await send(client, s, update);
       return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };
@@ -501,7 +527,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         const known = sessions.get(params.sessionId);
         if (!known && !(p && existsSync(p))) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
         const history = known ? [...known.history] : (JSON.parse(readFileSync(p!, 'utf8')) as { history: SessionUpdate[] }).history;
-        const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), meta: { ...((params._meta as object | null) ?? {}), forkedFrom: params.sessionId }, agents: [], background: new Map() };
+        const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: { ...((params._meta as object | null) ?? {}), forkedFrom: params.sessionId }, agents: [], background: new Map() };
         sessions.set(s.id, s);
         return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };
       },

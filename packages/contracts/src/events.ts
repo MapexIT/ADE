@@ -15,6 +15,8 @@ import { ASIDE_LIMITS, AsideAsOf, AsideFailure, AsideMode } from './aside.ts';
 import { ACCEPTANCE_LIMITS, AcceptanceSource, EvidenceEntry } from './acceptance.ts';
 // RV-25
 import { CoverageMeasuredFields } from './coverage.ts';
+// CO-16
+import { CrosstalkEventFields, NoteFrom } from './crosstalk.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -145,8 +147,9 @@ export const ReasoningStepStatus = z.enum(['running', 'done', 'failed']);
  * `fence` is a message about the session's fence (CN-10), sent from the fence chip or a crossing card.
  * `fresh-start` is the brief that opens a new agent conversation after a fresh start (WA-13).
  * `quota-resume` is the message an armed resume sends after a usage limit (SR-11); it is not a correction.
+ * `crosstalk` is a note another session's agent left that the user delivered (CO-16); it is not a correction.
  */
-export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start', 'quota-resume']);
+export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start', 'quota-resume', 'crosstalk']);
 export type MessageOrigin = z.infer<typeof MessageOrigin>;
 
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative(), ts: z.string() };
@@ -200,7 +203,15 @@ export type BackgroundTaskReportStatus = z.infer<typeof BackgroundTaskReportStat
  * Raw chunks are streamed live but coalesced into one message event before storage.
  */
 export const SessionEvent = z.discriminatedUnion('type', [
-  z.object({ ...base, type: z.literal('user.message'), content: z.array(PromptBlock), queued: z.boolean(), origin: MessageOrigin.optional() }),
+  z.object({
+    ...base,
+    type: z.literal('user.message'),
+    content: z.array(PromptBlock),
+    queued: z.boolean(),
+    origin: MessageOrigin.optional(),
+    /** CO-16: for a delivered note (`origin: crosstalk`), the session whose agent wrote it. */
+    noteFrom: NoteFrom.optional(),
+  }),
   z.object({ ...base, type: z.literal('turn.started'), turnId: z.string(), index: z.number().int() }),
   z.object({
     ...base,
@@ -596,6 +607,10 @@ export const SessionEvent = z.discriminatedUnion('type', [
   }),
   // RV-25: a coverage run (or the old-tests run) finished at a snapshot of the session; what it found per file.
   z.object({ ...base, type: z.literal('coverage.measured'), ...CoverageMeasuredFields }),
+  // CO-16: a soft claim on paths (a claim, not a lock), a note left for a peer, and what the user did with the note.
+  z.object({ ...base, type: z.literal('crosstalk.claim'), ...CrosstalkEventFields.claim }),
+  z.object({ ...base, type: z.literal('crosstalk.note'), ...CrosstalkEventFields.note }),
+  z.object({ ...base, type: z.literal('crosstalk.note_resolved'), ...CrosstalkEventFields.noteResolved }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];
