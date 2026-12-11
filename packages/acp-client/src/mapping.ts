@@ -214,7 +214,14 @@ export function mapSessionUpdate(update: SessionUpdate, fallbackMessageId: strin
     case 'plan':
       return [{ type: 'plan.updated', entries: update.entries.map((e) => ({ content: e.content, priority: e.priority, status: e.status })) }];
     case 'available_commands_update':
-      return [{ type: 'commands.available', commands: update.availableCommands.map((c) => ({ name: c.name, description: c.description })) }];
+      return [
+        {
+          type: 'commands.available',
+          commands: update.availableCommands.map((c) =>
+            c.input?.hint ? { name: c.name, description: c.description, hint: c.input.hint } : { name: c.name, description: c.description },
+          ),
+        },
+      ];
     case 'current_mode_update':
       return [{ type: 'mode.changed', modeId: update.currentModeId, available: null }];
     case 'prompt_suggestions_update': {

@@ -379,7 +379,19 @@ Default to three visible regions at most. Everything else opens on demand and re
   "How to turn on the sandbox" folded under it when the sandbox is not available), the permission profile with the
   full access confirmation (CN-12) on the accent tint, and the checkboxes. No column ends with a large empty area.
 - Composer row (WA-04): the message box, Send (or the busy-turn buttons) and the fold button share one row, open or
-  folded; Attach file, Mode, Generation and Ask aside sit on the row under it.
+  folded; Attach file, Mode, Generation, Commands and Ask aside sit on the row under it.
+- Slash commands (ST-04, `CommandPicker.tsx`), the same in the session composer and New session's first prompt:
+  - Typing `/` opens a menu above the box: each row is `/name` in mono, the input it takes as `<hint>` in muted mono,
+    and the agent's description under it. It matches the name first, then the description; recently used commands
+    lead. Up and down move, Enter or Tab picks, Escape closes only the menu (in New session the dialog stays open).
+    The box keeps focus throughout (`aria-activedescendant`), and a key strip at the bottom says so in words.
+  - The "Commands" button (square slash icon, with a count) opens a searchable popover: "Recently used", then "All
+    commands", and a line saying where the list came from ("Advertised by … in this session" or "Remembered from your
+    last … session", or that none has been advertised yet). Picking puts `/name ` in front of what is already written.
+    In a session, a command that takes no input also has "Send", which sends it through the usual send path and guards.
+  - Once a command that takes input is picked, a line under the box says what it takes until something is typed.
+  - The commands are only those the agent advertised (rule 6). New session has no session yet, so it offers the list
+    that agent sent last time, kept in local storage (`ade.agent.commands`) with the recent ones.
 - Folding (WA-04): the session header and the message area under the timeline each have a chevron fold button in their
   top right corner (`SessionFold.tsx`). Both start open. The folded header is one row: the session label, the state and
   attention badges, then "On and off" indicators as 24 px icons (Auto Answers, Markdown replies, sandbox, Asides pane,

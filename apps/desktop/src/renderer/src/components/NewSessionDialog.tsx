@@ -17,6 +17,8 @@ import { preferredAgentId } from '../lib/default-agent.ts';
 import { BULK_LIMIT, parseTaskList } from '@ade/session-core';
 import { SandboxSetup } from './SandboxSetup.tsx';
 import { parsePatterns } from '../lib/territory.ts';
+import { inputHintText, useAgentCommands, useKnownCommands, withCommand } from '../lib/agent-commands.ts';
+import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './session/CommandPicker.tsx';
 
 const PROFILES: { id: PermissionProfile; hint: string }[] = [
   { id: 'ask', hint: 'Ask before edits and commands.' },
@@ -228,6 +230,26 @@ export function NewSessionDialog() {
 
   const content = useMemo(() => textPrompt(prompt, prefill?.attachments ?? []), [prompt, prefill]);
 
+  // ST-04: the first prompt can start with one of the agent's slash commands. A session has not started yet, so the
+  // list is the one this agent sent last time, and says so.
+  const commandAgent = mode === 'agent' && agentId ? agentId : null;
+  const offered = useAgentCommands(commandAgent);
+  const usedCommand = useKnownCommands((k) => k.used);
+  const pickCommand = (command: { name: string }) => {
+    const value = withCommand(prompt, command);
+    setPrompt(value);
+    if (commandAgent) usedCommand(commandAgent, command.name);
+    requestAnimationFrame(() => {
+      const box = document.getElementById('ns-prompt');
+      if (box instanceof HTMLTextAreaElement) {
+        box.focus();
+        box.setSelectionRange(value.length, value.length);
+      }
+    });
+  };
+  const menu = useSlashMenu({ commands: offered.commands, recent: offered.recent, text: prompt, onPick: pickCommand });
+  const commandAgentName = commandAgent ? agentLabel(commandAgent) : '';
+
   const start = async () => {
     if (startDisabledReason || !agentId || !workspaceId) return;
     setBusy(true);
@@ -263,6 +285,10 @@ export function NewSessionDialog() {
     <Modal
       open={open}
       onOpenChange={(o) => !o && set({ newSession: null })}
+      onEscapeKeyDown={(e) => {
+        // Escape in the prompt closes the command menu first, not the dialog.
+        if (menu.open && e.target instanceof HTMLElement && e.target.id === 'ns-prompt') e.preventDefault();
+      }}
       title={prefill?.continueFrom ? 'Continue from the CLI' : 'New session'}
       description={
         prefill?.continueFrom
@@ -352,14 +378,27 @@ export function NewSessionDialog() {
             }
             htmlFor="ns-prompt"
           >
-            <textarea
-              id="ns-prompt"
-              rows={5}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              className={cx(inputClass, 'min-h-32 flex-1 resize-none py-2.5')}
-              autoFocus
-            />
+            <div className="relative flex flex-1 flex-col">
+              <textarea
+                id="ns-prompt"
+                rows={5}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => void menu.keyDown(e)}
+                {...menu.inputProps}
+                aria-describedby={inputHintText(prompt, offered.commands) ? 'ns-command-hint' : undefined}
+                placeholder={commandAgent && offered.commands.length ? 'Describe the work, or type / for a command.' : undefined}
+                className={cx(inputClass, 'min-h-32 flex-1 resize-none py-2.5')}
+                autoFocus
+              />
+              {commandAgent ? <SlashMenu menu={menu} agent={commandAgentName} /> : null}
+            </div>
+            {commandAgent ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <CommandBrowser commands={offered.commands} recent={offered.recent} source={offered.source} agent={commandAgentName} onInsert={pickCommand} />
+                <CommandInputHint id="ns-command-hint" text={prompt} commands={offered.commands} />
+              </div>
+            ) : null}
           </Field>
           <div className={cx('grid gap-4', mode !== 'workflow' && 'sm:grid-cols-2')}>
             <Field
