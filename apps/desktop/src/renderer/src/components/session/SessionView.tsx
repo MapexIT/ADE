@@ -50,6 +50,8 @@ import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
 import { usePanelSession } from '../../lib/panel-session.ts';
 import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
+import { inputHintText, useAgentCommands, withCommand, useKnownCommands } from '../../lib/agent-commands.ts';
+import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './CommandPicker.tsx';
 
 function stateTone(s: Session['state']) {
   return s === 'waiting-on-user' || s === 'interrupted' ? 'attention' : s === 'working' || s === 'starting' ? 'accent' : s === 'ready' ? 'ok' : 'neutral';
@@ -349,8 +351,33 @@ export function Composer({ session }: { session: Session }) {
   const open = useSessionFold((s) => s.open.footer);
   const reasoning = !!view?.reasoningRunId;
   const method = composer.reasoning.method;
-  const slash = !board && text.startsWith('/') && !text.includes(' ') ? (view?.commands ?? []).filter((c) => `/${c.name}`.startsWith(text)) : [];
   const label = `Message ${agentLabel(session.agentId)}`;
+  // ST-04: the agent's slash commands: this session's own list, or the one it sent last time until then.
+  const agentName = agentLabel(session.agentId);
+  const offered = useAgentCommands(session.agentId, view?.commands);
+  const remember = useKnownCommands((k) => k.remember);
+  const usedCommand = useKnownCommands((k) => k.used);
+  useEffect(() => {
+    if (view?.commands.length) remember(session.agentId, view.commands);
+  }, [view?.commands, session.agentId, remember]);
+  const focusBox = () =>
+    requestAnimationFrame(() => {
+      const box = document.getElementById(`composer-${session.id}`);
+      if (box instanceof HTMLTextAreaElement) {
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      }
+    });
+  const insertCommand = (command: { name: string }) => {
+    const value = withCommand(text, command);
+    guard.noteDraft(text, value);
+    setText(value);
+    usedCommand(session.agentId, command.name);
+    focusBox();
+  };
+  const menu = useSlashMenu({ commands: board ? [] : offered.commands, recent: offered.recent, text, onPick: insertCommand });
+  // "Send" in the Commands browser puts the command in the box and sends it through the usual path (guards included).
+  const [sendQueued, setSendQueued] = useState(false);
   // ST-11: the agent's suggested next prompt, offered while the chat box is empty.
   const suggestionsOn = useSuggestionsEnabled();
   const suggestion = board || !suggestionsOn ? null : offeredSuggestion(view?.promptSuggestions, text);
@@ -420,6 +447,14 @@ export function Composer({ session }: { session: Session }) {
     });
   };
 
+  useEffect(() => {
+    if (!sendQueued) return;
+    setSendQueued(false);
+    void send('send');
+    // Runs once the box holds the command; send reads it from this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendQueued]);
+
   const confirmSend = () => {
     const mode = guard.confirm();
     if (mode) void send(mode, true);
@@ -437,6 +472,8 @@ export function Composer({ session }: { session: Session }) {
       guard.cancel();
       return;
     }
+    // ST-04: while the command menu is open, arrows, Enter, Tab and Escape are its keys.
+    if (menu.keyDown(e)) return;
     // ST-11: Tab in the empty box takes the agent's suggestion; otherwise Tab moves focus as usual.
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && suggestion) {
       e.preventDefault();
@@ -445,8 +482,7 @@ export function Composer({ session }: { session: Session }) {
     }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if (slash[0] && text !== `/${slash[0].name}`) setText(`/${slash[0].name} `);
-      else void send('send');
+      void send('send');
     }
     if (e.key === 'Escape' && busy) void attempt(() => host.call('sessions.cancel', { sessionId: session.id }));
   };
@@ -476,23 +512,13 @@ export function Composer({ session }: { session: Session }) {
             setText(e.target.value);
           }}
           onKeyDown={onKey}
-          aria-describedby={suggestion ? `suggestion-${session.id}` : undefined}
+          {...menu.inputProps}
+          aria-describedby={[suggestion ? `suggestion-${session.id}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}` : ''].filter(Boolean).join(' ') || undefined}
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
           className="block w-full resize-y rounded-[var(--radius)] border border-line bg-bg px-2.5 py-2 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
         {suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
-        {slash.length ? (
-          <ul role="listbox" aria-label="Slash commands" className="absolute bottom-full left-0 z-10 mb-1 max-h-56 w-80 overflow-auto rounded-[var(--radius)] ade-pop border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
-            {slash.map((c) => (
-              <li key={c.name} role="option" aria-selected={false}>
-                <button type="button" className="flex w-full flex-col rounded px-2 py-1.5 text-left hover:bg-accent-tint" onClick={() => setText(`/${c.name} `)}>
-                  <span className="font-mono">/{c.name}</span>
-                  <span className="text-[12px] text-ink-muted">{c.description}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <SlashMenu menu={menu} agent={agentName} />
       </div>
       )
   );
@@ -618,6 +644,7 @@ export function Composer({ session }: { session: Session }) {
           <FoldToggle area="footer" />
         </div>
       </div>
+      {board ? null : <CommandInputHint id={`command-hint-${session.id}`} text={text} commands={offered.commands} />}
       {open ? (
       <div className="flex flex-wrap items-center gap-2">
         <Button size="dense" onClick={() => setPicker(true)} disabled={!session.worktreePath} icon={<Paperclip className="size-4" aria-hidden="true" />}>
@@ -645,6 +672,22 @@ export function Composer({ session }: { session: Session }) {
           <span className="text-[12px] text-ink-muted">Modes: not supported</span>
         )}
         <ReasoningPicker sessionId={session.id} agent={agentLabel(session.agentId)} />
+        {board ? null : (
+          <CommandBrowser
+            commands={offered.commands}
+            recent={offered.recent}
+            source={offered.source}
+            agent={agentName}
+            onInsert={insertCommand}
+            onSend={(command) => {
+              const value = `/${command.name}`;
+              guard.noteDraft(text, value);
+              setText(value);
+              usedCommand(session.agentId, command.name);
+              setSendQueued(true);
+            }}
+          />
+        )}
         {/* SR-11: a limit another session of this agent reported; this session's own limit is its card. */}
         {view?.quota.reached ? null : <AgentQuotaLine agentId={session.agentId} />}
         <div className="ml-auto flex flex-wrap gap-2">

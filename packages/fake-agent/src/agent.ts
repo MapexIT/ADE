@@ -55,6 +55,7 @@ const modelOption = (current: string) => [{ id: 'model', name: 'Model', category
 const COMMANDS = [
   { name: 'review', description: 'Review the current changes' },
   { name: 'test', description: 'Run the tests' },
+  { name: 'explain', description: 'Explain a file or symbol in plain words', input: { hint: 'file or symbol to explain' } },
 ];
 
 export interface FakeAgentOptions {
