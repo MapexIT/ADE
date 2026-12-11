@@ -197,6 +197,8 @@ export function McpDialog() {
                       <span className="font-semibold">{e.name}</span>
                       <Badge>{SOURCE_LABELS[e.source]}</Badge>
                       <Badge>{e.kind === 'http' ? 'HTTP' : 'Command'}</Badge>
+                      {/* CO-16: switched for the open workspace only. */}
+                      {e.perWorkspace ? <Badge>This workspace</Badge> : null}
                       <Badge tone={status.tone}>{status.label}</Badge>
                       <div className="ml-auto flex items-center gap-1">
                         {e.checkable ? (
@@ -215,7 +217,7 @@ export function McpDialog() {
                             </Button>
                           </>
                         ) : null}
-                        <Switch on={e.enabled} label={`Pass ${e.name} to new sessions`} onClick={() => void toggle(e)} />
+                        <Switch on={e.enabled} label={e.perWorkspace ? `Pass ${e.name} to new sessions in this workspace` : `Pass ${e.name} to new sessions`} onClick={() => void toggle(e)} />
                       </div>
                     </div>
                     {isOpen ? (
