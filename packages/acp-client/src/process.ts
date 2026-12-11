@@ -123,9 +123,20 @@ export function findOnPath(name: string, env: NodeJS.ProcessEnv = process.env, p
 
 /**
  * Turns a found executable into something spawnable without a shell. npm's Windows `.cmd` shims are
- * resolved to the script they wrap and run with the given node binary.
+ * resolved to the script they wrap and run with node.
+ *
+ * On Windows the script runs with the console `node` on PATH when there is one (what the shim itself would run),
+ * and only otherwise with `nodePath`. ADE's `nodePath` is Electron's own binary, a GUI program without a console:
+ * a shim script such as Codex's or OpenCode's starts its native binary without hiding it, and from a process with
+ * no console every such start opened a new terminal window. A console node started hidden has a console without a
+ * window, which what it starts inherits.
  */
-export function toSpawnable(path: string, nodePath: string = process.execPath): Command | null {
+export function toSpawnable(
+  path: string,
+  nodePath: string = process.execPath,
+  consoleNode: string | null = process.platform === 'win32' ? findOnPath('node') : null,
+): Command | null {
+  const node = consoleNode ?? nodePath;
   const ext = extname(path).toLowerCase();
   if (ext !== '.cmd' && ext !== '.bat') return { command: path, args: [] };
   const text = readFileSync(path, 'utf8');
@@ -133,7 +144,7 @@ export function toSpawnable(path: string, nodePath: string = process.execPath): 
   const js = /"%~?dp0%?\\([^"]+\.(?:c|m)?js)"/i.exec(text);
   if (js?.[1]) {
     const script = resolve(dirname(path), js[1]);
-    if (existsSync(script)) return { command: nodePath, args: [script] };
+    if (existsSync(script)) return { command: node, args: [script] };
   }
   // Node's own npm.cmd and npx.cmd set the script in a variable, then run "%NODE_EXE%" "%NPM_CLI_JS%" %*.
   const sets = new Map<string, string>();
@@ -142,7 +153,7 @@ export function toSpawnable(path: string, nodePath: string = process.execPath): 
   const viaVar = call ? sets.get(call[2]!.toUpperCase()) : undefined;
   if (viaVar && /\.(?:c|m)?js$/i.test(viaVar)) {
     const script = resolve(dirname(path), viaVar);
-    if (existsSync(script)) return { command: nodePath, args: [script] };
+    if (existsSync(script)) return { command: node, args: [script] };
   }
   // Native binary wrapped by a shim: "%dp0%\node_modules\pkg\bin\tool.exe" %*
   const exe = /"%~?dp0%?\\([^"]+\.exe)"/i.exec(text);
