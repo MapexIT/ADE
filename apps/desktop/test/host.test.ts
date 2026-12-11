@@ -220,6 +220,17 @@ describe('host with the fake agent', () => {
     ).rejects.toMatchObject({ code: 'autonomous_requires_sandbox' });
   });
 
+  it('CN-12: confirmed full access runs Autonomous without a sandbox, says so, and audits it', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('ask make deploy'), permissionProfile: 'autonomous', bringChanges: false, hostSandbox: false, fullAccess: true });
+    expect(session.sandboxState).toBe('not-sandboxed');
+    expect(session.permissionProfile).toBe('autonomous');
+    await waitFor(() => state(session.id) === 'ready');
+    const decided = host.repos.events.list(session.id).find((e) => e.type === 'permission.decided');
+    expect(decided?.type === 'permission.decided' && decided.decidedBy).toBe('profile:autonomous');
+    expect(host.repos.audit.forSession(session.id, 'session.created')[0]?.detail).toMatchObject({ fullAccess: true });
+  });
+
   it('a session that was running when ADE closed becomes Interrupted and can continue', async () => {
     const { session } = await openAndStart('hang');
     await waitFor(() => state(session.id) === 'working');

@@ -274,6 +274,11 @@ export const CreateSessionInput = z.object({
   hostSandbox: z.boolean().optional(),
   /** CN-08: work in the real checkout after a snapshot. Needs the "run in place" setting; one session at a time. */
   inPlace: z.boolean().optional(),
+  /**
+   * CN-12: the user confirmed Autonomous for a session no OS sandbox contains. Only for agents that allow it
+   * (`AgentStatus.fullAccessWithoutSandbox`); without it, Autonomous needs a sandboxed session.
+   */
+  fullAccess: z.boolean().optional(),
   /** GN-01: how the first prompt is generated. Anything but IO reasons once the session is ready, then sends. */
   reasoning: ReasoningSettings.optional(),
   /** SR-10: continue this conversation from the agent's own CLI (its ACP session id) instead of starting a new one. */

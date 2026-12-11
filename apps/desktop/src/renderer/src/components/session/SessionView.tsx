@@ -7,7 +7,7 @@ import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
-import { agentLabel, attachmentText, elapsed, joinPath, PROFILE_LABELS, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
+import { agentLabel, attachmentText, elapsed, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
 import { agentUiCommand } from '../../lib/agent-ui.ts';
@@ -160,7 +160,7 @@ export function SessionHeader({ session }: { session: Session }) {
         <DriftChip session={session} />
         <QuotaChip session={session} />
         <AcceptanceChip session={session} />
-        <Badge>{PROFILE_LABELS[session.permissionProfile]}</Badge>
+        <Badge tone={session.permissionProfile === 'autonomous' && session.sandboxState !== 'sandboxed' ? 'attention' : 'neutral'}>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
       </div>
       </div>

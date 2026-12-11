@@ -29,6 +29,11 @@ export const PROFILE_LABELS = {
   'read-only': 'Read-only',
 } as const;
 
+/** CN-12: Autonomous in a session no host sandbox contains is full access, and says so. */
+export function profileLabel(profile: keyof typeof PROFILE_LABELS, sandboxState: string): string {
+  return profile === 'autonomous' && sandboxState !== 'sandboxed' ? 'Full access' : PROFILE_LABELS[profile];
+}
+
 export function elapsed(fromIso: string, toIso?: string | null): string {
   const ms = Math.max(0, (toIso ? Date.parse(toIso) : Date.now()) - Date.parse(fromIso));
   const s = Math.floor(ms / 1000);
