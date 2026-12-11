@@ -619,3 +619,20 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   agent, Edit criteria (or Add criteria). "No evidence block found" shows in a violet outline with Ask again.
 - Only black, white and violet; every state is also said in words. Motion is the 150 ms chevron turn, off under
   reduced motion.
+
+## Crosstalk (CO-16)
+
+- **MCP servers dialog**: `ade-crosstalk` is a built-in HTTP row with a "This workspace" badge; its switch reads "Pass
+  ade-crosstalk to new sessions in this workspace" and starts off.
+- **Tool calls** are the ordinary tool cards ("ade-crosstalk: list_peers"); nothing about them is special.
+- **Claim card** in the claimant's timeline: a flag icon, "Claimed" and the paths in mono, the reason in muted text,
+  a neutral badge "A claim, not a lock." and the line "Other sessions of this workspace see it in crosstalk. Nothing
+  stops them from changing these paths."
+- **Note card** in the sender's timeline: "Note for [mark] name", the note quoted, and a badge with its state in words:
+  "Waiting for you in Needs you" (violet), "Delivered by you", "Delivered by you, edited" or "Dropped by you".
+- **Needs you**: a Note item titled "Note from A for B" with B's mark and name, the note quoted, "Written by an agent.
+  It reaches B only if you deliver it.", and Deliver (primary), Edit and Drop. Edit swaps the quote for a labelled box
+  with "Deliver edited note" and Cancel. A note waits for an answer, so Dismiss all leaves it.
+- **Delivered note** in the target's timeline: above the message bubble, "Note from [mark] A, delivered by you" in
+  violet, 12 px, with a share icon. The message itself says which session wrote it.
+- Only black, white and violet; every state is said in words. No motion beyond the existing list motion.
