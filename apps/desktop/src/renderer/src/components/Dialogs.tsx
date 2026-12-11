@@ -223,17 +223,18 @@ export function InboxDialog() {
             Dismiss all
           </Button>
           <span className="min-w-0 flex-1 text-[12px] text-ink-muted">{waiting ? 'Approvals, questions and gates stay until you answer them.' : ''}</span>
-          <Tooltip label={muted ? 'Unmute notifications' : 'Mute notifications'} description={muted ? 'Desktop notifications are muted. Needs you still lists everything.' : 'Stop desktop notifications. Needs you still lists everything.'}>
+          <Tooltip label={muted ? 'Unmute notifications' : 'Mute notifications'} description={muted ? 'Desktop notifications are muted. Needs you still lists everything.' : 'Desktop notifications are on. Select to mute them; Needs you still lists everything.'}>
+            {/* Lit while desktop notifications are on; plain, with the bell crossed out, while they are muted. */}
             <Button
               size="dense"
               variant="ghost"
-              className={cx('w-9 shrink-0 px-0', muted && '!border-accent !bg-accent-tint !text-accent-soft')}
+              className={cx('size-10 shrink-0 px-0', muted ? '!text-ink-muted' : '!border-accent !bg-accent-tint !text-accent-soft shadow-[0_0_14px_-4px_var(--accent-glow)]')}
               aria-label={muted ? 'Unmute notifications' : 'Mute notifications'}
-              aria-pressed={muted}
+              data-state={muted ? 'muted' : 'on'}
               data-testid="mute-notifications"
               onClick={() => void setNotificationsMuted(!muted)}
             >
-              {muted ? <BellOff className="size-4" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
+              {muted ? <BellOff className="size-5" aria-hidden="true" /> : <Bell className="size-5" aria-hidden="true" />}
             </Button>
           </Tooltip>
         </div>
