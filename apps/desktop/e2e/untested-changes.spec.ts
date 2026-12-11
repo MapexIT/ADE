@@ -28,6 +28,8 @@ const BASE = ['function add(a, b) {', '  return a + b;', '}'];
 const MUL = ['function mul(a, b) {', '  let r = 0;', '  for (let i = 0; i < b; i++) r += a;', '  const out = r;', '  return out;', '}'];
 
 test('RV-25: Run coverage counts 6 untested lines, a later test brings it to 0, old tests flag them, and landing says so', async () => {
+  // Three coverage runs, each with its own temporary worktree, and two agent turns.
+  test.setTimeout(240_000);
   const repo = makeRepo();
   mkdirSync(join(repo, 'src'));
   mkdirSync(join(repo, 'test'));
