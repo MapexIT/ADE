@@ -130,8 +130,10 @@ test('PL-15: Territory maps who works where, finds contests and fences, forecast
     await map.locator('[data-cell="src/a"]').click();
     await panel.locator('li').filter({ hasText: 'Kestrel' }).getByRole('button', { name: 'Peek' }).click();
     const peek = page.getByRole('complementary', { name: 'Peek: Kestrel' });
-    await peek.getByLabel('Message Fake agent').fill('edit docs/guide.md # Guide 2');
-    await peek.getByRole('button', { name: 'Send' }).click();
+    const message = peek.getByLabel('Message Fake agent');
+    await message.fill('edit docs/guide.md # Guide 2');
+    await message.press('Enter');
+    await expect(message).toHaveValue('');
     await page.keyboard.press('Escape');
     await page.getByRole('navigation', { name: 'Folder path' }).getByRole('button', { name: 'Repository' }).click();
     const root = page.getByRole('treegrid', { name: 'Territory map of the repository' });
