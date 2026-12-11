@@ -24,9 +24,9 @@ test('RV-19: a pull request from a session, its checks and comments, and sending
   const repo = makeRepo();
   const root = dirname(repo);
   const bare = join(root, 'remote.git');
-  execFileSync('git', ['init', '-q', '--bare', bare]);
-  execFileSync('git', ['remote', 'add', 'origin', bare], { cwd: repo });
-  execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: repo });
+  execFileSync('git', ['init', '-q', '--bare', bare], { windowsHide: true });
+  execFileSync('git', ['remote', 'add', 'origin', bare], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['push', '-q', 'origin', 'main'], { windowsHide: true, cwd: repo });
   const stateFile = join(root, 'fake-gh.json');
   writeFileSync(stateFile, JSON.stringify({ baseRuns: { CI: 'success' } }));
   const edit = (change: (s: FakeState) => void) => {

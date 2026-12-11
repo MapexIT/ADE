@@ -20,8 +20,8 @@ test('PL-06: fit matrix, a check that passes alone and fails together, and landi
   writeFileSync(join(repo, 'check.js'), "const f = require('fs');\nprocess.exit(f.existsSync('a.txt') && f.existsSync('b.txt') ? 1 : 0);\n");
   // The check runs through npm, so Node's own npm.cmd must resolve on Windows (it once ended with no exit code).
   writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'demo', scripts: { test: 'node check.js' } }, null, 2));
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'check'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'check'], { windowsHide: true, cwd: repo });
 
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();

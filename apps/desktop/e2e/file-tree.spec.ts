@@ -11,8 +11,8 @@ test('the file tree: compact folders, keyboard, filter, open and reveal, and the
     writeFileSync(join(repo, f), `// ${f}\n`);
   }
   // Committed, so the session's worktree has them and an edit shows as a modification.
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'sources'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'sources'], { windowsHide: true, cwd: repo });
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();
   await stubDirectoryPicker(app, repo);

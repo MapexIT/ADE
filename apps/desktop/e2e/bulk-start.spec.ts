@@ -28,8 +28,8 @@ test('CO-15: select work items, bulk start them under the cap, and bulk start a 
   const repo = makeRepo();
   mkdirSync(join(repo, '.ade', 'workflows'), { recursive: true });
   writeFileSync(join(repo, '.ade', 'workflows', 'build.yaml'), WORKFLOW);
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'workflow'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'workflow'], { windowsHide: true, cwd: repo });
   const stateFile = join(dirname(repo), 'fake-gh.json');
   writeFileSync(stateFile, JSON.stringify({ issues: [issue(1, 'Fix login'), issue(2, 'Add search'), issue(3, 'Dark mode toggle')] }));
 

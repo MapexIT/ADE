@@ -31,8 +31,8 @@ test('M6 gate: the story workflow runs end to end and stops at both gates', asyn
   const repo = makeRepo();
   mkdirSync(join(repo, '.ade', 'workflows'), { recursive: true });
   writeFileSync(join(repo, '.ade', 'workflows', 'story.yaml'), STORY);
-  execFileSync('git', ['add', '-A'], { cwd: repo });
-  execFileSync('git', ['commit', '-q', '-m', 'workflow'], { cwd: repo });
+  execFileSync('git', ['add', '-A'], { windowsHide: true, cwd: repo });
+  execFileSync('git', ['commit', '-q', '-m', 'workflow'], { windowsHide: true, cwd: repo });
 
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();
@@ -68,7 +68,7 @@ test('M6 gate: the story workflow runs end to end and stops at both gates', asyn
   await decision.getByRole('button', { name: 'Approve and continue' }).click();
   await expect(details.getByText('Succeeded', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 
-  const log = execFileSync('git', ['log', '--all', '--format=%s'], { cwd: repo }).toString();
+  const log = execFileSync('git', ['log', '--all', '--format=%s'], { windowsHide: true, cwd: repo }).toString();
   expect(log).toContain('Dark mode');
   await app.close();
 });
