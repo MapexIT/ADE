@@ -318,7 +318,8 @@ export function ReviewScreen() {
           range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
           options: {
             isWholeLine: true,
-            linesDecorationsClassName: cx(cls, !set.has(line - 1) && 'ade-bar-top', !set.has(line + 1) && 'ade-bar-bottom'),
+            glyphMarginClassName: cx(cls, !set.has(line - 1) && 'ade-bar-top', !set.has(line + 1) && 'ade-bar-bottom'),
+            glyphMarginHoverMessage: { value: label },
             lineNumberHoverMessage: { value: label },
             hoverMessage: { value: label },
           },
@@ -326,11 +327,12 @@ export function ReviewScreen() {
       }
     }
     const modified = ed.getModifiedEditor();
-    modified.updateOptions({ lineDecorationsWidth: 20 });
+    // Their own column, left of the line numbers, so they never cover the diff's + and - signs or RV-17's marks.
+    modified.updateOptions({ glyphMargin: true });
     const collection = modified.createDecorationsCollection(decorations);
     return () => {
       collection.clear();
-      modified.updateOptions({ lineDecorationsWidth: 10 });
+      modified.updateOptions({ glyphMargin: false });
     };
   }, [untestedOf, onlyNewOf, active, traceable, mounted, diff]);
 

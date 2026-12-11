@@ -895,7 +895,7 @@ header[data-fit='5'] {
 .monaco-editor .ade-only-new-bar {
   box-sizing: border-box;
   width: 7px !important;
-  margin-left: 11px;
+  margin-left: 6px;
   border-left: 1.5px solid var(--accent);
   border-right: 1.5px solid var(--accent);
 }
