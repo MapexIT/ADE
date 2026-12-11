@@ -13,6 +13,7 @@ export function Modal({
   footer,
   wide,
   icon,
+  onEscapeKeyDown,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -23,12 +24,15 @@ export function Modal({
   wide?: boolean;
   /** Shown before the title, e.g. the logo on the welcome screen. */
   icon?: ReactNode;
+  /** Called before Escape closes the dialog; `preventDefault()` keeps it open (e.g. to close a menu inside instead). */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="ade-overlay fixed inset-0 z-40 bg-black/60 backdrop-blur-[3px]" />
         <Dialog.Content
+          onEscapeKeyDown={onEscapeKeyDown}
           className={cx(
             'ade-dialog fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col',
             'rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-pop)]',
