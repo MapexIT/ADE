@@ -42,3 +42,6 @@ export * from './aside.ts';
 // RV-24
 export * from './acceptance.ts';
 export * from './auto-answer.ts';
+// RV-25
+export * from './coverage.ts';
+export * from './coverage-view.ts';
