@@ -20,7 +20,7 @@ export interface RankedCommand {
 /** The query while the text is a bare `/word` being typed: no space yet. Null otherwise. */
 export function slashQuery(text: string): string | null {
   const m = /^\/(\S*)$/.exec(text);
-  return m ? m[1] : null;
+  return m ? (m[1] ?? '') : null;
 }
 
 /**
@@ -102,7 +102,7 @@ export function withRecent(recent: readonly string[], name: string): string[] {
 }
 
 const sameCommands = (a: readonly AvailableCommand[], b: readonly AvailableCommand[]) =>
-  a.length === b.length && a.every((c, i) => c.name === b[i].name && c.description === b[i].description && c.hint === b[i].hint);
+  a.length === b.length && a.every((c, i) => c.name === b[i]?.name && c.description === b[i]?.description && c.hint === b[i]?.hint);
 
 const read = (): KnownCommands => {
   try {

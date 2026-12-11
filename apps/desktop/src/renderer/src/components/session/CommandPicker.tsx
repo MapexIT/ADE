@@ -64,6 +64,7 @@ export function useSlashMenu({
         return true;
       }
       const chosen = items[current];
+      if (!chosen) return false;
       // Enter on a command already typed out in full sends it, as it would without the menu.
       if (e.key === 'Enter' && !e.shiftKey && text.trim() === `/${chosen.name}`) return false;
       if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {

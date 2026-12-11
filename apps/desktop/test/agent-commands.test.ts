@@ -24,7 +24,7 @@ describe('ST-04 agent commands', () => {
     expect(names(rankCommands(COMMANDS, 'comment'))).toEqual(['pr-comments']);
     expect(names(rankCommands(COMMANDS, 'summary'))).toEqual(['compact']);
     expect(names(rankCommands(COMMANDS, 'zzz'))).toEqual([]);
-    expect(rankCommands(COMMANDS, 'SUM')[0].score).toBe(2);
+    expect(rankCommands(COMMANDS, 'SUM')[0]?.score).toBe(2);
   });
 
   it('lists everything for an empty query, the recently used first', () => {
@@ -37,7 +37,7 @@ describe('ST-04 agent commands', () => {
     expect(commandInText('/compact', COMMANDS)?.rest).toBe('');
     expect(commandInText('/unknown x', COMMANDS)).toBeNull();
     expect(commandInText('please /compact', COMMANDS)).toBeNull();
-    expect(commandText(COMMANDS[0])).toBe('/review ');
+    expect(commandText(COMMANDS[0]!)).toBe('/review ');
   });
 
   it('shows the input hint only until something is typed after the command', () => {
