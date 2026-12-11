@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commandInText, commandText, inputHintText, parseKnown, rankCommands, slashQuery, withRecent } from '../src/renderer/src/lib/agent-commands.ts';
+import { commandInText, commandText, inputHintText, parseKnown, rankCommands, slashQuery, withCommand, withRecent } from '../src/renderer/src/lib/agent-commands.ts';
 
 const COMMANDS = [
   { name: 'review', description: 'Review the current changes' },
@@ -44,6 +44,13 @@ describe('ST-04 agent commands', () => {
     expect(inputHintText('/compact ', COMMANDS)).toBe('what to focus the summary on');
     expect(inputHintText('/compact tests', COMMANDS)).toBeNull();
     expect(inputHintText('/review ', COMMANDS)).toBeNull();
+  });
+
+  it('puts a picked command in front of what was written, replacing one already there', () => {
+    expect(withCommand('', { name: 'review' })).toBe('/review ');
+    expect(withCommand('/rev', { name: 'review' })).toBe('/review ');
+    expect(withCommand('the login form', { name: 'compact' })).toBe('/compact the login form');
+    expect(withCommand('/review the login form', { name: 'compact' })).toBe('/compact the login form');
   });
 
   it('keeps six recent commands, newest first, without repeats', () => {

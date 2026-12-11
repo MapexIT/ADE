@@ -56,6 +56,15 @@ export function commandText(command: AvailableCommand): string {
   return `/${command.name} `;
 }
 
+/**
+ * The box's text after picking a command: the command first, then whatever was already written (it becomes the
+ * command's input). A command already at the start is replaced, not stacked.
+ */
+export function withCommand(text: string, command: Pick<AvailableCommand, 'name'>): string {
+  const rest = text.replace(/^\/\S*\s*/, '');
+  return `/${command.name} ${rest}`;
+}
+
 /** Shown under the box while a command that takes input has none yet. */
 export function inputHintText(text: string, commands: readonly AvailableCommand[]): string | null {
   const used = commandInText(text, commands);

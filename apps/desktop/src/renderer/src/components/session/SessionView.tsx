@@ -50,7 +50,7 @@ import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
 import { usePanelSession } from '../../lib/panel-session.ts';
 import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
-import { commandText, inputHintText, useAgentCommands, useKnownCommands } from '../../lib/agent-commands.ts';
+import { inputHintText, useAgentCommands, withCommand, useKnownCommands } from '../../lib/agent-commands.ts';
 import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './CommandPicker.tsx';
 
 function stateTone(s: Session['state']) {
@@ -369,7 +369,7 @@ export function Composer({ session }: { session: Session }) {
       }
     });
   const insertCommand = (command: { name: string }) => {
-    const value = commandText({ name: command.name, description: '' });
+    const value = withCommand(text, command);
     guard.noteDraft(text, value);
     setText(value);
     usedCommand(session.agentId, command.name);

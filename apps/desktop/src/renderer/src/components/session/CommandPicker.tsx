@@ -235,7 +235,7 @@ export function CommandBrowser({
           sideOffset={6}
           collisionPadding={12}
           aria-label={`${agent} commands`}
-          className="ade-pop z-50 flex max-h-[min(32rem,70vh)] w-[30rem] max-w-[calc(100vw-24px)] flex-col gap-2 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-3 shadow-[var(--shadow-pop)] backdrop-blur-xl"
+          className="ade-pop z-50 flex max-h-[min(32rem,var(--radix-popover-content-available-height))] w-[30rem] max-w-[calc(100vw-24px)] flex-col gap-2 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-3 shadow-[var(--shadow-pop)] backdrop-blur-xl"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 font-semibold text-ink">
