@@ -709,6 +709,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     }
     case 'drift.seen':
+    case 'coverage.measured': // RV-25: Review reloads on `coverage.changed`
       return v;
     // RV-24: nothing in the timeline; Review and the header chip reload when `acceptanceSeq` moves.
     case 'session.landed':

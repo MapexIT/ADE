@@ -51,6 +51,8 @@ import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from '
 import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
+// RV-25
+import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from './coverage.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1303,6 +1305,11 @@ export const hostApi = defineApi({
   'acceptance.set': method(AcceptanceInputs.set, AcceptanceView),
   'acceptance.check': method(AcceptanceInputs.check, AcceptanceView),
   'acceptance.runCited': method(AcceptanceInputs.run, AcceptanceRunResult),
+  // RV-25: added lines no test ran; runs happen in a temporary worktree and are recorded as session events.
+  'coverage.get': method(CoverageInputs.get, CoverageView),
+  'coverage.run': method(CoverageInputs.run, CoverageView),
+  'coverage.cancel': method(CoverageInputs.cancel, CoverageView),
+  'coverage.prompt': method(CoverageInputs.prompt, CoveragePrompt),
 });
 export type HostApi = typeof hostApi;
 
@@ -1326,6 +1333,7 @@ export const hostTopics = defineTopics({
   /** SR-11: a session's limit or armed resume changed; agent-wide state may have too. */
   'quota.changed': QuotaChanged,
   'baseline.changed': BaselineChanged,
+  'coverage.changed': CoverageChanged, // RV-25
   'worktrees.changed': WorktreesChanged,
   'turnSearch.changed': TurnSearchChanged,
   'staleReads.changed': StaleReadsChanged,

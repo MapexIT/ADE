@@ -13,6 +13,8 @@ import { DRIFT_LIMITS } from './drift.ts';
 import { ASIDE_LIMITS, AsideAsOf, AsideFailure, AsideMode } from './aside.ts';
 // RV-24
 import { ACCEPTANCE_LIMITS, AcceptanceSource, EvidenceEntry } from './acceptance.ts';
+// RV-25
+import { CoverageMeasuredFields } from './coverage.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -591,6 +593,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     on: z.boolean(),
     note: z.string().max(ACCEPTANCE_LIMITS.words).nullable(),
   }),
+  // RV-25: a coverage run (or the old-tests run) finished at a snapshot of the session; what it found per file.
+  z.object({ ...base, type: z.literal('coverage.measured'), ...CoverageMeasuredFields }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];

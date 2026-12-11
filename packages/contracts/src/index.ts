@@ -33,3 +33,5 @@ export * from './bench.ts';
 export * from './aside.ts';
 // RV-24
 export * from './acceptance.ts';
+// RV-25
+export * from './coverage.ts';
