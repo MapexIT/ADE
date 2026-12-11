@@ -821,3 +821,22 @@ records them. Requests: `acceptance.get`, `acceptance.set`, `acceptance.check`, 
 projection moves `acceptanceSeq` on events that can change the view and the renderer refetches (debounced 250 ms). The
 timeline, steps, catch-up and the activity stream ignore the three events. No model, no network beyond the user's own
 `gh`, no agent-specific code; Ask for proof and Tell the agent only fill the message box.
+
+## 28. Untested changes (RV-25)
+
+`CoverageService` (`apps/desktop/src/host/coverage.ts`) keeps no table and adds no migration. `coverage.run { mode }`
+queues a job (one per workspace at a time); the job takes a snapshot of the session (`ReviewService.allTurnsRange`),
+adds a detached worktree of it under `<userData>/coverage-tmp`, runs the workspace setup (CN-02) with the session's
+sandbox wrapper, for `old-tests` removes the test files the session added and writes the base version of those it
+changed, deletes every candidate report path, runs the run configuration (`runArgv`, argument array, 15 min), reads the
+report, and records `coverage.measured` (contracts in `packages/contracts/src/coverage.ts`); the worktree is removed in
+every case and left-overs are deleted at start-up. Which configuration and report: `.ade/workspace.yaml`'s `coverage`
+map (configuration name to `{ report, format }`), else a guessed test configuration with `COVERAGE_REPORT_PATHS`. The pure
+`packages/session-core/src/coverage.ts` holds one `ReportParser` per format (lcov, Istanbul JSON, Cobertura XML, Go
+coverprofile), `mapReportPath` (absolute under the copy, relative from the configuration's folder or a Cobertura source,
+else a unique trailing-segment match), `addedLines` (RV-23's `parseHunks` over `git diff -U0 -M`), `measure`,
+`turnSplit` (over RV-17's `traceMany` at the measured snapshot) and `onlyNewTests`; `coverage-view.ts` folds the events
+into `CoverageView` (newest of each mode, Out of date by tree) and holds every sentence, the Ask for tests text, the land
+sentence and the RV-24 note. `coverage.get` / `coverage.prompt` / `coverage.cancel` complete the IPC; `coverage.changed`
+tells Review to reload. `ReviewService` adds the sentence to the land audit entry as `untested`; the renderer adds it to
+the confirmation. The session's worktree is never touched.
