@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  node-pty@1.1.0:
+    hash: 23834bfa4056433eb8cd83e93824c447d3a09862834318444647ea2083fc2c85
+    path: patches/node-pty@1.1.0.patch
+
 importers:
 
   .:
@@ -49,7 +54,7 @@ importers:
         version: 1.70.0(@types/react@19.3.0)(react@19.3.1)
       node-pty:
         specifier: ^1.1.0
-        version: 1.1.0
+        version: 1.1.0(patch_hash=23834bfa4056433eb8cd83e93824c447d3a09862834318444647ea2083fc2c85)
     devDependencies:
       '@ade/acp-client':
         specifier: workspace:*
@@ -5869,7 +5874,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-pty@1.1.0:
+  node-pty@1.1.0(patch_hash=23834bfa4056433eb8cd83e93824c447d3a09862834318444647ea2083fc2c85):
     dependencies:
       node-addon-api: 7.1.1
 
