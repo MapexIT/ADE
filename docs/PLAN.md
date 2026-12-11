@@ -685,3 +685,18 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   Done when `shortcuts.test.ts` passes.
 - [x] **RV24-T06** `e2e/acceptance.spec.ts` against the production build (Review shows the section; the A key and the
   button focus it), and CI green on Ubuntu.
+## Territory (PL-15)
+
+- [x] **PL15-T01** Feature row PL-15 and the count in `docs/FEATURES.md` (214 on this branch); contracts
+  (`packages/contracts/src/territory.ts`, `territory.view`, the `territory.changed` topic, `CreateSessionInput.fence`).
+  Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **PL15-T02** Pure `packages/session-core/src/territory.ts` (folders, contest, forecast) and `treeSizes` in
+  `packages/git`. Done when `packages/session-core/test/territory.test.ts` and the `treeSizes` case pass.
+- [x] **PL15-T03** `TerritoryService` (`host/territory.ts`) with `FenceService.globsOf`, `StaleReadsService.reads` and
+  `PlanService.pendingTasks`. Done when `apps/desktop/test/territory.test.ts` passes with the fake agent (own cells,
+  contest, fence, forecast, a turn's end announced, plan tasks, an empty repository).
+- [x] **PL15-T04** Renderer: the Territory page (Ctrl Shift T through `lib/pages.ts`), treemap, table, side panel,
+  forecast, and the Fence field in New session. Done when `apps/desktop/test/territory-lib.test.ts` (layout and a
+  5,000 file repository) and `shortcuts.test.ts` pass.
+- [x] **PL15-T05** `e2e/territory.spec.ts` against the production build.
+
