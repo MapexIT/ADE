@@ -212,7 +212,7 @@ export type ReceiptSettings = z.infer<typeof ReceiptSettings>;
 /** AP-12: desktop notifications are muted while this setting is true (Needs you keeps listing everything). */
 export const NOTIFICATIONS_MUTED_SETTING = 'notifications.muted';
 /** AP-12: Needs you items that wait for an answer and so cannot be dismissed. */
-export const ANSWER_KINDS = ['permission', 'question', 'gate', 'paused'] as const;
+export const ANSWER_KINDS = ['permission', 'question', 'gate', 'paused', 'note'] as const;
 
 export const NeedsYouItem = z.object({
   id: z.string(),
