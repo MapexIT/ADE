@@ -13,6 +13,8 @@ import { DRIFT_LIMITS } from './drift.ts';
 import { ASIDE_LIMITS, AsideAsOf, AsideFailure, AsideMode } from './aside.ts';
 // RV-24
 import { ACCEPTANCE_LIMITS, AcceptanceSource, EvidenceEntry } from './acceptance.ts';
+// RV-25
+import { CoverageMeasuredFields } from './coverage.ts';
 // CO-16
 import { CrosstalkEventFields, NoteFrom } from './crosstalk.ts';
 
@@ -603,6 +605,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
     on: z.boolean(),
     note: z.string().max(ACCEPTANCE_LIMITS.words).nullable(),
   }),
+  // RV-25: a coverage run (or the old-tests run) finished at a snapshot of the session; what it found per file.
+  z.object({ ...base, type: z.literal('coverage.measured'), ...CoverageMeasuredFields }),
   // CO-16: a soft claim on paths (a claim, not a lock), a note left for a peer, and what the user did with the note.
   z.object({ ...base, type: z.literal('crosstalk.claim'), ...CrosstalkEventFields.claim }),
   z.object({ ...base, type: z.literal('crosstalk.note'), ...CrosstalkEventFields.note }),

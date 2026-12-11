@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
 
-import { McpServerConfig } from '@ade/contracts';
+import { CoverageSetting, McpServerConfig } from '@ade/contracts';
 
 /** ST-05: an MCP server every session in the workspace receives (the schema lives in the contracts). */
 export { McpServerConfig };
@@ -14,6 +14,8 @@ export const WorkspaceConfig = z.object({
   copy: z.array(z.string().min(1)).default([]),
   setupTimeoutSeconds: z.number().int().positive().max(3600).default(600),
   mcpServers: z.array(McpServerConfig).max(20).default([]),
+  /** RV-25: per run configuration name, where its coverage report is written and in which format. */
+  coverage: z.record(z.string().min(1).max(200), CoverageSetting).default({}),
 });
 export type WorkspaceConfig = z.infer<typeof WorkspaceConfig>;
 

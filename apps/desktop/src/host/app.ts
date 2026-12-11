@@ -92,6 +92,7 @@ import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
 import { AcceptanceService } from './acceptance.ts'; // RV-24
+import { CoverageService } from './coverage.ts'; // RV-25
 
 export interface HostConfig {
   userData: string;
@@ -487,6 +488,21 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'baseline-tmp'),
   });
   void baseline.recover();
+  // RV-25: coverage of the session's added lines, run in temporary worktrees; results are `coverage.measured` events.
+  mkdirSync(join(config.userData, 'coverage-tmp'), { recursive: true });
+  const coverage = new CoverageService({
+    repos,
+    bus,
+    checks,
+    record: (sessionId, event) => sessions.record(sessionId, event),
+    allTurnsRange: (sessionId) => review.allTurnsRange(sessionId),
+    traceMany: (sessionId, paths, at) => trace.traceMany(sessionId, paths, at),
+    resolveCommand,
+    sandbox: () => sessions.sandbox,
+    tmpRoot: join(config.userData, 'coverage-tmp'),
+  });
+  review.coverageWarnings = (sessionId) => coverage.landWarning(sessionId);
+  void coverage.recover();
   // RV-22: Landings. Try without runs checks in temporary detached worktrees, removed after every run and at start-up.
   mkdirSync(join(config.userData, 'landings-tmp'), { recursive: true });
   const landings = new LandingsService({ repos, bus, checks, resolveCommand, sandbox: () => sessions.sandbox, tmpRoot: join(config.userData, 'landings-tmp') });
@@ -1566,6 +1582,11 @@ export function createHost(config: HostConfig) {
     'acceptance.set': ({ sessionId, criteria }) => acceptance.set(sessionId, criteria),
     'acceptance.check': ({ sessionId, number, on, note }) => acceptance.check(sessionId, number, on, note),
     'acceptance.runCited': ({ sessionId }) => acceptance.runCited(sessionId),
+    // RV-25
+    'coverage.get': ({ sessionId }) => coverage.get(sessionId),
+    'coverage.run': ({ sessionId, mode }) => coverage.run(sessionId, mode),
+    'coverage.cancel': ({ sessionId }) => coverage.cancel(sessionId),
+    'coverage.prompt': ({ sessionId }) => coverage.prompt(sessionId),
     // CO-16
     'crosstalk.deliver': ({ noteId, text }) => crosstalk.deliver(noteId, text),
     'crosstalk.drop': ({ noteId }) => {
@@ -1695,6 +1716,7 @@ export function createHost(config: HostConfig) {
       await workflows.dispose();
       await integrate.dispose();
       await baseline.dispose();
+      await coverage.dispose(); // RV-25
       worktrees.dispose();
       await turnSearch.dispose();
       await landings.dispose(); // RV-22

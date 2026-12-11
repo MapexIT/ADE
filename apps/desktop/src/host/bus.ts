@@ -1,5 +1,5 @@
 import type { AsideChunk, GitHubWatchStatus, BenchChanged, LandingsChanged, LimitWindow, TerritoryChanged, UsageView } from '@ade/contracts';
-import type { AgentInstallState, BulkChanged, BaselineChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
+import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
   'session.event': SessionEvent;
@@ -20,6 +20,8 @@ export interface HostEvents {
   'pullRequests.changed': PrChanged;
   /** RV-20: a base run started, moved on or finished; Review reloads the session's baseline. */
   'baseline.changed': BaselineChanged;
+  /** RV-25: a coverage run was queued, moved on or finished; Review reloads the session's untested changes. */
+  'coverage.changed': CoverageChanged;
   /** RV-21: a search over a session's turn checkpoints started, probed a point or ended. */
   'turnSearch.changed': { sessionId: string; configId: string };
   /**

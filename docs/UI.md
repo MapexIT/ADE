@@ -634,6 +634,29 @@ agent of the workspace did, oldest at the top, newest at the bottom.
 - Only black, white and violet; every state is also said in words. Motion is the 150 ms chevron turn, off under
   reduced motion.
 
+## Untested changes (RV-25)
+
+- In Review (all turns), an Untested changes section sits under Acceptance evidence, above the changed files: a
+  disclosure (`aria-expanded`, the 150 ms chevron turn, none under reduced motion) with "Out of date" (a white outlined
+  badge with a history icon) when a newer checkpoint exists. Inside: the headline in a polite live region ("Added lines
+  run by tests: 142 of 180 · 38 never ran in 4 files", "No coverage report found at coverage/lcov.info", "Could not run:
+  setup failed (...)", or while running "Preparing a copy of the newest checkpoint (setup)..." and "Running unit with
+  coverage..."); one muted line with the configuration, format, report path, when and how long; the split by turn
+  ("Turn 5 added 22 that never ran", "You added 2 that never ran", "Turn unknown: 1 never ran"); each file as a mono link
+  button that opens the diff at its first such line, with "6 not run by tests" in a dashed violet outline; "Not in the
+  report, so not counted: ..." in muted text. The old-tests result follows under a hairline: "Run only by tests this
+  session wrote: 6 lines in 1 file" and what the run put back. Buttons: Run coverage (primary until there is a fresh
+  result, then Run coverage again), Check against old tests (off with the reason when the session changed no test
+  file), Ask for tests (fills the message box, sends nothing), and Cancel while running. A muted footnote says where it
+  runs and that landing is never blocked. Never a percentage.
+- In the changed-files list and above the diff, a file with such lines shows "6 not run by tests" in a dashed violet
+  outline with a tiny hollow bar. In the diff (all turns, while the result is not out of date) the modified side gains a
+  glyph column left of the line numbers with a hollow violet bar beside each line no test ran (one continuous bar per
+  run of lines), labelled "Not run by tests" on hover; lines only the session's own tests run get a dashed bar labelled
+  "Run only by tests this session wrote". The column never covers the diff's + and - signs or RV-17's marks.
+- An RV-24 criterion whose cited code never ran shows "Not run by tests: All 6 of these lines never ran in the coverage
+  run." in a dashed violet outline under its finding. The land confirmation adds one sentence ("6 added lines never ran
+  in the coverage run."). Only black, white and violet; every state is also said in words. No new shortcut.
 ## Crosstalk (CO-16)
 
 - **MCP servers dialog**: `ade-crosstalk` is a built-in HTTP row with a "This workspace" badge; its switch reads "Pass

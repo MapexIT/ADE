@@ -889,6 +889,34 @@ header[data-fit='5'] {
   margin-left: 3px;
 }
 
+/* RV-25: a hollow violet bar beside added lines no test ran (dashed: run only by tests this session wrote). Runs of
+   lines read as one bar: only the first line has a top edge and only the last a bottom edge. */
+.monaco-editor .ade-untested-bar,
+.monaco-editor .ade-only-new-bar {
+  box-sizing: border-box;
+  width: 7px !important;
+  margin-left: 6px;
+  border-left: 1.5px solid var(--accent);
+  border-right: 1.5px solid var(--accent);
+}
+.monaco-editor .ade-only-new-bar {
+  border-left-style: dashed;
+  border-right-style: dashed;
+  border-color: var(--accent-soft);
+}
+.monaco-editor .ade-untested-bar.ade-bar-top,
+.monaco-editor .ade-only-new-bar.ade-bar-top {
+  border-top: 1.5px solid var(--accent);
+  border-top-left-radius: 2px;
+  border-top-right-radius: 2px;
+}
+.monaco-editor .ade-untested-bar.ade-bar-bottom,
+.monaco-editor .ade-only-new-bar.ade-bar-bottom {
+  border-bottom: 1.5px solid var(--accent);
+  border-bottom-left-radius: 2px;
+  border-bottom-right-radius: 2px;
+}
+
 /* WA-15 Fleet board: lanes glide to a new place (200 ms) and fade in once; marks sit on the track's top edge. */
 .ade-lane-row {
   transition: transform var(--motion-slow) var(--ease);
