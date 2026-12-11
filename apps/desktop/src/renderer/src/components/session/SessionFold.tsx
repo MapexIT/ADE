@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronUp,
+  KeyRound,
   Layers,
   MessageCircleQuestion,
   Pilcrow,
@@ -87,6 +88,8 @@ export function HeaderIndicators({ session }: { session: Session }) {
   const SandboxIcon =
     sandbox === 'sandboxed' ? ShieldCheck : sandbox === 'commands-sandboxed' ? Shield : ShieldOff;
   const icon = 'size-3.5';
+  // CN-12: Autonomous with no host sandbox around the session.
+  const fullAccess = session.permissionProfile === 'autonomous' && sandbox !== 'sandboxed';
   return (
     <ul
       aria-label="On and off"
@@ -113,6 +116,11 @@ export function HeaderIndicators({ session }: { session: Session }) {
         on={sandbox !== 'not-sandboxed'}
         label={`Sandbox: ${SANDBOX_LABELS[sandbox]}${session.containment === 'wsl' ? ' in WSL' : ''}`}
         icon={<SandboxIcon className={icon} aria-hidden="true" />}
+      />
+      <Indicator
+        on={fullAccess}
+        label={`Full access: ${fullAccess ? 'on, nothing asks' : 'off'}`}
+        icon={<KeyRound className={icon} aria-hidden="true" />}
       />
       <Indicator
         on={asidesOpen}

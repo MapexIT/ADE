@@ -93,9 +93,9 @@ function ConfirmTarget({ sessionId }: { sessionId: string }) {
   );
 }
 
-export function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: ReactNode }) {
+export function Field({ label, htmlFor, hint, className, children }: { label: string; htmlFor: string; hint?: string; className?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={className ? `flex flex-col gap-1.5 ${className}` : 'flex flex-col gap-1.5'}>
       <label htmlFor={htmlFor} className="text-[12px] font-semibold text-ink-muted">
         {label}
       </label>

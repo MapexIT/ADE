@@ -83,6 +83,8 @@ export const AgentStatus = z.object({
   path: z.string().nullable(),
   version: z.string().nullable(),
   reason: z.string().nullable(),
+  /** CN-12: full access (Autonomous) may be confirmed for a session no OS sandbox contains. */
+  fullAccessWithoutSandbox: z.boolean().optional(),
 });
 export type AgentStatus = z.infer<typeof AgentStatus>;
 
