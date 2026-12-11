@@ -33,10 +33,11 @@ test('AP-12: Needs you has Dismiss all and an icon-only mute that crosses out th
   await expect(dialog).toContainText('Approvals, questions and gates stay until you answer them.');
 
   const mute = dialog.getByRole('button', { name: 'Mute notifications' });
-  await expect(mute).toHaveAttribute('aria-pressed', 'false');
+  // Lit while notifications are on.
+  await expect(mute).toHaveAttribute('data-state', 'on');
   await expect(mute).toHaveText('');
   await mute.click();
-  await expect(dialog.getByRole('button', { name: 'Unmute notifications' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('button', { name: 'Unmute notifications' })).toHaveAttribute('data-state', 'muted');
   await closeDialog(page);
   await expect(page.getByRole('button', { name: 'Needs you: 1, notifications muted' })).toBeVisible();
   await app.close();
