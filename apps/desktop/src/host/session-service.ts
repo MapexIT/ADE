@@ -995,6 +995,7 @@ export class SessionService {
 
   unqueue(sessionId: string, id: string) {
     if (!this.repos.queue.remove(sessionId, id)) throw new RpcError('not_found', 'That message was already sent.');
+    this.noteFroms.delete(id);
     const session = this.repos.sessions.require(sessionId);
     this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
   }
