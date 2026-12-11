@@ -194,7 +194,7 @@ export function TerritoryScreen() {
                 {!infos.length ? (
                   <EmptyState icon={<LandPlot className="size-5" aria-hidden="true" />} title="Nothing tracked here" body="This folder has no tracked files at HEAD." />
                 ) : mode === 'map' ? (
-                  <TreemapView view={view} infos={infos} folder={shownFolder} depth={crumbs.length - 1} selected={selected} onSelect={setSelected} onOpen={openFolder} onUp={() => goTo(parentOf(shownFolder))} />
+                  <TreemapView key={shownFolder} view={view} infos={infos} folder={shownFolder} depth={crumbs.length - 1} selected={selected} onSelect={setSelected} onOpen={openFolder} onUp={() => goTo(parentOf(shownFolder))} />
                 ) : (
                   <TerritoryTable view={view} infos={infos} folder={shownFolder} selected={selected} onSelect={setSelected} onOpen={openFolder} />
                 )}

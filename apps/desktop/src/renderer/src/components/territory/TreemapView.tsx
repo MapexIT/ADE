@@ -51,7 +51,7 @@ export function TreemapView({
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => setSize((cur) => (cur.w === el.clientWidth && cur.h === el.clientHeight ? cur : { w: el.clientWidth, h: el.clientHeight }));
+    const measure = () => el.isConnected && setSize((cur) => (cur.w === el.clientWidth && cur.h === el.clientHeight ? cur : { w: el.clientWidth, h: el.clientHeight }));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -111,7 +111,6 @@ export function TreemapView({
       aria-label={`Territory map of ${folder || 'the repository'}`}
       aria-describedby="territory-map-keys"
       className="ade-fade-in relative h-full min-h-0 w-full overflow-hidden"
-      key={folder}
     >
       {infos.map((info, index) => {
         const r = rects.get(info.cell.key);
