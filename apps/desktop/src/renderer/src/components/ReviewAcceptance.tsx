@@ -1,7 +1,7 @@
 import { Check, ChevronRight, FileCode2, FlaskConical, ListChecks, MessageSquarePlus, Pencil, Play, SendHorizontal } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
-import type { AcceptanceCriterion, AcceptanceView, Session } from '@ade/contracts';
-import { ACCEPTANCE_WORDS, acceptanceChipText, acceptanceStatusWord, isShown } from '@ade/session-core';
+import type { AcceptanceCriterion, AcceptanceView, CoverageResult, Session } from '@ade/contracts';
+import { ACCEPTANCE_WORDS, acceptanceChipText, acceptanceStatusWord, citedCodeNote, isShown } from '@ade/session-core';
 import { useState, type Ref } from 'react';
 import { host } from '../lib/bridge.ts';
 import { askForEvidence, statusTone, tellAgentAboutCriteria } from '../lib/acceptance.ts';
@@ -45,7 +45,9 @@ export function AcceptanceEditor({ session, view, onView, onDone }: { session: S
   );
 }
 
-function CriterionRow({ session, c, onView, onOpen }: { session: Session; c: AcceptanceCriterion; onView: (v: AcceptanceView) => void; onOpen?: (path: string, line: number) => void }) {
+function CriterionRow({ session, c, onView, onOpen, coverage }: { session: Session; c: AcceptanceCriterion; onView: (v: AcceptanceView) => void; onOpen?: (path: string, line: number) => void; coverage?: CoverageResult | null }) {
+  // RV-25: cited code that the coverage run never ran gets a note.
+  const untested = citedCodeNote(c.citation, coverage ?? null);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
   const tick = async (on: boolean) => {
@@ -69,6 +71,11 @@ function CriterionRow({ session, c, onView, onOpen }: { session: Session; c: Acc
         </Badge>
       </div>
       <p className="m-0 break-words text-[12px] text-ink-muted">{c.status === 'checked' && c.underlying ? `${c.detail} ADE found: ${acceptanceStatusWord(c.underlying)}.` : c.detail}</p>
+      {untested ? (
+        <p className="m-0 rounded-[var(--radius-small)] border border-dashed border-accent px-2 py-1 text-[12px] break-words text-accent-soft" data-testid="cited-untested">
+          Not run by tests: {untested}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-1.5">
         {c.target && onOpen ? (
           <Button size="dense" variant="ghost" icon={c.citation?.kind === 'test' ? <FlaskConical className="size-4" aria-hidden="true" /> : <FileCode2 className="size-4" aria-hidden="true" />} onClick={() => onOpen(c.target!.path, c.target!.line)}>
@@ -112,7 +119,7 @@ function CriterionRow({ session, c, onView, onOpen }: { session: Session; c: Acc
 }
 
 /** RV-24: the criteria, their states and the actions, without the section frame. Used by Review and the chip. */
-export function AcceptanceBody({ session, view, onView, onOpen }: { session: Session; view: AcceptanceView | null; onView: (v: AcceptanceView) => void; onOpen?: (path: string, line: number) => void }) {
+export function AcceptanceBody({ session, view, onView, onOpen, coverage }: { session: Session; view: AcceptanceView | null; onView: (v: AcceptanceView) => void; onOpen?: (path: string, line: number) => void; coverage?: CoverageResult | null }) {
   const [editing, setEditing] = useState(false);
   const [running, setRunning] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
@@ -146,7 +153,7 @@ export function AcceptanceBody({ session, view, onView, onOpen }: { session: Ses
       {criteria.length ? (
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {criteria.map((c) => (
-            <CriterionRow key={c.number} session={session} c={c} onView={onView} {...(onOpen ? { onOpen } : {})} />
+            <CriterionRow key={c.number} session={session} c={c} onView={onView} coverage={coverage ?? null} {...(onOpen ? { onOpen } : {})} />
           ))}
         </ul>
       ) : null}
@@ -193,6 +200,7 @@ export function ReviewAcceptance({
   onOpenChange,
   headingRef,
   onOpen,
+  coverage,
 }: {
   session: Session;
   view: AcceptanceView | null;
@@ -201,6 +209,8 @@ export function ReviewAcceptance({
   onOpenChange: (open: boolean) => void;
   headingRef: Ref<HTMLButtonElement>;
   onOpen: (path: string, line: number) => void;
+  /** RV-25: the newest coverage result, for a note on cited code that never ran. */
+  coverage?: CoverageResult | null;
 }) {
   return (
     <section aria-label={ACCEPTANCE_WORDS.section} className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface-raised/40 p-2.5">
@@ -219,7 +229,7 @@ export function ReviewAcceptance({
       </button>
       {open ? (
         <div id="acceptance-body">
-          <AcceptanceBody session={session} view={view} onView={onView} onOpen={onOpen} />
+          <AcceptanceBody session={session} view={view} onView={onView} onOpen={onOpen} coverage={coverage ?? null} />
         </div>
       ) : null}
     </section>

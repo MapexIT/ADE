@@ -30,6 +30,10 @@ import { RepeatsGroupView, RepeatsSection, RestBadge, useRepeats } from './Revie
 import { ReviewAcceptance } from './ReviewAcceptance.tsx';
 import { acceptanceFocus, useAcceptance } from '../lib/acceptance.ts';
 import { acceptanceLandWarning } from '@ade/session-core';
+// RV-25
+import { ReviewCoverage } from './ReviewCoverage.tsx';
+import { useCoverage } from '../lib/coverage.ts';
+import { coverageLandWarning, fileCountLabel, fromRanges, GUTTER_LABEL, ONLY_NEW_LABEL } from '@ade/session-core';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -109,6 +113,14 @@ export function ReviewScreen() {
       window.removeEventListener('keydown', onKey);
     };
   }, [focusAcceptance]);
+  // RV-25: untested changes, reloaded with the changes list; the counts and gutter marks only while not out of date.
+  const { view: coverageView, setView: setCoverage } = useCoverage(sessionId, changes);
+  const coverageNow = coverageView?.coverage?.status === 'measured' && !coverageView.coverage.outOfDate ? coverageView.coverage : null;
+  const untestedOf = useMemo(() => new Map((coverageNow?.files ?? []).filter((f) => f.untestedCount > 0).map((f) => [f.path, f])), [coverageNow]);
+  const onlyNewOf = useMemo(() => {
+    const old = coverageView?.oldTests;
+    return new Map(old?.status === 'measured' && old.comparable && !old.outOfDate ? old.onlyNew.map((f) => [f.path, f]) : []);
+  }, [coverageView]);
   const reviewStates: ReviewStates = useMemo(() => new Map((progress?.files ?? []).map((f) => [f.path, f.state])), [progress]);
   const loadPr = useCallback(() => {
     if (!sessionId) return;
@@ -289,6 +301,39 @@ export function ReviewScreen() {
     return () => collection.clear();
   }, [sensitive, active, traceable, mounted, diff]);
 
+  // RV-25: a hollow violet bar beside each added line no test ran (dashed for lines only the session's own tests run).
+  useEffect(() => {
+    const ed = editorRef.current;
+    if (!ed || !active || !traceable) return;
+    const untested = new Set(fromRanges(untestedOf.get(active)?.untested ?? []));
+    const onlyNew = new Set(fromRanges(onlyNewOf.get(active)?.lines ?? []));
+    if (!untested.size && !onlyNew.size) return;
+    const decorations: Monaco.editor.IModelDeltaDecoration[] = [];
+    for (const [set, cls, label] of [
+      [untested, 'ade-untested-bar', GUTTER_LABEL],
+      [onlyNew, 'ade-only-new-bar', ONLY_NEW_LABEL],
+    ] as const) {
+      for (const line of set) {
+        decorations.push({
+          range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
+          options: {
+            isWholeLine: true,
+            linesDecorationsClassName: cx(cls, !set.has(line - 1) && 'ade-bar-top', !set.has(line + 1) && 'ade-bar-bottom'),
+            lineNumberHoverMessage: { value: label },
+            hoverMessage: { value: label },
+          },
+        });
+      }
+    }
+    const modified = ed.getModifiedEditor();
+    modified.updateOptions({ lineDecorationsWidth: 20 });
+    const collection = modified.createDecorationsCollection(decorations);
+    return () => {
+      collection.clear();
+      modified.updateOptions({ lineDecorationsWidth: 10 });
+    };
+  }, [untestedOf, onlyNewOf, active, traceable, mounted, diff]);
+
   // RV-17: a hunk picked in the Prompts list opens its file at the line.
   useEffect(() => {
     const r = reveal.current;
@@ -306,7 +351,7 @@ export function ReviewScreen() {
   const busy = isLive(session.state);
   const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
-  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? []), driftLandWarning(driftOpen), acceptanceLandWarning(acceptance)].filter(Boolean).join(' ');
+  const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? []), driftLandWarning(driftOpen), acceptanceLandWarning(acceptance), coverageLandWarning(coverageView)].filter(Boolean).join(' ');
   const withWarning = (body: string) => (warning ? `${body} ${warning}` : body);
 
   const traceAtCursor = () => {
@@ -422,6 +467,7 @@ export function ReviewScreen() {
               open={acceptanceShown}
               onOpenChange={setAcceptanceOpen}
               headingRef={acceptanceHeading}
+              coverage={coverageView?.coverage ?? null}
               onOpen={(path, line) => {
                 if (turnIndex === null && changes.some((c) => c.path === path)) {
                   reveal.current = { path, line, side: 'new' };
@@ -432,6 +478,19 @@ export function ReviewScreen() {
                 }
               }}
             />
+            {turnIndex === null ? (
+              <ReviewCoverage
+                session={session}
+                view={coverageView}
+                onView={setCoverage}
+                onOpen={(path, line) => {
+                  setOpenGroup(null);
+                  reveal.current = { path, line, side: 'new' };
+                  if (path === active && diff?.path === path) setDiff({ ...diff });
+                  setActive(path);
+                }}
+              />
+            ) : null}
             <SectionLabel>
               {changes.length} files · {changes.filter((c) => reviewStates.get(c.path) === 'reviewed').length} reviewed · computed from Git
             </SectionLabel>
@@ -482,6 +541,7 @@ export function ReviewScreen() {
                   <Badge>{c.status}</Badge>
                   <ReviewBadge state={reviewStates.get(c.path)} />
                   <SensitiveMark count={flagged.get(c.path) ?? 0} />
+                  {turnIndex === null && untestedOf.has(c.path) ? <UntestedMark count={untestedOf.get(c.path)!.untestedCount} /> : null}
                   {turnIndex === null && restOf.has(c.path) ? (
                     <RestBadge
                       path={c.path}
@@ -526,6 +586,7 @@ export function ReviewScreen() {
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono font-medium">{active}</span>
+                  {traceable && untestedOf.has(active) ? <UntestedMark count={untestedOf.get(active)!.untestedCount} /> : null}
                   <div className="ml-auto flex flex-wrap gap-1.5">
                     <Button
                       size="dense"
@@ -700,5 +761,15 @@ export function ReviewScreen() {
         </div>
       )}
     </div>
+  );
+}
+
+/** RV-25: the count of a file's added lines no test ran, in words, in the gutter's hollow violet. */
+function UntestedMark({ count }: { count: number }) {
+  return (
+    <span data-testid="untested-mark" className="inline-flex items-center gap-1.5 rounded-[var(--radius-small)] border border-dashed border-accent px-2 py-0.5 text-[12px] leading-5 whitespace-nowrap text-accent-soft">
+      <span aria-hidden="true" className="inline-block h-3 w-1.5 rounded-[1px] border-[1.5px] border-accent" />
+      {fileCountLabel(count)}
+    </span>
   );
 }
