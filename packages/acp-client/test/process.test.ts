@@ -42,20 +42,25 @@ describe.runIf(process.platform === 'win32')('toSpawnable: Windows command shims
   it('reads the script of Node’s own npm.cmd, not the prefix helper it calls first', () => {
     const cli = file('node_modules/npm/bin/npm-cli.js');
     file('node_modules/npm/bin/npm-prefix.js');
-    expect(toSpawnable(file('npm.cmd', NODE_NPM_CMD), 'NODE')).toEqual({ command: 'NODE', args: [cli] });
+    expect(toSpawnable(file('npm.cmd', NODE_NPM_CMD), 'NODE', null)).toEqual({ command: 'NODE', args: [cli] });
   });
 
   it('reads npm’s cmd-shim for globally installed packages', () => {
     const cli = file('node_modules/pnpm/bin/pnpm.cjs');
     const shim = '@SETLOCAL\r\n"%_prog%"  "%dp0%\\node_modules\\pnpm\\bin\\pnpm.cjs" %*\r\n';
-    expect(toSpawnable(file('pnpm.cmd', shim), 'NODE')).toEqual({ command: 'NODE', args: [cli] });
+    expect(toSpawnable(file('pnpm.cmd', shim), 'NODE', null)).toEqual({ command: 'NODE', args: [cli] });
   });
 
   it('runs a native binary behind a shim, and gives up on a shim it does not understand', () => {
     const exe = file('node_modules/tool/bin/tool.exe');
-    expect(toSpawnable(file('tool.cmd', '"%~dp0\\node_modules\\tool\\bin\\tool.exe" %*'), 'NODE')).toEqual({ command: exe, args: [] });
-    expect(toSpawnable(file('odd.cmd', '@echo off\r\ncall something %*'), 'NODE')).toBeNull();
+    expect(toSpawnable(file('tool.cmd', '"%~dp0\\node_modules\\tool\\bin\\tool.exe" %*'), 'NODE', null)).toEqual({ command: exe, args: [] });
+    expect(toSpawnable(file('odd.cmd', '@echo off\r\ncall something %*'), 'NODE', null)).toBeNull();
     // The script it names is missing.
-    expect(toSpawnable(file('other/npm.cmd', NODE_NPM_CMD), 'NODE')).toBeNull();
+    expect(toSpawnable(file('other/npm.cmd', NODE_NPM_CMD), 'NODE', null)).toBeNull();
+  });
+
+  it('runs the script with a console node when there is one, so what it starts gets no window of its own', () => {
+    const cli = file('node_modules/npm/bin/npm-cli.js');
+    expect(toSpawnable(file('npm.cmd', NODE_NPM_CMD), 'ELECTRON', 'C:\\node\\node.exe')).toEqual({ command: 'C:\\node\\node.exe', args: [cli] });
   });
 });
