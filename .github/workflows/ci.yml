@@ -1,14 +1,13 @@
 name: CI
 
 # Two stages, build then test. No deploy: ADE is a desktop app.
-# Kept cheap: Ubuntu by default (Windows runners cost twice as much and only run on main), no install
-# scripts (nothing native is needed to build or test), a cached pnpm store, docs-only changes skipped and
-# superseded runs cancelled.
+# Kept cheap: pull requests are tested locally with `pnpm pr-report`, which posts the results on the PR, so CI
+# runs only after a merge to main (Ubuntu only: the local runs cover Windows) and on demand. No install scripts
+# (nothing native is needed to build or test), a cached pnpm store, docs-only changes skipped and superseded runs
+# cancelled.
 on:
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', 'docs/**', 'LICENSE', '.gitattributes']
-  pull_request:
     paths-ignore: ['**/*.md', 'docs/**', 'LICENSE', '.gitattributes']
   workflow_dispatch:
 
@@ -50,7 +49,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        os: ['ubuntu-latest']
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5

@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "pr-report": "node scripts/pr-report/run.mjs",
     "test:watch": "vitest",
     "e2e": "pnpm --filter @ade/desktop e2e",
     "dist": "pnpm --filter @ade/desktop dist"
