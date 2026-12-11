@@ -47,7 +47,7 @@ test('WA-04: the session header and the message area fold to one row, and the ch
   // Sending still works folded.
   await box.fill('say Still here.');
   await box.press('Enter');
-  await expect(page.getByText('Still here.')).toBeVisible();
+  await expect(page.getByText('Still here.', { exact: true }).first()).toBeVisible();
   await app.close();
 
   // The choice is kept across a restart.
