@@ -58,6 +58,7 @@ pnpm dev          # run the app with hot reload
 pnpm typecheck
 pnpm lint
 pnpm test         # unit + integration (uses the fake ACP agent)
+pnpm pr-report    # all checks locally, results posted on the branch's PR (CI does not run on PRs)
 pnpm e2e          # Playwright against the built app
 pnpm dist         # build the installer for the current OS
 ```
