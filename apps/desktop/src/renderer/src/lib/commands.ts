@@ -198,7 +198,8 @@ export function buildCommands(): Command[] {
         { id: 'review.next', title: 'Go to the next unreviewed file', group: 'Session', run: next },
       );
     }
-    if (session.worktreePath) {
+    // HI-17: not for remote worktrees; a local editor cannot open a folder on another computer.
+    if (session.worktreePath && !s.workspaces.find((w) => w.id === session.workspaceId)?.remote) {
       const path = session.worktreePath;
       cmds.push({ id: 'session.editor', title: 'Open worktree in my editor', group: 'Session', run: () => void attempt(() => main('main.openInEditor', { path })) });
     }
