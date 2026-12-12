@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { host } from '../lib/bridge.ts';
 import { defaultLayout, PANELS, showPanel, workspaceLayout, type PanelParams } from '../lib/layout.ts';
 import { useStore } from '../lib/store.ts';
-import { PanelSessionContext, panelSession } from '../lib/panel-session.ts';
+import { PanelApiContext, PanelSessionContext, panelSession } from '../lib/panel-session.ts';
 import { PinnedBar } from './PinnedBar.tsx';
 import { CatchUpRoot } from './CatchUp.tsx';
 import { EditorPanel } from './EditorPanel.tsx';
@@ -34,12 +34,14 @@ function sessionBound(label: string, Body: React.FunctionComponent, nameInTab: b
     }, [api, shown, isPinned]);
     return (
       <PanelSessionContext.Provider value={pinned}>
-        <div className="flex h-full min-h-0 flex-col">
-          {isPinned ? <PinnedBar sessionId={pinned!} onFollow={() => api.updateParameters({ sessionId: null })} /> : null}
-          <div className="min-h-0 flex-1">
-            <Body />
+        <PanelApiContext.Provider value={api}>
+          <div className="flex h-full min-h-0 flex-col">
+            {isPinned ? <PinnedBar sessionId={pinned!} onFollow={() => api.updateParameters({ sessionId: null })} /> : null}
+            <div className="min-h-0 flex-1">
+              <Body />
+            </div>
           </div>
-        </div>
+        </PanelApiContext.Provider>
       </PanelSessionContext.Provider>
     );
   };

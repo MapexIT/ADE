@@ -30,9 +30,9 @@ export function FenceChip({ session }: { session: Session }) {
             type="button"
             disabled={ended}
             className={cx(
-              'inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)]',
+              'inline-flex min-h-7 items-center gap-1.5 rounded-[var(--radius-small)] border px-2 text-[12px] transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)]',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60',
-              outsideCount ? 'border-attention-line bg-attention-tint font-semibold text-attention' : 'border-line text-ink-muted hover:border-line-strong hover:text-ink',
+              outsideCount ? 'border-attention-line bg-attention-tint font-semibold text-attention' : 'border-line bg-surface-raised/50 text-ink-muted hover:border-line-strong hover:text-ink',
             )}
           >
             <Fence className="size-3.5" aria-hidden="true" />

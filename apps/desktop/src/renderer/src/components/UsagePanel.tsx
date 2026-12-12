@@ -277,7 +277,7 @@ export function UsageReadout({ agentId }: { agentId: CliUsage['agentId'] }) {
         onClick={openUsage}
         aria-label={`${text}. Show usage by CLI`}
         data-testid="usage-readout"
-        className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-line px-2.5 text-[12px] text-ink-muted transition-[border-color,color] duration-[var(--motion)] ease-[var(--ease)] hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="inline-flex min-h-7 items-center gap-1.5 rounded-[var(--radius-small)] border border-line bg-surface-raised/50 px-2 text-[12px] text-ink-muted transition-[border-color,color] duration-[var(--motion)] ease-[var(--ease)] hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <Activity className="size-3.5" aria-hidden="true" />
         <span>{text}</span>

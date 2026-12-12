@@ -4,8 +4,8 @@ import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { AgentId, ShellKind, TerminalInfo } from '@ade/contracts';
 import { STATE_LABELS } from '@ade/session-core';
-import { useMemo, useState } from 'react';
-import { usePanelSession } from '../../lib/panel-session.ts';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { PanelApiContext, usePanelSession } from '../../lib/panel-session.ts';
 import { agentLabel, basename, liveWorktree } from '../../lib/format.ts';
 import { attempt, currentWorkspace, selectedSession, useStore, EMPTY } from '../../lib/store.ts';
 import { useTerminals } from '../../lib/terminals.ts';
@@ -55,7 +55,7 @@ export function StatusBar({ terminal }: { terminal: TerminalInfo }) {
   );
 }
 
-export function NewTerminalMenu({ cwd, sessionId, compact }: { cwd: string | null; sessionId: string | null; compact?: boolean }) {
+export function NewTerminalMenu({ cwd, sessionId, compact, quiet }: { cwd: string | null; sessionId: string | null; compact?: boolean; quiet?: boolean }) {
   const shells = useTerminals((t) => t.shells);
   const createTerminal = useTerminals((t) => t.create);
   const agents = useStore((s) => s.agents);
@@ -64,7 +64,7 @@ export function NewTerminalMenu({ cwd, sessionId, compact }: { cwd: string | nul
   return (
     <Menu.Root>
       <Menu.Trigger asChild>
-        <Button size="dense" variant={compact ? 'ghost' : 'primary'} aria-label="New terminal" icon={<Plus className="size-4" aria-hidden="true" />}>
+        <Button size="dense" variant={compact || quiet ? 'ghost' : 'primary'} aria-label="New terminal" icon={<Plus className="size-4" aria-hidden="true" />}>
           {compact ? null : 'New terminal'}
         </Button>
       </Menu.Trigger>
@@ -265,6 +265,20 @@ export function TerminalPanel() {
   const list = Object.values(terminals).filter((t) => t.sessionId === sessionId);
   const current = list.find((t) => t.id === own) ?? list.find((t) => t.id === active) ?? list[0];
   const cwd = liveWorktree(session) ?? workspace?.rootPath ?? null;
+  const empty = list.length === 0;
+  useCollapseWhenEmpty(empty);
+  if (empty) {
+    // No terminals: a slim bar instead of an empty pane; the strip shrinks to fit it (useCollapseWhenEmpty).
+    return (
+      <section aria-label="Terminal" className="flex h-full min-h-0 items-start bg-surface-sunken">
+        <div className="flex min-h-9 w-full items-center gap-2 px-3 text-[12px] text-ink-muted">
+          <SquareTerminal className="size-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{cwd ? 'Terminals · none in this worktree yet' : 'Open a repository to use terminals.'}</span>
+          <NewTerminalMenu cwd={cwd} sessionId={sessionId} quiet />
+        </div>
+      </section>
+    );
+  }
   return (
     <section aria-label="Terminal" className="flex h-full min-h-0 flex-col bg-surface-sunken">
       <div className="flex flex-wrap items-center gap-1 border-b border-line px-2">
@@ -300,11 +314,32 @@ export function TerminalPanel() {
           </span>
         ) : null}
       </div>
-      <div className="min-h-0 flex-1">
-        {current ? <TerminalBody key={current.id} terminal={current} /> : <p className="m-0 p-3 text-ink-muted">{cwd ? 'No terminals in this worktree yet. Use + to open one.' : 'Open a repository to use terminals.'}</p>}
-      </div>
+      <div className="min-h-0 flex-1">{current ? <TerminalBody key={current.id} terminal={current} /> : null}</div>
     </section>
   );
+}
+
+/** The strip's height while it holds just the slim bar: the dock's tab row plus one 36 px row. */
+const COLLAPSED_HEIGHT = 76;
+const OPEN_HEIGHT = 240;
+
+/**
+ * Collapses the terminal strip to its slim bar while it has no terminals, and gives it its height back when one
+ * opens. Only when the strip is a group of its own, so a terminal tab beside other panels never resizes them.
+ */
+function useCollapseWhenEmpty(empty: boolean) {
+  const api = useContext(PanelApiContext);
+  const before = useRef<number | null>(null);
+  useEffect(() => {
+    if (!api || api.group.panels.length !== 1) return;
+    if (empty) {
+      if (api.height > COLLAPSED_HEIGHT + 24) before.current = api.height;
+      api.group.api.setConstraints({ minimumHeight: COLLAPSED_HEIGHT });
+      api.group.api.setSize({ height: COLLAPSED_HEIGHT });
+    } else if (api.height <= COLLAPSED_HEIGHT + 24) {
+      api.group.api.setSize({ height: before.current ?? OPEN_HEIGHT });
+    }
+  }, [api, empty]);
 }
 
 /** WA-13: the context fill when the agent reports it (as the session header's chip says), else counted tokens. */

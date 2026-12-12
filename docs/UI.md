@@ -96,7 +96,7 @@ A Dockview workspace with a fixed top bar:
 - Left: sessions list grouped as Needs you, Working, Ready for review, Done.
 - Centre: the active surface (timeline, diff, canvas, terminal, runner).
 - Right: inspector for the selection (changes, file tree, node settings, checkpoints).
-- Bottom: terminal panel, collapsible, with tabs and splits.
+- Bottom: terminal panel, collapsible, with tabs and splits. With no terminal it shrinks to one slim bar ("Terminals · none in this worktree yet" and New terminal) and grows back when one opens.
 
 Default to three visible regions at most. Everything else opens on demand and remembers its place.
 
@@ -373,7 +373,7 @@ Default to three visible regions at most. Everything else opens on demand and re
   Row one: the `md` session label at 14 px, the state badge and any attention badges (May be looping, to check, In your
   checkout), then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 28 px icon buttons
   (`HeaderAction.tsx`: Compare, Hand off, Rename, Background work and Asides with their count beside the icon, Open in
-  the agent's UI, Markdown or Plain text, Protocol) and Auto Answers at the same height. Each icon button keeps its full
+  the agent's UI, Markdown or Plain text, Protocol) and Auto answers at the same height. Each icon button keeps its full
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
   facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission
   profile, work item) as 24 px chips at 11 px that wrap.
@@ -397,7 +397,7 @@ Default to three visible regions at most. Everything else opens on demand and re
     that agent sent last time, kept in local storage (`ade.agent.commands`) with the recent ones.
 - Folding (WA-04): the session header and the message area under the timeline each have a chevron fold button in their
   top right corner (`SessionFold.tsx`). Both start open. The folded header is one row: the session label, the state and
-  attention badges, then "On and off" indicators as 24 px icons (Auto Answers, Markdown replies, sandbox, Asides pane,
+  attention badges, then "On and off" indicators as 24 px icons (Auto answers, Markdown replies, sandbox, Asides pane,
   Background work pane). An indicator that is on is accent-outlined on the accent tint, and one that is off is muted.
   Each one says its state in words, in its tooltip and to a screen reader. The folded message area hides what runs now,
   the aside box and the composer's controls, and keeps the row with the message box, Send (or the busy-turn buttons)

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Zap } from 'lucide-react';
+import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Shield, ShieldCheck, ShieldOff, Zap } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
 import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
@@ -138,12 +138,12 @@ export function SessionHeader({ session }: { session: Session }) {
         )}
       </div>
       {/* The facts: small chips that wrap. Chip buttons are brought down to the badges' height. */}
-      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-1 [&>*]:px-1.5 [&>*]:text-[11px] [&_button]:min-h-6 [&_button]:py-0">
+      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-1 [&_button]:min-h-6 [&_button]:py-0">
         <Badge>
           {agentLabel(session.agentId)}
           {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
         </Badge>
-        {session.branch ? <Badge className="font-mono text-[12px]">{session.branch}</Badge> : null}
+        {session.branch ? <Badge className="font-mono">{session.branch}</Badge> : null}
         <Badge
           tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'attention'}
           title={
@@ -152,6 +152,8 @@ export function SessionHeader({ session }: { session: Session }) {
               : `${session.containment === 'wsl' ? 'Inside WSL2 and bubblewrap' : 'Inside bubblewrap'}: writes are limited to the worktree, its Git data and the agent's own folders. Reads and the network are not limited.`
           }
         >
+          {/* Safety state: a shape and words as well as the tone (open shield when nothing is enforced). */}
+          {session.sandboxState === 'sandboxed' ? <ShieldCheck className="size-3.5" aria-hidden="true" /> : session.sandboxState === 'commands-sandboxed' ? <Shield className="size-3.5" aria-hidden="true" /> : <ShieldOff className="size-3.5" aria-hidden="true" />}
           {SANDBOX_LABELS[session.sandboxState]}
           {session.containment === 'wsl' ? ' in WSL' : ''}
         </Badge>

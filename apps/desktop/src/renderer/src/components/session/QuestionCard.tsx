@@ -18,7 +18,7 @@ export function QuestionCard({ item, sessionId }: { item: QuestionItem; sessionI
   const [busy, setBusy] = useState(false);
 
   if (item.outcome !== null) {
-    const by = item.answeredBy === AUTO_ANSWERS_BY ? 'by Auto Answers' : item.answeredBy === 'user' ? 'by you' : '';
+    const by = item.answeredBy === AUTO_ANSWERS_BY ? 'by Auto answers' : item.answeredBy === 'user' ? 'by you' : '';
     const summary =
       item.outcome === 'answered'
         ? item.questions

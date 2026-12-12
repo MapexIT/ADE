@@ -38,9 +38,9 @@ export function ContextChip({ session }: { session: Session }) {
             type="button"
             aria-label={`${label}. Show context details`}
             className={cx(
-              'inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)]',
+              'inline-flex min-h-7 items-center gap-1.5 rounded-[var(--radius-small)] border px-2 text-[12px] transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)]',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-              view.nearlyFull ? 'border-attention-line bg-attention-tint font-semibold text-attention' : 'border-line text-ink-muted hover:border-line-strong hover:text-ink',
+              view.nearlyFull ? 'border-attention-line bg-attention-tint font-semibold text-attention' : 'border-line bg-surface-raised/50 text-ink-muted hover:border-line-strong hover:text-ink',
             )}
           >
             <Gauge className="size-3.5" aria-hidden="true" />

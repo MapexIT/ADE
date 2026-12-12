@@ -15,7 +15,7 @@ export function QuotaChip({ session }: { session: Session }) {
   if (!quota?.reached || isTerminal(session.state)) return null;
   const words = quota.armed ? resumesText(quota.armed.at, now) : quota.missed ? 'Resume time passed' : `Stopped: ${QUOTA_KIND_WORDS[quota.reached.kind].toLowerCase()}`;
   return (
-    <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-attention-line bg-attention-tint pr-1 pl-2.5 text-[12px] font-semibold text-attention" role="status">
+    <span className="inline-flex min-h-7 items-center gap-1.5 rounded-[var(--radius-small)] border border-attention-line bg-attention-tint pr-1 pl-2 text-[12px] font-semibold text-attention" role="status">
       <Hourglass className="size-3.5" aria-hidden="true" />
       <span>{words}</span>
       {quota.armed ? (
@@ -24,7 +24,7 @@ export function QuotaChip({ session }: { session: Session }) {
           aria-label="Cancel the armed resume"
           title="Cancel the armed resume"
           onClick={() => void attempt(() => host.call('quota.cancel', { sessionId: session.id }))}
-          className="inline-flex min-h-6 items-center gap-1 rounded-full px-1.5 font-normal text-ink transition-colors duration-[var(--motion)] ease-[var(--ease)] hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="inline-flex min-h-6 items-center gap-1 rounded-[var(--radius-small)] px-1.5 font-normal text-ink transition-colors duration-[var(--motion)] ease-[var(--ease)] hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
         >
           <X className="size-3.5" aria-hidden="true" />
           Cancel

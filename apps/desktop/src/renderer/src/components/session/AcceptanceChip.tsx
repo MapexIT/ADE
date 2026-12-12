@@ -25,7 +25,7 @@ export function AcceptanceChip({ session }: { session: Session }) {
             type="button"
             aria-label={`${ACCEPTANCE_WORDS.section}: ${text}`}
             className={cx(
-              'ade-chip-in inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
+              'ade-chip-in inline-flex min-h-7 items-center gap-1.5 rounded-[var(--radius-small)] border px-2 text-[12px] transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none',
               all ? 'border-accent/60 bg-accent-tint text-accent-soft' : 'border-line text-ink',
             )}
           >
