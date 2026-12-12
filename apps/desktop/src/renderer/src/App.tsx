@@ -165,7 +165,7 @@ function useShortcuts() {
 }
 
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
-import { RemoteBanner } from './components/remote/RemoteMarker.tsx';
+import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
 import { followRemote } from './lib/remote.ts';
 
 export function App() {
@@ -173,6 +173,9 @@ export function App() {
   useShortcuts();
   useWindowTitle();
   const tab = useStore((s) => s.tab);
+  // HI-17: a page that does not work on a remote workspace yet says so instead of loading.
+  const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);
+  const gated = remoteHost ? (REMOTE_GATED_TABS[tab] ?? null) : null;
   return (
     <TooltipProvider delayDuration={300} skipDelayDuration={200}>
     <div className="flex h-full flex-col">
@@ -195,22 +198,23 @@ export function App() {
             animate="animate"
           >
             <ErrorBoundary>
-              {tab === 'work-items' ? <WorkItemsScreen /> : null}
-              {tab === 'workflows' ? <WorkflowsScreen /> : null}
-              {tab === 'skills' ? <SkillsScreen /> : null}
-              {tab === 'terminals' ? <TerminalsScreen /> : null}
-              {tab === 'run' ? <RunScreen /> : null}
-              {tab === 'review' ? <ReviewScreen /> : null}
-            {tab === 'observe' ? <ObserveScreen /> : null}
-              {tab === 'git' ? <GitScreen /> : null}
-              {tab === 'integrate' ? <IntegrateScreen /> : null}
-              {tab === 'scorecard' ? <ScorecardScreen /> : null}
-              {tab === 'plan' ? <PlanScreen /> : null}
-              {tab === 'pull-requests' ? <PullRequestsScreen /> : null}
-              {tab === 'worktrees' ? <WorktreesScreen /> : null}
-              {tab === 'landings' ? <LandingsScreen /> : null}
-              {tab === 'bench' ? <BenchScreen /> : null}
-              {tab === 'territory' ? <TerritoryScreen /> : null}
+              {gated ? <RemoteUnsupported feature={gated} hostName={remoteHost!} /> : null}
+              {!gated && tab === 'work-items' ? <WorkItemsScreen /> : null}
+              {!gated && tab === 'workflows' ? <WorkflowsScreen /> : null}
+              {!gated && tab === 'skills' ? <SkillsScreen /> : null}
+              {!gated && tab === 'terminals' ? <TerminalsScreen /> : null}
+              {!gated && tab === 'run' ? <RunScreen /> : null}
+              {!gated && tab === 'review' ? <ReviewScreen /> : null}
+            {!gated && tab === 'observe' ? <ObserveScreen /> : null}
+              {!gated && tab === 'git' ? <GitScreen /> : null}
+              {!gated && tab === 'integrate' ? <IntegrateScreen /> : null}
+              {!gated && tab === 'scorecard' ? <ScorecardScreen /> : null}
+              {!gated && tab === 'plan' ? <PlanScreen /> : null}
+              {!gated && tab === 'pull-requests' ? <PullRequestsScreen /> : null}
+              {!gated && tab === 'worktrees' ? <WorktreesScreen /> : null}
+              {!gated && tab === 'landings' ? <LandingsScreen /> : null}
+              {!gated && tab === 'bench' ? <BenchScreen /> : null}
+              {!gated && tab === 'territory' ? <TerritoryScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}

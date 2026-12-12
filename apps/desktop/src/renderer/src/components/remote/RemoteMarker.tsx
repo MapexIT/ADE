@@ -1,9 +1,9 @@
 import { RefreshCw, Server, SquareTerminal } from 'lucide-react';
-import { Button, cx } from '@ade/ui';
-import type { Workspace } from '@ade/contracts';
+import { Button, cx, EmptyState } from '@ade/ui';
+import { REMOTE_UNSUPPORTED, type Workspace } from '@ade/contracts';
 import { host } from '../../lib/bridge.ts';
 import { openRemoteTerminal, useRemote } from '../../lib/remote.ts';
-import { currentWorkspace, useStore } from '../../lib/store.ts';
+import { currentWorkspace, useStore, type Tab } from '../../lib/store.ts';
 
 /** HI-17: says that a workspace is on another computer: an icon and the host in words. */
 export function RemoteMarker({ workspace, className }: { workspace: Pick<Workspace, 'remote'>; className?: string }) {
@@ -42,6 +42,27 @@ export function RemoteBanner() {
           </Button>
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** HI-17: pages whose features do not run on a remote workspace yet, and what to call them. */
+export const REMOTE_GATED_TABS: Partial<Record<Tab, string>> = {
+  worktrees: 'The Worktrees page',
+  integrate: 'Integrate',
+  bench: 'Bench',
+  'pull-requests': 'Pull requests',
+};
+
+/** HI-17: shown instead of a page that does not work on a remote workspace yet, saying so in words. */
+export function RemoteUnsupported({ feature, hostName }: { feature: string; hostName: string }) {
+  return (
+    <div className="flex h-full items-center justify-center p-6">
+      <EmptyState
+        icon={<Server className="size-5" aria-hidden="true" />}
+        title={`${feature}: ${REMOTE_UNSUPPORTED.toLowerCase()}`}
+        body={`This workspace is on ${hostName}. Sessions, review, landing, files, terminals and runs work there; this page does not yet. Open a local workspace to use it.`}
+      />
     </div>
   );
 }
