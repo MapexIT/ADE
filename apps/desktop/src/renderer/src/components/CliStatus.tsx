@@ -51,8 +51,8 @@ export function CliStatus() {
         >
           <span>
             {ready}/{real.length}
-            <span className="hidden 2xl:inline" data-fit-hide="2"> CLIs</span>
-            <span className="hidden lg:inline" data-fit-hide="2"> ready</span>
+            <span className="hidden 2xl:inline" data-fit-hide="1"> CLIs</span>
+            <span className="hidden lg:inline" data-fit-hide="1"> ready</span>
           </span>
         </Button>
       </Popover.Trigger>

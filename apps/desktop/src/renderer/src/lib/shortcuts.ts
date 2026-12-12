@@ -26,7 +26,7 @@ const page = PAGES.map<Shortcut>((p) => ({
   keys: [pageShortcut(p.tab)],
   action: `Go to ${p.title}`,
   scope: 'Anywhere',
-  control: `${p.title} tab in the top bar`,
+  control: p.core ? `${p.title} tab in the top bar` : `${p.title} in the More menu of the top bar`,
   file: 'components/TopBar.tsx',
 }));
 

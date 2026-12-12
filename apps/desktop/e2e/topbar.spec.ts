@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, openPage, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
 /**
  * Every control in the top bar is on screen, inside its group (the page tabs never scroll) and not covered by
@@ -80,11 +80,12 @@ test('the top bar shows every page tab and control at every width, with the peek
     await resize(app, page, width);
     await expectWholeBar(page, `peek pinned at ${width} px`);
   }
-  // Every tab still works at the narrowest width, and the agent pulse is still there.
+  // Every page still opens at the narrowest width (a tab, or its entry in the More menu), the open page is a tab, and
+  // the agent pulse is still there.
   await resize(app, page, 960);
   await expect(pulse).toBeVisible();
   for (const name of ['Sessions', 'Pull requests', 'Plan', 'Integrate']) {
-    await nav.getByRole('button', { name, exact: true }).click();
+    await openPage(page, name);
     await expect(nav.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page');
   }
   await app.close();

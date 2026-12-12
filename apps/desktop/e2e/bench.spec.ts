@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { removeTemp } from '../test/cleanup.ts';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 /**
  * HI-16 gate. Land one fake-agent session, open Bench with Ctrl Shift B and from its top bar button, start a bench of
@@ -34,13 +34,14 @@ test('HI-16: replay a landed session on two configurations and read both cells',
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect.poll(() => existsSync(join(repo, 'kestrel.txt'))).toBe(true);
 
-    // The page opens with Ctrl Shift B and from its top bar button.
+    // The page opens with Ctrl Shift B and from the top bar's More menu; while it is open it is a tab too.
     const nav = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Bench/ });
-    await expect(nav).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+B');
     await page.keyboard.press('Control+Shift+B');
     await expect(nav).toHaveAttribute('aria-current', 'page');
+    await expect(nav).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+B');
     await page.keyboard.press('Control+1');
-    await nav.click();
+    await expect(nav).toHaveCount(0);
+    await openPage(page, /^Bench/);
     await expect(nav).toHaveAttribute('aria-current', 'page');
     const screen = page.getByRole('main', { name: 'Bench' });
     await expect(screen.getByText('No bench yet')).toBeVisible();

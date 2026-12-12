@@ -81,13 +81,16 @@ and do not add other loading animations.
 
 A Dockview workspace with a fixed top bar:
 
-- Top bar: ADE wordmark, workspace switcher, primary tabs (Sessions, Work items, Workflows, Skills, Terminals, Run,
-  Review, Observe, Git, Integrate, Scorecard, Plan, Pull requests, Worktrees), Peek button, Needs-you button with a count, command
+- Top bar: ADE wordmark, workspace switcher, the core page tabs with icon and name (Sessions, Run, Review, Git, Plan),
+  the open page as one more tab when it is not a core page, and a labelled "More" menu with every other page (Work
+  items, Workflows, Skills, Terminals, Observe, Integrate, Scorecard, Pull requests, Worktrees, Landings, Bench,
+  Territory), each with its icon, name and shortcut and the open page ticked; then the Peek button, Needs-you button with a count, command
   palette (Ctrl K), and the coding CLIs button ("2/4 ready") whose popover lists Codex, Claude Code, OpenCode and
   Gemini CLI in that order.
 - The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
-  the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): page names go
-  first, then the words on the right-hand buttons (their counts stay), then space, and last the workspace name. Words
+  the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): the words on the right-hand
+  buttons go first (their counts stay), then the page names (the More menu keeps its word longer), then space, and
+  last the workspace name. Words
   that go stay in the tooltips and accessible names. The page tabs never scroll. The bar sits above the peek and its
   chip and below modal dialogs. `e2e/topbar.spec.ts` checks it at 960, 1024, 1280, 1440 and 1920 px.
 - Left: sessions list grouped as Needs you, Working, Ready for review, Done.
@@ -424,22 +427,22 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | F1 | Open the help centre | Anywhere | Help button in the top bar | `components/TopBar.tsx` |
 | Ctrl , | Settings | Anywhere | Settings button in the top bar | `components/TopBar.tsx` |
 | Ctrl 1 | Go to Sessions | Anywhere | Sessions tab in the top bar | `components/TopBar.tsx` |
-| Ctrl 2 | Go to Work items | Anywhere | Work items tab in the top bar | `components/TopBar.tsx` |
-| Ctrl 3 | Go to Workflows | Anywhere | Workflows tab in the top bar | `components/TopBar.tsx` |
-| Ctrl 4 | Go to Skills | Anywhere | Skills tab in the top bar | `components/TopBar.tsx` |
-| Ctrl 5 | Go to Terminals | Anywhere | Terminals tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 2 | Go to Work items | Anywhere | Work items in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl 3 | Go to Workflows | Anywhere | Workflows in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl 4 | Go to Skills | Anywhere | Skills in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl 5 | Go to Terminals | Anywhere | Terminals in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl 6 | Go to Run | Anywhere | Run tab in the top bar | `components/TopBar.tsx` |
 | Ctrl 7 | Go to Review | Anywhere | Review tab in the top bar | `components/TopBar.tsx` |
-| Ctrl 8 | Go to Observe | Anywhere | Observe tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 8 | Go to Observe | Anywhere | Observe in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl 9 | Go to Git | Anywhere | Git tab in the top bar | `components/TopBar.tsx` |
-| Ctrl 0 | Go to Integrate | Anywhere | Integrate tab in the top bar | `components/TopBar.tsx` |
-| Ctrl Shift S | Go to Scorecard | Anywhere | Scorecard tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 0 | Go to Integrate | Anywhere | Integrate in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl Shift S | Go to Scorecard | Anywhere | Scorecard in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift P | Go to Plan | Anywhere | Plan tab in the top bar | `components/TopBar.tsx` |
-| Ctrl Shift G | Go to Pull requests | Anywhere | Pull requests tab in the top bar | `components/TopBar.tsx` |
-| Ctrl Shift D | Go to Worktrees | Anywhere | Worktrees tab in the top bar | `components/TopBar.tsx` |
-| Ctrl Shift H | Go to Landings | Anywhere | Landings tab in the top bar | `components/TopBar.tsx` |
-| Ctrl Shift B | Go to Bench | Anywhere | Bench tab in the top bar | `components/TopBar.tsx` |
-| Ctrl Shift T | Go to Territory | Anywhere | Territory tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift G | Go to Pull requests | Anywhere | Pull requests in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl Shift D | Go to Worktrees | Anywhere | Worktrees in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl Shift H | Go to Landings | Anywhere | Landings in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl Shift B | Go to Bench | Anywhere | Bench in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl Shift T | Go to Territory | Anywhere | Territory in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |

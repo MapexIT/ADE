@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 /** Three issues assigned to the user, served by the fake GitHub CLI, so no run reaches GitHub. */
 const issue = (number: number, title: string) => ({
@@ -48,7 +48,7 @@ test('CO-15: select work items, bulk start them under the cap, and bulk start a 
   await page.keyboard.press('Escape');
 
   // Tick the first item, shift-click the third: all three are selected.
-  await page.getByRole('button', { name: 'Work items', exact: true }).click();
+  await openPage(page, 'Work items');
   await page.getByRole('radiogroup', { name: 'Source' }).getByRole('radio', { name: 'GitHub' }).click();
   const owned = page.getByRole('region', { name: 'I own' });
   await owned.getByRole('checkbox', { name: 'Select acme/demo#1 Fix login' }).click();
@@ -79,7 +79,7 @@ test('CO-15: select work items, bulk start them under the cap, and bulk start a 
   await expect(sessions.getByText('Fake agent · acme/demo#2')).toBeVisible();
 
   // A workflow for many items, from the workflow itself, with a pasted task list.
-  await page.getByRole('button', { name: 'Workflows', exact: true }).click();
+  await openPage(page, 'Workflows');
   await page.getByRole('complementary', { name: 'Workflows' }).getByRole('button', { name: /Build and approve/ }).first().click();
   await page.getByRole('button', { name: 'Run for many items…' }).click();
   await expect(dialog.getByRole('tab', { name: 'Workflow' })).toHaveAttribute('aria-selected', 'true');

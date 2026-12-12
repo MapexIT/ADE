@@ -45,3 +45,16 @@ export async function stubDirectoryPicker(app: ElectronApplication, path: string
 }
 
 export const userDataDir = () => mkdtempSync(join(tmpdir(), 'ade-e2e-data-'));
+
+/**
+ * Opens a page from the top bar: its tab when it has one (the core pages, and the open page), otherwise its entry in
+ * the More menu.
+ */
+export async function openPage(page: Page, name: string | RegExp) {
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  const exact = typeof name === 'string';
+  const tab = nav.getByRole('button', { name, exact });
+  if (await tab.count()) return tab.click();
+  await nav.getByRole('button', { name: /^More pages/ }).click();
+  await page.getByRole('menuitem', { name, exact }).click();
+}

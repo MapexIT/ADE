@@ -1,4 +1,4 @@
-import { Activity, Bell, BellOff, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button, cx, Kbd, Logo } from '@ade/ui';
@@ -9,7 +9,7 @@ import { Tooltip } from './Tooltip.tsx';
 import { PAGES } from '../lib/pages.ts';
 import { shortcut } from '../lib/shortcuts.ts';
 import { followTelegram, telegramSummary, useTelegram } from '../lib/telegram.ts';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTopBarFit } from '../lib/topbar-fit.ts';
 import { motion } from 'motion/react';
 import { layoutTransition } from '../lib/motion.ts';
@@ -39,6 +39,9 @@ const PAGE_ICONS: Record<Tab, LucideIcon> = {
   territory: LandPlot, // PL-15
 };
 const TABS = PAGES.map((p) => ({ ...p, label: p.title, Icon: PAGE_ICONS[p.tab] }));
+/** The core pages are always tabs with their names; the rest are in the More menu (fewer, labelled tabs). */
+const CORE_TABS = TABS.filter((t) => t.core);
+const MORE_TABS = TABS.filter((t) => !t.core);
 
 export function TopBar() {
   const tab = useStore((s) => s.tab);
@@ -70,13 +73,24 @@ export function TopBar() {
   useTopBarFit(headerRef, navRef, rightRef, [tab, prCount, inboxCount, telegram?.tokenStored, workspace?.name, worktreeAttention.length]);
   const tabLabel = (t: (typeof TABS)[number]) =>
     t.tab === 'pull-requests' && prCount ? `${t.label} (${prCount} waiting on you)` : t.tab === 'worktrees' && worktreeAttention.length ? `${t.label}, needs attention: ${worktreeAttention.join(' ')}` : t.label;
+  // The open page is a tab too when it lives in the More menu, so the bar always shows where you are.
+  const open = MORE_TABS.find((t) => t.tab === tab);
+  const [moreTip, setMoreTip] = useState(false);
+  const moreTipShut = useRef(false);
+  const shownTabs = open ? [...CORE_TABS, open] : CORE_TABS;
+  const moreAttention = [
+    prCount ? `${prCount} pull ${prCount === 1 ? 'request' : 'requests'} waiting on you` : '',
+    worktreeAttention.length ? 'worktrees need attention' : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
   const tabDescription = (t: (typeof TABS)[number]) => (t.tab === 'worktrees' && worktreeAttention.length ? `${t.description}. Needs attention: ${worktreeAttention.join(' ')}` : t.description);
 
   return (
     <header ref={headerRef} data-fit="0" className="relative z-[35] flex h-13 shrink-0 flex-nowrap items-center gap-3 border-b border-line bg-[var(--surface-glass)] px-4 backdrop-blur-xl">
       <span className="flex shrink-0 items-center gap-2 font-semibold tracking-[0.12em]" aria-label="ADE">
         <Logo size={24} className="drop-shadow-[0_0_10px_var(--accent-glow)]" />
-        <span aria-hidden="true" data-fit-hide="2" className="hidden lg:inline">
+        <span aria-hidden="true" data-fit-hide="1" className="hidden lg:inline">
           ADE
         </span>
       </span>
@@ -113,7 +127,7 @@ export function TopBar() {
       </Menu.Root>
 
       <motion.nav ref={navRef} layoutScroll aria-label="Main" data-fit-tight="" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {TABS.map((t) => (
+        {shownTabs.map((t) => (
           <Tooltip key={t.tab} label={t.label} description={tabDescription(t)} shortcut={shortcut(`nav.${t.tab}`).label}>
           <button
             type="button"
@@ -137,7 +151,7 @@ export function TopBar() {
               />
             ) : null}
             <t.Icon className="relative size-4" aria-hidden="true" />
-            <span className="relative hidden 2xl:inline" data-fit-hide="1">{t.label}</span>
+            <span className="relative" data-fit-hide="2">{t.label}</span>
             {t.tab === 'pull-requests' && prCount ? (
               <span aria-hidden="true" className="relative min-w-4 rounded-full border border-accent bg-accent-tint px-1 text-center text-[11px] leading-4 font-semibold text-ink">
                 {prCount}
@@ -147,6 +161,62 @@ export function TopBar() {
           </button>
           </Tooltip>
         ))}
+        <Menu.Root
+          onOpenChange={(o) => {
+            // Focus comes back to the trigger when the menu shuts; its tooltip would then cover the page below.
+            if (!o) moreTipShut.current = true;
+            setMoreTip(false);
+          }}
+        >
+          <Tooltip label="More pages" description="Every other page, with its shortcut" open={moreTip} onOpenChange={(o) => setMoreTip(o && !moreTipShut.current)}>
+            <Menu.Trigger asChild>
+              <button
+                type="button"
+                onPointerLeave={() => (moreTipShut.current = false)}
+                onBlur={() => (moreTipShut.current = false)}
+                aria-label={moreAttention ? `More pages, ${moreAttention}` : 'More pages'}
+                data-fit-tab=""
+                className="relative flex min-h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-ink-muted hover:bg-surface-raised hover:text-ink data-[state=open]:bg-surface-raised data-[state=open]:text-ink"
+              >
+                <LayoutGrid className="size-4" aria-hidden="true" />
+                <span data-fit-hide="4">More</span>
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+                {moreAttention ? <span aria-hidden="true" data-attention-dot="" className="absolute top-1 right-1 size-2 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" /> : null}
+              </button>
+            </Menu.Trigger>
+          </Tooltip>
+          <Menu.Portal>
+            <Menu.Content align="start" sideOffset={6} collisionPadding={8} className="ade-pop z-50 min-w-72 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
+              {MORE_TABS.map((t) => {
+                const current = tab === t.tab;
+                return (
+                  <Menu.Item
+                    key={t.tab}
+                    onSelect={() => setTab(t.tab)}
+                    aria-label={tabLabel(t)}
+                    aria-current={current ? 'page' : undefined}
+                    aria-keyshortcuts={shortcut(`nav.${t.tab}`).aria}
+                    className={cx(
+                      'flex min-h-9 cursor-pointer items-center gap-3 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-surface-raised',
+                      current ? 'bg-accent-tint font-semibold text-ink' : 'text-ink',
+                    )}
+                  >
+                    <t.Icon className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />
+                    <span className="flex-1">{t.label}</span>
+                    {t.tab === 'pull-requests' && prCount ? (
+                      <span aria-hidden="true" className="min-w-4 rounded-full border border-accent bg-accent-tint px-1 text-center text-[11px] leading-4 font-semibold tabular-nums text-ink">
+                        {prCount}
+                      </span>
+                    ) : null}
+                    {t.tab === 'worktrees' && worktreeAttention.length ? <span aria-hidden="true" className="size-2 rounded-full bg-accent" /> : null}
+                    {current ? <Check className="size-4 shrink-0 text-accent-soft" aria-hidden="true" /> : null}
+                    <Kbd>{shortcut(`nav.${t.tab}`).label}</Kbd>
+                  </Menu.Item>
+                );
+              })}
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>
       </motion.nav>
 
       <div ref={rightRef} data-fit-tight="" data-fit-right="" className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
@@ -162,7 +232,7 @@ export function TopBar() {
             aria-keyshortcuts={shortcut('inbox.open').aria}
             icon={muted ? <BellOff className="size-4" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
           >
-            <span className="hidden xl:inline" data-fit-hide="2">Needs you:</span> {inboxCount}
+            <span className="hidden xl:inline" data-fit-hide="1">Needs you:</span> {inboxCount}
           </Button>
         </Tooltip>
         {telegram?.tokenStored ? (
@@ -184,19 +254,19 @@ export function TopBar() {
         ) : null}
         <Tooltip label="Help centre" description="Every feature, with search and shortcuts" shortcut={shortcut('app.help').label}>
           <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label="Help centre" aria-keyshortcuts={shortcut('app.help').aria} icon={<CircleHelp className="size-4" aria-hidden="true" />}>
-            <span className="hidden 2xl:inline" data-fit-hide="2">Help</span>
+            <span className="hidden 2xl:inline" data-fit-hide="1">Help</span>
           </Button>
         </Tooltip>
         <Tooltip label="Settings" description="Agents, connectors, notifications and more" shortcut={shortcut('app.settings').label}>
           <Button size="dense" variant="ghost" onClick={() => set({ settingsOpen: true })} aria-label="Settings" aria-keyshortcuts={shortcut('app.settings').aria} icon={<Settings className="size-4" aria-hidden="true" />}>
-            <span className="hidden 2xl:inline" data-fit-hide="2">Settings</span>
+            <span className="hidden 2xl:inline" data-fit-hide="1">Settings</span>
           </Button>
         </Tooltip>
         <Tooltip label="Search and commands" description="Every action, by name" shortcut={shortcut('palette').label}>
           <Button size="dense" variant="secondary" className="text-ink-muted" onClick={() => set({ paletteOpen: true })} aria-keyshortcuts={shortcut('palette').aria} icon={<Search className="size-4" aria-hidden="true" />}>
             <span className="sr-only lg:not-sr-only" data-fit-sr="2">Search</span>
             <span className="sr-only"> and commands</span>
-            <span className="hidden xl:inline" data-fit-hide="2">
+            <span className="hidden xl:inline" data-fit-hide="1">
               <Kbd>{shortcut('palette').label}</Kbd>
             </span>
           </Button>
