@@ -45,6 +45,15 @@ export function parseDestination(input: string): SshDestination | null {
   return { target: user !== null ? `${user}@${rest}` : rest, port };
 }
 
+/** The canonical text of a destination (`user@host:port`, IPv6 in brackets); `parseDestination` reads it back. Pure. */
+export function formatDestination(d: SshDestination): string {
+  if (d.port === null) return d.target;
+  const at = d.target.lastIndexOf('@');
+  const user = at >= 0 ? d.target.slice(0, at + 1) : '';
+  const host = d.target.slice(at + 1);
+  return `${user}${host.includes(':') ? `[${host}]` : host}:${d.port}`;
+}
+
 export interface SshArgOptions {
   destination: SshDestination;
   /** Background connections never ask: no password prompt, no host key question (`BatchMode=yes`). */

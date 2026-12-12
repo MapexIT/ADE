@@ -39,3 +39,5 @@ export * from './coverage.ts';
 export * from './territory.ts';
 // CO-16
 export * from './crosstalk.ts';
+// HI-17
+export * from './remote.ts';

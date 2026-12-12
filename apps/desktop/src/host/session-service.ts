@@ -4,6 +4,8 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError } from '@ade/acp-client';
+import type { Workspace } from '@ade/contracts';
+import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
   RpcError,
@@ -46,6 +48,17 @@ export interface SandboxProvider {
   status(): Promise<ContainmentStatus>;
   wrapperFor(session: Session, repoRoot: string, extraWritable?: string[]): Promise<LaunchWrapper | null>;
   release(sessionId: string): Promise<void>;
+}
+
+/** HI-17: what sessions in a remote workspace need (implemented by `RemoteService`). */
+export interface RemoteSessionSupport {
+  /** Where the session's worktree folder goes on the remote machine (a host stand-in path). */
+  worktreesDir(workspace: Workspace, folder: string): Promise<string>;
+  wrapper(workspace: Workspace): LaunchWrapper;
+  /** Throws, in words, when the agent is not installed on the remote machine. */
+  checkAgent(workspace: Workspace, runtime: AgentRuntime): Promise<void>;
+  /** A setup command in a remote worktree. */
+  exec(cwd: string, argv: string[], timeoutMs: number): Promise<{ code: number | null; output: string }>;
 }
 
 /** CN-08: the setting that allows one session at a time to work in the user's checkout. Off by default. */
@@ -134,6 +147,8 @@ export class SessionService {
   mcpServersFor: (workspaceId: string, sessionId: string) => McpServerSpec[] | Promise<McpServerSpec[]> = () => [];
   /** CN-07: set by the composition root when the host sandbox is wired. */
   sandbox: SandboxProvider | null = null;
+  /** HI-17: set by the composition root; sessions of remote workspaces run on the remote machine through it. */
+  remote: RemoteSessionSupport | null = null;
   /** ED-05: the standing notes block for a new session's first prompt (set by the composition root). */
   lessonNotes: ((workspaceId: string, lessonIds: string[] | undefined) => { text: string; ids: string[] } | null) | null = null;
   /** ED-05: where each queued message came from, by queue id; recorded on its user.message. Lost on restart. */
@@ -377,11 +392,22 @@ export class SessionService {
     if (!workspace) throw new RpcError('not_found', 'Unknown workspace');
     const runtime = this.runtimes.get(input.agentId);
     if (!runtime) throw new RpcError('agent_unavailable', `Agent ${input.agentId} is not available`);
-    const launchable = 'launchable' in runtime ? await (runtime as { launchable(): Promise<{ ok: boolean; reason?: string }> }).launchable() : { ok: true };
-    if (!launchable.ok) throw new RpcError('agent_unavailable', launchable.reason ?? 'The agent cannot be started');
+    // HI-17: a remote workspace's agent runs on the remote machine; what matters is whether it is installed there.
+    const remote = workspace.remote ? this.remote : null;
+    if (workspace.remote && !remote) throw new RpcError('remote_unsupported', 'Remote workspaces are not available in this build.');
+    if (remote) {
+      if (input.hostSandbox) throw new RpcError('remote_unsupported', 'The host sandbox is not available for remote workspaces.');
+      if (input.inPlace) throw new RpcError('remote_unsupported', 'Working in your checkout is not available for remote workspaces.');
+      if (extra.isolatedRepo) throw new RpcError('remote_unsupported', 'Isolated copies are not available for remote workspaces.');
+      await remote.checkAgent(workspace, runtime);
+    } else {
+      const launchable = 'launchable' in runtime ? await (runtime as { launchable(): Promise<{ ok: boolean; reason?: string }> }).launchable() : { ok: true };
+      if (!launchable.ok) throw new RpcError('agent_unavailable', launchable.reason ?? 'The agent cannot be started');
+    }
 
-    const containment = await this.containmentFor(input.agentId, input.hostSandbox);
-    const sandboxState = containment !== 'none' ? 'sandboxed' : runtime.sandboxFor(input.permissionProfile, this.platform);
+    const containment = remote ? 'none' : await this.containmentFor(input.agentId, input.hostSandbox);
+    // Honest safety (rule 5): ADE cannot see or enforce a sandbox on another machine, so a remote session is not sandboxed.
+    const sandboxState = remote ? 'not-sandboxed' : containment !== 'none' ? 'sandboxed' : runtime.sandboxFor(input.permissionProfile, this.platform);
     // CN-12: without a sandbox, Autonomous is full access on the user's machine: only confirmed, and only for an agent
     // that offers it.
     const fullAccess = input.permissionProfile === 'autonomous' && sandboxState !== 'sandboxed';
@@ -402,7 +428,8 @@ export class SessionService {
     const id = randomUUID();
     const title = input.title?.trim() || (input.prompt.length ? titleFrom(input.prompt) : 'Continued conversation');
     const wanted = input.branch ?? `agent/${input.workItemRef ? `${slugify(input.workItemRef, 20)}-${slugify(title, 30)}` : `${slugify(title, 30)}-${id.slice(0, 6)}`}`;
-    const worktreesDir = join(this.paths.worktrees, `${slugify(workspace.name, 20)}-${workspace.id.slice(0, 6)}`);
+    const worktreesFolder = `${slugify(workspace.name, 20)}-${workspace.id.slice(0, 6)}`;
+    const worktreesDir = remote ? await remote.worktreesDir(workspace, worktreesFolder) : join(this.paths.worktrees, worktreesFolder);
     // CO-03 / CO-15: a name already used by a branch, another session or a leftover folder gets `-2`, `-3`, so a
     // second session for the same work item (or two bulk items with the same name) still gets its own worktree.
     let branch: string | null = inPlace || extra.isolatedRepo ? wanted : await this.freeBranch(workspace.rootPath, workspace.id, worktreesDir, wanted);
@@ -645,7 +672,9 @@ export class SessionService {
     }
     if (!exists) return { ok: true };
     // CN-11: on a second run a file copied in before may have been edited in the worktree; it is never overwritten.
-    const copy = rerun ? config.copy.filter((f) => !existsSync(join(session.worktreePath!, f))) : config.copy;
+    const remoteFs = remoteFor(session.worktreePath)?.fs ?? null;
+    const inWorktree = async (f: string) => (remoteFs ? !!(await remoteFs.stat(join(session.worktreePath!, f)).catch(() => null)) : existsSync(join(session.worktreePath!, f)));
+    const copy = rerun ? (await Promise.all(config.copy.map(async (f) => ((await inWorktree(f)) ? null : f)))).filter((f): f is string => f !== null) : config.copy;
     if (copy.length) {
       const copied = await copyFiles(repoRoot, session.worktreePath!, copy);
       this.append(session.id, { type: 'notice', level: 'info', text: `Copied ${copied.length} file(s) into the worktree.` });
@@ -654,7 +683,7 @@ export class SessionService {
       const [cmd, ...args] = toArgv(raw);
       if (!cmd) continue;
       const started = Date.now();
-      const res = await new Promise<{ code: number | null; output: string }>((done) => {
+      const res = remoteFs && this.remote ? await this.remote.exec(session.worktreePath!, [cmd, ...args], config.setupTimeoutSeconds * 1000) : await new Promise<{ code: number | null; output: string }>((done) => {
         execFile(cmd, args, { cwd: session.worktreePath!, timeout: config.setupTimeoutSeconds * 1000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
           const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? ((err as { code: number }).code) : 1) : 0;
           done({ code, output: `${stdout}${stderr}`.slice(-4000) });
@@ -679,7 +708,10 @@ export class SessionService {
     const protocol: ProtocolMessage[] = [];
     const workspace = this.repos.workspaces.get(session.workspaceId)!;
     let wrapper: LaunchWrapper | null = null;
-    if (session.containment !== 'none') {
+    if (workspace.remote) {
+      if (!this.remote) throw new Error('Remote workspaces are not available in this build.');
+      wrapper = this.remote.wrapper(workspace);
+    } else if (session.containment !== 'none') {
       if (!this.sandbox) throw new Error('The host sandbox is not available; the session will not start without it.');
       wrapper = await this.sandbox.wrapperFor(session, isIsolatedCopy(session) ? session.worktreePath! : workspace.rootPath, [this.paths.fakeAgentState]);
     }

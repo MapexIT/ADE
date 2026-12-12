@@ -51,6 +51,7 @@ import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from '
 import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
 // PL-15
 import { TerritoryChanged, TerritoryInputs, TerritoryView } from './territory.ts';
+import { remoteRequests, RemoteFolder, RemoteStatus, RemoteTestResult } from './remote.ts'; // HI-17
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
 // RV-25
@@ -1295,6 +1296,14 @@ export const hostApi = defineApi({
   'bench.fork': method(BenchInputs.fork, Session),
   // PL-15: Territory, who works where in the checkout. Read only.
   'territory.view': method(TerritoryInputs.view, TerritoryView),
+  // HI-17: remote workspaces over SSH.
+  'remote.hosts': method(remoteRequests.hosts, z.object({ hosts: z.array(z.string()), sshFound: z.boolean() })),
+  'remote.test': method(remoteRequests.test, RemoteTestResult),
+  'remote.browse': method(remoteRequests.browse, RemoteFolder),
+  'remote.open': method(remoteRequests.open, Workspace),
+  'remote.status': method(remoteRequests.status, z.array(RemoteStatus)),
+  'remote.retry': method(remoteRequests.retry, RemoteStatus),
+  'remote.loginCommand': method(remoteRequests.loginCommand, z.object({ command: z.array(z.string()) })),
   // RV-23
   /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */
   'repeats.get': method(RepeatsInputs.get, RepeatsView),
@@ -1362,6 +1371,7 @@ export const hostTopics = defineTopics({
   'bench.changed': BenchChanged,
   // PL-15: a turn ended, a session changed state, a fence was set or something landed; an open Territory page reloads.
   'territory.changed': TerritoryChanged,
+  'remote.status': RemoteStatus, // HI-17
   // PL-12
   'drift.changed': DriftChanged,
   // SR-12: a running aside's answer, piece by piece (the whole answer is stored at the end).

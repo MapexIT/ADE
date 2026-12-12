@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bootstrapLine, HELPER_REMOTE_COMMAND, parseDestination, sshArgs, terminalCommand } from '../src/ssh.ts';
+import { bootstrapLine, formatDestination, HELPER_REMOTE_COMMAND, parseDestination, sshArgs, terminalCommand } from '../src/ssh.ts';
 import { parseSshConfigHosts } from '../src/ssh-config.ts';
 
 describe('parseDestination (HI-17)', () => {
@@ -10,6 +10,11 @@ describe('parseDestination (HI-17)', () => {
     expect(parseDestination('build-01:22')).toEqual({ target: 'build-01', port: 22 });
     expect(parseDestination('me@[::1]:2200')).toEqual({ target: 'me@::1', port: 2200 });
     expect(parseDestination('[fe80::1]')).toEqual({ target: 'fe80::1', port: null });
+  });
+
+  it('formats a destination so that it reads back the same', () => {
+    for (const text of ['devbox', 'me@devbox', 'me@devbox:2222', 'me@[::1]:2200', '[fe80::1]:22']) expect(formatDestination(parseDestination(text)!)).toBe(text);
+    expect(formatDestination(parseDestination('[fe80::1]')!)).toBe('fe80::1');
   });
 
   it('refuses anything ssh could read as an option or a shell could expand', () => {

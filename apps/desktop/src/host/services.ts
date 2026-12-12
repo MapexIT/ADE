@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { readFile, readFile as readLocal, readdir, stat, writeFile } from 'node:fs/promises';
+import { remoteFor } from '@ade/remote';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { AcpRuntime } from '@ade/acp-client';
 import { AGENT_LABELS, RpcError, type AgentId, type AgentStatus, type FileContent, type FileEntry, type RunConfig, type Workspace } from '@ade/contracts';
@@ -57,6 +58,10 @@ export class AgentService {
   }
 }
 
+/** HI-17: the file system a path is on (this machine, or a remote one over its connection). */
+const fsOf = (path: string): { stat(p: string): Promise<{ size: number; mtimeMs: number }>; readFile(p: string): Promise<Buffer>; writeFile(p: string, data: string): Promise<void> } =>
+  remoteFor(path)?.fs ?? { stat, readFile: (p: string) => readFile(p), writeFile: (p: string, data: string) => writeFile(p, data) };
+
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'bin', 'obj', 'dist', 'out', '.venv', 'target']);
 const MAX_FILES = 20_000;
 const MAX_READ = 5 * 1024 * 1024;
@@ -73,6 +78,8 @@ export class FileService {
     const full = resolve(path);
     // Compare real paths so Windows short (8.3) names and symlinks cannot slip past the check.
     const real = (p: string): string => {
+      // HI-17: a remote stand-in path is never on this disk; it is compared as it is.
+      if (remoteFor(p)) return p;
       try {
         return realpathSync.native(p);
       } catch {
@@ -115,8 +122,9 @@ export class FileService {
       files = out.split('\0').filter(Boolean).slice(0, MAX_FILES);
     } else {
       files = [];
+      const remote = remoteFor(base);
       const walk = async (dir: string) => {
-        for (const e of await readdir(dir, { withFileTypes: true })) {
+        for (const e of remote ? await remote.fs.readdirTypes(dir) : await readdir(dir, { withFileTypes: true })) {
           if (files.length >= MAX_FILES) return;
           if (e.isDirectory()) {
             if (!SKIP_DIRS.has(e.name)) await walk(join(dir, e.name));
@@ -142,24 +150,27 @@ export class FileService {
     const ext = extname(full).slice(1).toLowerCase();
     const mime = ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' } as Record<string, string>)[ext];
     if (!mime) throw new RpcError('not_image', 'That file is not an image ADE shows.');
-    const info = await stat(full);
+    const fs = fsOf(full);
+    const info = await fs.stat(full);
     if (info.size > 5 * 1024 * 1024) throw new RpcError('too_large', 'The image is larger than 5 MB.');
-    return { dataUrl: `data:${mime};base64,${(await readFile(full)).toString('base64')}` };
+    return { dataUrl: `data:${mime};base64,${(await fs.readFile(full)).toString('base64')}` };
   }
 
   async read(path: string): Promise<FileContent> {
     const full = this.assertAllowed(path);
-    const info = await stat(full);
+    const fs = fsOf(full);
+    const info = await fs.stat(full);
     if (info.size > MAX_READ) throw new RpcError('too_large', 'The file is too large to open in ADE.');
-    return { path: full, content: await readFile(full, 'utf8'), mtimeMs: info.mtimeMs };
+    return { path: full, content: (await fs.readFile(full)).toString('utf8'), mtimeMs: info.mtimeMs };
   }
 
   async write(path: string, content: string, expectedMtimeMs: number | null, sessionId?: string) {
     const full = this.assertAllowed(path);
-    const current = await stat(full).catch(() => null);
+    const fs = fsOf(full);
+    const current = await fs.stat(full).catch(() => null);
     if (current && expectedMtimeMs !== null && Math.abs(current.mtimeMs - expectedMtimeMs) > 1) return { ok: false as const, conflict: true as const };
-    await writeFile(full, content);
-    const info = await stat(full);
+    await fs.writeFile(full, content);
+    const info = await fs.stat(full);
     if (sessionId) {
       const s = this.repos.sessions.get(sessionId);
       // RV-06: edits made while the agent is idle are attributed to the user.
@@ -178,7 +189,11 @@ type DetectedConfig = Omit<RunConfig, 'id' | 'workspaceId' | 'source'>;
 /** CR-01: run, test and build commands detected from project manifests. */
 export async function detectRunConfigs(root: string): Promise<DetectedConfig[]> {
   const out: DetectedConfig[] = [];
-  const has = (f: string) => existsSync(join(root, f));
+  // HI-17: a remote workspace's manifests are read on the remote machine (its top folder listed once).
+  const remote = remoteFor(root);
+  const rootEntries = remote ? new Set(await remote.fs.readdir(root).catch(() => [] as string[])) : null;
+  const has = (f: string) => (rootEntries ? rootEntries.has(f) : existsSync(join(root, f)));
+  const readFile = (file: string, _enc: 'utf8') => (remote ? remote.fs.readFile(file, 'utf8') : readLocal(file, 'utf8'));
   if (has('package.json')) {
     try {
       const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
@@ -188,7 +203,7 @@ export async function detectRunConfigs(root: string): Promise<DetectedConfig[]> 
       // invalid package.json
     }
   }
-  const entries = await readdir(root).catch(() => [] as string[]);
+  const entries = rootEntries ? [...rootEntries] : await readdir(root).catch(() => [] as string[]);
   const dotnet = entries.find((e) => e.endsWith('.sln') || e.endsWith('.slnx')) ?? entries.find((e) => e.endsWith('.csproj'));
   if (dotnet) {
     out.push({ name: 'dotnet build', command: ['dotnet', 'build', dotnet], cwd: '.' });
