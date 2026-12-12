@@ -24,6 +24,7 @@ import { ActivityStream } from './ActivityStream.tsx';
 import { observeStorage, observeViewKey, OBSERVE_VIEWS, parseObserveView, parseStreamOpen, serialiseStreamOpen, streamLayout, streamMustClose, streamOpenKey, type ObserveView } from '../../lib/observe-view.ts';
 import { usePeek } from '../../lib/peek.ts';
 import { Tooltip } from '../Tooltip.tsx';
+import { PhaseGlyph } from './PhaseGlyph.tsx';
 
 const LIVE_STATES = new Set<Session['state']>(['queued', 'starting', 'working', 'waiting-on-user']);
 const MAX_SESSIONS = 24;
@@ -534,11 +535,7 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
               const style = PHASE_STYLE[p as keyof typeof PHASE_STYLE];
               return (
                 <li key={p} className="flex items-center gap-1.5">
-                  <span
-                    className={cx('inline-block size-2.5 rounded-[2px]', style.striped && 'ade-stripes')}
-                    style={{ backgroundColor: style.color }}
-                    aria-hidden="true"
-                  />
+                  <PhaseGlyph phase={p as keyof typeof PHASE_STYLE} />
                   {style.label} <span className="tabular-nums text-ink">{clockTime(ms ?? 0)}</span>
                 </li>
               );

@@ -4,7 +4,7 @@ import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
-import { Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Hourglass, Info, MessageSquareShare, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Download, ExternalLink, Eye, FileCode2, FlaskConical, FolderGit2, FolderOpen, Gauge, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Settings, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -46,8 +46,58 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   App: Bot,
 };
 
-function PaletteIcon({ group }: { group: string }) {
-  const Icon = GROUP_ICONS[group] ?? Bot;
+/** Pages by their tab id, for the Go to commands (the same icons as the top bar). */
+const PAGE_ICONS: Record<string, LucideIcon> = {
+  sessions: MessagesSquare,
+  'work-items': ListTodo,
+  workflows: Workflow,
+  skills: Sparkles,
+  terminals: SquareTerminal,
+  run: Play,
+  review: GitPullRequestArrow,
+  observe: Activity,
+  git: GitFork,
+  integrate: GitMerge,
+  scorecard: Gauge,
+  plan: ListChecks,
+  'pull-requests': GitPullRequest,
+  worktrees: HardDrive,
+  landings: History,
+  bench: FlaskConical,
+  territory: LandPlot,
+};
+
+/** One icon per kind of command, by id or id prefix; anything else falls back to its group's icon. */
+const COMMAND_ICONS: [prefix: string, icon: LucideIcon][] = [
+  ['session.new', Plus],
+  ['session.cancel', CircleStop],
+  ['session.loop', Repeat],
+  ['session.freshStart', RotateCcw],
+  ['session.protocol', ScrollText],
+  ['session.receipt', ReceiptText],
+  ['session.review', GitPullRequestArrow],
+  ['session.editor', FileCode2],
+  ['sessions.search', Search],
+  ['review.', GitPullRequestArrow],
+  ['catch-up', History],
+  ['inbox.open', Bell],
+  ['peek.', Eye],
+  ['panel.', LayoutDashboard],
+  ['workspace.open', FolderOpen],
+  ['workspace.switch', FolderGit2],
+  ['workspace.rules', ShieldQuestion],
+  ['terminal.problems', CircleAlert],
+  ['app.help', CircleHelp],
+  ['app.settings', Settings],
+  ['app.mcp', Plug],
+  ['app.setup', Wand2],
+  ['app.agents', RefreshCw],
+  ['app.usage', Activity],
+  ['app.restart', RotateCcw],
+];
+
+function PaletteIcon({ id, group }: { id: string; group: string }) {
+  const Icon = (id.startsWith('nav.') ? PAGE_ICONS[id.slice(4)] : COMMAND_ICONS.find(([p]) => id.startsWith(p))?.[1]) ?? GROUP_ICONS[group] ?? Bot;
   return <Icon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />;
 }
 
@@ -76,7 +126,7 @@ export function CommandPalette() {
                     }}
                     className="flex min-h-9 cursor-pointer items-center gap-3 rounded-[var(--radius-small)] px-3 data-[selected=true]:bg-accent-tint"
                   >
-                    {c.sessionId ? <SessionMarkOf sessionId={c.sessionId} /> : <PaletteIcon group={c.group} />}
+                    {c.sessionId ? <SessionMarkOf sessionId={c.sessionId} /> : <PaletteIcon id={c.id} group={c.group} />}
                     <span className="flex-1">{c.title}</span>
                     {c.shortcut ? <Kbd>{c.shortcut}</Kbd> : null}
                   </Command.Item>
