@@ -223,6 +223,8 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/remote: {}
+
   packages/session-core:
     dependencies:
       '@ade/contracts':

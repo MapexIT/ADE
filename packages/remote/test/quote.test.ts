@@ -1,0 +1,78 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { shJoin, shQuote } from '../src/quote.ts';
+import { terminalCommand } from '../src/ssh.ts';
+
+/** A POSIX `sh` to check the quoting against: Linux's own, or Git for Windows' on Windows. Null skips those tests. */
+function findSh(): string | null {
+  if (process.platform !== 'win32') return '/bin/sh';
+  for (const p of ['C:\\Program Files\\Git\\usr\\bin\\sh.exe', 'C:\\Program Files\\Git\\bin\\sh.exe']) if (existsSync(p)) return p;
+  return null;
+}
+const sh = findSh();
+
+const NASTY = [
+  '',
+  'plain',
+  'two words',
+  "it's",
+  "''",
+  '"double"',
+  '$HOME',
+  '${HOME}',
+  '$(whoami)',
+  '`whoami`',
+  'back\\slash',
+  'line\nbreak',
+  'tab\there',
+  '-n',
+  '--version',
+  '-e \\n',
+  '~',
+  '~/x',
+  '*',
+  '?',
+  '[a]',
+  'a;b',
+  'a&&b',
+  'a|b',
+  'a>b',
+  '#comment',
+  '!history',
+  'naïve ünïcode 日本',
+  "mix 'of' \"all\" $x `y` \\z\n",
+];
+
+describe('shQuote (HI-17)', () => {
+  it('leaves safe words alone and quotes everything else', () => {
+    expect(shQuote('plain')).toBe('plain');
+    expect(shQuote('/home/me/project')).toBe('/home/me/project');
+    expect(shQuote('')).toBe("''");
+    expect(shQuote('two words')).toBe("'two words'");
+    expect(shQuote("it's")).toBe("'it'\\''s'");
+    expect(shQuote('$HOME')).toBe("'$HOME'");
+    expect(shQuote('~')).toBe("'~'");
+    expect(shQuote('-n')).toBe("'-n'");
+    expect(shQuote('line\nbreak')).toBe("'line\nbreak'");
+  });
+
+  it('refuses a NUL character', () => {
+    expect(() => shQuote('a\0b')).toThrow(/NUL/);
+  });
+
+  it.skipIf(!sh)('round-trips every nasty argument through a real sh', () => {
+    const script = `printf '%s\\0' ${shJoin(NASTY)}`;
+    const out = execFileSync(sh!, ['-c', script], { encoding: 'utf8' });
+    expect(out.split('\0').slice(0, -1)).toEqual(NASTY);
+  });
+
+  it.skipIf(!sh)('a terminal command passes the folder and the program through sh unchanged', () => {
+    const folder = "/tmp/it's a $dir `x`";
+    const cmd = terminalCommand(folder, ['printf', '%s|', '-n', '$HOME', 'a b']);
+    // Replace `cd` with printing, so nothing has to exist: the outer string is what the remote login shell runs.
+    const probe = cmd.replace('cd "$1" && shift && exec "$@"', 'printf "%s|" "$1"; shift; exec "$@"');
+    const out = execFileSync(sh!, ['-c', probe], { encoding: 'utf8' });
+    expect(out).toBe(`${folder}|-n|$HOME|a b|`);
+  });
+});
