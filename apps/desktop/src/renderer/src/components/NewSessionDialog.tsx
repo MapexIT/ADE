@@ -4,6 +4,7 @@ import { Badge, Button, cx, Tabs, Waiting } from '@ade/ui';
 import type { AgentId, ContainmentStatus, PermissionProfile, WorkflowSummary } from '@ade/contracts';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReasoningSettings } from '@ade/contracts';
+import { REMOTE_UNSUPPORTED } from '@ade/contracts';
 import { DEFAULT_SETTINGS } from '@ade/reasoning';
 import { ReasoningSelect } from './session/ReasoningPicker.tsx';
 import { host } from '../lib/bridge.ts';
@@ -42,6 +43,8 @@ export function NewSessionDialog() {
   const storeAgents = useStore((s) => s.agents);
   const agents = useMemo(() => inAgentOrder(storeAgents), [storeAgents]);
   const workspaceId = useStore((s) => s.workspaceId);
+  // HI-17: a remote workspace runs its agents on that computer, where ADE has no sandbox to offer.
+  const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);
   const set = useStore((s) => s.set);
   const selectSession = useStore((s) => s.selectSession);
   const upsert = useStore((s) => s.upsertSession);
@@ -128,9 +131,11 @@ export function NewSessionDialog() {
   const sandboxLabel = containment?.kind === 'wsl' ? `Run inside WSL${containment.distro ? ` (${containment.distro})` : ''}` : 'Run in the sandbox';
   const chosenAgents: AgentId[] = mode === 'compare' ? compareIds : agentId ? [agentId] : [];
   const agentMissingInSandbox = !!containment?.available && chosenAgents.some((id) => !containment.agents.includes(id));
-  const sandboxBlocked = !containment?.available || agentMissingInSandbox;
+  const sandboxBlocked = !!remoteHost || !containment?.available || agentMissingInSandbox;
   const sandboxOn = sandboxed && !sandboxBlocked;
-  const sandboxHint = !containment
+  const sandboxHint = remoteHost
+    ? `${REMOTE_UNSUPPORTED}: the session runs on ${remoteHost}, not sandboxed.`
+    : !containment
     ? 'Checking the sandbox…'
     : !containment.available
       ? (containment.reason ?? 'Not available on this machine.')
@@ -263,7 +268,7 @@ export function NewSessionDialog() {
         bringChanges: inPlace ? false : bringChanges,
         hostSandbox: sandboxOn,
         ...(fullAccess ? { fullAccess: true } : {}),
-        ...(inPlace ? { inPlace: true } : {}),
+        ...(inPlace && !remoteHost ? { inPlace: true } : {}),
         ...(title.trim() ? { title: title.trim() } : {}),
         ...(!inPlace && baseRef.trim() && baseRef.trim() !== 'HEAD' ? { baseRef: baseRef.trim() } : {}),
         ...(prefill?.workItem ? { workItemRef: prefill.workItem.ref } : {}),
@@ -560,7 +565,7 @@ export function NewSessionDialog() {
                 {sandboxLabel}
               </label>
               <span className="text-[12px] text-ink-muted">{sandboxHint}</span>
-              {containment && sandboxBlocked ? (
+              {containment && sandboxBlocked && !remoteHost ? (
                 <SandboxSetup
                   status={containment}
                   agent={{ id: agent?.id ?? null, label: agent?.label ?? 'the agent', missing: agentMissingInSandbox }}
@@ -613,7 +618,7 @@ export function NewSessionDialog() {
               />
               Bring my uncommitted changes
             </label>
-            {inPlaceAllowed && mode === 'agent' ? (
+            {inPlaceAllowed && !remoteHost && mode === 'agent' ? (
               <div className="flex flex-col gap-1">
                 <label className="flex min-h-11 items-center gap-2">
                   <input

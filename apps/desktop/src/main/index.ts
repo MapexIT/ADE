@@ -84,7 +84,8 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
   pty: new ProcessSupervisor({
     name: 'pty',
     entry: join(__dirname, 'pty.js'),
-    env: { ADE_SHELL_SCRIPTS: shellScripts },
+    // HI-17: the pty process reads remote stand-in paths under the data folder.
+    env: { ADE_SHELL_SCRIPTS: shellScripts, ADE_USER_DATA: userData },
     onStatus: (status) => publish('process.status', { which: 'pty', status }),
     onReady: () => smoke?.markReady('pty'),
     onMessage: (msg) => {

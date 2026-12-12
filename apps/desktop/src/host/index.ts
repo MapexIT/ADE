@@ -6,6 +6,7 @@ import type { MessagePortMain } from 'electron';
 import { AgentId, NOTIFICATIONS_MUTED_SETTING, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
 import { join } from 'node:path';
 import { createHost, defaultAdapterEntry } from './app.ts';
+import { localNodeTransport } from '@ade/remote';
 import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
 import { FileProbe } from './system-probe.ts';
@@ -36,6 +37,11 @@ const host = createHost({
   ...(fakeGh ? { github: { gh: process.execPath, run: fakeGhRun } } : {}),
   // CN-11: end-to-end runs describe processes and ports in a file (only with the fake agent, as the fake `gh`).
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_PROBE ? { systemProbe: new FileProbe(process.env.ADE_FAKE_PROBE) } : {}),
+  // HI-17: end-to-end runs reach "remote" hosts by running ADE's helper with this Node (no ssh, this machine stands in
+  // for the remote one, ADE_REMOTE_TEST_HOME is its home folder). Only with the fake agent, like the other test hooks.
+  ...(process.env.ADE_ENABLE_FAKE_AGENT === '1' && process.env.ADE_REMOTE_TEST_HOME
+    ? { remoteTransport: () => localNodeTransport({ node: process.execPath, nodeEnv: { ELECTRON_RUN_AS_NODE: '1' }, home: process.env.ADE_REMOTE_TEST_HOME! }) }
+    : {}),
 });
 
 type Publish = ReturnType<typeof createPublisher<typeof hostTopics>>;

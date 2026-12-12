@@ -99,6 +99,8 @@ export function Inspector() {
   }
 
   const root = liveWorktree(session) ?? workspace?.rootPath ?? '';
+  // HI-17: a remote worktree lives on another computer, so a local editor cannot open it.
+  const onRemote = Boolean(workspace?.remote);
   const ended = session.state === 'landed' || session.state === 'discarded';
   return (
     <aside aria-label="Inspector" className="flex h-full flex-col gap-3 overflow-hidden bg-surface p-3">
@@ -127,7 +129,7 @@ export function Inspector() {
               <Button variant="secondary" className="border-accent font-semibold text-accent" onClick={() => setTab('review')} disabled={!changes.length} icon={<GitCompareArrows className="size-4" aria-hidden="true" />}>
                 Review changes
               </Button>
-              {session.worktreePath ? (
+              {session.worktreePath && !onRemote ? (
                 <Button onClick={() => void attempt(() => main('main.openInEditor', { path: session.worktreePath! }))} icon={<ExternalLink className="size-4" aria-hidden="true" />}>Open worktree in my editor</Button>
               ) : null}
               <div className="flex flex-col gap-1.5 rounded-[var(--radius)] border border-dashed border-line p-2.5 text-ink-muted">

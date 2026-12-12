@@ -122,6 +122,8 @@ function useWiring() {
       host.on('session.event', streamIntake),
       // SR-12: asides and their streamed answers go to the Aside pane's store.
       ...wireAsides(),
+      // HI-17: remote hosts' connections, for the top bar marker and the banner.
+      followRemote(),
     ];
     if (host.connected) void s.init();
     return () => offs.forEach((off) => off());
@@ -168,16 +170,24 @@ function useShortcuts() {
   }, []);
 }
 
+import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
+import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
+import { followRemote } from './lib/remote.ts';
+
 export function App() {
   useWiring();
   useShortcuts();
   useWindowTitle();
   const tab = useStore((s) => s.tab);
+  // HI-17: a page that does not work on a remote workspace yet says so instead of loading.
+  const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);
+  const gated = remoteHost ? (REMOTE_GATED_TABS[tab] ?? null) : null;
   return (
     <TooltipProvider delayDuration={300} skipDelayDuration={200}>
     <div className="flex h-full flex-col">
       <TopBar />
       <ReconnectBanner />
+      <RemoteBanner />
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}
         <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions'}>
@@ -194,46 +204,47 @@ export function App() {
             animate="animate"
           >
             <ErrorBoundary>
-              {tab === 'work-items' ? (
+              {gated ? <RemoteUnsupported feature={gated} hostName={remoteHost!} /> : null}
+              {!gated && tab === 'work-items' ? (
                 <PageFrame tab="work-items" icon={<ListTodo className="size-5" />}>
                   <WorkItemsScreen />
                 </PageFrame>
               ) : null}
-              {tab === 'workflows' ? <WorkflowsScreen /> : null}
-              {tab === 'skills' ? <SkillsScreen /> : null}
-              {tab === 'terminals' ? (
+              {!gated && tab === 'workflows' ? <WorkflowsScreen /> : null}
+              {!gated && tab === 'skills' ? <SkillsScreen /> : null}
+              {!gated && tab === 'terminals' ? (
                 <PageFrame tab="terminals" icon={<SquareTerminal className="size-5" />}>
                   <TerminalsScreen />
                 </PageFrame>
               ) : null}
-              {tab === 'run' ? (
+              {!gated && tab === 'run' ? (
                 <PageFrame tab="run" icon={<Play className="size-5" />}>
                   <RunScreen />
                 </PageFrame>
               ) : null}
-              {tab === 'review' ? <ReviewScreen /> : null}
-              {tab === 'observe' ? (
+              {!gated && tab === 'review' ? <ReviewScreen /> : null}
+              {!gated && tab === 'observe' ? (
                 <PageFrame tab="observe" icon={<Activity className="size-5" />}>
                   <ObserveScreen />
                 </PageFrame>
               ) : null}
-              {tab === 'git' ? (
+              {!gated && tab === 'git' ? (
                 <PageFrame tab="git" icon={<GitFork className="size-5" />}>
                   <GitScreen />
                 </PageFrame>
               ) : null}
-              {tab === 'integrate' ? (
+              {!gated && tab === 'integrate' ? (
                 <PageFrame tab="integrate" icon={<GitMerge className="size-5" />}>
                   <IntegrateScreen />
                 </PageFrame>
               ) : null}
-              {tab === 'scorecard' ? <ScorecardScreen /> : null}
-              {tab === 'plan' ? <PlanScreen /> : null}
-              {tab === 'pull-requests' ? <PullRequestsScreen /> : null}
-              {tab === 'worktrees' ? <WorktreesScreen /> : null}
-              {tab === 'landings' ? <LandingsScreen /> : null}
-              {tab === 'bench' ? <BenchScreen /> : null}
-              {tab === 'territory' ? <TerritoryScreen /> : null}
+              {!gated && tab === 'scorecard' ? <ScorecardScreen /> : null}
+              {!gated && tab === 'plan' ? <PlanScreen /> : null}
+              {!gated && tab === 'pull-requests' ? <PullRequestsScreen /> : null}
+              {!gated && tab === 'worktrees' ? <WorktreesScreen /> : null}
+              {!gated && tab === 'landings' ? <LandingsScreen /> : null}
+              {!gated && tab === 'bench' ? <BenchScreen /> : null}
+              {!gated && tab === 'territory' ? <TerritoryScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}
@@ -241,6 +252,7 @@ export function App() {
       <NewSessionDialog />
       <BulkStartDialog />
       <ContinueCliDialog />
+      <AddRemoteWorkspaceDialog />
       <CompareDialog />
       <SessionSearchDialog />
       <HandOffDialog />

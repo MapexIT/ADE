@@ -1,3 +1,4 @@
+import type { Readable, Writable } from 'node:stream';
 import type {
   AgentCapabilities,
   AgentId,
@@ -37,12 +38,25 @@ export interface AgentInstallInfo {
   version: string | null;
 }
 
+/** HI-17: what ADE needs of a started process: its streams, its exit and, on this machine only, its pid. */
+export interface ChildLike {
+  readonly stdin: Writable | null;
+  readonly stdout: Readable | null;
+  readonly stderr: Readable | null;
+  /** Undefined for a process on another machine: a remote pid must never reach local process tools. */
+  readonly pid?: number | undefined;
+  readonly exitCode: number | null;
+  once(event: 'exit' | 'close', listener: (code: number | null, signal: string | null) => void): unknown;
+  once(event: 'error', listener: (err: Error) => void): unknown;
+}
+
 /**
  * CN-07: Decorator around how a process is started, so the agent and every command it asks ADE to run end up
- * inside an OS sandbox (bubblewrap) or inside another OS (WSL). Implemented by the host.
+ * inside an OS sandbox (bubblewrap) or inside another OS (WSL), or (HI-17) on another machine over SSH.
+ * Implemented by the host.
  */
 export interface LaunchWrapper {
-  readonly kind: 'bubblewrap' | 'wsl';
+  readonly kind: 'bubblewrap' | 'wsl' | 'ssh';
   /** True when the agent must be the one installed inside the wrapper's OS rather than ADE's bundled adapter. */
   readonly foreign: boolean;
   /** The path the agent sees for a host path, and back. */
@@ -54,6 +68,13 @@ export interface LaunchWrapper {
     cwd: string;
     env: Record<string, string>;
   };
+  /**
+   * HI-17: starts the wrapped command itself (on the remote machine) instead of a local spawn. `cwd` is a host path.
+   * Left out, ADE spawns `wrap`'s result on this machine.
+   */
+  spawn?(cmd: { command: string; args: string[] }, opts: { cwd: string; env: Record<string, string>; stdin: boolean }): ChildLike;
+  /** HI-17: ends a process `spawn` started and everything it started. */
+  killTree?(child: ChildLike): Promise<void>;
 }
 
 export type McpServerSpec =

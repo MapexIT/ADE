@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CredentialCache, type Runner } from '../src/host/connectors.ts';
 import { fromPullsQuery, fromSearchItems, GH_CALL_TIMEOUT_MS, latestReviewsFrom, pullOf, PULLS_QUERY, repoOf, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
 
-const ws = (id: string): Workspace => ({ id, rootPath: `/repos/${id}`, name: id, createdAt: '', lastOpenedAt: '' });
+const ws = (id: string): Workspace => ({ id, rootPath: `/repos/${id}`, name: id, createdAt: '', lastOpenedAt: '', remote: null });
 const pr = (n: number, repo = 'acme/web'): GhPullRequest => ({ number: n, title: `Change ${n}`, url: `https://github.com/${repo}/pull/${n}`, createdAt: '2026-11-26T10:00:00Z', author: { login: 'octocat' } });
 const mine = (n: number, reviews: { login: string; state: string; at: string }[], extra: Partial<GhPullRequest> = {}): GhPullRequest => ({
   ...pr(n),

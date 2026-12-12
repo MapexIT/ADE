@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
 import { extname } from 'node:path';
+import { parseDestination, parseVirtual, sshArgs, terminalCommand } from '@ade/remote';
 import { findOnPath, killTree, toSpawnable } from '@ade/acp-client';
-import { RpcError, type AgentId, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
+import { REMOTE_UNSUPPORTED, RpcError, type AgentId, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
 import {
   BlockBuilder,
   detectShells,
@@ -83,6 +85,12 @@ const PROMPT_SETTLE_MS = 200;
  */
 export class TerminalManager {
   private readonly terminals = new Map<string, Terminal>();
+  /**
+   * HI-17 / SM-16: terminals in a remote workspace run the system `ssh` with a forced tty: `cd` into the folder,
+   * then the login shell (or the program). `base` is `<userData>/remote-hosts`; `local` (tests only) runs the
+   * shell here instead, as this machine stands in for the remote one.
+   */
+  remote: { base: string; ssh: () => string | null; local?: boolean } | null = null;
 
   constructor(
     private readonly spawnPty: PtyFactory,
@@ -149,8 +157,21 @@ export class TerminalManager {
     let extraEnv: Record<string, string> = {};
     let smart = false;
     let shellName: string;
+    let spawnCwd = opts.cwd;
+    const remote = this.remote ? parseVirtual(this.remote.base, opts.cwd) : null;
+    let remoteNote: string | null = null;
 
-    if (opts.command?.length) {
+    if (remote && !this.remote!.local) {
+      const ssh = this.remote!.ssh();
+      const destination = parseDestination(remote.destination);
+      if (!ssh) throw new RpcError('no_ssh', 'The OpenSSH client (ssh) was not found on this computer.');
+      if (!destination) throw new RpcError('bad_host', `${remote.destination} is not a host ADE can reach.`);
+      file = ssh;
+      args = sshArgs({ destination, batch: false, tty: true, command: terminalCommand(remote.remotePath, opts.command) });
+      shellName = opts.command?.[0] ?? 'ssh';
+      spawnCwd = homedir();
+      if (opts.kind === 'smart') remoteNote = `Remote terminal on ${remote.destination}. Command blocks: ${REMOTE_UNSUPPORTED.toLowerCase()} yet.`;
+    } else if (opts.command?.length) {
       ({ file, args } = this.resolveProgram(opts.command));
       shellName = opts.command[0]!;
     } else {
@@ -165,14 +186,20 @@ export class TerminalManager {
     }
 
     const env = { ...(process.env as Record<string, string>), ...extraEnv, ...(opts.env ?? {}), TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' };
-    const pty = this.spawnPty(file, args, { cwd: opts.cwd, env, cols: opts.cols, rows: opts.rows, name: 'xterm-256color' });
+    const pty = this.spawnPty(file, args, { cwd: remote && !this.remote!.local ? spawnCwd : remote ? remote.remotePath : opts.cwd, env, cols: opts.cols, rows: opts.rows, name: 'xterm-256color' });
     const info: TerminalInfo = {
       id,
       kind: opts.kind,
       shell: shellName,
       cwd: opts.cwd,
       sessionId: opts.sessionId,
-      title: opts.title ?? (opts.kind === 'agent-ui' ? `${shellName} UI` : `${opts.kind === 'smart' ? 'Smart' : 'Plain'} · ${shellName}`),
+      title:
+        opts.title ??
+        (remote
+          ? `${opts.kind === 'agent-ui' ? `${shellName} UI` : 'Remote'} · ${remote.destination}`
+          : opts.kind === 'agent-ui'
+            ? `${shellName} UI`
+            : `${opts.kind === 'smart' ? 'Smart' : 'Plain'} · ${shellName}`),
       pid: pty.pid,
       smart,
       agentState: opts.kind === 'agent-ui' ? 'working' : 'none',
@@ -195,6 +222,8 @@ export class TerminalManager {
       pending: [],
     };
     this.terminals.set(id, term);
+    // HI-17: say once, in the terminal, what a remote terminal does not have.
+    if (remoteNote) this.events.data(id, `\x1b[2m${remoteNote}\x1b[0m\r\n`);
 
     if (smart) {
       // SM-02: a shell that never reports integration falls back to a plain terminal with a notice.

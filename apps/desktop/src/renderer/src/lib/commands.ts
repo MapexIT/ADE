@@ -1,3 +1,4 @@
+import { useRemote } from './remote.ts';
 import { identitiesOf } from './session-identity.ts';
 import { isLive, isTerminal, openItems } from '@ade/session-core';
 import { redirectLoop } from './loops.ts';
@@ -40,6 +41,8 @@ export function buildCommands(): Command[] {
   const peekState = usePeek.getState();
   const cmds: Command[] = [
     { id: 'workspace.open', title: 'Open repository', group: 'Workspace', shortcut: keysOf('workspace.open').label, run: pickAndOpenWorkspace },
+    // HI-17: the same as the workspace menu's "Add remote workspace".
+    { id: 'workspace.remote', title: 'Add remote workspace (SSH)', group: 'Workspace', run: () => useRemote.getState().setDialogOpen(true) },
     ...s.workspaces.filter((w) => w.id !== s.workspaceId).map((w) => ({
       id: `workspace.switch.${w.id}`,
       title: `Switch to ${w.name}`,
@@ -195,7 +198,8 @@ export function buildCommands(): Command[] {
         { id: 'review.next', title: 'Go to the next unreviewed file', group: 'Session', run: next },
       );
     }
-    if (session.worktreePath) {
+    // HI-17: not for remote worktrees; a local editor cannot open a folder on another computer.
+    if (session.worktreePath && !s.workspaces.find((w) => w.id === session.workspaceId)?.remote) {
       const path = session.worktreePath;
       cmds.push({ id: 'session.editor', title: 'Open worktree in my editor', group: 'Session', run: () => void attempt(() => main('main.openInEditor', { path })) });
     }

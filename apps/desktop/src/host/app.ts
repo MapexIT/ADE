@@ -93,6 +93,9 @@ import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
 import { AcceptanceService } from './acceptance.ts'; // RV-24
 import { CoverageService } from './coverage.ts'; // RV-25
+import { RemoteService } from './remote.ts'; // HI-17
+import { remoteFor, type TransportFactory } from '@ade/remote';
+import { REMOTE_UNSUPPORTED } from '@ade/contracts';
 
 export interface HostConfig {
   userData: string;
@@ -127,6 +130,11 @@ export interface HostConfig {
   fakeStandIns?: AgentId[];
   /** CN-11: what the system says about processes and ports; tests and end-to-end runs pass a fake. */
   systemProbe?: SystemProbe;
+  /**
+   * HI-17 tests only: how a remote host is reached instead of `ssh` (ADE's helper run directly with a local Node, so
+   * this machine stands in for the remote one).
+   */
+  remoteTransport?: (host: string) => TransportFactory;
 }
 
 export const defaultAdapterEntry: AdapterLocator['adapterEntry'] = (pkg) => {
@@ -163,6 +171,19 @@ export function createHost(config: HostConfig) {
     config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry, ...(config.fakeStandIns ? { fakeStandIns: config.fakeStandIns } : {}) } : {},
   );
   const sessions = new SessionService(repos, bus, runtimes, paths);
+  // HI-17: remote workspaces over SSH; every remote host is registered before any Git call on its paths.
+  const remote = new RemoteService({
+    userData: config.userData,
+    repos,
+    bus,
+    ...(config.remoteTransport ? { transport: config.remoteTransport } : {}),
+    ...(config.homeDir ? { homeDir: config.homeDir } : {}),
+  });
+  sessions.remote = remote;
+  const isRemoteSession = (sessionId: string) => {
+    const s = repos.sessions.get(sessionId);
+    return !!(s && repos.workspaces.get(s.workspaceId)?.remote);
+  };
   // WA-12: the end of background work in ACP sessions, from Claude Code's own transcript.
   const backgroundWatch = new BackgroundWatcher(repos, bus, (sessionId, event) => sessions.record(sessionId, event));
   // The probe writes (or fails to write) in the real home folder, so it always uses it, even in tests.
@@ -329,6 +350,8 @@ export function createHost(config: HostConfig) {
   };
   sessions.afterTurn = async (sessionId) => {
     ingestRunner(sessionId);
+    // HI-17: checks run on this machine, so a remote session's turn does not start them (they read "not available").
+    if (isRemoteSession(sessionId)) return;
     await checks.afterTurn(sessionId);
   };
   const lsp = new LspService((path) => files.rootOf(path), undefined, config.node.command);
@@ -781,6 +804,14 @@ export function createHost(config: HostConfig) {
   };
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
+    // HI-17: remote workspaces over SSH.
+    'remote.hosts': () => remote.hosts(),
+    'remote.test': ({ host, path }) => remote.test(host, path),
+    'remote.browse': ({ host, path }) => remote.browse(host, path),
+    'remote.open': ({ host, path }) => remote.open(host, path),
+    'remote.status': () => remote.status(),
+    'remote.retry': ({ host }) => remote.retry(host),
+    'remote.terminalFolder': ({ host }) => remote.terminalFolder(host),
     'workspace.list': () => workspaces.list(),
     'workspace.open': ({ path }) => workspaces.open(path),
     'workspace.setupFile': async ({ workspaceId }) => {
@@ -1642,6 +1673,11 @@ export function createHost(config: HostConfig) {
     return servers;
   };
 
+  gateRemote(handlers, {
+    workspace: (id) => repos.workspaces.get(id),
+    session: (id) => repos.sessions.get(id),
+  });
+
   sessions.recover();
   sessions.backfillIdentities();
   workflows.recover();
@@ -1722,12 +1758,56 @@ export function createHost(config: HostConfig) {
       await landings.dispose(); // RV-22
       await bench.dispose(); // HI-16
       await sessions.shutdown();
+      await remote.dispose(); // HI-17: after the sessions, so their remote processes end first
       db.close();
     },
   };
 }
 
 export type Host = ReturnType<typeof createHost>;
+
+/**
+ * HI-17: features that run programs or read files on this machine, and so cannot work on a remote workspace yet.
+ * Their requests fail with one sentence instead of failing in some other, confusing way.
+ */
+export const REMOTE_GATES: [RegExp, string][] = [
+  [/^worktrees\./, 'The Worktrees page'],
+  [/^bench\./, 'Bench'],
+  [/^baseline\./, 'Baselines'],
+  [/^coverage\./, 'Untested changes'],
+  [/^checks\./, 'Checks'],
+  [/^lsp\./, 'Language servers'],
+  [/^pullRequests\./, 'Pull requests'],
+  [/^integrate\./, 'Integrate'],
+  [/^workflows\.(start|testNode)$/, 'Running workflows'],
+  [/^plans\.(start|startPreview)$/, 'Starting sessions from a plan'],
+  [/^aside\.ask$/, 'Ask aside'],
+  [/^sessions\.(pullRequest|pullRequestStatus|pushUpdate|sendReviewComments|sendFailedChecks)$/, 'Pull requests'],
+  [/^sessions\.cliList$/, 'Continuing a conversation from an agent’s CLI'],
+  [/^sessions\.(draftCommitMessage|reviewAssist|reviewAssessment)$/, 'The review assistant'],
+  [/^lessons\.writeFiles$/, 'Writing instruction files'],
+  [/^instructions\.status$/, 'Instruction files'],
+];
+
+/** Wraps the gated handlers: a request about a remote workspace (by id, session or path) is refused in words. */
+function gateRemote(
+  handlers: Handlers<HostApi>,
+  lookup: { workspace(id: string): { remote: unknown } | null; session(id: string): { workspaceId: string } | null },
+): void {
+  const table = handlers as unknown as Record<string, (params: Record<string, unknown>) => unknown>;
+  for (const key of Object.keys(table)) {
+    const gate = REMOTE_GATES.find(([re]) => re.test(key));
+    if (!gate) continue;
+    const inner = table[key]!;
+    table[key] = (params) => {
+      const p = (params ?? {}) as Record<string, unknown>;
+      const workspaceId = typeof p.workspaceId === 'string' ? p.workspaceId : typeof p.sessionId === 'string' ? lookup.session(p.sessionId)?.workspaceId : undefined;
+      const onRemote = (workspaceId && !!lookup.workspace(workspaceId)?.remote) || ['path', 'root', 'cwd'].some((k) => typeof p[k] === 'string' && !!remoteFor(p[k] as string));
+      if (onRemote) throw new RpcError('remote_unsupported', `${gate[1]}: ${REMOTE_UNSUPPORTED.toLowerCase()}.`);
+      return inner(params);
+    };
+  }
+}
 
 /** SM-10: the command in a drafted reply: the first fenced block, else the first non-empty line. Pure. */
 export function draftedCommand(reply: string): string | null {
