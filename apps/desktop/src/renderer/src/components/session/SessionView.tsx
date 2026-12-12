@@ -506,7 +506,7 @@ export function Composer({ session }: { session: Session }) {
       <div className="relative">
         <textarea
           id={`composer-${session.id}`}
-          rows={open ? 2 : 1}
+          rows={1}
           value={text}
           aria-label={`${label} in ${targetName}`}
           onChange={(e) => {
@@ -517,7 +517,7 @@ export function Composer({ session }: { session: Session }) {
           {...menu.inputProps}
           aria-describedby={[suggestion ? `suggestion-${session.id}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}` : ''].filter(Boolean).join(' ') || undefined}
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
-          className="block w-full resize-y rounded-[var(--radius)] border border-line bg-bg px-2.5 py-2 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+          className="block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
         {suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
         <SlashMenu menu={menu} agent={agentName} />
@@ -638,7 +638,8 @@ export function Composer({ session }: { session: Session }) {
       {guard.pending ? (
         <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={guard.cancel} />
       ) : null}
-      {/* WA-04: the message box, Send and the fold button share one row, open or folded. */}
+      {/* WA-04: the message box, Send and the fold button share one row, open or folded. The box is one line high, like
+          the buttons, and grows with what is typed (up to 12 rows), so it never starts a row above them. */}
       <div className="flex items-end gap-2" data-testid="composer-row">
         <div className="min-w-0 flex-1">{input}</div>
         <div className="flex shrink-0 items-center gap-2">
