@@ -53,7 +53,8 @@ describe('shQuote (HI-17)', () => {
     expect(shQuote("it's")).toBe("'it'\\''s'");
     expect(shQuote('$HOME')).toBe("'$HOME'");
     expect(shQuote('~')).toBe("'~'");
-    expect(shQuote('-n')).toBe("'-n'");
+    expect(shQuote('-n')).toBe('-n');
+    expect(shQuote('-e \\n')).toBe("'-e \\n'");
     expect(shQuote('line\nbreak')).toBe("'line\nbreak'");
   });
 

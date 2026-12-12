@@ -7,7 +7,8 @@
  */
 export function shQuote(arg: string): string {
   if (arg.includes('\0')) throw new Error('An argument for the remote machine cannot contain a NUL character.');
-  if (arg !== '' && /^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) && !arg.startsWith('-') && !arg.startsWith('=')) return arg;
+  // Plain words need no quotes (a leading dash is an option to the program, not to the shell).
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(arg)) return arg;
   return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 

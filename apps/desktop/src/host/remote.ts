@@ -1,11 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, posix } from 'node:path';
-import { findOnPath, type AgentRuntime, type ChildLike, type Command, type LaunchWrapper } from '@ade/acp-client';
+import { type AgentRuntime, type ChildLike, type Command, type LaunchWrapper } from '@ade/acp-client';
 import { AGENT_LABELS, RpcError, type AgentId, type RemoteCheck, type RemoteFolder, type RemoteStatus, type RemoteTestResult, type Workspace } from '@ade/contracts';
 import { isGitRepo, repoRoot } from '@ade/git';
 import {
   ACTION_WORDS,
+  findSsh,
   formatDestination,
   parseDestination,
   parseSshConfigHosts,
@@ -53,11 +54,7 @@ export class RemoteService {
 
   /** The system `ssh`: Windows' built-in OpenSSH first (it talks to the Windows ssh-agent service), then PATH. */
   sshPath(): string | null {
-    if (process.platform === 'win32') {
-      const builtIn = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe');
-      if (existsSync(builtIn)) return builtIn;
-    }
-    return findOnPath('ssh');
+    return findSsh();
   }
 
   private canonical(host: string): string {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bootstrapLine, formatDestination, HELPER_REMOTE_COMMAND, parseDestination, sshArgs, terminalCommand } from '../src/ssh.ts';
+import { bootstrapLine, findSsh, formatDestination, HELPER_REMOTE_COMMAND, parseDestination, sshArgs, terminalCommand } from '../src/ssh.ts';
 import { parseSshConfigHosts } from '../src/ssh-config.ts';
 
 describe('parseDestination (HI-17)', () => {
@@ -73,5 +73,15 @@ describe('parseSshConfigHosts (HI-17)', () => {
 
   it('an empty or missing config has no hosts', () => {
     expect(parseSshConfigHosts('')).toEqual([]);
+  });
+});
+
+describe('findSsh (HI-17)', () => {
+  it('prefers Windows OpenSSH, then the PATH', () => {
+    const win = new Set(['C:\\Windows\\System32\\OpenSSH\\ssh.exe', 'C:\\Git\\usr\\bin\\ssh.exe']);
+    expect(findSsh({ SystemRoot: 'C:\\Windows', PATH: 'C:\\Git\\usr\\bin' }, 'win32', (p) => win.has(p))).toBe('C:\\Windows\\System32\\OpenSSH\\ssh.exe');
+    expect(findSsh({ SystemRoot: 'D:\\Win', Path: 'C:\\Git\\usr\\bin' }, 'win32', (p) => win.has(p))).toBe('C:\\Git\\usr\\bin\\ssh.exe');
+    expect(findSsh({ PATH: '/usr/local/bin:/usr/bin' }, 'linux', (p) => p === '/usr/bin/ssh')).toBe('/usr/bin/ssh');
+    expect(findSsh({ PATH: '/usr/bin' }, 'linux', () => false)).toBeNull();
   });
 });

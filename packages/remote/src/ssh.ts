@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { posix, win32 } from 'node:path';
 import { shJoin, shQuote } from './quote.ts';
 
 /**
@@ -113,4 +115,24 @@ export function bootstrapLine(version: string, loader: string): string {
 export function terminalCommand(remotePath: string, program?: readonly string[]): string {
   const inner = program?.length ? `cd "$1" && shift && exec "$@"` : `cd "$1" && exec "\${SHELL:-/bin/sh}" -l`;
   return `exec /bin/sh -c ${shQuote(inner)} sh ${shJoin([remotePath, ...(program ?? [])])}`;
+}
+
+/**
+ * The system OpenSSH client: on Windows the built-in one first (it talks to the Windows ssh-agent service, where
+ * Git for Windows' copy would not), then the PATH.
+ */
+export function findSsh(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, exists: (p: string) => boolean = existsSync): string | null {
+  const p = platform === 'win32' ? win32 : posix;
+  if (platform === 'win32') {
+    const builtIn = p.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe');
+    if (exists(builtIn)) return builtIn;
+  }
+  const dirs = (env.PATH ?? env.Path ?? '').split(platform === 'win32' ? ';' : ':').filter(Boolean);
+  for (const dir of dirs) {
+    for (const ext of platform === 'win32' ? ['.exe', ''] : ['']) {
+      const candidate = p.join(dir, `ssh${ext}`);
+      if (exists(candidate)) return candidate;
+    }
+  }
+  return null;
 }
