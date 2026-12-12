@@ -6,7 +6,7 @@ import { CornerDownLeft } from 'lucide-react';
  */
 export function PromptSuggestionHint({ id, suggestion, onUse }: { id: string; suggestion: string; onUse: () => void }) {
   return (
-    <div id={id} className="flex min-w-0 items-center gap-2 pt-1.5 text-[12px] text-ink-muted" data-testid="prompt-suggestion">
+    <div id={id} className="flex min-w-0 items-center gap-2 text-[12px] text-ink-muted" data-testid="prompt-suggestion">
       <span className="shrink-0">Suggested by the agent:</span>
       <span className="min-w-0 truncate text-ink" title={suggestion}>
         {suggestion}

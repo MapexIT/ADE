@@ -519,7 +519,6 @@ export function Composer({ session }: { session: Session }) {
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
           className="block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
-        {suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
         <SlashMenu menu={menu} agent={agentName} />
       </div>
       )
@@ -647,6 +646,8 @@ export function Composer({ session }: { session: Session }) {
           <FoldToggle area="footer" />
         </div>
       </div>
+      {/* The agent's suggestion sits under the row, not inside it, so it never pushes Send and the fold button down. */}
+      {!board && suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
       {board ? null : <CommandInputHint id={`command-hint-${session.id}`} text={text} commands={offered.commands} />}
       {open ? (
       <div className="flex flex-wrap items-center gap-2">
