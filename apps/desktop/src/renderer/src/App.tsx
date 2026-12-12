@@ -47,6 +47,7 @@ import { WorkflowsScreen } from './components/workflows/WorkflowsScreen.tsx';
 import { SkillsScreen } from './components/SkillsScreen.tsx';
 import { WorkItemsScreen } from './components/WorkItemsScreen.tsx';
 import { host, isReplacedConnection, onMain, pty } from './lib/bridge.ts';
+import { foldFrom, SESSION_FOLD_SETTING, useSessionFold } from './lib/session-fold.ts';
 import { buildCommands } from './lib/commands.ts';
 import { runTerminalShortcut, terminalShortcut } from './lib/terminal-shortcuts.ts';
 import { pageForKey, pageForShiftKey } from './lib/pages.ts';
@@ -79,12 +80,32 @@ onBlockFinished((terminal, block) => {
 });
 
 
+/** WA-04: the folded or open session header and message area come back from the host's settings after a restart. */
+function restoreSessionFold() {
+  void host
+    .call('settings.get', { key: SESSION_FOLD_SETTING })
+    .then((r) => {
+      if (r.value !== undefined && r.value !== null) useSessionFold.getState().restore(foldFrom(r.value));
+    })
+    .catch(() => {});
+}
+
+/** WA-04: every fold or unfold is saved in the host's settings, so it survives a restart and a new dev-server port. */
+function keepSessionFold(): () => void {
+  return useSessionFold.subscribe((state, prev) => {
+    if (state.open === prev.open) return;
+    void host.call('settings.set', { key: SESSION_FOLD_SETTING, value: state.open }).catch(() => {});
+  });
+}
+
 function useWiring() {
   useEffect(() => {
     const s = useStore.getState();
     const offs = [
+      keepSessionFold(),
       host.onConnection((up) => {
         useStore.setState((st) => ({ connection: { ...st.connection, host: up } }));
+        if (up) restoreSessionFold();
         if (up)
           void useStore
             .getState()
