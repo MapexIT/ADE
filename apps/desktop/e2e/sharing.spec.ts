@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, test, type ElectronApplication } from '@playwright/test';
 import { removeTemp } from '../test/cleanup.ts';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 const FLOW = `
 name: Shared lint flow
@@ -36,7 +36,7 @@ test('HI-15: export a workflow and import it into a fresh profile and repository
     await stubDirectoryPicker(a.app, repoA);
     await a.page.keyboard.press('Control+o');
     await expect(a.page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
-    await a.page.getByRole('button', { name: 'Workflows', exact: true }).click();
+    await openPage(a.page, 'Workflows');
     const listA = a.page.getByRole('complementary', { name: 'Workflows' });
     await listA.getByRole('button', { name: /Shared lint flow/ }).click();
     await stubSave(a.app, file);
@@ -59,7 +59,7 @@ test('HI-15: export a workflow and import it into a fresh profile and repository
     await stubDirectoryPicker(b.app, repoB);
     await b.page.keyboard.press('Control+o');
     await expect(b.page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
-    await b.page.getByRole('button', { name: 'Workflows', exact: true }).click();
+    await openPage(b.page, 'Workflows');
     const listB = b.page.getByRole('complementary', { name: 'Workflows' });
     await expect(listB.getByRole('button', { name: /Shared lint flow/ })).toHaveCount(0);
     await b.app.evaluate(({ dialog }, p) => {
@@ -102,7 +102,7 @@ test('HI-15: export a skill with its owner from the Skills screen and import it 
     await stubDirectoryPicker(a.app, repoA);
     await a.page.keyboard.press('Control+o');
     await expect(a.page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
-    await a.page.getByRole('button', { name: 'Skills', exact: true }).click();
+    await openPage(a.page, 'Skills');
     await a.page.getByRole('complementary', { name: 'Skill library' }).getByRole('button', { name: /house-style/ }).click();
     await stubSave(a.app, file);
     await a.page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -122,7 +122,7 @@ test('HI-15: export a skill with its owner from the Skills screen and import it 
     await stubDirectoryPicker(b.app, repoB);
     await b.page.keyboard.press('Control+o');
     await expect(b.page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
-    await b.page.getByRole('button', { name: 'Skills', exact: true }).click();
+    await openPage(b.page, 'Skills');
     await b.app.evaluate(({ dialog }, p) => {
       dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as typeof dialog.showOpenDialog;
     }, file);
