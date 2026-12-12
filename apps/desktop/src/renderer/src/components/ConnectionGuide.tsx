@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { host, main, platform } from '../lib/bridge.ts';
 import { gitIdentityCommands } from '../lib/connections.ts';
 import { attempt, useStore } from '../lib/store.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 type Source = 'github' | 'shortcut';
 type Creds = { available: boolean; backend: string };
@@ -42,14 +43,11 @@ function Command({ text }: { text: string }) {
   return (
     <div className="flex items-center gap-2 rounded-[var(--radius-small)] border border-line bg-surface-sunken py-1 pr-1 pl-3">
       <code className="min-w-0 flex-1 overflow-x-auto font-mono text-[12px] whitespace-nowrap text-ink">{text}</code>
-      <Button
-        size="dense"
-        variant="ghost"
-        aria-label={`Copy ${text}`}
-        onClick={() => void copyText(text)}
-      >
-        <Copy className="size-3.5" aria-hidden="true" />
-      </Button>
+      <Tooltip label="Copy">
+        <Button size="icon" variant="ghost" aria-label={`Copy ${text}`} onClick={() => void copyText(text)}>
+          <Copy className="size-4" aria-hidden="true" />
+        </Button>
+      </Tooltip>
     </div>
   );
 }

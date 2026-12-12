@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import { Button, cx } from '@ade/ui';
 import { useEffect, useState } from 'react';
+import { Tooltip } from './Tooltip.tsx';
 
 /**
  * HI-13: the shared "clear history" control. The first press arms it; a second press within 4 seconds deletes.
@@ -33,8 +34,10 @@ export function ClearHistoryButton({ label = 'Clear history', confirmLabel, onCo
 /** HI-13: a small trash button that deletes one history entry at once. */
 export function DeleteEntryButton({ label, onDelete }: { label: string; onDelete: () => void }) {
   return (
-    <Button size="dense" variant="ghost" className="w-9 shrink-0 px-0" aria-label={label} title={label} onClick={onDelete}>
-      <Trash2 className="size-4" aria-hidden="true" />
-    </Button>
+    <Tooltip label={label}>
+      <Button size="icon" variant="ghost" aria-label={label} onClick={onDelete}>
+        <Trash2 className="size-4" aria-hidden="true" />
+      </Button>
+    </Tooltip>
   );
 }

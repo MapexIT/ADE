@@ -32,6 +32,7 @@ import {
   type ScoreColumn,
 } from '../lib/scorecard.ts';
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 const SHADE: Record<0 | 20 | 40 | 60 | 80, string> = {
   0: '',
@@ -528,9 +529,11 @@ function EvidencePanel({ evidence, onClose, onOpenSession }: { evidence: Evidenc
           </h2>
           <p className="m-0 text-[12px] text-ink-muted">{evidence.note}</p>
         </div>
-        <Button size="dense" variant="ghost" className="w-9 px-0" aria-label="Close the evidence" title="Close (Esc)" onClick={onClose}>
-          <X className="size-4" aria-hidden="true" />
-        </Button>
+        <Tooltip label="Close the evidence" shortcut="Esc">
+          <Button size="icon" variant="ghost" aria-label="Close the evidence" onClick={onClose}>
+            <X className="size-4" aria-hidden="true" />
+          </Button>
+        </Tooltip>
       </div>
       {evidence.items.length ? (
         <ul aria-label="Sessions" className="m-0 flex min-h-0 flex-1 list-none flex-col gap-1.5 overflow-auto p-3">

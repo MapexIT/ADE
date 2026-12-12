@@ -28,7 +28,7 @@ export const HeaderAction = forwardRef<HTMLButtonElement, HeaderActionProps>(fun
         type={type}
         aria-pressed={pressed}
         className={cx(
-          'inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-[var(--radius-small)] border px-1.5 text-[12px] select-none',
+          'inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-[var(--radius)] border px-2 text-[12px] select-none',
           'transition-[background-color,border-color,color] duration-[var(--motion)] ease-[var(--ease)] motion-reduce:transition-none',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45',
           pressed ? 'border-accent bg-accent-tint text-accent-soft' : 'border-transparent text-ink-muted hover:bg-surface-raised hover:text-ink',

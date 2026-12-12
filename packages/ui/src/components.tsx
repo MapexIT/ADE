@@ -4,6 +4,8 @@ export const cx = (...parts: (string | false | null | undefined)[]) => parts.fil
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'attention';
 type Size = 'dense' | 'normal';
+/** `icon` is a square 36 px button for one icon and no words; it needs an `aria-label` and a Tooltip. */
+type ButtonSize = Size | 'icon';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
@@ -18,13 +20,16 @@ const VARIANTS: Record<Variant, string> = {
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
-  size?: Size;
+  size?: ButtonSize;
   icon?: ReactNode;
   /** While true the icon becomes a spinner and the button ignores clicks (WA-11). */
   busy?: boolean;
 }
 
-/** Real `button` elements only (accessibility rule). Dense toolbars use 36 px, elsewhere 44 px. */
+/**
+ * Real `button` elements only (accessibility rule). Dense toolbars use 36 px, elsewhere 44 px. An icon-only button
+ * uses `size="icon"` (36 px square, no padding), an `aria-label` and a Tooltip.
+ */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'secondary', size = 'normal', icon, busy = false, className, children, type = 'button', ...rest },
   ref,
@@ -34,10 +39,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-[var(--radius)] px-3 text-[13px] whitespace-nowrap select-none',
+        'inline-flex items-center justify-center gap-2 rounded-[var(--radius)] text-[13px] whitespace-nowrap select-none',
         'transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--motion)] ease-[var(--ease)]',
         'active:scale-[0.97] motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-45',
-        size === 'dense' ? 'min-h-9' : 'min-h-11',
+        size === 'icon' ? 'size-9 min-h-9 min-w-9 shrink-0 px-0 [&_svg]:shrink-0' : size === 'dense' ? 'min-h-9 px-3' : 'min-h-11 px-3',
         VARIANTS[variant],
         busy && 'pointer-events-none',
         className,

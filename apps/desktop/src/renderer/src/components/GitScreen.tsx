@@ -10,6 +10,7 @@ import { relativeTime } from '../lib/git-graph.ts';
 import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
 import { BranchGraph } from './BranchGraph.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const STATUS_LETTER: Record<FileChange['status'], string> = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', binary: 'B' };
 
@@ -96,21 +97,22 @@ function CommitInfo({ hash, detail, file, onFile, onSelect }: { hash: string | n
       </span>
       <span className="flex flex-wrap items-center gap-1 text-[12px]">
         <span className="font-mono">{detail.hash.slice(0, 12)}</span>
-        <Button
-          size="dense"
-          variant="ghost"
-          className="w-8 px-0"
-          aria-label="Copy commit hash"
-          onClick={() =>
-            void copyText(detail.hash, 'Commit hash copied.').then((ok) => {
-              if (!ok) return;
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            })
-          }
-        >
-          {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-        </Button>
+        <Tooltip label="Copy commit hash">
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Copy commit hash"
+            onClick={() =>
+              void copyText(detail.hash, 'Commit hash copied.').then((ok) => {
+                if (!ok) return;
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1200);
+              })
+            }
+          >
+            {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+          </Button>
+        </Tooltip>
       </span>
       <span className="flex flex-wrap items-center gap-1 text-[12px]">
         {detail.parents.length ? <span className="text-ink-muted">{detail.parents.length > 1 ? 'Merge of' : 'Parent'}</span> : <Badge>Root commit</Badge>}

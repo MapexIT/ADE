@@ -160,6 +160,7 @@ function LiveSessions({ usage: u }: { usage: CliUsage }) {
               {here ? (
                 <button
                   type="button"
+                  aria-label={`Open ${s.title} in Sessions`}
                   className="min-w-0 flex-1 truncate rounded-[var(--radius-small)] text-left hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   onClick={() => {
                     setOpen(false);

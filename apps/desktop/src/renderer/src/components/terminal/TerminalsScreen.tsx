@@ -229,7 +229,7 @@ export function TerminalsScreen() {
               <IdleWatch terminal={current} />
               <SavedCommands terminalId={current.id} disabled={current.exited || current.kind === 'agent-ui'} />
               <Tooltip label="Close terminal" description="Ends the shell and anything running in it">
-                <Button size="dense" variant="ghost" className="w-9 px-0" aria-label="Close terminal" onClick={() => void close(current.id)}>
+                <Button size="icon" variant="ghost" aria-label="Close terminal" onClick={() => void close(current.id)}>
                   <X className="size-4" aria-hidden="true" />
                 </Button>
               </Tooltip>

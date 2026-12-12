@@ -18,6 +18,7 @@ import { peekTarget } from '../lib/peek.ts';
 import { inputClass, Modal } from './Modal.tsx';
 // PL-12
 import { DriftSection } from './integrate/DriftSection.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const FIT_WORD: Record<IntegrateFit, string> = { fits: 'Fits', 'same-files': 'Same files', conflicts: 'Conflicts' };
 const FIT_CLASS: Record<IntegrateFit, string> = {
@@ -265,12 +266,20 @@ export function IntegrateScreen() {
                     </span>
                   </span>
                 </label>
-                <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`Move ${c.title} up`} disabled={i === 0} onClick={() => move(id, -1)}>
-                  <ArrowUp className="size-4" aria-hidden="true" />
-                </Button>
-                <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`Move ${c.title} down`} disabled={i === order.length - 1} onClick={() => move(id, 1)}>
-                  <ArrowDown className="size-4" aria-hidden="true" />
-                </Button>
+                <Tooltip label="Move up">
+                  <span>
+                    <Button size="icon" variant="ghost" aria-label={`Move ${c.title} up`} disabled={i === 0} onClick={() => move(id, -1)}>
+                      <ArrowUp className="size-4" aria-hidden="true" />
+                    </Button>
+                  </span>
+                </Tooltip>
+                <Tooltip label="Move down">
+                  <span>
+                    <Button size="icon" variant="ghost" aria-label={`Move ${c.title} down`} disabled={i === order.length - 1} onClick={() => move(id, 1)}>
+                      <ArrowDown className="size-4" aria-hidden="true" />
+                    </Button>
+                  </span>
+                </Tooltip>
               </li>
             );
           })}

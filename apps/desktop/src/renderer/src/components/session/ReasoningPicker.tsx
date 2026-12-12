@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, METHODS, strategyFor } from '@ade/reasoning';
 import { useState } from 'react';
 import { useComposer } from '../../lib/composer.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 type NumberKey = 'samples' | 'branches' | 'agents' | 'generations';
 
@@ -50,9 +51,11 @@ export function ReasoningSelect({ id, value, onChange, agent, disabled }: { id: 
           ))}
         </select>
         {PARAMS[value.method] ? (
-          <Button size="dense" variant="ghost" className="w-9 px-0" aria-label="Adjust generation method" title="Adjust generation method" disabled={disabled} onClick={() => setPending(value)}>
-            <SlidersHorizontal className="size-4" aria-hidden="true" />
-          </Button>
+          <Tooltip label="Adjust generation method">
+            <Button size="icon" variant="ghost" aria-label="Adjust generation method" disabled={disabled} onClick={() => setPending(value)}>
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+            </Button>
+          </Tooltip>
         ) : null}
       </div>
       <ReasoningDialog

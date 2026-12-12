@@ -5,6 +5,7 @@ import { main } from '../lib/bridge.ts';
 import { copyText } from '../lib/clipboard.ts';
 import { looksLikeMarkdown, parseMarkdown, type Align, type Block, type Inline } from '../lib/markdown.ts';
 import { attempt } from '../lib/store.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 const openLink = (href: string) => void attempt(() => main('main.openExternal', { url: href }));
 
@@ -71,9 +72,11 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
       </pre>
       <div className="absolute top-1 right-1 flex items-center gap-1">
         {lang ? <span className="text-[11px] text-ink-muted">{lang}</span> : null}
-        <Button size="dense" variant="ghost" className="w-8 px-0" aria-label={lang ? `Copy ${lang} code` : 'Copy code'} title="Copy code" onClick={() => void copyText(text, 'Code copied.')}>
-          <Copy className="size-4" aria-hidden="true" />
-        </Button>
+        <Tooltip label="Copy code">
+          <Button size="icon" variant="ghost" aria-label={lang ? `Copy ${lang} code` : 'Copy code'} onClick={() => void copyText(text, 'Code copied.')}>
+            <Copy className="size-4" aria-hidden="true" />
+          </Button>
+        </Tooltip>
       </div>
     </div>
   );

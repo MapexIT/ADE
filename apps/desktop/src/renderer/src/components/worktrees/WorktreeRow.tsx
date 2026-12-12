@@ -149,22 +149,24 @@ export function WorktreeTableRow({
           <span className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
             <Tooltip label="Slim" description={row.canSlim ? 'Delete the ignored folders; keep your work, the branch and the session' : `Not now: ${row.slimReason ?? ''}`}>
               <span>
-                <Button size="dense" variant="ghost" className="w-9 px-0" disabled={!row.canSlim} onClick={() => actions.slim(row)} aria-label={`Slim ${row.title}`}>
+                <Button size="icon" variant="ghost" disabled={!row.canSlim} onClick={() => actions.slim(row)} aria-label={`Slim ${row.title}`}>
                   <Scissors className="size-4" aria-hidden="true" />
                 </Button>
               </span>
             </Tooltip>
             <Tooltip label="Remove" description="Remove the worktree; you see what would be lost first">
-              <Button size="dense" variant="ghost" className="w-9 px-0" onClick={() => actions.remove(row)} aria-label={`Remove ${row.title}`}>
+              <Button size="icon" variant="ghost" onClick={() => actions.remove(row)} aria-label={`Remove ${row.title}`}>
                 <Trash2 className="size-4" aria-hidden="true" />
               </Button>
             </Tooltip>
             <Menu.Root>
-              <Menu.Trigger asChild>
-                <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`More for ${row.title}`}>
-                  <EllipsisVertical className="size-4" aria-hidden="true" />
-                </Button>
-              </Menu.Trigger>
+              <Tooltip label="More actions" description="Open in Sessions, open a terminal here, peek">
+                <Menu.Trigger asChild>
+                  <Button size="icon" variant="ghost" aria-label={`More for ${row.title}`}>
+                    <EllipsisVertical className="size-4" aria-hidden="true" />
+                  </Button>
+                </Menu.Trigger>
+              </Tooltip>
               <Menu.Portal>
                 <Menu.Content align="end" sideOffset={4} className="ade-pop z-50 min-w-52 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
                   <Menu.Item onSelect={() => actions.openSession(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint">

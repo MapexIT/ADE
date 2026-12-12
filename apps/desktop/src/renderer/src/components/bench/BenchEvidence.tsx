@@ -9,6 +9,7 @@ import { host } from '../../lib/bridge.ts';
 import { attempt as tryIt, useStore } from '../../lib/store.ts';
 import { inputClass, Modal } from '../Modal.tsx';
 import type { CellKey } from './BenchMatrix.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** HI-16: the evidence behind one cell: how often each outcome happened, then every attempt with its numbers in words. */
 export function BenchEvidence({ run, cell, onClose }: { run: BenchRun; cell: CellKey; onClose: () => void }) {
@@ -36,7 +37,9 @@ export function BenchEvidence({ run, cell, onClose }: { run: BenchRun; cell: Cel
           </h2>
           <p className="m-0 text-[12px] text-ink-muted">{configLabel(config)}</p>
         </div>
-        <Button size="dense" variant="ghost" aria-label="Close evidence" icon={<X className="size-4" aria-hidden="true" />} onClick={onClose} />
+        <Tooltip label="Close evidence">
+          <Button size="icon" variant="ghost" aria-label="Close evidence" icon={<X className="size-4" aria-hidden="true" />} onClick={onClose} />
+        </Tooltip>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3">
         {attempts.length > 1 ? (

@@ -168,9 +168,9 @@ export function TopBar() {
         {telegram?.tokenStored ? (
           <Tooltip label="Telegram notifications" description={`${telegramText}. Click to change it in Settings.`}>
             <Button
-              size="dense"
+              size="icon"
               variant={telegramOn ? 'secondary' : 'ghost'}
-              className={cx('relative w-9 px-0', telegramOn ? 'text-accent-soft' : 'text-ink-muted')}
+              className={cx('relative', telegramOn ? 'text-accent-soft' : 'text-ink-muted')}
               onClick={() => set({ settingsOpen: true })}
               aria-label={`Telegram notifications: ${telegramText}`}
             >
