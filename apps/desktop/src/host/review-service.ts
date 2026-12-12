@@ -1,4 +1,5 @@
 import { readdir, rm, stat } from 'node:fs/promises';
+import { remoteFor } from '@ade/remote';
 import { join } from 'node:path';
 import { purgeLater, trashDir } from './trash.ts';
 import { BENCH_NO_LAND, redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
@@ -291,7 +292,8 @@ export class ReviewService {
         baseCommit: s.baseCommit,
         sessionId,
         patchPath: join(this.paths.patches, `${sessionId}.patch`),
-        trashDir: trashDir(this.paths.worktrees),
+        // HI-17: a remote worktree is removed on its own machine; the trash folder is on this one.
+        ...(remoteFor(s.worktreePath) ? {} : { trashDir: trashDir(this.paths.worktrees) }),
         onTrashed: purgeLater,
       });
     }

@@ -26,6 +26,17 @@ type R = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
 /** Repository pattern: each class owns one table and maps rows to contract types. */
+/** HI-17: `{ host, path }` from `workspaces.remote_json`, or null. */
+function parseRemote(value: unknown): Workspace['remote'] {
+  if (typeof value !== 'string' || !value) return null;
+  try {
+    const v = JSON.parse(value) as { host?: unknown; path?: unknown };
+    return typeof v.host === 'string' && typeof v.path === 'string' ? { host: v.host, path: v.path } : null;
+  } catch {
+    return null;
+  }
+}
+
 export class WorkspaceRepo {
   constructor(private readonly db: Database) {}
 
@@ -35,6 +46,7 @@ export class WorkspaceRepo {
     name: String(r.name),
     createdAt: String(r.created_at),
     lastOpenedAt: String(r.last_opened_at),
+    remote: parseRemote(r.remote_json),
   });
 
   list(): Workspace[] {
@@ -47,16 +59,17 @@ export class WorkspaceRepo {
   }
 
   /** Inserts the workspace or bumps its last-opened time. */
-  upsert(rootPath: string, name: string): Workspace {
+  upsert(rootPath: string, name: string, remote: Workspace['remote'] = null): Workspace {
     const existing = this.db.get<R>('SELECT * FROM workspaces WHERE root_path = ?', rootPath);
     const ts = now();
+    const remoteJson = remote ? JSON.stringify(remote) : null;
     if (existing) {
-      this.db.run('UPDATE workspaces SET last_opened_at = ? WHERE id = ?', ts, String(existing.id));
-      return this.map({ ...existing, last_opened_at: ts });
+      this.db.run('UPDATE workspaces SET last_opened_at = ?, remote_json = ? WHERE id = ?', ts, remoteJson, String(existing.id));
+      return this.map({ ...existing, last_opened_at: ts, remote_json: remoteJson });
     }
     const id = randomUUID();
-    this.db.run('INSERT INTO workspaces (id, root_path, name, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?)', id, rootPath, name, ts, ts);
-    return { id, rootPath, name, createdAt: ts, lastOpenedAt: ts };
+    this.db.run('INSERT INTO workspaces (id, root_path, name, created_at, last_opened_at, remote_json) VALUES (?, ?, ?, ?, ?, ?)', id, rootPath, name, ts, ts, remoteJson);
+    return { id, rootPath, name, createdAt: ts, lastOpenedAt: ts, remote };
   }
 }
 

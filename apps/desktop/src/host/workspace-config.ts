@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { remoteFor } from '@ade/remote';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
@@ -83,7 +84,10 @@ export function resolveMcpServers(servers: McpServerConfig[], env: NodeJS.Proces
 export async function readWorkspaceConfig(root: string): Promise<{ exists: boolean; raw: string; config: WorkspaceConfig; error: string | null }> {
   let raw = '';
   try {
-    raw = await readFile(join(root, WORKSPACE_FILE), 'utf8');
+    // HI-17: a remote workspace's file is read on the remote machine.
+    const file = join(root, WORKSPACE_FILE);
+    const remote = remoteFor(file);
+    raw = remote ? await remote.fs.readFile(file, 'utf8') : await readFile(file, 'utf8');
   } catch {
     return { exists: false, raw: '', config: WorkspaceConfig.parse({}), error: null };
   }

@@ -28,6 +28,7 @@
     "@ade/fake-agent": "workspace:*",
     "@ade/git": "workspace:*",
     "@ade/reasoning": "workspace:*",
+    "@ade/remote": "workspace:*",
     "@ade/session-core": "workspace:*",
     "@ade/shell-integration": "workspace:*",
     "@ade/ui": "workspace:*",

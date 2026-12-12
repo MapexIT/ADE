@@ -1,0 +1,163 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { HELPER_VERSION } from '../src/helper.ts';
+import { localNodeTransport, RemoteTarget, type TransportFactory } from '../src/remote-target.ts';
+import { registerRemote, remoteFor, unregisterRemote } from '../src/registry.ts';
+
+let root: string;
+let target: RemoteTarget;
+let base: string;
+
+const makeTarget = (transport?: TransportFactory) =>
+  new RemoteTarget({ destination: 'me@devbox', base, transport: transport ?? localNodeTransport({ node: process.execPath, home: join(root, 'home') }) });
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'ade-remote-'));
+  base = join(root, 'userData', 'remote-hosts');
+  target = makeTarget();
+});
+
+afterEach(async () => {
+  await target.close();
+  unregisterRemote(target);
+  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+/** The stand-in path for a local folder, which the local transport treats as "remote". */
+const v = (local: string) => target.toHost(local);
+
+describe('RemoteTarget over the real helper (HI-17)', () => {
+  it('uploads the helper once, says hello, and keeps it for the next connection', async () => {
+    await target.ready();
+    expect(target.state.kind).toBe('connected');
+    expect(target.info?.home).toBe(join(root, 'home'));
+    expect(target.words).toBe('Connected to me@devbox');
+    const helper = join(root, 'home', '.ade-remote', HELPER_VERSION, 'helper.cjs');
+    const fs = await import('node:fs');
+    expect(fs.existsSync(helper)).toBe(true);
+    const before = fs.statSync(helper).mtimeMs;
+    await target.close();
+    expect(target.state.kind).toBe('idle');
+    await target.ready();
+    expect(fs.statSync(helper).mtimeMs).toBe(before);
+  });
+
+  it('runs programs with stand-in paths mapped, input, exit codes and missing programs', async () => {
+    const dir = join(root, 'work');
+    await target.fs.mkdir(v(dir), { recursive: true });
+    await target.fs.writeFile(v(join(dir, 'a.txt')), 'hello');
+    const r = await target.exec(process.execPath, ['-e', 'process.stdin.pipe(process.stdout); console.error(require("fs").readFileSync(process.argv[1], "utf8"))', v(join(dir, 'a.txt'))], {
+      cwd: v(dir),
+      input: 'from stdin',
+    });
+    expect(r.code).toBe(0);
+    expect(r.stdout.toString()).toBe('from stdin');
+    expect(r.stderr.toString().trim()).toBe('hello');
+    const fail = await target.exec(process.execPath, ['-e', 'process.exit(3)'], { cwd: v(dir) });
+    expect(fail.code).toBe(3);
+    const missing = await target.exec('ade-no-such-program', [], { cwd: v(dir) });
+    expect(missing.error?.code).toBe('ENOENT');
+    const slow = await target.exec(process.execPath, ['-e', 'setTimeout(() => {}, 20000)'], { cwd: v(dir), timeoutMs: 300 });
+    expect(slow.error?.code).toBe('ETIMEDOUT');
+  });
+
+  it('does file operations with node:fs semantics, errors included', async () => {
+    const dir = v(join(root, 'files'));
+    await target.fs.mkdir(join(dir, 'a', 'b'), { recursive: true });
+    await target.fs.writeFile(join(dir, 'a', 'b', 'x.bin'), Buffer.from([0, 1, 2, 255]));
+    expect([...(await target.fs.readFile(join(dir, 'a', 'b', 'x.bin')))]).toEqual([0, 1, 2, 255]);
+    await target.fs.copyFile(join(dir, 'a', 'b', 'x.bin'), join(dir, 'y.bin'));
+    await target.fs.rename(join(dir, 'y.bin'), join(dir, 'z.bin'));
+    const st = await target.fs.stat(join(dir, 'z.bin'));
+    expect(st.isFile()).toBe(true);
+    expect(st.size).toBe(4);
+    await target.fs.utimes(join(dir, 'z.bin'), new Date(1_600_000_000_000), new Date(1_600_000_000_000));
+    expect((await target.fs.stat(join(dir, 'z.bin'))).mtimeMs).toBe(1_600_000_000_000);
+    expect((await target.fs.readdir(dir)).sort()).toEqual(['a', 'z.bin']);
+    expect((await target.fs.readdirTypes(dir)).find((e) => e.name === 'a')?.isDirectory()).toBe(true);
+    await expect(target.fs.readFile(join(dir, 'nope'))).rejects.toMatchObject({ code: 'ENOENT' });
+    const tmp = await target.fs.mkdtemp(join(await target.tmpdir(), 'ade-test-'));
+    expect(target.owns(tmp)).toBe(true);
+    await target.fs.rm(tmp, { recursive: true, force: true });
+    await target.fs.rm(join(dir, 'a'), { recursive: true, force: true });
+    await target.fs.unlink(join(dir, 'z.bin'));
+    expect(await target.fs.readdir(dir)).toEqual([]);
+    expect(await target.fs.realpath(dir)).toBe(target.toHost(await import('node:fs').then((f) => f.realpathSync.native(join(root, 'files')))));
+  });
+
+  it('streams a long-running process both ways and ends its whole tree on kill', async () => {
+    const dir = v(root);
+    const proc = target.spawn(process.execPath, ['-e', 'process.stdin.on("data", (d) => process.stdout.write("echo:" + d)); setInterval(() => {}, 1000)'], { cwd: dir });
+    let out = '';
+    proc.stdout.on('data', (d: Buffer) => (out += d.toString()));
+    proc.stdin!.write('ping\n');
+    await waitFor(() => out.includes('echo:ping'));
+    expect(proc.pid).toBeUndefined();
+    expect(proc.remotePid).toBeGreaterThan(0);
+    const exited = new Promise<unknown[]>((r) => proc.once('exit', (...a: unknown[]) => r(a)));
+    await target.killTree(proc);
+    await exited;
+    expect(proc.running).toBe(false);
+  });
+
+  it('a lost connection ends remote processes with words, then reconnects with backoff', async () => {
+    await target.ready();
+    const proc = target.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: v(root) });
+    await new Promise((r) => proc.once('spawn', r));
+    let err = '';
+    proc.stderr.on('data', (d: Buffer) => (err += d.toString()));
+    const states: string[] = [];
+    target.on('state', (s: { kind: string }) => states.push(s.kind));
+    const exited = new Promise((r) => proc.once('exit', r));
+    // Kill the transport (as if the network dropped).
+    (target as unknown as { child: { kill(): void } }).child.kill();
+    await exited;
+    expect(err).toContain('The connection to me@devbox was lost.');
+    expect(states[0]).toBe('waiting');
+    expect(target.words).toMatch(/^Connection lost — reconnecting in 1 s/);
+    await target.ready();
+    expect(states).toEqual(['waiting', 'connecting', 'connected']);
+  });
+
+  it('reports a missing Node.js clearly and does not retry', async () => {
+    await target.close();
+    target = makeTarget(() => ({ command: process.execPath, args: ['-e', 'console.log(JSON.stringify({t:"no-node"}))'] }));
+    await expect(target.ready()).rejects.toThrow(/Node\.js was not found on the remote machine\. Install Node\.js 18/);
+    expect(target.state).toMatchObject({ kind: 'failed', action: 'install-node' });
+  });
+
+  it('reports an old Node.js clearly', async () => {
+    await target.close();
+    target = makeTarget(() => ({ command: process.execPath, args: ['-e', 'console.log(JSON.stringify({t:"loader",have:false,node:"v16.20.0"})); setInterval(()=>{},1000)'] }));
+    await expect(target.ready()).rejects.toThrow(/Node\.js v16\.20\.0; ADE needs 18 or newer/);
+    expect(target.state).toMatchObject({ kind: 'failed', action: 'update-node' });
+  });
+
+  it('reads ssh failures from stderr: an untrusted host key needs the user', async () => {
+    await target.close();
+    target = makeTarget(() => ({ command: process.execPath, args: ['-e', 'console.error("Host key verification failed."); process.exit(255)'] }));
+    await expect(target.ready()).rejects.toThrow(/verify the host key/);
+    expect(target.state).toMatchObject({ kind: 'failed', action: 'trust-host' });
+  });
+
+  it('the registry finds the target for its stand-in paths only', () => {
+    registerRemote(target);
+    expect(remoteFor(v(join(root, 'x')))).toBe(target);
+    expect(remoteFor(join(root, 'x'))).toBeNull();
+    expect(remoteFor(null)).toBeNull();
+  });
+});
+
+function waitFor(check: () => boolean, timeoutMs = 10_000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = () => {
+      if (check()) return resolve();
+      if (Date.now() - started > timeoutMs) return reject(new Error('timed out'));
+      setTimeout(tick, 20);
+    };
+    tick();
+  });
+}

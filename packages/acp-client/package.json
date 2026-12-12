@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@ade/contracts": "workspace:*",
+    "@ade/remote": "workspace:*",
     "@agentclientprotocol/sdk": "^2.8.0"
   },
   "devDependencies": {

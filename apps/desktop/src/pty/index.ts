@@ -4,6 +4,8 @@ import { existsSync } from 'node:fs';
 import { spawn } from 'node-pty';
 import { createPublisher, emitterPort, ptyApi, ptyTopics, RpcError, serveApi, type Handlers, type PtyApi } from '@ade/contracts';
 import { TerminalManager } from './terminal-manager.ts';
+import { join } from 'node:path';
+import { findSsh, REMOTE_HOSTS_FOLDER } from '@ade/remote';
 
 const parent = process.parentPort;
 
@@ -29,6 +31,12 @@ const manager = new TerminalManager(
   },
   process.env.ADE_SHELL_SCRIPTS || undefined,
 );
+
+// HI-17: terminals in a remote workspace run `ssh` (the stand-in paths live under ADE's data folder). End-to-end tests
+// set ADE_REMOTE_TEST_HOME, so this machine stands in for the remote one and the shell runs here.
+if (process.env.ADE_USER_DATA) {
+  manager.remote = { base: join(process.env.ADE_USER_DATA, REMOTE_HOSTS_FOLDER), ssh: () => findSsh(), local: !!process.env.ADE_REMOTE_TEST_HOME };
+}
 
 const handlers: Handlers<PtyApi> = {
   'pty.shells': () => manager.shells(),

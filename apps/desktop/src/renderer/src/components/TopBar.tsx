@@ -1,10 +1,12 @@
-import { Activity, Bell, BellOff, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Activity, Bell, BellOff, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button, cx, Kbd, Logo } from '@ade/ui';
 import { pickAndOpenWorkspace } from '../lib/commands.ts';
 import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
+import { RemoteMarker } from './remote/RemoteMarker.tsx';
+import { useRemote, workspaceLocation } from '../lib/remote.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { PAGES } from '../lib/pages.ts';
 import { shortcut } from '../lib/shortcuts.ts';
@@ -82,8 +84,9 @@ export function TopBar() {
       </span>
       <Menu.Root>
         <Menu.Trigger asChild>
-          <Button size="dense" className="max-w-56 shrink-0 font-semibold" aria-label="Switch workspace" title={workspace ? `${workspace.name} · ${workspace.rootPath}` : undefined} icon={<FolderGit2 className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}>
+          <Button size="dense" className="max-w-56 shrink-0 font-semibold" aria-label="Switch workspace" title={workspace ? `${workspace.name} · ${workspaceLocation(workspace)}` : undefined} icon={<FolderGit2 className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}>
             <span className="truncate" data-fit-hide="4">{workspace?.name ?? 'No workspace'}</span>
+            {workspace?.remote ? <RemoteMarker workspace={workspace} className="shrink-0" /> : null}
             <ChevronDown className="size-3.5 text-ink-muted" aria-hidden="true" data-fit-hide="4" />
           </Button>
         </Menu.Trigger>
@@ -95,8 +98,11 @@ export function TopBar() {
                 onSelect={() => void selectWorkspace(w.id)}
                 className="flex min-h-9 cursor-pointer flex-col justify-center rounded px-3 py-1 outline-none data-[highlighted]:bg-accent-tint"
               >
-                <span className={cx(w.id === workspace?.id && 'font-semibold')}>{w.name}</span>
-                <span className="font-mono text-[11px] text-ink-muted">{w.rootPath}</span>
+                <span className={cx('flex items-center gap-2', w.id === workspace?.id && 'font-semibold')}>
+                  {w.name}
+                  <RemoteMarker workspace={w} />
+                </span>
+                <span className="font-mono text-[11px] text-ink-muted">{workspaceLocation(w)}</span>
               </Menu.Item>
             ))}
             {workspaces.length ? <Menu.Separator className="my-1 h-px bg-line" /> : null}
@@ -107,6 +113,13 @@ export function TopBar() {
             >
               Open repository…
               <Kbd>{shortcut('workspace.open').label}</Kbd>
+            </Menu.Item>
+            <Menu.Item
+              onSelect={() => useRemote.getState().setDialogOpen(true)}
+              className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
+            >
+              <Server className="size-4 text-ink-muted" aria-hidden="true" />
+              Add remote workspace…
             </Menu.Item>
           </Menu.Content>
         </Menu.Portal>

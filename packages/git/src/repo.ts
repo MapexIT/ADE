@@ -1,5 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, rmdir, stat, unlink, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, outputPath, readFile, rename, rm, rmdir, stat, tempDir, unlink, utimes, writeFile } from './fs.ts';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { FileChange } from '@ade/contracts';
 import { CHECKPOINT_IDENTITY, git, GitError } from './runner.ts';
@@ -13,7 +12,7 @@ export async function isGitRepo(path: string): Promise<boolean> {
 }
 
 export async function repoRoot(path: string): Promise<string> {
-  return resolve((await git(['rev-parse', '--show-toplevel'], { cwd: path })).trim());
+  return outputPath(path, (await git(['rev-parse', '--show-toplevel'], { cwd: path })).trim());
 }
 
 export async function revParse(cwd: string, ref: string): Promise<string> {
@@ -58,7 +57,7 @@ export async function createWorktree(spec: WorktreeSpec): Promise<void> {
 
 /** The repository's shared Git folder (objects and refs), as an absolute path. Worktree commits write here. */
 export async function gitCommonDir(cwd: string): Promise<string> {
-  return resolve(cwd, (await git(['rev-parse', '--git-common-dir'], { cwd })).trim());
+  return outputPath(cwd, (await git(['rev-parse', '--git-common-dir'], { cwd })).trim());
 }
 
 /** Deletes every ref under `prefix` (for example `refs/ade/checkpoints/<session>/`). */
@@ -202,10 +201,10 @@ export const checkpointRef = (sessionId: string, n: number) => `refs/ade/checkpo
  * `ref` at the commit. Returns the commit id.
  */
 export async function snapshot(worktree: string, ref: string | null, message = 'ADE checkpoint', raw = false): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'ade-index-'));
+  const dir = await tempDir(worktree, 'ade-index-');
   const index = join(dir, 'index');
   try {
-    const realIndex = resolve(worktree, (await git(['rev-parse', '--git-path', 'index'], { cwd: worktree })).trim());
+    const realIndex = outputPath(worktree, (await git(['rev-parse', '--git-path', 'index'], { cwd: worktree })).trim());
     await copyIndex(realIndex, index);
     const env = { GIT_INDEX_FILE: index, ...(raw ? await rawEnv(worktree) : {}) };
     await git([...(raw ? RAW_CONFIG : []), 'add', '-A', '--', '.'], { cwd: worktree, env });
@@ -259,7 +258,7 @@ export async function restoreSnapshot(worktree: string, commit: string, raw = fa
     .split('\0')
     .filter(Boolean);
   for (const f of added) await unlink(join(worktree, f)).catch(() => undefined);
-  const dir = await mkdtemp(join(tmpdir(), 'ade-index-'));
+  const dir = await tempDir(worktree, 'ade-index-');
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index'), ...(raw ? await rawEnv(worktree) : {}) };
     await git(['read-tree', commit], { cwd: worktree, env });
@@ -590,7 +589,7 @@ export async function blobsAt(cwd: string, commit: string, paths: readonly strin
  * them while a ref points at it. Built with a temporary index; no index or branch of the repository is touched.
  */
 export async function keepBlobs(cwd: string, entries: readonly { path: string; sha: string }[], message: string): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'ade-index-'));
+  const dir = await tempDir(cwd, 'ade-index-');
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index') };
     const info = entries.map((e) => `100644 ${e.sha}\t${e.path}\0`).join('');
@@ -643,7 +642,7 @@ export async function mergeInto(cwd: string, path: string, base: BlobId, other: 
   if (base === null || other === null) return null;
   const st = await stat(full).catch(() => null);
   if (!st?.isFile()) return null;
-  const dir = await mkdtemp(join(tmpdir(), 'ade-merge-'));
+  const dir = await tempDir(cwd, 'ade-merge-');
   try {
     const b = join(dir, 'base');
     const o = join(dir, 'other');
@@ -667,7 +666,7 @@ export async function mergeInto(cwd: string, path: string, base: BlobId, other: 
 
 /** RV-22: a merge, rebase, cherry-pick or revert in progress in the checkout, in words; null when none is. */
 export async function operationInProgress(cwd: string): Promise<string | null> {
-  const gitDir = resolve(cwd, (await git(['rev-parse', '--git-dir'], { cwd })).trim());
+  const gitDir = outputPath(cwd, (await git(['rev-parse', '--git-dir'], { cwd })).trim());
   const has = async (name: string) => !!(await stat(join(gitDir, name)).catch(() => null));
   if ((await has('rebase-merge')) || (await has('rebase-apply'))) return 'A rebase is in progress in your checkout. Finish or abort it first.';
   if (await has('MERGE_HEAD')) return 'A merge is in progress in your checkout. Finish or abort it first.';

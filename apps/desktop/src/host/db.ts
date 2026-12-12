@@ -308,6 +308,11 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS bench_runs_workspace ON bench_runs(workspace_id, created_at);
   `,
+  // HI-17: a remote workspace's SSH host and remote folder ({ host, path }); null for a folder on this machine. Its
+  // root_path is the host's stand-in path, so every table that refers to paths keeps working unchanged.
+  `
+  ALTER TABLE workspaces ADD COLUMN remote_json TEXT;
+  `,
 ];
 
 export function migrate(db: Database): number {

@@ -115,10 +115,13 @@ export type AgentInstallState = z.infer<typeof AgentInstallState>;
 
 export const Workspace = z.object({
   id: z.string(),
+  /** For a remote workspace (HI-17), the host's stand-in path; show `remote` to people instead. */
   rootPath: z.string(),
   name: z.string(),
   createdAt: z.string(),
   lastOpenedAt: z.string(),
+  /** HI-17: where a remote workspace lives (SSH host and remote folder); null for a folder on this machine. */
+  remote: z.object({ host: z.string(), path: z.string() }).nullable().default(null),
 });
 export type Workspace = z.infer<typeof Workspace>;
 

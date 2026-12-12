@@ -1,6 +1,7 @@
 import { type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { remoteFor } from '@ade/remote';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import type { AgentCapabilities, PermissionDecision, PromptBlock, SessionMode, TurnTokens } from '@ade/contracts';
@@ -24,7 +25,7 @@ import { redactSecrets } from './env.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
 import { formQuestions, mapSessionUpdate, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
-import type { AgentEvent, AgentSession, McpServerSpec, PermissionHandler, QuestionHandler, StartOptions, StopReason } from './types.ts';
+import type { AgentEvent, AgentSession, ChildLike, LaunchWrapper, McpServerSpec, PermissionHandler, QuestionHandler, StartOptions, StopReason } from './types.ts';
 
 export const ADE_CLIENT_INFO = { name: 'ade', title: 'ADE', version: '0.1.0' };
 
@@ -54,8 +55,25 @@ function tap(stream: Stream, log: ((direction: 'in' | 'out', body: string) => vo
   return { readable: stream.readable.pipeThrough(incoming), writable: outgoing.writable };
 }
 
+/** HI-17: spawns on this machine, or through the wrapper when it starts processes itself (on a remote machine). */
+function startProcess(wrapper: LaunchWrapper | undefined, cmd: Command, cwd: string, env: Record<string, string>, stdin: boolean): ChildLike {
+  if (wrapper?.spawn) return wrapper.spawn(cmd, { cwd, env, stdin });
+  const spec = wrapper ? wrapper.wrap(cmd, { cwd, env }) : { cmd, cwd, env };
+  return spawnCommand(spec.cmd, { cwd: spec.cwd, env: spec.env, stdio: [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'] }) as ChildProcess;
+}
+
+/** Ends a process this session started and its whole tree, wherever it runs. */
+async function endProcess(wrapper: LaunchWrapper | undefined, child: ChildLike, onlyWhileRunning = false): Promise<void> {
+  if (onlyWhileRunning && child.exitCode !== null) return;
+  if (wrapper?.killTree) await wrapper.killTree(child);
+  else if (child.pid) await killTree(child.pid);
+}
+
+/** The file system a path is on: this machine's, or a remote machine's over its connection (HI-17). */
+const fsOf = (path: string) => remoteFor(path)?.fs ?? { readFile, writeFile, mkdir };
+
 interface LocalTerminal {
-  child: ChildProcess;
+  child: ChildLike;
   output: string;
   truncated: boolean;
   limit: number;
@@ -99,12 +117,12 @@ export class AcpAgentSession implements AgentSession {
   private closed = false;
   private stderr = '';
 
-  private readonly child: ChildProcess;
+  private readonly child: ChildLike;
   private readonly cwd: string;
   private readonly env: Record<string, string>;
   private readonly opts: StartOptions;
 
-  private constructor(child: ChildProcess, cwd: string, env: Record<string, string>, opts: StartOptions) {
+  private constructor(child: ChildLike, cwd: string, env: Record<string, string>, opts: StartOptions) {
     this.child = child;
     this.cwd = cwd;
     this.env = env;
@@ -138,8 +156,7 @@ export class AcpAgentSession implements AgentSession {
 
   /** Spawns the agent, runs `initialize`, then `session/new` (or `session/load` when resuming). */
   static async start(cmd: Command, env: Record<string, string>, opts: StartOptions): Promise<AcpAgentSession> {
-    const spec = opts.wrapper ? opts.wrapper.wrap(cmd, { cwd: opts.cwd, env }) : { cmd, cwd: opts.cwd, env };
-    const child = spawnCommand(spec.cmd, { cwd: spec.cwd, env: spec.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = startProcess(opts.wrapper, cmd, opts.cwd, env, true);
     const session = new AcpAgentSession(child, opts.cwd, env, opts);
     try {
       await session.connect();
@@ -251,7 +268,8 @@ export class AcpAgentSession implements AgentSession {
         }
       })
       .onRequest('fs/read_text_file', async ({ params }) => {
-        const text = await readFile(this.inside(params.path), 'utf8');
+        const full = this.inside(params.path);
+        const text = (await fsOf(full).readFile(full)).toString('utf8');
         if (params.line == null && params.limit == null) return { content: text };
         const lines = text.split('\n');
         const start = Math.max(0, (params.line ?? 1) - 1);
@@ -259,8 +277,8 @@ export class AcpAgentSession implements AgentSession {
       })
       .onRequest('fs/write_text_file', async ({ params }) => {
         const full = this.inside(params.path);
-        await mkdir(dirname(full), { recursive: true });
-        await writeFile(full, params.content);
+        await fsOf(full).mkdir(dirname(full), { recursive: true });
+        await fsOf(full).writeFile(full, params.content);
         return {};
       })
       .onRequest('terminal/create', async ({ params }) => {
@@ -268,8 +286,7 @@ export class AcpAgentSession implements AgentSession {
         const env = { ...this.env, ...Object.fromEntries((params.env ?? []).map((e) => [e.name, e.value])) };
         // Commands the agent asks ADE to run go through the same wrapper as the agent itself (CN-07).
         const raw = { command: params.command, args: params.args ?? [] };
-        const spec = this.opts.wrapper ? this.opts.wrapper.wrap(raw, { cwd, env }) : { cmd: raw, cwd, env };
-        const child = spawnCommand(spec.cmd, { cwd: spec.cwd, env: spec.env, stdio: ['ignore', 'pipe', 'pipe'] });
+        const child = startProcess(this.opts.wrapper, raw, cwd, env, false);
         const id = randomUUID();
         const limit = (params as { outputByteLimit?: number | null }).outputByteLimit ?? DEFAULT_OUTPUT_LIMIT;
         const term: LocalTerminal = {
@@ -326,15 +343,15 @@ export class AcpAgentSession implements AgentSession {
       })
       .onRequest('terminal/kill', async ({ params }) => {
         const t = this.terminals.get(params.terminalId);
-        if (t?.child.pid && t.exitStatus === null) {
+        if (t && t.exitStatus === null) {
           t.killed = true;
-          await killTree(t.child.pid);
+          await endProcess(this.opts.wrapper, t.child);
         }
         return {};
       })
       .onRequest('terminal/release', async ({ params }) => {
         const t = this.terminals.get(params.terminalId);
-        if (t && t.exitStatus === null && t.child.pid) await killTree(t.child.pid);
+        if (t && t.exitStatus === null) await endProcess(this.opts.wrapper, t.child);
         this.terminals.delete(params.terminalId);
         return {};
       });
@@ -371,9 +388,10 @@ export class AcpAgentSession implements AgentSession {
     };
 
     // HTTP servers are passed only to agents that advertise HTTP MCP support (ACP session setup).
-    // A foreign agent (WSL) cannot start host commands, so it only gets HTTP servers.
+    // A foreign agent (WSL) cannot start host commands, so it only gets HTTP servers. HI-17: an agent on another
+    // machine cannot reach this machine's loopback servers (ADE's built-in tools) either.
     const mcpServers = (this.opts.mcpServers ?? [])
-      .filter((s) => ('url' in s ? this.capabilities.mcpHttp : !this.opts.wrapper?.foreign))
+      .filter((s) => ('url' in s ? this.capabilities.mcpHttp && !(this.opts.wrapper?.kind === 'ssh' && isLoopbackUrl(s.url)) : !this.opts.wrapper?.foreign))
       .map(toMcp);
     const meta = this.opts.sessionMeta ? { _meta: this.opts.sessionMeta } : {};
     let modes: SessionModeState | null | undefined;
@@ -439,9 +457,9 @@ export class AcpAgentSession implements AgentSession {
 
   async killCommand(terminalId: string): Promise<boolean> {
     const t = this.terminals.get(terminalId);
-    if (!t || t.exitStatus !== null || !t.child.pid) return false;
+    if (!t || t.exitStatus !== null) return false;
     t.killed = true;
-    await killTree(t.child.pid);
+    await endProcess(this.opts.wrapper, t.child);
     return true;
   }
 
@@ -488,13 +506,23 @@ export class AcpAgentSession implements AgentSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    for (const t of this.terminals.values()) if (t.child.pid && t.exitStatus === null) await killTree(t.child.pid);
+    for (const t of this.terminals.values()) if (t.exitStatus === null) await endProcess(this.opts.wrapper, t.child);
     this.terminals.clear();
     try {
       this.connection?.close();
     } catch {
       // ignore
     }
-    if (this.child.pid && this.child.exitCode === null) await killTree(this.child.pid);
+    await endProcess(this.opts.wrapper, this.child, true);
+  }
+}
+
+/** HI-17: a URL on this machine only (localhost, 127.x, ::1). */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, '');
+    return host === 'localhost' || host === '::1' || /^127\./.test(host) || host.endsWith('.localhost');
+  } catch {
+    return true;
   }
 }

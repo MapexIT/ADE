@@ -1,7 +1,10 @@
+import type { RemoteStatus } from '@ade/contracts'; // HI-17
 import type { AsideChunk, GitHubWatchStatus, BenchChanged, LandingsChanged, LimitWindow, TerritoryChanged, UsageView } from '@ade/contracts';
 import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
+  /** HI-17: a remote host's connection changed. */
+  'remote.status': RemoteStatus;
   'session.event': SessionEvent;
   'session.changed': { workspaceId: string; session: Session };
   'inbox.changed': NeedsYouItem[];

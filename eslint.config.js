@@ -27,6 +27,12 @@ export default tseslint.config(
     },
   },
   {
+    // HI-17: the remote helper is plain CommonJS that runs with the remote machine's own Node.
+    files: ['packages/remote/helper/**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
     files: ['apps/desktop/src/renderer/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser } },
     plugins: { 'react-hooks': reactHooks },
