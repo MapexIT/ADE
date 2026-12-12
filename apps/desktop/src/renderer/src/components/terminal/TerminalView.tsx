@@ -18,10 +18,10 @@ import { Tooltip } from '../Tooltip.tsx';
 // Terminal output stays inside black, white and violet: every ANSI hue maps onto them.
 const THEME = {
   background: palette.surfaceSunken,
-  foreground: '#e4e4e7',
+  foreground: palette.inkSoft,
   cursor: palette.accent,
   cursorAccent: palette.surfaceSunken,
-  selectionBackground: '#3b2a63',
+  selectionBackground: palette.selection,
   black: palette.surfaceSunken,
   brightBlack: palette.inkFaint,
   red: palette.white,
@@ -36,12 +36,12 @@ const THEME = {
   brightMagenta: palette.accentSoft,
   cyan: palette.inkMuted,
   brightCyan: palette.ink,
-  white: '#e4e4e7',
+  white: palette.inkSoft,
   brightWhite: palette.white,
 };
 
 const ICON_BUTTON =
-  'flex min-h-8 min-w-8 items-center justify-center rounded text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 disabled:hover:text-ink-muted';
+  'flex min-h-8 min-w-8 items-center justify-center rounded-[var(--radius-small)] text-ink-muted transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 disabled:hover:text-ink-muted';
 
 /** TM-01: one xterm per pty, WebGL when available, with search and resize. */
 export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolean }) {
@@ -165,7 +165,7 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
               if (e.key === 'Escape') setSearch(null);
             }}
             placeholder="Search"
-            className="min-h-8 w-48 rounded border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
+            className="min-h-8 w-48 rounded-[var(--radius-small)] border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
           />
           <Tooltip label="Previous match" shortcut={shortcut('terminal.search.previous').label}>
             <button

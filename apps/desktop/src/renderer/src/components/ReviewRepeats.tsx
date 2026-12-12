@@ -276,12 +276,12 @@ export function RepeatsGroupView({
   const oddRows = group.odd.map((o, i) => ({ key: `${o.path}:${o.newLine}:${i}`, path: o.path, line: o.newLine, side: 'new' as const, oldText: o.oldText, newText: o.newText, marks: { old: [], new: [] }, note: o.extra }));
   const g = shortcut('review.group-reviewed');
   return (
-    <section ref={root} tabIndex={-1} aria-label={`Repeated change: ${sentence}`} onKeyDown={onKeyDown} className="ade-repeats-in flex min-h-0 flex-1 flex-col gap-3 overflow-auto focus:outline-none">
+    <section ref={root} tabIndex={-1} aria-label={`Repeated change: ${sentence}`} onKeyDown={onKeyDown} className="ade-repeats-in flex min-h-0 flex-1 flex-col gap-3 overflow-auto focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
       <div className="flex flex-wrap items-center gap-2">
         <Button size="dense" variant="ghost" icon={<ArrowLeft aria-hidden="true" className="size-4" />} title="Back to the changed files (Esc)" onClick={onBack}>
           Back to files
         </Button>
-        <h2 className="m-0 min-w-0 flex-1 text-[14px] font-semibold break-words">
+        <h2 className="m-0 min-w-0 flex-1 text-[13px] font-semibold break-words">
           <Sentence parts={groupParts(group)} />
         </h2>
         <span key={group.state + group.changed} role="status" className="ade-state-in text-[12.5px] text-ink-muted">

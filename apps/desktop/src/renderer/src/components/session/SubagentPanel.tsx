@@ -257,7 +257,7 @@ function TaskDetails({ task: t, state, where, onSelect }: { task: BackgroundTask
     <section aria-label={`Background task: ${taskName(t)}`} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3" data-testid="task-details">
       <div className="flex flex-wrap items-center gap-2">
         <TaskStatusIcon status={t.status} />
-        <h3 className="m-0 min-w-0 flex-1 text-[14px] font-semibold break-words">{taskName(t)}</h3>
+        <h3 className="m-0 min-w-0 flex-1 text-[13px] font-semibold break-words">{taskName(t)}</h3>
         <Badge tone={running ? 'accent' : 'neutral'}>{backgroundStatusText(t)}</Badge>
         <Badge>{BACKGROUND_KIND_LABELS[t.kind]}</Badge>
         <span className="text-[12px] text-ink-muted tabular-nums">{elapsed(t.startedAt, t.endedAt)}</span>
@@ -321,7 +321,7 @@ function TaskSummary({ task: t, output }: { task: BackgroundTask; output: { line
         <dt className="text-ink-muted">Status</dt>
         <dd className={cx('m-0', t.status === 'failed' && 'font-semibold')}>{BACKGROUND_STATUS_LABELS[t.status]}</dd>
         <dt className="text-ink-muted">Duration</dt>
-        <dd className="m-0">{d.durationMs === null ? 'Not reported' : elapsed(t.startedAt, t.endedAt)}</dd>
+        <dd className="m-0 tabular-nums">{d.durationMs === null ? 'Not reported' : elapsed(t.startedAt, t.endedAt)}</dd>
         <dt className="text-ink-muted">Exit code</dt>
         <dd className={cx('m-0', d.exitCode !== null && d.exitCode !== 0 && 'font-semibold')}>{d.exitCode === null ? 'Not reported' : d.exitCode}</dd>
         <dt className="text-ink-muted">Output lines</dt>
@@ -358,7 +358,7 @@ function SubagentDetails({ state, agent: a, onSelect }: { state: SubagentState; 
     <section aria-label={`Sub-agent: ${nameOf(a)}`} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3" data-testid="subagent-details">
       <div className="flex flex-wrap items-center gap-2">
         <SubagentStatusIcon status={a.status} />
-        <h3 className="m-0 min-w-0 flex-1 text-[14px] font-semibold break-words">{nameOf(a)}</h3>
+        <h3 className="m-0 min-w-0 flex-1 text-[13px] font-semibold break-words">{nameOf(a)}</h3>
         <Badge tone={live(a.status) ? 'accent' : 'neutral'}>{SUBAGENT_STATUS_LABELS[a.status]}</Badge>
         {a.agentType ? <Badge>{a.agentType}</Badge> : null}
         <span className="text-[12px] text-ink-muted tabular-nums">{elapsed(a.startedAt, a.endedAt)}</span>
@@ -426,7 +426,7 @@ function SubagentSummary({ agent: a }: { agent: Subagent }) {
       {a.result ? <div className="max-h-56 overflow-auto whitespace-pre-wrap">{a.result}</div> : <p className="m-0 text-ink-muted">No final report.</p>}
       <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-[13px]">
         <dt className="text-ink-muted">Duration</dt>
-        <dd className="m-0">{d.durationMs === null ? 'Not reported' : elapsed(a.startedAt, a.endedAt)}</dd>
+        <dd className="m-0 tabular-nums">{d.durationMs === null ? 'Not reported' : elapsed(a.startedAt, a.endedAt)}</dd>
         <dt className="text-ink-muted">Tool calls</dt>
         <dd className="m-0">
           {d.toolCalls}
@@ -553,7 +553,7 @@ export function SessionSubagents({ session }: { session: Session }) {
     <aside aria-label="Background work" className="ade-pane-in flex w-[44%] max-w-[640px] min-w-[320px] shrink-0 flex-col border-l border-line bg-surface-sunken">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
         <Layers className="size-4 text-accent" aria-hidden="true" />
-        <h2 className="m-0 text-[14px] font-semibold">Background work</h2>
+        <h2 className="m-0 text-[13px] font-semibold">Background work</h2>
         {cliOffered ? (
           <div role="radiogroup" aria-label="Source" className="ml-2 flex gap-0.5 rounded-[var(--radius)] border border-line bg-surface p-0.5">
             {(

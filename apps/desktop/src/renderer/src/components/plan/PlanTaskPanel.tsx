@@ -88,15 +88,15 @@ export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable
               </span>
               {a.onTopOf ? <span className="text-[12px] text-ink-muted">Started on top of {a.onTopOf.taskId}</span> : null}
               <span className="flex flex-wrap gap-1">
-                <Button size="dense" variant="ghost" className="min-h-8 px-2 text-[12px]" onClick={() => open(a.sessionId)} icon={<ExternalLink className="size-3.5" aria-hidden="true" />}>
+                <Button size="dense" variant="ghost" className="px-2 text-[12px]" onClick={() => open(a.sessionId)} icon={<ExternalLink className="size-3.5" aria-hidden="true" />}>
                   Open
                 </Button>
                 {a.state !== 'discarded' ? (
-                  <Button size="dense" variant="ghost" className="min-h-8 px-2 text-[12px]" onClick={() => open(a.sessionId, true)} icon={<GitPullRequestArrow className="size-3.5" aria-hidden="true" />}>
+                  <Button size="dense" variant="ghost" className="px-2 text-[12px]" onClick={() => open(a.sessionId, true)} icon={<GitPullRequestArrow className="size-3.5" aria-hidden="true" />}>
                     Review
                   </Button>
                 ) : null}
-                <Button size="dense" variant="ghost" className="min-h-8 px-2 text-[12px]" onClick={() => onUnlink(a.sessionId)} icon={<Unlink className="size-3.5" aria-hidden="true" />}>
+                <Button size="dense" variant="ghost" className="px-2 text-[12px]" onClick={() => onUnlink(a.sessionId)} icon={<Unlink className="size-3.5" aria-hidden="true" />}>
                   Unlink
                 </Button>
               </span>

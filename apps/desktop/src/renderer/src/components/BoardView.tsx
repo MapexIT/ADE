@@ -178,7 +178,7 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
         </div>
       ) : board ? (
         <>
-          <h2 className="m-0 text-[14px] font-semibold">{board.title}</h2>
+          <h2 className="m-0 text-[13px] font-semibold">{board.title}</h2>
           {board.columns.length === 0 ? <p className="m-0 text-ink-muted">No items on this board.</p> : null}
           {/* Columns that do not fit scroll sideways; each column scrolls its own cards, so the sideways scrollbar stays in view. */}
           <div className="flex min-h-0 min-w-0 flex-1 items-start gap-3 overflow-x-auto overflow-y-hidden pb-2" tabIndex={0} aria-label="Board columns">
@@ -201,7 +201,7 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
                   <article key={item.ref} className={cx('flex flex-col gap-1.5 rounded-[var(--radius)] border bg-surface p-2.5', sel.keys.has(item.ref) ? 'border-accent' : 'border-line')}>
                     <div className="flex items-center gap-2">
                       <ItemTick item={item} checked={sel.keys.has(item.ref)} onClick={(shift) => setSel((cur) => clickItem(cur, item.ref, order, shift))} />
-                      <span className="font-mono text-[11.5px] text-ink-muted">{item.ref}</span>
+                      <span className="font-mono text-[12px] text-ink-muted">{item.ref}</span>
                     </div>
                     <span className="font-semibold">{item.title}</span>
                     {busy.has(item.ref) ? <span className="text-[12px] text-ink-muted">Already has a session in progress</span> : null}

@@ -60,14 +60,14 @@ function Step({ n, title, done, current, status, children }: { n: number; title:
         aria-hidden="true"
         className={cx(
           'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-[12px] font-semibold transition-colors duration-200',
-          done ? 'border-accent bg-accent text-white' : current ? 'border-accent text-accent-soft' : 'border-line text-ink-muted',
+          done ? 'border-accent bg-accent-strong text-accent-ink' : current ? 'border-accent text-accent-soft' : 'border-line text-ink-muted',
         )}
       >
         {done ? <Check className="size-3.5" /> : n}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2 pb-5">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className={cx('m-0 text-[14px] font-semibold', done ? 'text-ink-muted' : 'text-ink')}>{title}</h3>
+          <h3 className={cx('m-0 text-[13px] font-semibold', done ? 'text-ink-muted' : 'text-ink')}>{title}</h3>
           <span className="sr-only">{done ? '(done)' : '(to do)'}</span>
         </div>
         {status ? <div className="text-[12px] text-ink-muted">{status}</div> : null}
@@ -85,7 +85,7 @@ function Shell({ icon, title, body, checking, onCheck, children }: { icon: React
           {icon}
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h2 className="m-0 text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
+          <h2 className="m-0 text-[16px] font-semibold tracking-[-0.01em]">{title}</h2>
           <p className="m-0 text-ink-muted">{body}</p>
         </div>
         <Button icon={<RefreshCw className="size-4" aria-hidden="true" />} busy={checking} size="dense" disabled={checking} onClick={onCheck}>

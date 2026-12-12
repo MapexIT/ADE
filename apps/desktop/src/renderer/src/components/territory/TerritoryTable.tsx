@@ -61,7 +61,7 @@ export function TerritoryTable({
                     </button>
                   )}
                 </th>
-                <td className="px-3 py-2 whitespace-nowrap text-ink-muted">
+                <td className="px-3 py-2 whitespace-nowrap text-ink-muted tabular-nums">
                   {bytesText(cell.bytes)} · {cell.files === 1 ? '1 file' : `${cell.files} files`}
                 </td>
                 <td className="px-3 py-2">

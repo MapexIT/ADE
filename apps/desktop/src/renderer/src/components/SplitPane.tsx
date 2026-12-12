@@ -163,7 +163,7 @@ export function SplitPane({
             onPointerCancel={onPointerUp}
             onDoubleClick={() => commit(defaultShare)}
             onKeyDown={onKeyDown}
-            className="group relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize touch-none outline-none"
+            className="group relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize touch-none rounded-[var(--radius-small)] outline-none focus-visible:bg-accent-tint"
           >
             <span
               aria-hidden="true"

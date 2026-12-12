@@ -71,13 +71,13 @@ export function NewTerminalMenu({ cwd, sessionId, compact, quiet }: { cwd: strin
       <Menu.Portal>
         <Menu.Content sideOffset={6} className="z-50 min-w-56 rounded-[var(--radius)] ade-pop border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
           {shells.map((s) => (
-            <Menu.Item key={`smart-${s.id}`} onSelect={() => make('smart', s.id)} className="flex min-h-9 cursor-pointer items-center rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+            <Menu.Item key={`smart-${s.id}`} onSelect={() => make('smart', s.id)} className="flex min-h-9 cursor-pointer items-center rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
               Smart · {s.label}
             </Menu.Item>
           ))}
           <Menu.Separator className="my-1 h-px bg-line" />
           {shells.map((s) => (
-            <Menu.Item key={`plain-${s.id}`} onSelect={() => make('plain', s.id)} className="flex min-h-9 cursor-pointer items-center rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+            <Menu.Item key={`plain-${s.id}`} onSelect={() => make('plain', s.id)} className="flex min-h-9 cursor-pointer items-center rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
               Plain · {s.label}
             </Menu.Item>
           ))}
@@ -89,7 +89,7 @@ export function NewTerminalMenu({ cwd, sessionId, compact, quiet }: { cwd: strin
                   <Menu.Item
                     key={a.id}
                     onSelect={() => void attempt(() => createTerminal({ kind: 'agent-ui', cwd, sessionId, command: [AGENT_COMMANDS[a.id as Exclude<AgentId, 'fake'>]], title: `${a.label} UI`, agentId: a.id }))}
-                    className="flex min-h-9 cursor-pointer items-center rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
+                    className="flex min-h-9 cursor-pointer items-center rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint"
                   >
                     Start {a.label} UI
                   </Menu.Item>

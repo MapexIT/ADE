@@ -17,5 +17,15 @@ export const palette = {
   accentTint: '#1d1530',
   accentSoft: '#c4b5fd',
   attention: '#ddd6fe',
+  attentionLine: '#a78bfa',
   white: '#ffffff',
+  // Canvas-only mixes (charts and the terminal), still black, white and violet.
+  /** Body text a step below ink, for long terminal output. Same as --danger-line. */
+  inkSoft: '#e4e4e7',
+  /** A grey between line-strong and ink-faint, for a quiet busy phase. */
+  lineHeavy: '#52525b',
+  /** The violet a step darker than accent-strong, for a filled phase next to accent. */
+  accentDeep: '#6d28d9',
+  /** Selected text in the terminal: accent mixed into the sunken surface. */
+  selection: '#3b2a63',
 } as const;

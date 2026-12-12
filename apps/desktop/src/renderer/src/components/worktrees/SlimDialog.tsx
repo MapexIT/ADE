@@ -84,7 +84,7 @@ export function SlimDialog({ workspaceId, rows, onClose }: { workspaceId: string
                       <span className="min-w-0 truncate" title={f.path}>
                         {f.path}
                       </span>
-                      <span className="shrink-0 text-ink-muted">{bytesText(f.bytes)}</span>
+                      <span className="shrink-0 text-ink-muted tabular-nums">{bytesText(f.bytes)}</span>
                     </li>
                   ))}
                 </ul>

@@ -114,7 +114,7 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
               <p className="m-0 text-ink-muted">No ignored folders.</p>
             )}
             <p className="m-0 flex items-baseline justify-between gap-3 text-[12px]">
-              <span className="font-semibold">Your work</span>
+              <span className="font-semibold tabular-nums">Your work</span>
               <span>{bytesText(row.size.work)}</span>
             </p>
             <p className="m-0 text-[11px] text-ink-muted">Hard links counted once. Loose ignored files, such as a copied .env, count as your work.</p>
@@ -142,7 +142,7 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-semibold">{p.name}</span>
                     <span className="text-[12px] text-ink-muted">pid {p.pid}</span>
-                    <span className="text-[12px] text-ink-muted">{p.memoryBytes !== null ? bytesText(p.memoryBytes) : 'Memory not available'}</span>
+                    <span className="text-[12px] text-ink-muted tabular-nums">{p.memoryBytes !== null ? bytesText(p.memoryBytes) : 'Memory not available'}</span>
                     <span className="text-[12px] text-ink-muted">{time(p.startedAt, now)}</span>
                     <span className="text-[12px]">{p.isAgent ? "The session's agent" : REASON_TEXT[p.reason]}</span>
                     <span className="ml-auto">

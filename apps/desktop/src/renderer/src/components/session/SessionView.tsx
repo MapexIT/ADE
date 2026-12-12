@@ -82,7 +82,7 @@ export function SessionHeader({ session }: { session: Session }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
-        <h1 className="m-0 flex min-w-0 text-[14px] font-semibold" data-testid="session-header-name">
+        <h1 className="m-0 flex min-w-0 text-[13px] font-semibold" data-testid="session-header-name">
           <SessionLabel session={session} size="md" />
         </h1>
         <Badge tone={stateTone(session.state)} className="font-semibold">
@@ -107,7 +107,7 @@ export function SessionHeader({ session }: { session: Session }) {
         ) : null}
         {open ? (
           <>
-        <span className="ml-auto min-w-0 truncate text-[12px] text-ink-muted" data-testid="session-header-meta">
+        <span className="ml-auto min-w-0 truncate text-[12px] text-ink-muted tabular-nums" data-testid="session-header-meta">
           Turn {Math.max(1, view?.turnCount ?? 0)} · {elapsed(session.createdAt, session.endedAt)} · {usageText}
         </span>
         <div className="flex shrink-0 items-center gap-0.5" aria-label="Session actions" role="group">

@@ -106,7 +106,7 @@ export function SlashMenu({ menu, agent, className }: { menu: SlashMenuState; ag
             onMouseDown={(e) => e.preventDefault()}
             onMouseEnter={() => menu.setActive(i)}
             onClick={() => menu.pick(c)}
-            className={cx('flex cursor-pointer flex-col gap-0.5 rounded px-2.5 py-1.5', i === menu.active ? 'bg-accent-tint' : 'hover:bg-accent-tint/60')}
+            className={cx('flex cursor-pointer flex-col gap-0.5 rounded-[var(--radius-small)] px-2.5 py-1.5', i === menu.active ? 'bg-accent-tint' : 'hover:bg-accent-tint/60')}
           >
             <CommandLine command={c} />
           </li>
@@ -177,12 +177,12 @@ export function CommandBrowser({
   };
 
   const row = (c: AvailableCommand) => (
-    <li key={c.name} className="flex items-start gap-2 rounded px-1 py-0.5 hover:bg-accent-tint/60">
+    <li key={c.name} className="flex items-start gap-2 rounded-[var(--radius-small)] px-1 py-0.5 hover:bg-accent-tint/60">
       <button
         type="button"
         onClick={() => choose(c, false)}
         aria-label={`Use /${c.name}: ${c.description}${c.hint ? `. Takes ${c.hint}` : ''}`}
-        className="flex min-w-0 flex-1 flex-col gap-0.5 rounded px-1.5 py-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+        className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-[var(--radius-small)] px-1.5 py-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
       >
         <CommandLine command={c} />
       </button>
@@ -291,7 +291,7 @@ export function CommandBrowser({
               <>
                 {' '}
                 <span className="inline-flex items-center gap-1">
-                  Or type <kbd className="rounded border border-line px-1 font-mono">/</kbd> in the box.
+                  Or type <kbd className="rounded-[var(--radius-small)] border border-line px-1 font-mono">/</kbd> in the box.
                 </span>
               </>
             ) : null}

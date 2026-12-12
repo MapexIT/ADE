@@ -314,7 +314,7 @@ function Kpi({
         <Icon className={cx('size-4', live || attention ? 'text-accent-soft' : '')} aria-hidden="true" />
         {label}
       </span>
-      <span className="text-[22px] leading-7 font-semibold tracking-[-0.02em] text-ink">
+      <span className="text-[16px] leading-7 font-semibold tracking-[-0.02em] text-ink tabular-nums">
         <AnimatedNumber value={value} />
       </span>
       {sub ? <span className="text-[11px] text-ink-muted">{sub}</span> : null}
@@ -475,7 +475,7 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
                 <span className="font-semibold text-ink">
                   Turn finished: {a.outcome!.stopReason.replace(/_/g, ' ')}
                 </span>
-                <span className="text-[12px] text-ink-muted">
+                <span className="text-[12px] text-ink-muted tabular-nums">
                   {a.outcome!.durationMs !== null ? `in ${clockTime(a.outcome!.durationMs)}` : null} ·{' '}
                   {a.counts.toolCalls} tool calls · {Object.values(a.files).filter((f) => f.edits).length}{' '}
                   files changed · {a.counts.commands} commands
@@ -502,7 +502,7 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
             <SectionLabel>Now</SectionLabel>
             <span
               className={cx(
-                'text-[15px] font-semibold',
+                'text-[16px] font-semibold',
                 live && isBusy(a.phase) ? 'ade-shimmer' : 'text-ink',
               )}
             >
@@ -648,7 +648,7 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
           <div className="flex flex-col gap-1 text-[12px] text-ink-muted">
             <SectionLabel>Usage</SectionLabel>
             {a.usage ? (
-              <span>
+              <span className="tabular-nums">
                 {tokens(a) !== null
                   ? `${(a.usage.inputTokens ?? 0).toLocaleString('en-GB')} in · ${(a.usage.outputTokens ?? 0).toLocaleString('en-GB')} out`
                   : a.usage.contextUsed != null && a.usage.contextSize
@@ -671,7 +671,7 @@ function Mini({ icon: Icon, label, value }: { icon: LucideIcon; label: string; v
     <div className="flex items-center gap-2 rounded-[var(--radius)] border border-line bg-surface-raised/40 p-2.5">
       <Icon className="size-4 text-accent-soft" aria-hidden="true" />
       <span className="flex flex-col">
-        <span className="text-[15px] leading-5 font-semibold text-ink">
+        <span className="text-[16px] leading-5 font-semibold text-ink">
           <AnimatedNumber value={value} />
         </span>
         <span className="text-[11px] text-ink-muted">{label}</span>

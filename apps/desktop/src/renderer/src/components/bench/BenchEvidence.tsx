@@ -32,7 +32,7 @@ export function BenchEvidence({ run, cell, onClose }: { run: BenchRun; cell: Cel
     >
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h2 id={headingId} className="m-0 text-[14px] font-semibold">
+          <h2 id={headingId} className="m-0 text-[13px] font-semibold">
             {task.title}
           </h2>
           <p className="m-0 text-[12px] text-ink-muted">{configLabel(config)}</p>

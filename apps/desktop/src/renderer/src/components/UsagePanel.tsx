@@ -69,7 +69,7 @@ function UsageCard({ usage: u, now }: { usage: CliUsage; now: Date }) {
   return (
     <section className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface-raised/40 p-4" aria-label={`${label} usage`} data-testid={`usage-${u.agentId}`}>
       <header className="flex items-baseline gap-2">
-        <h3 className="m-0 text-[14px] font-semibold">{label}</h3>
+        <h3 className="m-0 text-[13px] font-semibold">{label}</h3>
         <span className="text-[12px] text-ink-muted" data-testid={`usage-live-count-${u.agentId}`}>
           {u.live.length ? `${u.live.length} live ${u.live.length === 1 ? 'session' : 'sessions'} now` : 'No live sessions'}
         </span>
@@ -238,7 +238,7 @@ function History({ usage: u }: { usage: CliUsage }) {
               const isToday = d.day === today;
               return (
                 <div key={d.day} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                  <span className="truncate text-[10px] tabular-nums text-ink-muted">{d.tokens === null ? '–' : d.tokens ? tokensShort(d.tokens) : ''}</span>
+                  <span className="truncate text-[11px] tabular-nums text-ink-muted">{d.tokens === null ? '–' : d.tokens ? tokensShort(d.tokens) : ''}</span>
                   <span
                     className={cx(
                       'w-full rounded-t-[3px] transition-[height] duration-[var(--motion)] ease-[var(--ease)] motion-reduce:transition-none',
@@ -246,7 +246,7 @@ function History({ usage: u }: { usage: CliUsage }) {
                     )}
                     style={d.tokens === null ? undefined : { height: `${h}px` }}
                   />
-                  <span className={cx('text-[10px]', isToday ? 'font-semibold text-ink' : 'text-ink-muted')}>{dayName(d.day, today)}</span>
+                  <span className={cx('text-[11px]', isToday ? 'font-semibold text-ink' : 'text-ink-muted')}>{dayName(d.day, today)}</span>
                 </div>
               );
             })}

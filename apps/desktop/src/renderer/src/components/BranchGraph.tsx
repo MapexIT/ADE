@@ -186,7 +186,7 @@ export function BranchGraph({
               <button
                 type="button"
                 onClick={() => jump(b.head)}
-                className={cx('flex min-h-7 w-full items-center gap-2 rounded px-1.5 text-left text-[12px] hover:bg-surface-raised', highlight === b.name && 'bg-accent-tint')}
+                className={cx('flex min-h-7 w-full items-center gap-2 rounded-[var(--radius-small)] px-1.5 text-left text-[12px] hover:bg-surface-raised', highlight === b.name && 'bg-accent-tint')}
               >
                 <GitBranchIcon className={cx('size-3.5 shrink-0', b.current ? 'text-accent' : 'text-ink-muted')} aria-hidden="true" />
                 <span className={cx('min-w-0 truncate font-mono', b.current && 'font-semibold')}>{b.name}</span>
@@ -279,7 +279,7 @@ export function BranchGraph({
             <span className="flex flex-wrap items-center gap-1 text-ink-muted">
               {commit.parents.length > 1 ? 'Merge of' : 'Parent'}
               {commit.parents.map((p) => (
-                <button key={p} type="button" className="rounded px-1 font-mono text-ink hover:bg-surface-raised" onClick={() => jump(p)}>
+                <button key={p} type="button" className="rounded-[var(--radius-small)] px-1 font-mono text-ink hover:bg-surface-raised" onClick={() => jump(p)}>
                   {p.slice(0, 7)}
                 </button>
               ))}

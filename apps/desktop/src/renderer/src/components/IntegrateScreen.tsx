@@ -623,7 +623,7 @@ function Inspector({
     if (a && b && p) {
       return (
         <aside aria-label="Details" className={box}>
-          <h2 className="m-0 text-[14px] font-semibold break-words">
+          <h2 className="m-0 text-[13px] font-semibold break-words">
             {a.title} and {b.title}
           </h2>
           <span className={cx('self-start rounded-[var(--radius-small)] border px-2 py-0.5 text-[12px]', FIT_CLASS[p.fit])}>{FIT_WORD[p.fit]}</span>
@@ -644,7 +644,7 @@ function Inspector({
     if (c) {
       return (
         <aside aria-label="Details" className={box}>
-          <h2 className="m-0 text-[14px] font-semibold break-words">{c.title} and your checkout</h2>
+          <h2 className="m-0 text-[13px] font-semibold break-words">{c.title} and your checkout</h2>
           <span className={cx('self-start rounded-[var(--radius-small)] border px-2 py-0.5 text-[12px]', FIT_CLASS[c.checkout.fit])}>{FIT_WORD[c.checkout.fit]}</span>
           <p className="m-0 text-[12px] text-ink-muted">
             {c.checkout.behind ? `Your checkout is ${plural(c.checkout.behind, 'commit')} past this session's start.` : "The session started from your checkout's current commit."} Uncommitted changes in your checkout are not compared.
@@ -662,7 +662,7 @@ function Inspector({
       const canAdapt = !trial.outOfDate && (s.status === 'conflicts' || (trial.status === 'failed' && s.status === 'fits'));
       return (
         <aside aria-label="Details" className={box}>
-          <h2 className="m-0 text-[14px] font-semibold break-words">
+          <h2 className="m-0 text-[13px] font-semibold break-words">
             Step {selection.index + 1}: {s.title}
           </h2>
           <span className="text-[12px] text-ink-muted">{STEP_WORD[s.status]}</span>

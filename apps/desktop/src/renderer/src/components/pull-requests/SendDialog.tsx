@@ -121,7 +121,7 @@ function ChecksDialog({ row, onClose }: { row: PrRow; onClose: () => void }) {
                   </label>
                   <details className="mt-1 pl-6">
                     <summary className="cursor-pointer text-[12px] text-ink-muted">Log of the failed steps</summary>
-                    <pre className="m-0 mt-1 max-h-48 overflow-auto rounded-[var(--radius)] bg-surface-sunken p-2 font-mono text-[11.5px] whitespace-pre-wrap">{c.log || 'No log was available.'}</pre>
+                    <pre className="m-0 mt-1 max-h-48 overflow-auto rounded-[var(--radius)] bg-surface-sunken p-2 font-mono text-[12px] whitespace-pre-wrap">{c.log || 'No log was available.'}</pre>
                   </details>
                 </li>
               ))}

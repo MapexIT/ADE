@@ -7,7 +7,7 @@ import { addAnotherPanel, closePanel, defaultLayout, PANELS, panelsOf, PINNABLE,
 import { selectedSession, useStore } from '../lib/store.ts';
 
 const itemClass =
-  'flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint';
+  'flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint';
 
 /** Shows or hides each panel of the sessions workspace, and resets the layout. */
 export function PanelsMenu() {

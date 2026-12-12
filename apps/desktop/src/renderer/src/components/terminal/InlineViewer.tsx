@@ -78,7 +78,7 @@ export function InlineViewer({ block, cwd }: { block: CommandBlock; cwd: string 
       return frame(
         'Image',
         image ? (
-          <img src={image} alt={view.path} className="max-h-80 max-w-full self-start rounded" />
+          <img src={image} alt={view.path} className="max-h-80 max-w-full self-start rounded-[var(--radius-small)]" />
         ) : cwd ? (
           <Button icon={<Image className="size-4" aria-hidden="true" />} size="dense" className="self-start" onClick={() => void attempt(() => host.call('files.readImage', { path: /^([A-Za-z]:|\/)/.test(view.path) ? view.path : joinPath(cwd, view.path) })).then((r) => r && setImage(r.dataUrl))}>
             Show {view.path}

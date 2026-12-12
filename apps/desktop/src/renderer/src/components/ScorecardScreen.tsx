@@ -420,7 +420,7 @@ function AreaMatrix({ card, onOpen, openKey }: { card: Scorecard; onOpen: (t: Ev
                         aria-label={`${scoreAgent(row.agentId)} in ${area}, ${cell.landed.of ? `landed ${text}` : `${cell.sessionIds.length} still open`}, show sessions`}
                         aria-expanded={openKey === key}
                         onClick={() => onOpen({ kind: 'area', agentId: row.agentId, area })}
-                        className={cx(cellButton, SHADE[tone], tone >= 60 && 'text-white hover:bg-accent/70', openKey === key && 'shadow-[inset_0_0_0_1px_rgb(196_181_253/0.9)]', !cell.landed.of && 'text-ink-muted')}
+                        className={cx(cellButton, SHADE[tone], tone >= 60 && 'text-accent-ink hover:bg-accent/70', openKey === key && 'shadow-[inset_0_0_0_1px_rgb(196_181_253/0.9)]', !cell.landed.of && 'text-ink-muted')}
                       >
                         {text}
                       </button>
@@ -529,7 +529,7 @@ function EvidencePanel({ evidence, onClose, onOpenSession }: { evidence: Evidenc
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <SectionLabel>Evidence</SectionLabel>
-          <h2 id={id} ref={heading} tabIndex={-1} className="m-0 text-[14px] font-semibold outline-none">
+          <h2 id={id} ref={heading} tabIndex={-1} className="m-0 text-[13px] font-semibold outline-none focus-visible:underline">
             {evidence.title}
           </h2>
           <p className="m-0 text-[12px] text-ink-muted">{evidence.note}</p>

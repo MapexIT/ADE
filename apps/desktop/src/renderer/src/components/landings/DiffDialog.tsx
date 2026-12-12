@@ -42,7 +42,7 @@ export function DiffDialog({ workspaceId, landing, onClose }: { workspaceId: str
                 type="button"
                 aria-current={f.path === current ? 'true' : undefined}
                 onClick={() => setPath(f.path)}
-                className={cx('w-full truncate rounded px-2 py-1 text-left font-mono text-[12px] hover:bg-surface-raised', f.path === current && 'bg-accent-tint')}
+                className={cx('w-full truncate rounded-[var(--radius-small)] px-2 py-1 text-left font-mono text-[12px] hover:bg-surface-raised', f.path === current && 'bg-accent-tint')}
                 title={f.path}
               >
                 {f.path}

@@ -104,7 +104,7 @@ function Strip({ squares }: { squares: Square[] }) {
               role="img"
               aria-label={s.label}
               className={cx(
-                'block size-3.5 rounded-[3px] border transition-[background-color,border-color] duration-150 ease-out motion-reduce:transition-none',
+                'block size-3.5 rounded-[var(--radius-small)] border transition-[background-color,border-color] duration-150 ease-out motion-reduce:transition-none',
                 s.state === 'not-run' && 'border-line-strong bg-transparent',
                 s.state === 'passes' && 'border-ink bg-ink',
                 s.state === 'fails' && 'border-ink bg-ink',

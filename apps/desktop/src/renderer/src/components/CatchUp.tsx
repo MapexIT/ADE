@@ -260,7 +260,7 @@ function CatchUpDialog() {
               )}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-[14px] font-semibold text-ink">
+                <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-x-1 text-[13px] font-semibold text-ink">
                   <SessionLabel sessionId={item.sessionId} fallback={item.title} />
                   <span className="font-normal text-ink-muted">
                     {' '}

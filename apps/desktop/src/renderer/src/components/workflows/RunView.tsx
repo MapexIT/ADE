@@ -106,7 +106,7 @@ export function RunView({ run }: { run: WorkflowRunView }) {
       >
         <section className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="m-0 text-[15px] font-semibold">{run.workflowName}</h2>
+            <h2 className="m-0 text-[16px] font-semibold">{run.workflowName}</h2>
             <Badge tone={status.tone}>{status.label}</Badge>
           </div>
           <span className="text-[12px] text-ink-muted">{budgetLine(run)}</span>

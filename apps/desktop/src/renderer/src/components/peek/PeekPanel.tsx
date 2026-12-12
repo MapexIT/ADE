@@ -143,7 +143,7 @@ function Header({ session, pinned, canPin }: { session: Session; pinned: boolean
                     <Menu.Item
                       key={s.id}
                       onSelect={() => openPeek(s.id, null)}
-                      className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
+                      className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint"
                     >
                       <SessionLabel sessionId={s.id} fallback={s.title} nameClassName={cx(s.id === session.id && 'font-semibold')} />
                       <span className="shrink-0 text-[12px] text-ink-muted">{s.state}</span>

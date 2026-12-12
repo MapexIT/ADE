@@ -107,7 +107,7 @@ export function TopBar() {
               <Menu.Item
                 key={w.id}
                 onSelect={() => void selectWorkspace(w.id)}
-                className="flex min-h-9 cursor-pointer flex-col justify-center rounded px-3 py-1 outline-none data-[highlighted]:bg-accent-tint"
+                className="flex min-h-9 cursor-pointer flex-col justify-center rounded-[var(--radius-small)] px-3 py-1 outline-none data-[highlighted]:bg-accent-tint"
               >
                 <span className={cx(w.id === workspace?.id && 'font-semibold')}>{w.name}</span>
                 <span className="font-mono text-[11px] text-ink-muted">{w.rootPath}</span>
@@ -117,7 +117,7 @@ export function TopBar() {
             <Menu.Item
               onSelect={() => void pickAndOpenWorkspace()}
               aria-keyshortcuts={shortcut('workspace.open').aria}
-              className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
+              className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint"
             >
               Open repository…
               <Kbd>{shortcut('workspace.open').label}</Kbd>

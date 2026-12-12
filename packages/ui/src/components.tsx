@@ -127,7 +127,7 @@ export function Badge({
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-1.5 rounded-[var(--radius-small)] px-2 py-0.5 text-[12px] leading-5 whitespace-nowrap transition-colors duration-[var(--motion)]',
+        'inline-flex items-center gap-1.5 rounded-[var(--radius-small)] px-2 py-0.5 text-[12px] leading-5 whitespace-nowrap tabular-nums transition-colors duration-[var(--motion)]',
         TONES[tone],
         className,
       )}
@@ -176,7 +176,7 @@ export function EmptyState({ title, body, action, icon }: { title: string; body:
           {icon}
         </div>
       ) : null}
-      <div className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{title}</div>
+      <div className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{title}</div>
       <p className="max-w-md text-ink-muted">{body}</p>
       {action}
     </div>

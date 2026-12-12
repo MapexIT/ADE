@@ -40,7 +40,7 @@ export function SizeBar({ row, largest }: { row: Row; largest: number }) {
   return (
     <span aria-hidden="true" className="relative flex h-1 w-full overflow-hidden rounded-full bg-surface-raised">
       <motion.span key={`w${row.size.measuredAt}`} className="h-full origin-left bg-accent" style={{ width: `${share.work * 100}%` }} initial={{ scaleX: reduce ? 1 : 0 }} animate={{ scaleX: 1 }} transition={t} />
-      <motion.span key={`r${row.size.measuredAt}`} className="h-full origin-left bg-white/30" style={{ width: `${share.rebuildable * 100}%` }} initial={{ scaleX: reduce ? 1 : 0 }} animate={{ scaleX: 1 }} transition={t} />
+      <motion.span key={`r${row.size.measuredAt}`} className="h-full origin-left bg-ink/30" style={{ width: `${share.rebuildable * 100}%` }} initial={{ scaleX: reduce ? 1 : 0 }} animate={{ scaleX: 1 }} transition={t} />
     </span>
   );
 }
@@ -169,13 +169,13 @@ export function WorktreeTableRow({
               </Tooltip>
               <Menu.Portal>
                 <Menu.Content align="end" sideOffset={4} className="ade-pop z-50 min-w-52 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
-                  <Menu.Item onSelect={() => actions.openSession(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+                  <Menu.Item onSelect={() => actions.openSession(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
                     <MessagesSquare className="size-4" aria-hidden="true" /> Open in Sessions
                   </Menu.Item>
-                  <Menu.Item onSelect={() => actions.openTerminal(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+                  <Menu.Item onSelect={() => actions.openTerminal(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
                     <SquareTerminal className="size-4" aria-hidden="true" /> Open terminal here
                   </Menu.Item>
-                  <Menu.Item onSelect={() => actions.peek(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+                  <Menu.Item onSelect={() => actions.peek(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
                     <Eye className="size-4" aria-hidden="true" /> Peek
                   </Menu.Item>
                 </Menu.Content>

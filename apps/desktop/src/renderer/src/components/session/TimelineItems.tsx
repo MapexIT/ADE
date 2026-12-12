@@ -318,7 +318,7 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
               <label htmlFor={`q-${q.id}`} className="sr-only">
                 Edit queued message
               </label>
-              <textarea id={`q-${q.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} className="rounded border border-line bg-bg p-2 text-ink" />
+              <textarea id={`q-${q.id}`} value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} className="rounded-[var(--radius-small)] border border-line bg-bg p-2 text-ink" />
               <div className="flex gap-2">
                 <Button icon={<Save className="size-4" aria-hidden="true" />}
                   size="dense"

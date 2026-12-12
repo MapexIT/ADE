@@ -244,7 +244,7 @@ export function PlanScreen() {
                   )}
                 >
                   <span className="w-full truncate">{item.title}</span>
-                  <span className="text-[11.5px] font-normal text-ink-muted">{item.error ? `Cannot read: ${item.error}` : `${item.landed} of ${item.tasks} landed`}</span>
+                  <span className="text-[12px] font-normal text-ink-muted">{item.error ? `Cannot read: ${item.error}` : `${item.landed} of ${item.tasks} landed`}</span>
                 </button>
               </li>
             ))}
@@ -273,7 +273,7 @@ export function PlanScreen() {
                   <label htmlFor="plan-title" className="sr-only">
                     Plan title
                   </label>
-                  <input id="plan-title" value={draft.title} onChange={(e) => edit({ ...draft, title: e.target.value })} className={cx(inputClass, 'min-h-9 min-w-48 flex-1 text-[15px] font-semibold')} />
+                  <input id="plan-title" value={draft.title} onChange={(e) => edit({ ...draft, title: e.target.value })} className={cx(inputClass, 'min-h-9 min-w-48 flex-1 text-[16px] font-semibold')} />
                   <div role="group" aria-label="Layout" className="flex rounded-[var(--radius)] border border-line p-0.5">
                     {(['waves', 'list'] as const).map((l) => (
                       <button
@@ -281,7 +281,7 @@ export function PlanScreen() {
                         type="button"
                         aria-pressed={layout === l}
                         onClick={() => setLayout(l)}
-                        className={cx('min-h-8 rounded-[var(--radius-small)] px-3 text-[12.5px]', layout === l ? 'bg-accent-tint font-semibold text-ink' : 'text-ink-muted hover:text-ink')}
+                        className={cx('min-h-9 rounded-[var(--radius-small)] px-3 text-[12px]', layout === l ? 'bg-accent-tint font-semibold text-ink' : 'text-ink-muted hover:text-ink')}
                       >
                         {l === 'waves' ? 'Waves' : 'List'}
                       </button>
@@ -398,7 +398,7 @@ export function PlanScreen() {
                               {g.wave ? `Wave ${g.wave}` : 'No wave'} <span className="font-normal text-ink-muted">· {g.items.length} {g.items.length === 1 ? 'task' : 'tasks'}</span>
                             </h3>
                             {g.wave ? (
-                              <Button size="dense" className="min-h-8 px-2 text-[12px]" disabled={!readyIds.length || !!startBlocked} onClick={() => startTasks(readyIds, g.wave)}>
+                              <Button size="dense" className="px-2 text-[12px]" disabled={!readyIds.length || !!startBlocked} onClick={() => startTasks(readyIds, g.wave)}>
                                 Start wave {g.wave}
                               </Button>
                             ) : null}

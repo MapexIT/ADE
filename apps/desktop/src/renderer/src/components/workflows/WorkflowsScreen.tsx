@@ -364,7 +364,7 @@ export function WorkflowsScreen() {
                 <span className="font-semibold">{r.workflowName}</span>
                 <span className="flex items-center gap-2">
                   <Badge tone={RUN_STATUS[r.status].tone}>{RUN_STATUS[r.status].label}</Badge>
-                  <span className="text-[12px] text-ink-muted">{elapsed(r.createdAt)} ago</span>
+                  <span className="text-[12px] text-ink-muted tabular-nums">{elapsed(r.createdAt)} ago</span>
                 </span>
                 {isLiveRun(r.status) ? <span className="truncate text-[12px] text-accent-soft">{runLine(r, now)}</span> : null}
               </button>

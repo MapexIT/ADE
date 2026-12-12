@@ -247,7 +247,7 @@ export function InboxDialog() {
         aria-label="Needs you"
         tabIndex={0}
         autoFocus
-        className="m-0 flex list-none flex-col gap-2 p-0 outline-none"
+        className="m-0 flex list-none flex-col gap-2 rounded-[var(--radius)] p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
           const cur = items[index];
           if (e.key === 'ArrowDown') setIndex((i) => Math.min(items.length - 1, i + 1));
@@ -787,9 +787,9 @@ export function ProtocolDialog() {
         </label>
         <input id="proto-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className={inputClass} />
         {shown.length === 0 ? <p className="m-0 text-ink-muted">No messages. The log covers the agent process started in this run of ADE.</p> : null}
-        <div className="flex max-h-[60vh] flex-col gap-1 overflow-auto font-mono text-[11.5px]">
+        <div className="flex max-h-[60vh] flex-col gap-1 overflow-auto font-mono text-[12px]">
           {shown.map((m, i) => (
-            <div key={i} className="rounded border border-line p-1.5">
+            <div key={i} className="rounded-[var(--radius-small)] border border-line p-1.5">
               <span className={m.direction === 'out' ? 'text-accent-soft' : 'text-attention'}>{m.direction === 'out' ? 'ADE → agent' : 'agent → ADE'}</span> <span className="text-ink-muted">{m.ts.slice(11, 23)}</span>
               <div className="break-all whitespace-pre-wrap">{m.body.length > 4000 ? `${m.body.slice(0, 4000)}…` : m.body}</div>
             </div>

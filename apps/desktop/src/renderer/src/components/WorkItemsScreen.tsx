@@ -231,7 +231,7 @@ function RoleColumn({
   return (
     <section aria-label={title} className="flex min-h-0 flex-col gap-3 rounded-[var(--radius)] bg-surface-sunken p-3">
       <div className="flex items-center gap-2">
-        <h2 className="m-0 text-[14px] font-semibold">
+        <h2 className="m-0 text-[13px] font-semibold">
           {title}
           {items ? <span className="font-normal text-ink-muted"> · {items.length}</span> : null}
         </h2>

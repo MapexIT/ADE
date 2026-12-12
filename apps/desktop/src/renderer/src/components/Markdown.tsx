@@ -62,7 +62,7 @@ function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
 
 const alignClass = (a: Align) => (a === 'center' ? 'text-center' : a === 'right' ? 'text-right' : 'text-left');
 
-const HEADING_CLASS = ['', 'text-[16px] font-semibold', 'text-[15px] font-semibold', 'text-[14px] font-semibold', 'font-semibold', 'font-semibold', 'font-semibold text-ink-muted'];
+const HEADING_CLASS = ['', 'text-[16px] font-semibold', 'text-[13px] font-semibold', 'text-[13px] font-semibold text-ink-muted', 'font-semibold', 'font-semibold', 'font-semibold text-ink-muted'];
 
 function CodeBlock({ lang, text }: { lang: string; text: string }) {
   return (
