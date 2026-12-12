@@ -121,7 +121,7 @@ function CommitInfo({ hash, detail, file, onFile, onSelect }: { hash: string | n
           </button>
         ))}
       </span>
-      <SectionLabel className="mt-1">
+      <SectionLabel className="mt-1 tabular-nums normal-case tracking-normal">
         {detail.files.length} file{detail.files.length === 1 ? '' : 's'} · +{added} −{removed}
       </SectionLabel>
       {detail.parents.length > 1 ? <span className="text-[12px] text-ink-muted">Compared with the first parent.</span> : null}

@@ -386,7 +386,9 @@ function SubagentDetails({ state, agent: a, onSelect }: { state: SubagentState; 
       </section>
       {live(a.status) ? null : <SubagentSummary agent={a} />}
       <section aria-label="Activity" className="flex flex-col gap-1.5">
-        <SectionLabel>Activity · {a.steps.length} {a.steps.length === 1 ? 'step' : 'steps'}</SectionLabel>
+        <SectionLabel>
+          Activity <span className="tracking-normal normal-case tabular-nums">· {a.steps.length} {a.steps.length === 1 ? 'step' : 'steps'}</span>
+        </SectionLabel>
         {a.steps.length ? (
           <ol className="m-0 flex list-none flex-col gap-2 p-0">
             {a.steps.map((s) => (

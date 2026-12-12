@@ -1,6 +1,6 @@
 import { BranchGraph } from './BranchGraph.tsx';
 import { ExternalLink, GitCompareArrows, GitFork, History, PanelRight, Undo2 } from 'lucide-react';
-import { Button, cx, EmptyState, SectionLabel, Tabs } from '@ade/ui';
+import { Button, EmptyState, SectionLabel, Tabs, ToggleButton } from '@ade/ui';
 import type { FileChange } from '@ade/contracts';
 import { isLive } from '@ade/session-core';
 import { useEffect, useState } from 'react';
@@ -15,9 +15,9 @@ export function TurnPicker({ sessionId, value, onChange }: { sessionId: string; 
   return (
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Turn">
       {[null, ...turns.map((t) => t.index)].map((idx) => (
-        <Button key={String(idx)} size="dense" variant={value === idx ? 'primary' : 'secondary'} className={cx(value === idx && 'border-accent bg-accent-tint text-accent-soft')} aria-pressed={value === idx} onClick={() => onChange(idx)}>
+        <ToggleButton key={String(idx)} pressed={value === idx} onClick={() => onChange(idx)}>
           {idx === null ? 'All turns' : `Turn ${idx + 1}`}
-        </Button>
+        </ToggleButton>
       ))}
     </div>
   );
@@ -84,7 +84,9 @@ export function Inspector() {
         />
         {repoTab === 'files' ? (
           <>
-            <SectionLabel>Files · {workspace.name}</SectionLabel>
+            <SectionLabel>
+              Files <span className="tracking-normal normal-case">· {workspace.name}</span>
+            </SectionLabel>
             <FileTree root={workspace.rootPath} sessionId={null} />
           </>
         ) : (

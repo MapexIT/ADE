@@ -1,5 +1,5 @@
 import { Paperclip, Wrench } from 'lucide-react';
-import { Badge, Button, cx } from '@ade/ui';
+import { Badge, Button, cx, ToggleButton } from '@ade/ui';
 import type { Problem } from '@ade/contracts';
 import { summaryLine, type TaggedRow } from '@ade/shell-integration/problems';
 import { useState } from 'react';
@@ -51,9 +51,9 @@ export function BlockProblems({ terminalId, blockId }: { terminalId: string; blo
           {summary}
         </p>
         {compared && counts.new > 0 ? (
-          <Button size="dense" variant={state.newOnly ? 'primary' : 'secondary'} aria-pressed={state.newOnly} onClick={() => toggleNewOnly(key)}>
+          <ToggleButton pressed={state.newOnly} onClick={() => toggleNewOnly(key)}>
             New only
-          </Button>
+          </ToggleButton>
         ) : null}
       </div>
       {shown.length ? (
