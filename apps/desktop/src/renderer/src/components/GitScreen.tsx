@@ -58,8 +58,7 @@ export function GitScreen() {
       <CommitInfo hash={selected} detail={detail} file={file} onFile={setFile} onSelect={setSelected} />
       <section aria-label="Branch graph" className="flex min-h-0 min-w-0 flex-col gap-2">
         <div className="flex items-center gap-2">
-          <GitFork className="size-4 text-accent-soft" aria-hidden="true" />
-          <h1 className="m-0 truncate text-[16px] font-semibold">Git · {workspace.name}</h1>
+          <h2 className="m-0 truncate text-[13px] font-semibold">Branches and commits</h2>
           <span className="ml-auto hidden text-[12px] text-ink-muted xl:inline">Arrow keys move through commits</span>
         </div>
         <BranchGraph workspaceId={workspace.id} highlight={session?.workspaceId === workspace.id ? session.branch : null} details={false} selected={selected} onSelect={setSelected} />

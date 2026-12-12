@@ -1,6 +1,6 @@
 import { ArrowUpRight, ClipboardCopy, Gauge, MessagesSquare, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Badge, Button, cx, EmptyState, SectionLabel, Waiting } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, Waiting } from '@ade/ui';
 import { SCORE_FEW, type Scorecard, type ScorePeriod, type ScoreRow } from '@ade/contracts';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { host } from '../lib/bridge.ts';
@@ -165,15 +165,19 @@ export function ScorecardScreen() {
 
   if (!workspace) {
     return (
-      <main aria-label="Scorecard" className="h-full bg-surface">
+      <main aria-label="Scorecard" className="flex h-full flex-col bg-surface">
+        <PageHeader title="Scorecard" icon={<Gauge className="size-5" />} description={SCORECARD_NOTE} />
         <EmptyState icon={<Gauge className="size-5" />} title="Open a repository to see its scorecard" body="The scorecard shows how each agent has done in one repository, from your own history." />
       </main>
     );
   }
   if (!card) {
     return (
-      <main aria-label="Scorecard" className="flex h-full items-center justify-center bg-surface">
-        {failed ? <p className="m-0 text-ink-muted">The scorecard could not be read. It tries again when a session changes.</p> : <Waiting className="text-[13px]">Reading your history…</Waiting>}
+      <main aria-label="Scorecard" className="flex h-full flex-col bg-surface">
+        <PageHeader title={`Scorecard · ${workspace.name}`} icon={<Gauge className="size-5" />} description={SCORECARD_NOTE} />
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          {failed ? <p className="m-0 text-ink-muted">The scorecard could not be read. It tries again when a session changes.</p> : <Waiting className="text-[13px]">Reading your history…</Waiting>}
+        </div>
       </main>
     );
   }
@@ -181,7 +185,7 @@ export function ScorecardScreen() {
   return (
     <main
       aria-label="Scorecard"
-      className="relative flex h-full min-h-0 bg-surface"
+      className="flex h-full min-h-0 flex-col bg-surface"
       onKeyDown={(e) => {
         if (e.key === 'Escape' && evidence) {
           e.preventDefault();
@@ -189,86 +193,87 @@ export function ScorecardScreen() {
         }
       }}
     >
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-5 p-5">
-          <Header
-            name={workspace.name}
+      <PageHeader
+        title={`Scorecard · ${workspace.name}`}
+        icon={<Gauge className="size-5" />}
+        description={SCORECARD_NOTE}
+        actions={
+          <HeaderActions
             period={card.days}
             onPeriod={choosePeriod}
             onCopy={() => void copyText(scorecardMarkdown(card, workspace.name), 'Copied the scorecard as Markdown.')}
             canCopy={card.sessions.length > 0}
           />
-          {card.sessions.length === 0 ? (
-            <EmptyState
-              icon={<Gauge className="size-5" />}
-              title={card.days == null ? 'No finished sessions yet' : `No sessions ${periodPhrase(card.days)}`}
-              body={card.days == null ? 'Land or discard a session and it appears here.' : 'Sessions started earlier are in All history.'}
-              action={
-                card.days == null ? (
-                  <Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} onClick={() => set({ tab: 'sessions' })}>
-                    Open sessions
-                  </Button>
-                ) : (
-                  <Button onClick={() => choosePeriod(null)}>Show all history</Button>
-                )
-              }
-            />
-          ) : (
-            <>
-              <p className="m-0 text-[13px] text-ink-muted" aria-live="polite">
-                {summaryText(card)}
-                {card.truncated ? ' Only the newest 500 sessions are counted.' : ''}
-              </p>
-              <AgentsTable card={card} onOpen={open} openKey={evidence?.key ?? null} />
-              <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(280px,2fr)]">
-                <AreaMatrix card={card} onOpen={open} openKey={evidence?.key ?? null} />
-                <div className="flex min-w-0 flex-col gap-5">
-                  <CompareRuns card={card} onOpen={open} open={evidence?.key === 'compare'} />
-                  <Steering card={card} onOpenSession={openSession} />
+        }
+      />
+      <div className="relative flex min-h-0 flex-1">
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto">
+          <div className="mx-auto flex max-w-[1400px] flex-col gap-5 p-5">
+            {card.sessions.length === 0 ? (
+              <EmptyState
+                icon={<Gauge className="size-5" />}
+                title={card.days == null ? 'No finished sessions yet' : `No sessions ${periodPhrase(card.days)}`}
+                body={card.days == null ? 'Land or discard a session and it appears here.' : 'Sessions started earlier are in All history.'}
+                action={
+                  card.days == null ? (
+                    <Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} onClick={() => set({ tab: 'sessions' })}>
+                      Open sessions
+                    </Button>
+                  ) : (
+                    <Button onClick={() => choosePeriod(null)}>Show all history</Button>
+                  )
+                }
+              />
+            ) : (
+              <>
+                <p className="m-0 text-[13px] text-ink-muted" aria-live="polite">
+                  {summaryText(card)}
+                  {card.truncated ? ' Only the newest 500 sessions are counted.' : ''}
+                </p>
+                <AgentsTable card={card} onOpen={open} openKey={evidence?.key ?? null} />
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(280px,2fr)]">
+                  <AreaMatrix card={card} onOpen={open} openKey={evidence?.key ?? null} />
+                  <div className="flex min-w-0 flex-col gap-5">
+                    <CompareRuns card={card} onOpen={open} open={evidence?.key === 'compare'} />
+                    <Steering card={card} onOpenSession={openSession} />
+                  </div>
                 </div>
-              </div>
-              <Definitions />
-            </>
-          )}
+                <Definitions />
+              </>
+            )}
+          </div>
         </div>
+        <AnimatePresence>{evidence ? <EvidencePanel key="evidence" evidence={evidence} onClose={closeEvidence} onOpenSession={openSession} /> : null}</AnimatePresence>
       </div>
-      <AnimatePresence>{evidence ? <EvidencePanel key="evidence" evidence={evidence} onClose={closeEvidence} onOpenSession={openSession} /> : null}</AnimatePresence>
     </main>
   );
 }
 
-function Header({ name, period, onPeriod, onCopy, canCopy }: { name: string; period: ScorePeriod; onPeriod: (p: ScorePeriod) => void; onCopy: () => void; canCopy: boolean }) {
+const SCORECARD_NOTE = 'Built from the history ADE still has on this machine. Nothing is sent anywhere. Deleted sessions are not counted.';
+
+function HeaderActions({ period, onPeriod, onCopy, canCopy }: { period: ScorePeriod; onPeriod: (p: ScorePeriod) => void; onCopy: () => void; canCopy: boolean }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <Gauge className="size-4 text-accent-soft" aria-hidden="true" />
-          <h1 className="m-0 truncate text-[16px] font-semibold">Scorecard · {name}</h1>
-        </div>
-        <p className="m-0 text-[12px] text-ink-muted">Built from the history ADE still has on this machine. Nothing is sent anywhere. Deleted sessions are not counted.</p>
+    <>
+      <div role="group" aria-label="Period" className="flex gap-1 rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1">
+        {PERIODS.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            aria-pressed={period === p.value}
+            onClick={() => onPeriod(p.value)}
+            className={cx(
+              'min-h-7 rounded-[var(--radius-small)] px-2.5 text-[12px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease)]',
+              period === p.value ? 'bg-accent-tint font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(139_92_246/0.55)]' : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
+            )}
+          >
+            {p.label}
+          </button>
+        ))}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Period" className="flex gap-1 rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1">
-          {PERIODS.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              aria-pressed={period === p.value}
-              onClick={() => onPeriod(p.value)}
-              className={cx(
-                'min-h-7 rounded-[var(--radius-small)] px-2.5 text-[12px] transition-colors duration-[var(--motion-fast)] ease-[var(--ease)]',
-                period === p.value ? 'bg-accent-tint font-semibold text-ink shadow-[inset_0_0_0_1px_rgb(139_92_246/0.55)]' : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-        <Button size="dense" icon={<ClipboardCopy className="size-4" aria-hidden="true" />} onClick={onCopy} disabled={!canCopy}>
-          Copy as Markdown
-        </Button>
-      </div>
-    </header>
+      <Button size="dense" icon={<ClipboardCopy className="size-4" aria-hidden="true" />} onClick={onCopy} disabled={!canCopy}>
+        Copy as Markdown
+      </Button>
+    </>
   );
 }
 

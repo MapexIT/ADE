@@ -1,4 +1,6 @@
 import { UsagePanel } from './components/UsagePanel.tsx';
+import { Activity, GitFork, GitMerge, ListTodo, Play, SquareTerminal } from 'lucide-react';
+import { PageFrame } from './components/PageFrame.tsx';
 import { GitScreen } from './components/GitScreen.tsx';
 import { IntegrateScreen } from './components/IntegrateScreen.tsx';
 import { ScorecardScreen } from './components/ScorecardScreen.tsx';
@@ -188,15 +190,39 @@ export function App() {
             animate="animate"
           >
             <ErrorBoundary>
-              {tab === 'work-items' ? <WorkItemsScreen /> : null}
+              {tab === 'work-items' ? (
+                <PageFrame tab="work-items" icon={<ListTodo className="size-5" />}>
+                  <WorkItemsScreen />
+                </PageFrame>
+              ) : null}
               {tab === 'workflows' ? <WorkflowsScreen /> : null}
               {tab === 'skills' ? <SkillsScreen /> : null}
-              {tab === 'terminals' ? <TerminalsScreen /> : null}
-              {tab === 'run' ? <RunScreen /> : null}
+              {tab === 'terminals' ? (
+                <PageFrame tab="terminals" icon={<SquareTerminal className="size-5" />}>
+                  <TerminalsScreen />
+                </PageFrame>
+              ) : null}
+              {tab === 'run' ? (
+                <PageFrame tab="run" icon={<Play className="size-5" />}>
+                  <RunScreen />
+                </PageFrame>
+              ) : null}
               {tab === 'review' ? <ReviewScreen /> : null}
-            {tab === 'observe' ? <ObserveScreen /> : null}
-              {tab === 'git' ? <GitScreen /> : null}
-              {tab === 'integrate' ? <IntegrateScreen /> : null}
+              {tab === 'observe' ? (
+                <PageFrame tab="observe" icon={<Activity className="size-5" />}>
+                  <ObserveScreen />
+                </PageFrame>
+              ) : null}
+              {tab === 'git' ? (
+                <PageFrame tab="git" icon={<GitFork className="size-5" />}>
+                  <GitScreen />
+                </PageFrame>
+              ) : null}
+              {tab === 'integrate' ? (
+                <PageFrame tab="integrate" icon={<GitMerge className="size-5" />}>
+                  <IntegrateScreen />
+                </PageFrame>
+              ) : null}
               {tab === 'scorecard' ? <ScorecardScreen /> : null}
               {tab === 'plan' ? <PlanScreen /> : null}
               {tab === 'pull-requests' ? <PullRequestsScreen /> : null}

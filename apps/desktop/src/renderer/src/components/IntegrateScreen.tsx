@@ -226,10 +226,6 @@ export function IntegrateScreen() {
     <main aria-label="Integrate" className="grid h-full min-h-0 grid-cols-1 gap-3 overflow-auto bg-surface p-3 lg:grid-cols-[minmax(240px,22%)_minmax(380px,1fr)_minmax(280px,28%)] lg:overflow-hidden">
       {/* Left: the order the sessions would land in. */}
       <section aria-label="Order" className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto">
-        <div className="flex items-center gap-2">
-          <GitMerge className="size-4 text-accent-soft" aria-hidden="true" />
-          <h1 className="m-0 truncate text-[16px] font-semibold">Integrate · {workspace.name}</h1>
-        </div>
         <p className="m-0 text-[12px] text-ink-muted">Order does not remove a conflict; it decides which session adapts to the ones before it.</p>
         <SectionLabel>Landing order</SectionLabel>
         <ol aria-label="Landing order" className="m-0 flex list-none flex-col gap-1.5 p-0">
