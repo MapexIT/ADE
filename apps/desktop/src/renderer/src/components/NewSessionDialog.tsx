@@ -8,7 +8,7 @@ import { REMOTE_UNSUPPORTED } from '@ade/contracts';
 import { DEFAULT_SETTINGS } from '@ade/reasoning';
 import { ReasoningSelect } from './session/ReasoningPicker.tsx';
 import { host } from '../lib/bridge.ts';
-import { agentLabel, PROFILE_LABELS, promptPreview, textPrompt } from '../lib/format.ts';
+import { agentLabel, inAgentOrder, PROFILE_LABELS, promptPreview, textPrompt } from '../lib/format.ts';
 import { useAgentQuota, useNow } from '../lib/quota.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
@@ -40,7 +40,8 @@ export const SANDBOX_SCOPE = 'Writes are limited to the worktree, its Git data a
  */
 export function NewSessionDialog() {
   const prefill = useStore((s) => s.newSession);
-  const agents = useStore((s) => s.agents);
+  const storeAgents = useStore((s) => s.agents);
+  const agents = useMemo(() => inAgentOrder(storeAgents), [storeAgents]);
   const workspaceId = useStore((s) => s.workspaceId);
   // HI-17: a remote workspace runs its agents on that computer, where ADE has no sandbox to offer.
   const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);

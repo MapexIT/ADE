@@ -203,7 +203,7 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                     aria-label={`Move ${name}. Arrow keys move it; hold Shift for bigger steps.`}
                     title="Drag to move"
                     className={cx(
-                      'relative flex min-h-7 min-w-7 cursor-grab touch-none items-center justify-center rounded focus-visible:outline-2 active:cursor-grabbing',
+                      'relative flex min-h-7 min-w-7 cursor-grab touch-none items-center justify-center rounded-[var(--radius-small)] focus-visible:outline-2 active:cursor-grabbing',
                       b.selected ? 'hover:bg-accent-soft focus-visible:outline-ink' : 'hover:text-ink focus-visible:outline-accent',
                     )}
                     onPointerDown={(e) => onPointerDown(e, b, 'move')}
@@ -226,7 +226,7 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                     placeholder="Title (optional)"
                     aria-label={`Title of ${name}`}
                     className={cx(
-                      'relative min-w-12 max-w-full shrink rounded bg-transparent px-1 text-[12px] font-semibold [field-sizing:content] placeholder:font-normal focus:bg-bg focus:text-ink focus:outline-none focus:placeholder:text-ink-muted',
+                      'relative min-w-12 max-w-full shrink rounded-[var(--radius-small)] bg-transparent px-1 text-[12px] font-semibold [field-sizing:content] placeholder:font-normal focus:bg-bg focus:text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-accent focus:placeholder:text-ink-muted',
                       b.selected ? 'text-bg placeholder:text-bg' : 'text-ink placeholder:text-ink-muted',
                     )}
                   />
@@ -236,7 +236,7 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                     title="Delete"
                     onClick={() => setBoxes((all) => all.filter((x) => x.id !== b.id))}
                     className={cx(
-                      'relative ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded focus-visible:outline-2',
+                      'relative ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-[var(--radius-small)] focus-visible:outline-2',
                       b.selected ? 'hover:bg-accent-soft focus-visible:outline-ink' : 'hover:text-ink focus-visible:outline-accent',
                     )}
                   >
@@ -249,7 +249,7 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                   onChange={(e) => patch(b.id, (x) => ({ ...x, text: e.target.value }))}
                   placeholder="Write part of the prompt…"
                   aria-label={`Text of ${name}`}
-                  className="min-h-0 flex-1 resize-none bg-transparent p-2 text-[13px] text-ink placeholder:text-ink-muted focus:outline-none"
+                  className="min-h-0 flex-1 resize-none bg-transparent p-2 text-[13px] text-ink placeholder:text-ink-muted focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                 />
                 <button
                   type="button"

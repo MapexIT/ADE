@@ -245,15 +245,15 @@ function LaneTrack({ lane, from, windowMs, now, busy, onMark }: { lane: Lane; fr
       onKeyDown={onKeyDown}
       onPointerMove={onPointerMove}
       onPointerLeave={() => setHover(null)}
-      className="ade-lane-track relative h-5 min-w-0 flex-1 rounded-[4px] bg-surface-sunken"
+      className="ade-lane-track relative h-5 min-w-0 flex-1 rounded-[var(--radius-small)] bg-surface-sunken"
     >
-      <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 h-5 w-full rounded-[4px]" />
-      {live ? <span aria-hidden="true" className="ade-live-edge pointer-events-none absolute inset-y-0 rounded-[4px]" style={{ left: pct((live.from - from) / windowMs), width: pct((live.to - live.from) / windowMs) }} /> : null}
+      <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 h-5 w-full rounded-[var(--radius-small)]" />
+      {live ? <span aria-hidden="true" className="ade-live-edge pointer-events-none absolute inset-y-0 rounded-[var(--radius-small)]" style={{ left: pct((live.from - from) / windowMs), width: pct((live.to - live.from) / windowMs) }} /> : null}
       {activePart ? (
-        <span aria-hidden="true" className="ade-lane-active pointer-events-none absolute inset-y-0 rounded-[3px]" style={{ left: pct((activePart.from - from) / windowMs), width: `max(2px, ${pct((activePart.to - activePart.from) / windowMs)})` }} />
+        <span aria-hidden="true" className="ade-lane-active pointer-events-none absolute inset-y-0 rounded-[var(--radius-small)]" style={{ left: pct((activePart.from - from) / windowMs), width: `max(2px, ${pct((activePart.to - activePart.from) / windowMs)})` }} />
       ) : null}
       {lane.earlierMarks ? (
-        <span aria-hidden="true" className="pointer-events-none absolute -top-3 left-0 text-[10px] leading-3 text-ink-muted">
+        <span aria-hidden="true" className="pointer-events-none absolute -top-3 left-0 text-[11px] leading-3 text-ink-muted">
           +{lane.earlierMarks} earlier
         </span>
       ) : null}

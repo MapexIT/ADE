@@ -7,7 +7,7 @@ import { addAnotherPanel, closePanel, defaultLayout, PANELS, panelsOf, PINNABLE,
 import { selectedSession, useStore } from '../lib/store.ts';
 
 const itemClass =
-  'flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint';
+  'flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint';
 
 /** Shows or hides each panel of the sessions workspace, and resets the layout. */
 export function PanelsMenu() {
@@ -24,7 +24,7 @@ export function PanelsMenu() {
       <Tooltip label="Panels" description="Show, hide or reset the panels of this page">
       <Menu.Trigger asChild>
         <Button size="dense" variant="secondary" disabled={!api} aria-label="Panels" icon={<PanelsTopLeft className="size-4" aria-hidden="true" />}>
-          <span className="hidden xl:inline" data-fit-hide="2">Panels</span>
+          <span className="hidden xl:inline" data-fit-hide="1">Panels</span>
           <ChevronDown className="size-3.5 text-ink-muted" aria-hidden="true" />
         </Button>
       </Menu.Trigger>

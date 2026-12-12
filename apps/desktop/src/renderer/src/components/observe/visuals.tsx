@@ -1,4 +1,4 @@
-import { cx } from '@ade/ui';
+import { cx, palette } from '@ade/ui';
 import type { ActivityPhase, FeedKind, PhaseSegment } from '@ade/session-core';
 import { Bot, CircleAlert, Hand, ListChecks, MessageSquare, Play, ReceiptText, Repeat2, SquareTerminal, User, Wrench, type LucideIcon } from 'lucide-react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
@@ -7,15 +7,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 /** Phase colours: shades of violet, white and grey only (three-colour palette). */
 export const PHASE_STYLE: Record<ActivityPhase, { label: string; color: string; striped?: boolean }> = {
-  starting: { label: 'Starting', color: '#3a3a42' },
-  working: { label: 'Working', color: '#52525b' },
-  thinking: { label: 'Thinking', color: '#c4b5fd' },
-  writing: { label: 'Writing', color: '#fafafa' },
-  tool: { label: 'Using a tool', color: '#8b5cf6' },
-  command: { label: 'Running a command', color: '#6d28d9' },
-  waiting: { label: 'Waiting for you', color: '#ddd6fe', striped: true },
-  idle: { label: 'Idle', color: '#24242a' },
-  stopped: { label: 'Stopped', color: '#24242a' },
+  starting: { label: 'Starting', color: palette.lineStrong },
+  working: { label: 'Working', color: palette.lineHeavy },
+  thinking: { label: 'Thinking', color: palette.accentSoft },
+  writing: { label: 'Writing', color: palette.ink },
+  tool: { label: 'Using a tool', color: palette.accent },
+  command: { label: 'Running a command', color: palette.accentDeep },
+  waiting: { label: 'Waiting for you', color: palette.attention, striped: true },
+  idle: { label: 'Idle', color: palette.line },
+  stopped: { label: 'Stopped', color: palette.line },
 };
 
 /** One icon per kind of feed line (WA-07's feed; WA-16's stream reuses it). */
@@ -49,8 +49,8 @@ const ORB_MODE: Record<ActivityPhase, 'busy' | 'waiting' | 'idle' | 'stopped'> =
 
 /** Busy agents glow violet (the specific phase colour when it has one); idle and stopped stay grey. */
 function orbColor(phase: ActivityPhase) {
-  if (phase === 'working' || phase === 'starting') return '#8b5cf6';
-  if (phase === 'idle' || phase === 'stopped') return '#71717a';
+  if (phase === 'working' || phase === 'starting') return palette.accent;
+  if (phase === 'idle' || phase === 'stopped') return palette.inkFaint;
   return PHASE_STYLE[phase].color;
 }
 
@@ -145,8 +145,8 @@ export function Sparkline({
     >
       <defs>
         <linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#8b5cf6" stopOpacity="0.45" />
-          <stop offset="1" stopColor="#8b5cf6" stopOpacity="0" />
+          <stop offset="0" stopColor={palette.accent} stopOpacity="0.45" />
+          <stop offset="1" stopColor={palette.accent} stopOpacity="0" />
         </linearGradient>
       </defs>
       <motion.path
@@ -158,7 +158,7 @@ export function Sparkline({
       <motion.path
         d={d}
         fill="none"
-        stroke="#a78bfa"
+        stroke={palette.attentionLine}
         strokeWidth="1.75"
         strokeLinecap="round"
         animate={{ d }}
@@ -213,7 +213,7 @@ export function DrawnCheck({ size = 28 }: { size?: number }) {
         cy="12"
         r="10"
         fill="none"
-        stroke="#8b5cf6"
+        stroke={palette.accent}
         strokeWidth="2"
         initial={{ pathLength: 0 }}
         animate={{ pathLength: 1 }}
@@ -222,7 +222,7 @@ export function DrawnCheck({ size = 28 }: { size?: number }) {
       <motion.path
         d="M7.5 12.5 L10.5 15.5 L16.5 9"
         fill="none"
-        stroke="#fafafa"
+        stroke={palette.ink}
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"

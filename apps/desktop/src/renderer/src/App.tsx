@@ -1,4 +1,6 @@
 import { UsagePanel } from './components/UsagePanel.tsx';
+import { Activity, GitFork, GitMerge, ListTodo, Play, SquareTerminal } from 'lucide-react';
+import { PageFrame } from './components/PageFrame.tsx';
 import { GitScreen } from './components/GitScreen.tsx';
 import { IntegrateScreen } from './components/IntegrateScreen.tsx';
 import { ScorecardScreen } from './components/ScorecardScreen.tsx';
@@ -44,7 +46,7 @@ import { PeekRoot } from './components/peek/PeekRoot.tsx';
 import { WorkflowsScreen } from './components/workflows/WorkflowsScreen.tsx';
 import { SkillsScreen } from './components/SkillsScreen.tsx';
 import { WorkItemsScreen } from './components/WorkItemsScreen.tsx';
-import { host, onMain, pty } from './lib/bridge.ts';
+import { host, isReplacedConnection, onMain, pty } from './lib/bridge.ts';
 import { buildCommands } from './lib/commands.ts';
 import { runTerminalShortcut, terminalShortcut } from './lib/terminal-shortcuts.ts';
 import { pageForKey, pageForShiftKey } from './lib/pages.ts';
@@ -87,7 +89,11 @@ function useWiring() {
           void useStore
             .getState()
             .init()
-            .catch((err: Error) => s.toast(err.message, 'danger'));
+            // A reconnect cancels the calls of the connection it replaces; the new connection runs init again, so
+            // that cancellation is not news for the user (it showed as a bare "reconnected" toast at launch).
+            .catch((err: Error) => {
+              if (!isReplacedConnection(err)) s.toast(err.message, 'danger');
+            });
       }),
       pty.onConnection((up) => {
         useStore.setState((st) => ({ connection: { ...st.connection, pty: up } }));
@@ -199,15 +205,39 @@ export function App() {
           >
             <ErrorBoundary>
               {gated ? <RemoteUnsupported feature={gated} hostName={remoteHost!} /> : null}
-              {!gated && tab === 'work-items' ? <WorkItemsScreen /> : null}
+              {!gated && tab === 'work-items' ? (
+                <PageFrame tab="work-items" icon={<ListTodo className="size-5" />}>
+                  <WorkItemsScreen />
+                </PageFrame>
+              ) : null}
               {!gated && tab === 'workflows' ? <WorkflowsScreen /> : null}
               {!gated && tab === 'skills' ? <SkillsScreen /> : null}
-              {!gated && tab === 'terminals' ? <TerminalsScreen /> : null}
-              {!gated && tab === 'run' ? <RunScreen /> : null}
+              {!gated && tab === 'terminals' ? (
+                <PageFrame tab="terminals" icon={<SquareTerminal className="size-5" />}>
+                  <TerminalsScreen />
+                </PageFrame>
+              ) : null}
+              {!gated && tab === 'run' ? (
+                <PageFrame tab="run" icon={<Play className="size-5" />}>
+                  <RunScreen />
+                </PageFrame>
+              ) : null}
               {!gated && tab === 'review' ? <ReviewScreen /> : null}
-            {!gated && tab === 'observe' ? <ObserveScreen /> : null}
-              {!gated && tab === 'git' ? <GitScreen /> : null}
-              {!gated && tab === 'integrate' ? <IntegrateScreen /> : null}
+              {!gated && tab === 'observe' ? (
+                <PageFrame tab="observe" icon={<Activity className="size-5" />}>
+                  <ObserveScreen />
+                </PageFrame>
+              ) : null}
+              {!gated && tab === 'git' ? (
+                <PageFrame tab="git" icon={<GitFork className="size-5" />}>
+                  <GitScreen />
+                </PageFrame>
+              ) : null}
+              {!gated && tab === 'integrate' ? (
+                <PageFrame tab="integrate" icon={<GitMerge className="size-5" />}>
+                  <IntegrateScreen />
+                </PageFrame>
+              ) : null}
               {!gated && tab === 'scorecard' ? <ScorecardScreen /> : null}
               {!gated && tab === 'plan' ? <PlanScreen /> : null}
               {!gated && tab === 'pull-requests' ? <PullRequestsScreen /> : null}

@@ -40,7 +40,7 @@ export function SizeBar({ row, largest }: { row: Row; largest: number }) {
   return (
     <span aria-hidden="true" className="relative flex h-1 w-full overflow-hidden rounded-full bg-surface-raised">
       <motion.span key={`w${row.size.measuredAt}`} className="h-full origin-left bg-accent" style={{ width: `${share.work * 100}%` }} initial={{ scaleX: reduce ? 1 : 0 }} animate={{ scaleX: 1 }} transition={t} />
-      <motion.span key={`r${row.size.measuredAt}`} className="h-full origin-left bg-white/30" style={{ width: `${share.rebuildable * 100}%` }} initial={{ scaleX: reduce ? 1 : 0 }} animate={{ scaleX: 1 }} transition={t} />
+      <motion.span key={`r${row.size.measuredAt}`} className="h-full origin-left bg-ink/30" style={{ width: `${share.rebuildable * 100}%` }} initial={{ scaleX: reduce ? 1 : 0 }} animate={{ scaleX: 1 }} transition={t} />
     </span>
   );
 }
@@ -149,31 +149,33 @@ export function WorktreeTableRow({
           <span className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
             <Tooltip label="Slim" description={row.canSlim ? 'Delete the ignored folders; keep your work, the branch and the session' : `Not now: ${row.slimReason ?? ''}`}>
               <span>
-                <Button size="dense" variant="ghost" className="w-9 px-0" disabled={!row.canSlim} onClick={() => actions.slim(row)} aria-label={`Slim ${row.title}`}>
+                <Button size="icon" variant="ghost" disabled={!row.canSlim} onClick={() => actions.slim(row)} aria-label={`Slim ${row.title}`}>
                   <Scissors className="size-4" aria-hidden="true" />
                 </Button>
               </span>
             </Tooltip>
             <Tooltip label="Remove" description="Remove the worktree; you see what would be lost first">
-              <Button size="dense" variant="ghost" className="w-9 px-0" onClick={() => actions.remove(row)} aria-label={`Remove ${row.title}`}>
+              <Button size="icon" variant="ghost" onClick={() => actions.remove(row)} aria-label={`Remove ${row.title}`}>
                 <Trash2 className="size-4" aria-hidden="true" />
               </Button>
             </Tooltip>
             <Menu.Root>
-              <Menu.Trigger asChild>
-                <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`More for ${row.title}`}>
-                  <EllipsisVertical className="size-4" aria-hidden="true" />
-                </Button>
-              </Menu.Trigger>
+              <Tooltip label="More actions" description="Open in Sessions, open a terminal here, peek">
+                <Menu.Trigger asChild>
+                  <Button size="icon" variant="ghost" aria-label={`More for ${row.title}`}>
+                    <EllipsisVertical className="size-4" aria-hidden="true" />
+                  </Button>
+                </Menu.Trigger>
+              </Tooltip>
               <Menu.Portal>
                 <Menu.Content align="end" sideOffset={4} className="ade-pop z-50 min-w-52 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
-                  <Menu.Item onSelect={() => actions.openSession(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+                  <Menu.Item onSelect={() => actions.openSession(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
                     <MessagesSquare className="size-4" aria-hidden="true" /> Open in Sessions
                   </Menu.Item>
-                  <Menu.Item onSelect={() => actions.openTerminal(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+                  <Menu.Item onSelect={() => actions.openTerminal(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
                     <SquareTerminal className="size-4" aria-hidden="true" /> Open terminal here
                   </Menu.Item>
-                  <Menu.Item onSelect={() => actions.peek(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+                  <Menu.Item onSelect={() => actions.peek(row)} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
                     <Eye className="size-4" aria-hidden="true" /> Peek
                   </Menu.Item>
                 </Menu.Content>

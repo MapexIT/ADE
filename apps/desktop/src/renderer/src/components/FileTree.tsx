@@ -269,17 +269,19 @@ export function FileTree({ root, sessionId, changes = [] }: { root: string; sess
             className="min-h-8 w-full rounded-[var(--radius)] border border-line bg-bg pr-7 pl-8 text-[13px] text-ink focus:border-accent focus:outline-none"
           />
           {filter ? (
-            <button
-              type="button"
-              aria-label="Clear filter"
-              onClick={() => {
-                setFilter('');
-                filterRef.current?.focus();
-              }}
-              className="absolute top-1/2 right-1.5 flex size-5 -translate-y-1/2 items-center justify-center rounded-[var(--radius-small)] text-ink-muted hover:text-ink"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
+            <Tooltip label="Clear filter">
+              <button
+                type="button"
+                aria-label="Clear filter"
+                onClick={() => {
+                  setFilter('');
+                  filterRef.current?.focus();
+                }}
+                className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-[var(--radius-small)] text-ink-muted hover:text-ink"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </Tooltip>
           ) : null}
         </div>
         <ToolButton label="Changed only" description="Show only the files this session changed." pressed={changedOnly} onClick={() => setChangedOnly((v) => !v)}>

@@ -10,6 +10,7 @@ import { relativeTime } from '../lib/git-graph.ts';
 import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
 import { BranchGraph } from './BranchGraph.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const STATUS_LETTER: Record<FileChange['status'], string> = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', binary: 'B' };
 
@@ -57,8 +58,7 @@ export function GitScreen() {
       <CommitInfo hash={selected} detail={detail} file={file} onFile={setFile} onSelect={setSelected} />
       <section aria-label="Branch graph" className="flex min-h-0 min-w-0 flex-col gap-2">
         <div className="flex items-center gap-2">
-          <GitFork className="size-4 text-accent-soft" aria-hidden="true" />
-          <h1 className="m-0 truncate text-[16px] font-semibold">Git · {workspace.name}</h1>
+          <h2 className="m-0 truncate text-[13px] font-semibold">Branches and commits</h2>
           <span className="ml-auto hidden text-[12px] text-ink-muted xl:inline">Arrow keys move through commits</span>
         </div>
         <BranchGraph workspaceId={workspace.id} highlight={session?.workspaceId === workspace.id ? session.branch : null} details={false} selected={selected} onSelect={setSelected} />
@@ -87,7 +87,7 @@ function CommitInfo({ hash, detail, file, onFile, onSelect }: { hash: string | n
   const removed = detail.files.reduce((n, f) => n + f.deletions, 0);
   return (
     <section aria-label="Commit details" className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden rounded-[var(--radius)] border border-line bg-surface-sunken p-3">
-      <h2 className="m-0 text-[14px] font-semibold break-words">{subject}</h2>
+      <h2 className="m-0 text-[13px] font-semibold break-words">{subject}</h2>
       {rest ? <p className="m-0 max-h-40 overflow-auto text-[12px] whitespace-pre-wrap text-ink-muted">{rest}</p> : null}
       <span className="text-[12px] text-ink-muted">
         {detail.author}, {relativeTime(detail.time)}
@@ -96,31 +96,32 @@ function CommitInfo({ hash, detail, file, onFile, onSelect }: { hash: string | n
       </span>
       <span className="flex flex-wrap items-center gap-1 text-[12px]">
         <span className="font-mono">{detail.hash.slice(0, 12)}</span>
-        <Button
-          size="dense"
-          variant="ghost"
-          className="w-8 px-0"
-          aria-label="Copy commit hash"
-          onClick={() =>
-            void copyText(detail.hash, 'Commit hash copied.').then((ok) => {
-              if (!ok) return;
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            })
-          }
-        >
-          {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-        </Button>
+        <Tooltip label="Copy commit hash">
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Copy commit hash"
+            onClick={() =>
+              void copyText(detail.hash, 'Commit hash copied.').then((ok) => {
+                if (!ok) return;
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1200);
+              })
+            }
+          >
+            {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+          </Button>
+        </Tooltip>
       </span>
       <span className="flex flex-wrap items-center gap-1 text-[12px]">
         {detail.parents.length ? <span className="text-ink-muted">{detail.parents.length > 1 ? 'Merge of' : 'Parent'}</span> : <Badge>Root commit</Badge>}
         {detail.parents.map((p) => (
-          <button key={p} type="button" aria-label={`Go to parent ${p.slice(0, 7)}`} className="rounded px-1 font-mono hover:bg-surface-raised" onClick={() => onSelect(p)}>
+          <button key={p} type="button" aria-label={`Go to parent ${p.slice(0, 7)}`} className="rounded-[var(--radius-small)] px-1 font-mono hover:bg-surface-raised" onClick={() => onSelect(p)}>
             {p.slice(0, 7)}
           </button>
         ))}
       </span>
-      <SectionLabel className="mt-1">
+      <SectionLabel className="mt-1 tabular-nums normal-case tracking-normal">
         {detail.files.length} file{detail.files.length === 1 ? '' : 's'} · +{added} −{removed}
       </SectionLabel>
       {detail.parents.length > 1 ? <span className="text-[12px] text-ink-muted">Compared with the first parent.</span> : null}
@@ -131,7 +132,7 @@ function CommitInfo({ hash, detail, file, onFile, onSelect }: { hash: string | n
               type="button"
               aria-current={file?.path === f.path ? 'true' : undefined}
               onClick={() => onFile(f)}
-              className={cx('flex min-h-7 w-full items-center gap-2 rounded px-1.5 text-left text-[12px] hover:bg-surface-raised', file?.path === f.path && 'bg-accent-tint')}
+              className={cx('flex min-h-7 w-full items-center gap-2 rounded-[var(--radius-small)] px-1.5 text-left text-[12px] hover:bg-surface-raised', file?.path === f.path && 'bg-accent-tint')}
             >
               <span className="w-3 shrink-0 font-mono text-accent-soft" title={f.status}>
                 {STATUS_LETTER[f.status]}

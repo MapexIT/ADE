@@ -11,6 +11,7 @@ import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/sto
 import { Field, inputClass } from './Modal.tsx';
 import { CompareRunsDialog, EnvSetsDialog, ScratchpadPanel, TestResultsPanel } from './RunExtras.tsx';
 import { TerminalView } from './terminal/TerminalView.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const runAsText = (r: Run) => `$ ${r.command.join(' ')}\n${r.output.trimEnd().slice(-20_000)}\n[exit ${r.exitCode ?? 'unknown'}]`;
 
@@ -219,9 +220,11 @@ export function RunScreen() {
                   {r.command.join(' ')}
                 </button>
                 <Badge tone={r.exitCode === 0 ? 'ok' : 'danger'}>{r.exitCode === 0 ? 'Passed' : `Failed · exit ${r.exitCode}`}</Badge>
-                <Button size="dense" variant="ghost" className="w-9 shrink-0 px-0" aria-label={`Delete run ${r.command.join(' ')}`} title="Delete this run" onClick={() => void deleteRuns([r.id])}>
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </Button>
+                <Tooltip label="Delete this run">
+                  <Button size="icon" variant="ghost" aria-label={`Delete run ${r.command.join(' ')}`} onClick={() => void deleteRuns([r.id])}>
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </Button>
+                </Tooltip>
               </div>
               <span className="text-[12px] text-ink-muted">
                 {new Date(r.startedAt).toLocaleString('en-GB')} · {r.sessionId ? (sessions[r.sessionId]?.title ?? 'session') : 'your checkout'}
@@ -257,7 +260,7 @@ export function RunScreen() {
           {configs.length === 0 ? <p className="m-0 text-[13px] text-ink-muted">No configurations yet.</p> : null}
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label="Configurations">
             {configs.map((c) => (
-              <li key={c.id} className="flex items-start gap-2 rounded-md border border-line bg-surface-raised px-3 py-2">
+              <li key={c.id} className="flex items-start gap-2 rounded-[var(--radius)] border border-line bg-surface-raised px-3 py-2">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center gap-2 text-[13px] font-semibold">
                     <span className="truncate">{c.name}</span>

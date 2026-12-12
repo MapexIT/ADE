@@ -28,7 +28,7 @@ test('AP-10/AP-11: the agent asks; the user answers, then Auto Answers picks the
 
   // Auto Answers: a checkbox drawn as one button, off and then lit.
   const toggle = page.getByTestId('auto-answers');
-  const box = page.getByRole('checkbox', { name: /Auto Answers/ });
+  const box = page.getByRole('checkbox', { name: /Auto answers/ });
   await expect(toggle).toHaveAttribute('data-state', 'off');
   await expect(toggle).toContainText('Off');
   await expect(box).not.toBeChecked();
@@ -45,7 +45,7 @@ test('AP-10/AP-11: the agent asks; the user answers, then Auto Answers picks the
   await expect(page.getByText('You answered Later.').first()).toBeVisible();
   await expect(page.getByText('Kept working.').first()).toBeVisible();
   await expect(page.getByTestId('question-card')).toHaveCount(0);
-  await expect(page.getByTestId('question-answered').filter({ hasText: 'by Auto Answers' })).toHaveCount(2);
+  await expect(page.getByTestId('question-answered').filter({ hasText: 'by Auto answers' })).toHaveCount(2);
 
   // Off again: the next question waits.
   await toggle.click();

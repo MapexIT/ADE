@@ -125,7 +125,7 @@ export function ScreenshotItem({ url, file }: { url: string; file: string }) {
   return (
     <figure className="m-0 flex flex-col gap-1 rounded-[var(--radius)] border border-line p-2">
       <figcaption className="text-[12px] text-ink-muted">Preview screenshot{url ? ` of ${url}` : ''}</figcaption>
-      {src ? <img src={src} alt={`Screenshot of ${url || 'the preview'}`} className="max-h-96 max-w-full self-start rounded" /> : <Waiting>Loading…</Waiting>}
+      {src ? <img src={src} alt={`Screenshot of ${url || 'the preview'}`} className="max-h-96 max-w-full self-start rounded-[var(--radius-small)]" /> : <Waiting>Loading…</Waiting>}
     </figure>
   );
 }

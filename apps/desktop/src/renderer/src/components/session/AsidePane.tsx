@@ -128,7 +128,7 @@ export function AsidePane({ session }: { session: Session }) {
     <section aria-label="Asides" className="ade-pane-in flex min-h-0 w-[380px] shrink-0 flex-col border-l border-line bg-surface-sunken" data-testid="aside-pane">
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <MessageCircleQuestion className="size-4 text-accent" aria-hidden="true" />
-        <h2 className="m-0 text-[14px] font-semibold">Asides</h2>
+        <h2 className="m-0 text-[13px] font-semibold">Asides</h2>
         <span className="text-[12px] text-ink-muted">The agent keeps working and does not see these</span>
         <Button size="dense" variant="ghost" className="ml-auto" onClick={() => toggle(session.id)} icon={<X className="size-4" aria-hidden="true" />}>
           Close

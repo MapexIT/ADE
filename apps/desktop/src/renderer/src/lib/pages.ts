@@ -2,21 +2,22 @@ import type { Tab } from './store.ts';
 
 /**
  * The app's pages in top-bar order. Ctrl 1 to 9 and 0 follow this order everywhere (palette, tooltips, keys). Pages
- * after the tenth have their own Ctrl Shift letter (`shiftKey`), because every digit is taken.
+ * after the tenth have their own Ctrl Shift letter (`shiftKey`), because every digit is taken. `core` pages are always
+ * tabs in the top bar, with their names; the others are in its More menu, and the open one is a tab too while it is open.
  */
-export const PAGES: readonly { tab: Tab; title: string; description: string; shiftKey?: string }[] = [
-  { tab: 'sessions', title: 'Sessions', description: 'Agents at work, each in its own worktree' },
+export const PAGES: readonly { tab: Tab; title: string; description: string; shiftKey?: string; core?: true }[] = [
+  { tab: 'sessions', title: 'Sessions', description: 'Agents at work, each in its own worktree', core: true },
   { tab: 'work-items', title: 'Work items', description: 'Shortcut stories and GitHub issues assigned to you' },
   { tab: 'workflows', title: 'Workflows', description: 'Multi-step agent workflows with gates' },
   { tab: 'skills', title: 'Skills', description: 'Agent Skills for Codex, Claude Code, OpenCode and Gemini CLI' },
   { tab: 'terminals', title: 'Terminals', description: 'Smart and plain terminals in your worktrees' },
-  { tab: 'run', title: 'Run', description: 'Run, test and build configurations' },
-  { tab: 'review', title: 'Review', description: 'Review the changes of a session and land them' },
+  { tab: 'run', title: 'Run', description: 'Run, test and build configurations', core: true },
+  { tab: 'review', title: 'Review', description: 'Review the changes of a session and land them', core: true },
   { tab: 'observe', title: 'Observe', description: 'Watch every agent work, live, and see what it did' },
-  { tab: 'git', title: 'Git', description: 'Branches and commits as a graph, with each commit in full' },
+  { tab: 'git', title: 'Git', description: 'Branches and commits as a graph, with each commit in full', core: true },
   { tab: 'integrate', title: 'Integrate', description: 'See how finished sessions fit together and land them in order' },
   { tab: 'scorecard', title: 'Scorecard', description: 'How each agent has done in this repository, from your own history', shiftKey: 's' },
-  { tab: 'plan', title: 'Plan', description: 'Split work into tasks, forecast collisions and start each task as a session', shiftKey: 'p' },
+  { tab: 'plan', title: 'Plan', description: 'Split work into tasks, forecast collisions and start each task as a session', shiftKey: 'p', core: true },
   // RV-19: Ctrl Shift G, because Ctrl Shift R reloads the window in development.
   { tab: 'pull-requests', title: 'Pull requests', description: 'Every pull request from your sessions, each with its next step', shiftKey: 'g' },
   // CN-11: Ctrl Shift D is free in Electron's default menu and in the terminal (docs/DECISIONS.md).

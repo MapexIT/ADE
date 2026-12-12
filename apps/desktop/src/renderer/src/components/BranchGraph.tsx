@@ -9,6 +9,7 @@ import { host } from '../lib/bridge.ts';
 import { layoutGraph, relativeTime, type GraphRow } from '../lib/git-graph.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Modal } from './Modal.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const ROW = 28;
 const LANE = 14;
@@ -162,13 +163,17 @@ export function BranchGraph({
           Remote branches
         </label>
         <div className="ml-auto flex gap-1">
-          <Button size="dense" variant="ghost" className="w-9 px-0" aria-label="Refresh branches" onClick={() => void load()}>
-            {loading ? <Spinner /> : <RefreshCw className="size-4" aria-hidden="true" />}
-          </Button>
-          {expandable ? (
-            <Button size="dense" variant="ghost" className="w-9 px-0" aria-label="Open the branch graph in a larger view" onClick={() => setExpanded(true)}>
-              <Maximize2 className="size-4" aria-hidden="true" />
+          <Tooltip label="Refresh branches">
+            <Button size="icon" variant="ghost" aria-label="Refresh branches" onClick={() => void load()}>
+              {loading ? <Spinner /> : <RefreshCw className="size-4" aria-hidden="true" />}
             </Button>
+          </Tooltip>
+          {expandable ? (
+            <Tooltip label="Open in a larger view">
+              <Button size="icon" variant="ghost" aria-label="Open the branch graph in a larger view" onClick={() => setExpanded(true)}>
+                <Maximize2 className="size-4" aria-hidden="true" />
+              </Button>
+            </Tooltip>
           ) : null}
         </div>
       </div>
@@ -181,7 +186,7 @@ export function BranchGraph({
               <button
                 type="button"
                 onClick={() => jump(b.head)}
-                className={cx('flex min-h-7 w-full items-center gap-2 rounded px-1.5 text-left text-[12px] hover:bg-surface-raised', highlight === b.name && 'bg-accent-tint')}
+                className={cx('flex min-h-7 w-full items-center gap-2 rounded-[var(--radius-small)] px-1.5 text-left text-[12px] hover:bg-surface-raised', highlight === b.name && 'bg-accent-tint')}
               >
                 <GitBranchIcon className={cx('size-3.5 shrink-0', b.current ? 'text-accent' : 'text-ink-muted')} aria-hidden="true" />
                 <span className={cx('min-w-0 truncate font-mono', b.current && 'font-semibold')}>{b.name}</span>
@@ -253,27 +258,28 @@ export function BranchGraph({
           </span>
           <span className="flex items-center gap-1 font-mono">
             {commit.hash}
-            <Button
-              size="dense"
-              variant="ghost"
-              className="w-8 px-0"
-              aria-label="Copy commit hash"
-              onClick={() =>
-                void copyText(commit.hash, 'Commit hash copied.').then((ok) => {
-                  if (!ok) return;
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1200);
-                })
-              }
-            >
-              {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
-            </Button>
+            <Tooltip label="Copy commit hash">
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Copy commit hash"
+                onClick={() =>
+                  void copyText(commit.hash, 'Commit hash copied.').then((ok) => {
+                    if (!ok) return;
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1200);
+                  })
+                }
+              >
+                {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+              </Button>
+            </Tooltip>
           </span>
           {commit.parents.length ? (
             <span className="flex flex-wrap items-center gap-1 text-ink-muted">
               {commit.parents.length > 1 ? 'Merge of' : 'Parent'}
               {commit.parents.map((p) => (
-                <button key={p} type="button" className="rounded px-1 font-mono text-ink hover:bg-surface-raised" onClick={() => jump(p)}>
+                <button key={p} type="button" className="rounded-[var(--radius-small)] px-1 font-mono text-ink hover:bg-surface-raised" onClick={() => jump(p)}>
                   {p.slice(0, 7)}
                 </button>
               ))}

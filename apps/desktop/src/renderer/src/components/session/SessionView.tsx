@@ -1,4 +1,4 @@
-import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Zap } from 'lucide-react';
+import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Shield, ShieldCheck, ShieldOff, Zap } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
 import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
@@ -82,7 +82,7 @@ export function SessionHeader({ session }: { session: Session }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
-        <h1 className="m-0 flex min-w-0 text-[14px] font-semibold" data-testid="session-header-name">
+        <h1 className="m-0 flex min-w-0 text-[13px] font-semibold" data-testid="session-header-name">
           <SessionLabel session={session} size="md" />
         </h1>
         <Badge tone={stateTone(session.state)} className="font-semibold">
@@ -107,7 +107,7 @@ export function SessionHeader({ session }: { session: Session }) {
         ) : null}
         {open ? (
           <>
-        <span className="ml-auto min-w-0 truncate text-[12px] text-ink-muted" data-testid="session-header-meta">
+        <span className="ml-auto min-w-0 truncate text-[12px] text-ink-muted tabular-nums" data-testid="session-header-meta">
           Turn {Math.max(1, view?.turnCount ?? 0)} · {elapsed(session.createdAt, session.endedAt)} · {usageText}
         </span>
         <div className="flex shrink-0 items-center gap-0.5" aria-label="Session actions" role="group">
@@ -138,12 +138,12 @@ export function SessionHeader({ session }: { session: Session }) {
         )}
       </div>
       {/* The facts: small chips that wrap. Chip buttons are brought down to the badges' height. */}
-      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-1 [&>*]:px-1.5 [&>*]:text-[11px] [&_button]:min-h-6 [&_button]:py-0">
+      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-1 [&_button]:min-h-6 [&_button]:py-0">
         <Badge>
           {agentLabel(session.agentId)}
           {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
         </Badge>
-        {session.branch ? <Badge className="font-mono text-[12px]">{session.branch}</Badge> : null}
+        {session.branch ? <Badge className="font-mono">{session.branch}</Badge> : null}
         <Badge
           tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'attention'}
           title={
@@ -152,6 +152,8 @@ export function SessionHeader({ session }: { session: Session }) {
               : `${session.containment === 'wsl' ? 'Inside WSL2 and bubblewrap' : 'Inside bubblewrap'}: writes are limited to the worktree, its Git data and the agent's own folders. Reads and the network are not limited.`
           }
         >
+          {/* Safety state: a shape and words as well as the tone (open shield when nothing is enforced). */}
+          {session.sandboxState === 'sandboxed' ? <ShieldCheck className="size-3.5" aria-hidden="true" /> : session.sandboxState === 'commands-sandboxed' ? <Shield className="size-3.5" aria-hidden="true" /> : <ShieldOff className="size-3.5" aria-hidden="true" />}
           {SANDBOX_LABELS[session.sandboxState]}
           {session.containment === 'wsl' ? ' in WSL' : ''}
         </Badge>

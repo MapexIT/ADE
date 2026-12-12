@@ -37,6 +37,7 @@ import { reasoningLine, useTick } from '../../lib/teams.ts';
 import { useStore } from '../../lib/store.ts';
 import { LABEL_WIDTH, LANE_HEIGHT, LaneButton, LaneRow, MARK_ICON, type LaneActions } from './Lane.tsx';
 import { PHASE_STYLE } from './visuals.tsx';
+import { PhaseGlyph } from './PhaseGlyph.tsx';
 
 /**
  * WA-15 Fleet board: Observe's default view. One lane per agent session on one shared time axis, the state of each
@@ -329,7 +330,7 @@ function Legend() {
         const style = PHASE_STYLE[p];
         return (
           <li key={p} className="flex items-center gap-1.5">
-            <span className={cx('inline-block size-2.5 rounded-[2px]', style.striped && 'ade-stripes')} style={{ backgroundColor: style.color }} aria-hidden="true" />
+            <PhaseGlyph phase={p} />
             {style.label}
           </li>
         );

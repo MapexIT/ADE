@@ -378,7 +378,7 @@ function ChipButton({ chip, on, onClick }: { chip: StreamChip; on: boolean; onCl
   );
 }
 
-const menuItem = 'flex min-h-8 cursor-pointer items-center gap-2 rounded px-2 text-[12px] outline-none data-[highlighted]:bg-accent-tint';
+const menuItem = 'flex min-h-8 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-2 text-[12px] outline-none data-[highlighted]:bg-accent-tint';
 
 function SessionMenu({ sessions, picked, onChange }: { sessions: { id: string; title: string; agentId: keyof typeof AGENT_LABELS }[]; picked: readonly string[]; onChange(ids: string[]): void }) {
   const known = picked.filter((id) => sessions.some((s) => s.id === id));
@@ -476,7 +476,7 @@ const StreamLine = memo(function StreamLine({
           aria-expanded={expanded}
           aria-label={expanded ? `Hide the ${row.entries.length} lines` : `Show the ${row.entries.length} lines`}
           onClick={() => onToggle(e.id)}
-          className="flex size-5 shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          className="flex size-5 shrink-0 items-center justify-center rounded-[var(--radius-small)] text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
         >
           {expanded ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}
         </button>
@@ -486,7 +486,7 @@ const StreamLine = memo(function StreamLine({
         onClick={() => void openAt(e)}
         title={full}
         className={cx(
-          'flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 text-left leading-6 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent',
+          'flex min-w-0 flex-1 items-center gap-1.5 rounded-[var(--radius-small)] px-1 text-left leading-6 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent',
           row.failed ? 'font-medium text-ink' : row.needsYou ? 'text-attention' : 'text-ink-muted',
         )}
       >
@@ -508,7 +508,7 @@ const ChildLine = memo(function ChildLine({ entry }: { entry: LiveEntry }) {
         type="button"
         onClick={() => void openAt(entry)}
         title={entry.path ?? entry.text}
-        className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1 text-left leading-6 text-ink-muted hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[var(--radius-small)] px-1 text-left leading-6 text-ink-muted hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="truncate">{entry.text}</span>

@@ -18,6 +18,7 @@ import { peekTarget } from '../lib/peek.ts';
 import { inputClass, Modal } from './Modal.tsx';
 // PL-12
 import { DriftSection } from './integrate/DriftSection.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const FIT_WORD: Record<IntegrateFit, string> = { fits: 'Fits', 'same-files': 'Same files', conflicts: 'Conflicts' };
 const FIT_CLASS: Record<IntegrateFit, string> = {
@@ -225,10 +226,6 @@ export function IntegrateScreen() {
     <main aria-label="Integrate" className="grid h-full min-h-0 grid-cols-1 gap-3 overflow-auto bg-surface p-3 lg:grid-cols-[minmax(240px,22%)_minmax(380px,1fr)_minmax(280px,28%)] lg:overflow-hidden">
       {/* Left: the order the sessions would land in. */}
       <section aria-label="Order" className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto">
-        <div className="flex items-center gap-2">
-          <GitMerge className="size-4 text-accent-soft" aria-hidden="true" />
-          <h1 className="m-0 truncate text-[16px] font-semibold">Integrate · {workspace.name}</h1>
-        </div>
         <p className="m-0 text-[12px] text-ink-muted">Order does not remove a conflict; it decides which session adapts to the ones before it.</p>
         <SectionLabel>Landing order</SectionLabel>
         <ol aria-label="Landing order" className="m-0 flex list-none flex-col gap-1.5 p-0">
@@ -265,12 +262,20 @@ export function IntegrateScreen() {
                     </span>
                   </span>
                 </label>
-                <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`Move ${c.title} up`} disabled={i === 0} onClick={() => move(id, -1)}>
-                  <ArrowUp className="size-4" aria-hidden="true" />
-                </Button>
-                <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`Move ${c.title} down`} disabled={i === order.length - 1} onClick={() => move(id, 1)}>
-                  <ArrowDown className="size-4" aria-hidden="true" />
-                </Button>
+                <Tooltip label="Move up">
+                  <span>
+                    <Button size="icon" variant="ghost" aria-label={`Move ${c.title} up`} disabled={i === 0} onClick={() => move(id, -1)}>
+                      <ArrowUp className="size-4" aria-hidden="true" />
+                    </Button>
+                  </span>
+                </Tooltip>
+                <Tooltip label="Move down">
+                  <span>
+                    <Button size="icon" variant="ghost" aria-label={`Move ${c.title} down`} disabled={i === order.length - 1} onClick={() => move(id, 1)}>
+                      <ArrowDown className="size-4" aria-hidden="true" />
+                    </Button>
+                  </span>
+                </Tooltip>
               </li>
             );
           })}
@@ -618,7 +623,7 @@ function Inspector({
     if (a && b && p) {
       return (
         <aside aria-label="Details" className={box}>
-          <h2 className="m-0 text-[14px] font-semibold break-words">
+          <h2 className="m-0 text-[13px] font-semibold break-words">
             {a.title} and {b.title}
           </h2>
           <span className={cx('self-start rounded-[var(--radius-small)] border px-2 py-0.5 text-[12px]', FIT_CLASS[p.fit])}>{FIT_WORD[p.fit]}</span>
@@ -639,7 +644,7 @@ function Inspector({
     if (c) {
       return (
         <aside aria-label="Details" className={box}>
-          <h2 className="m-0 text-[14px] font-semibold break-words">{c.title} and your checkout</h2>
+          <h2 className="m-0 text-[13px] font-semibold break-words">{c.title} and your checkout</h2>
           <span className={cx('self-start rounded-[var(--radius-small)] border px-2 py-0.5 text-[12px]', FIT_CLASS[c.checkout.fit])}>{FIT_WORD[c.checkout.fit]}</span>
           <p className="m-0 text-[12px] text-ink-muted">
             {c.checkout.behind ? `Your checkout is ${plural(c.checkout.behind, 'commit')} past this session's start.` : "The session started from your checkout's current commit."} Uncommitted changes in your checkout are not compared.
@@ -657,7 +662,7 @@ function Inspector({
       const canAdapt = !trial.outOfDate && (s.status === 'conflicts' || (trial.status === 'failed' && s.status === 'fits'));
       return (
         <aside aria-label="Details" className={box}>
-          <h2 className="m-0 text-[14px] font-semibold break-words">
+          <h2 className="m-0 text-[13px] font-semibold break-words">
             Step {selection.index + 1}: {s.title}
           </h2>
           <span className="text-[12px] text-ink-muted">{STEP_WORD[s.status]}</span>

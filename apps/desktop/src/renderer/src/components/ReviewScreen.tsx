@@ -2,7 +2,7 @@ import { SessionLabel } from './SessionMark.tsx';
 import { sessionNameNow } from '../lib/session-identity.ts';
 import { Archive, Check, Columns2, ListChecks, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
-import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, ToggleButton } from '@ade/ui';
 import { BENCH_NO_LAND, type DiffText, type PullRequestStatus, type ReviewAssessment, type TraceFile, type TraceLine } from '@ade/contracts';
 import { baselineLandWarning, driftInvolves, isLive } from '@ade/session-core';
 import { driftLandWarning, groupDrift, useDrift } from '../lib/drift.ts';
@@ -500,9 +500,9 @@ export function ReviewScreen() {
             {changes.length && turnIndex === null ? (
               <div role="group" aria-label="Group changes by" className="flex gap-1.5">
                 {(['files', 'prompts'] as const).map((m) => (
-                  <Button key={m} size="dense" className="flex-1" aria-pressed={listMode === m} variant={listMode === m ? 'primary' : 'secondary'} onClick={() => setListMode(m)}>
+                  <ToggleButton key={m} className="flex-1" pressed={listMode === m} onClick={() => setListMode(m)}>
                     {m === 'files' ? 'Files' : 'Prompts'}
-                  </Button>
+                  </ToggleButton>
                 ))}
               </div>
             ) : null}
@@ -600,22 +600,23 @@ export function ReviewScreen() {
                     >
                       {activeEntry?.state === 'reviewed' ? 'Mark as not reviewed' : 'Mark as reviewed'}
                     </Button>
-                    <Button icon={<Columns2 className="size-4" aria-hidden="true" />} size="dense" aria-pressed={!inline} variant={!inline ? 'primary' : 'secondary'} onClick={() => setInline(false)}>
-                      Side by side
-                    </Button>
-                    <Button icon={<Rows2 className="size-4" aria-hidden="true" />} size="dense" aria-pressed={inline} variant={inline ? 'primary' : 'secondary'} onClick={() => setInline(true)}>
-                      Inline
-                    </Button>
+                    <span role="group" aria-label="Diff layout" className="flex gap-1">
+                      <ToggleButton icon={<Columns2 className="size-4" aria-hidden="true" />} pressed={!inline} onClick={() => setInline(false)}>
+                        Side by side
+                      </ToggleButton>
+                      <ToggleButton icon={<Rows2 className="size-4" aria-hidden="true" />} pressed={inline} onClick={() => setInline(true)}>
+                        Inline
+                      </ToggleButton>
+                    </span>
                     {activeEntry?.state === 'changed' ? (
-                      <Button icon={<History className="size-4" aria-hidden="true" />}
-                        size="dense"
-                        aria-pressed={showingSince}
-                        variant={showingSince ? 'primary' : 'secondary'}
+                      <ToggleButton
+                        icon={<History className="size-4" aria-hidden="true" />}
+                        pressed={showingSince}
                         title="Shows only what changed since you marked this file as reviewed"
                         onClick={() => setSinceReview((v) => !v)}
                       >
                         Since my review
-                      </Button>
+                      </ToggleButton>
                     ) : null}
                     <Button icon={<Pencil className="size-4" aria-hidden="true" />} size="dense" onClick={() => session.worktreePath && openEditor(joinPath(session.worktreePath, active), session.id)} disabled={busy}>
                       Edit this file

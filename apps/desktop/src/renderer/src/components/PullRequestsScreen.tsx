@@ -132,7 +132,7 @@ export function PullRequestsScreen() {
           {guide ? (
             <section aria-label="Connect to GitHub" className="flex flex-col gap-2">
               <p className="m-0 mx-auto w-full max-w-2xl text-ink">{board.problemText}</p>
-              <ConnectionGuide source="github" onChecked={check} />
+              <ConnectionGuide source="github" purpose="pull-requests" onChecked={check} />
             </section>
           ) : null}
           {!board ? <Waiting>Reading your pull requests</Waiting> : null}

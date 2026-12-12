@@ -136,7 +136,7 @@ const StepRow = memo(function StepRow({
           <span
             className={cx(
               'ade-step-bar absolute inset-y-0 left-0 block rounded-full',
-              step.state === 'running' || step.state === 'waiting' ? 'bg-accent' : step.state === 'cut-off' ? 'bg-ink-muted/50' : 'bg-white/60',
+              step.state === 'running' || step.state === 'waiting' ? 'bg-accent' : step.state === 'cut-off' ? 'bg-ink-muted/50' : 'bg-ink/60',
             )}
             style={{ width: `${share * 100}%` }}
           >
@@ -286,7 +286,7 @@ function Pane({ session }: { session: Session }) {
       <div className="flex flex-col gap-2 border-b border-line px-3 py-2">
         <div className="flex items-center gap-2">
           <ListOrdered className="size-4 text-accent" aria-hidden="true" />
-          <h2 className="m-0 text-[14px] font-semibold">Steps</h2>
+          <h2 className="m-0 text-[13px] font-semibold">Steps</h2>
           <span className="text-[12px] text-ink-muted" data-testid="steps-count">
             {shownCount(shown.length, total)}
           </span>

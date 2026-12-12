@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 test('M7-T04: a personal MCP server reaches the agent; the board explains what it needs', async () => {
   const repo = makeRepo();
@@ -27,7 +27,7 @@ test('M7-T04: a personal MCP server reaches the agent; the board explains what i
   await page.getByRole('button', { name: 'Start session' }).click();
   await expect(page.getByText('MCP servers: notes.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Work items', exact: true }).click();
+  await openPage(page, 'Work items');
   // "Assigned to me" is the top level; the source is chosen inside it, and the board has its own.
   const source = page.getByRole('radiogroup', { name: 'Source' });
   await expect(source.getByRole('radio', { name: 'Shortcut' })).toHaveAttribute('aria-checked', 'true');

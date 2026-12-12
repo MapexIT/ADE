@@ -1,5 +1,5 @@
 import { CheckCheck, ExternalLink, GitPullRequestArrow, Link2, Play, RotateCcw, Trash2, Unlink } from 'lucide-react';
-import { AGENT_LABELS, AgentId, type PlanFile, type PlanTask, type PlanTaskView, type Session } from '@ade/contracts';
+import { AGENT_LABELS, AgentId, PRODUCT_AGENTS, type PlanFile, type PlanTask, type PlanTaskView, type Session } from '@ade/contracts';
 import { Button, cx, SectionLabel } from '@ade/ui';
 import { useState } from 'react';
 import { CHECK_WORD, linesOf, SESSION_WORD } from '../../lib/plan.ts';
@@ -88,15 +88,15 @@ export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable
               </span>
               {a.onTopOf ? <span className="text-[12px] text-ink-muted">Started on top of {a.onTopOf.taskId}</span> : null}
               <span className="flex flex-wrap gap-1">
-                <Button size="dense" variant="ghost" className="min-h-8 px-2 text-[12px]" onClick={() => open(a.sessionId)} icon={<ExternalLink className="size-3.5" aria-hidden="true" />}>
+                <Button size="dense" variant="ghost" className="px-2 text-[12px]" onClick={() => open(a.sessionId)} icon={<ExternalLink className="size-3.5" aria-hidden="true" />}>
                   Open
                 </Button>
                 {a.state !== 'discarded' ? (
-                  <Button size="dense" variant="ghost" className="min-h-8 px-2 text-[12px]" onClick={() => open(a.sessionId, true)} icon={<GitPullRequestArrow className="size-3.5" aria-hidden="true" />}>
+                  <Button size="dense" variant="ghost" className="px-2 text-[12px]" onClick={() => open(a.sessionId, true)} icon={<GitPullRequestArrow className="size-3.5" aria-hidden="true" />}>
                     Review
                   </Button>
                 ) : null}
-                <Button size="dense" variant="ghost" className="min-h-8 px-2 text-[12px]" onClick={() => onUnlink(a.sessionId)} icon={<Unlink className="size-3.5" aria-hidden="true" />}>
+                <Button size="dense" variant="ghost" className="px-2 text-[12px]" onClick={() => onUnlink(a.sessionId)} icon={<Unlink className="size-3.5" aria-hidden="true" />}>
                   Unlink
                 </Button>
               </span>
@@ -251,7 +251,7 @@ export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable
             className={cx(inputClass, 'min-h-9')}
           >
             <option value="">Any agent</option>
-            {(['claude-code', 'codex', 'opencode', 'gemini'] as const).map((a) => (
+            {PRODUCT_AGENTS.map((a) => (
               <option key={a} value={a}>
                 {AGENT_LABELS[a]}
               </option>

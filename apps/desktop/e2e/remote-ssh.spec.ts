@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch, makeRepo, userDataDir } from './helpers.ts';
+import { launch, makeRepo, openPage, userDataDir } from './helpers.ts';
 
 /**
  * HI-17 gate: add a remote workspace and run a session in it. ADE_REMOTE_TEST_HOME makes this machine stand in for the
@@ -54,7 +54,7 @@ test('HI-17: add a remote workspace, run a session there, land a file into the r
   expect(existsSync(join(remoteHome, '.ade-remote', 'worktrees'))).toBe(true);
 
   // A page that does not run on a remote workspace yet says so in words.
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Worktrees/ }).click();
+  await openPage(page, /^Worktrees/);
   await expect(page.getByText('The Worktrees page: not available for remote workspaces')).toBeVisible();
   await app.close();
 });

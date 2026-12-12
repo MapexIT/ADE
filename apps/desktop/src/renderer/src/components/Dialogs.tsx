@@ -4,7 +4,7 @@ import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
-import { Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, Download, ExternalLink, FolderGit2, FolderOpen, Gauge, GitMerge, GitPullRequest, Hand, Hourglass, Info, MessageSquareShare, MessagesSquare, Navigation, Repeat, RefreshCw, Save, ShieldQuestion, SquareTerminal, Trash2, Unplug, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -12,6 +12,7 @@ import { layoutTransition, listItem } from '../lib/motion.ts';
 import { ANSWER_KINDS, ContextSettings, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { useContextSettings } from '../lib/context.ts';
+import { inAgentOrder } from '../lib/format.ts';
 import { useQuota } from '../lib/quota.ts';
 import { Command } from 'cmdk';
 import { useEffect, useMemo, useState } from 'react';
@@ -22,6 +23,7 @@ import { attempt, useStore } from '../lib/store.ts';
 import { useTerminals } from '../lib/terminals.ts';
 import { AUTO_WATCH_SETTING, setAutoWatch } from '../lib/watch.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { SettingsLayout, SettingsPart, type SettingsSection } from './SettingsNav.tsx';
 import { TelegramSettings } from './TelegramSettings.tsx';
 import { SANDBOX_SCOPE } from './NewSessionDialog.tsx';
 import { WorkspaceRules } from './WorkspaceRules.tsx';
@@ -46,8 +48,58 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   App: Bot,
 };
 
-function PaletteIcon({ group }: { group: string }) {
-  const Icon = GROUP_ICONS[group] ?? Bot;
+/** Pages by their tab id, for the Go to commands (the same icons as the top bar). */
+const PAGE_ICONS: Record<string, LucideIcon> = {
+  sessions: MessagesSquare,
+  'work-items': ListTodo,
+  workflows: Workflow,
+  skills: Sparkles,
+  terminals: SquareTerminal,
+  run: Play,
+  review: GitPullRequestArrow,
+  observe: Activity,
+  git: GitFork,
+  integrate: GitMerge,
+  scorecard: Gauge,
+  plan: ListChecks,
+  'pull-requests': GitPullRequest,
+  worktrees: HardDrive,
+  landings: History,
+  bench: FlaskConical,
+  territory: LandPlot,
+};
+
+/** One icon per kind of command, by id or id prefix; anything else falls back to its group's icon. */
+const COMMAND_ICONS: [prefix: string, icon: LucideIcon][] = [
+  ['session.new', Plus],
+  ['session.cancel', CircleStop],
+  ['session.loop', Repeat],
+  ['session.freshStart', RotateCcw],
+  ['session.protocol', ScrollText],
+  ['session.receipt', ReceiptText],
+  ['session.review', GitPullRequestArrow],
+  ['session.editor', FileCode2],
+  ['sessions.search', Search],
+  ['review.', GitPullRequestArrow],
+  ['catch-up', History],
+  ['inbox.open', Bell],
+  ['peek.', Eye],
+  ['panel.', LayoutDashboard],
+  ['workspace.open', FolderOpen],
+  ['workspace.switch', FolderGit2],
+  ['workspace.rules', ShieldQuestion],
+  ['terminal.problems', CircleAlert],
+  ['app.help', CircleHelp],
+  ['app.settings', Settings],
+  ['app.mcp', Plug],
+  ['app.setup', Wand2],
+  ['app.agents', RefreshCw],
+  ['app.usage', Activity],
+  ['app.restart', RotateCcw],
+];
+
+function PaletteIcon({ id, group }: { id: string; group: string }) {
+  const Icon = (id.startsWith('nav.') ? PAGE_ICONS[id.slice(4)] : COMMAND_ICONS.find(([p]) => id.startsWith(p))?.[1]) ?? GROUP_ICONS[group] ?? Bot;
   return <Icon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />;
 }
 
@@ -76,7 +128,7 @@ export function CommandPalette() {
                     }}
                     className="flex min-h-9 cursor-pointer items-center gap-3 rounded-[var(--radius-small)] px-3 data-[selected=true]:bg-accent-tint"
                   >
-                    {c.sessionId ? <SessionMarkOf sessionId={c.sessionId} /> : <PaletteIcon group={c.group} />}
+                    {c.sessionId ? <SessionMarkOf sessionId={c.sessionId} /> : <PaletteIcon id={c.id} group={c.group} />}
                     <span className="flex-1">{c.title}</span>
                     {c.shortcut ? <Kbd>{c.shortcut}</Kbd> : null}
                   </Command.Item>
@@ -228,15 +280,15 @@ export function InboxDialog() {
           <Tooltip label={muted ? 'Unmute notifications' : 'Mute notifications'} description={muted ? 'Desktop notifications are muted. Needs you still lists everything.' : 'Desktop notifications are on. Select to mute them; Needs you still lists everything.'}>
             {/* Lit while desktop notifications are on; plain, with the bell crossed out, while they are muted. */}
             <Button
-              size="dense"
+              size="icon"
               variant="ghost"
-              className={cx('size-10 shrink-0 px-0', muted ? '!text-ink-muted' : '!border-accent !bg-accent-tint !text-accent-soft shadow-[0_0_14px_-4px_var(--accent-glow)]')}
+              className={cx(muted ? '!text-ink-muted' : '!border-accent !bg-accent-tint !text-accent-soft shadow-[0_0_14px_-4px_var(--accent-glow)]')}
               aria-label={muted ? 'Unmute notifications' : 'Mute notifications'}
               data-state={muted ? 'muted' : 'on'}
               data-testid="mute-notifications"
               onClick={() => void setNotificationsMuted(!muted)}
             >
-              {muted ? <BellOff className="size-5" aria-hidden="true" /> : <Bell className="size-5" aria-hidden="true" />}
+              {muted ? <BellOff className="size-4" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
             </Button>
           </Tooltip>
         </div>
@@ -247,7 +299,7 @@ export function InboxDialog() {
         aria-label="Needs you"
         tabIndex={0}
         autoFocus
-        className="m-0 flex list-none flex-col gap-2 p-0 outline-none"
+        className="m-0 flex list-none flex-col gap-2 rounded-[var(--radius)] p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
           const cur = items[index];
           if (e.key === 'ArrowDown') setIndex((i) => Math.min(items.length - 1, i + 1));
@@ -428,9 +480,29 @@ export function SettingsDialog() {
     set({ settingsOpen: false });
   };
 
+  const settingsSections: SettingsSection[] = [
+    { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
+    { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
+    { id: 'settings-telegram', label: 'Telegram', icon: Send },
+    { id: 'settings-workflows', label: 'Workflows', icon: Workflow },
+    { id: 'settings-containment', label: 'Containment', icon: Shield },
+    ...(workspaceId
+      ? [
+          { id: 'settings-rules', label: 'Workspace rules', icon: ScrollText },
+          { id: 'settings-lessons', label: 'Lessons', icon: GraduationCap },
+          { id: 'settings-sensitive', label: 'Sensitive changes', icon: ShieldAlert },
+          { id: 'settings-sync', label: 'Work item sync', icon: RefreshCw },
+          { id: 'settings-instructions', label: 'Instruction files', icon: FileText },
+          { id: 'settings-audit', label: 'Audit log', icon: FileClock },
+          { id: 'settings-sharing', label: 'Export and import', icon: ArrowLeftRight },
+        ]
+      : []),
+    { id: 'settings-mcp', label: 'MCP servers', icon: Server },
+  ];
   return (
     <Modal open={open} onOpenChange={(o) => set({ settingsOpen: o })} title="Settings" wide footer={<><Button onClick={() => set({ settingsOpen: false })}>Close</Button><Button icon={<Save className="size-4" aria-hidden="true" />} variant="primary" onClick={() => void save()}>Save</Button></>}>
-      <div className="grid gap-6 md:grid-cols-2">
+      <SettingsLayout sections={settingsSections}>
+        <SettingsPart id="settings-sessions">
         <section className="flex flex-col gap-3">
           <SectionLabel>Sessions</SectionLabel>
           <Field label="Sessions running at once" htmlFor="set-cap" hint="Extra sessions wait as Queued.">
@@ -565,6 +637,8 @@ export function SettingsDialog() {
           </label>
           <p className="m-0 text-ink-muted">Discarded sessions keep their final patch for 30 days. Notifications appear when a session needs you, finishes or fails, while ADE is in the background. The external editor comes from the ADE_EDITOR environment variable, or your system default.</p>
         </section>
+        </SettingsPart>
+        <SettingsPart id="settings-setup">
         <section className="flex flex-col gap-3">
           <SectionLabel>Workspace setup</SectionLabel>
           <p className="m-0 text-ink-muted">Setup commands, files to copy and MCP servers every session receives live in .ade/workspace.yaml, versioned with your code. Write secrets as $VARIABLE; ADE reads them from its environment.</p>
@@ -611,7 +685,11 @@ export function SettingsDialog() {
             </span>
           </label>
         </section>
+        </SettingsPart>
+        <SettingsPart id="settings-telegram">
         <TelegramSettings available={!!creds?.available} stored={creds?.stored ?? []} onStoredChange={async () => setCreds(await main('main.credentials.status', {}))} />
+        </SettingsPart>
+        <SettingsPart id="settings-workflows">
         <section className="flex flex-col gap-2" aria-label="Workflows">
           <SectionLabel>Workflows</SectionLabel>
           <label className="flex min-h-11 items-start gap-2">
@@ -624,6 +702,8 @@ export function SettingsDialog() {
             </span>
           </label>
         </section>
+        </SettingsPart>
+        <SettingsPart id="settings-containment">
         <section className="flex flex-col gap-2" aria-label="Containment">
           <SectionLabel>Containment</SectionLabel>
           <div className="flex items-center gap-2">
@@ -664,20 +744,49 @@ export function SettingsDialog() {
             </label>
           ) : null}
         </section>
-        {workspaceId ? <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} /> : null}
-        {workspaceId ? <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} /> : null}
-        {workspaceId ? <SensitiveSettingsSection workspaceId={workspaceId} /> : null}
-        {workspaceId ? <WorkItemSyncSettings workspaceId={workspaceId} /> : null}
-        {workspaceId ? <InstructionFiles workspaceId={workspaceId} /> : null}
+        </SettingsPart>
         {workspaceId ? (
-          <section aria-label="Audit log" className="flex flex-col gap-2">
-            <SectionLabel>Audit log</SectionLabel>
-            <ExportAuditButton workspaceId={workspaceId} />
-          </section>
+          <SettingsPart id="settings-rules">
+            <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} />
+          </SettingsPart>
         ) : null}
-        {workspaceId ? <SharingSettings workspaceId={workspaceId} onImported={() => setImported((n) => n + 1)} /> : null}
-        <PersonalMcpSettings />
-      </div>
+        {workspaceId ? (
+          <SettingsPart id="settings-lessons">
+            <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} />
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-sensitive">
+            <SensitiveSettingsSection workspaceId={workspaceId} />
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-sync">
+            <WorkItemSyncSettings workspaceId={workspaceId} />
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-instructions">
+            <InstructionFiles workspaceId={workspaceId} />
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-audit">
+            <section aria-label="Audit log" className="flex flex-col gap-2">
+              <SectionLabel>Audit log</SectionLabel>
+              <ExportAuditButton workspaceId={workspaceId} />
+            </section>
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-sharing">
+            <SharingSettings workspaceId={workspaceId} onImported={() => setImported((n) => n + 1)} />
+          </SettingsPart>
+        ) : null}
+        <SettingsPart id="settings-mcp">
+          <PersonalMcpSettings />
+        </SettingsPart>
+      </SettingsLayout>
     </Modal>
   );
 }
@@ -693,22 +802,38 @@ export function FirstRunDialog() {
   const [info, setInfo] = useState<{ platform: string } | null>(null);
   const [creds, setCreds] = useState<{ available: boolean; backend: string } | null>(null);
   const [containment, setContainment] = useState<ContainmentStatus | null>(null);
+  // Each check says "Checking" until its answer is in, never "Needs attention" before it knows.
+  const [checked, setChecked] = useState({ containment: false, shells: false });
   useEffect(() => {
     if (!open) return;
-    void attempt(() => host.call('containment.status', {})).then((s) => setContainment(s ?? null));
+    void attempt(() => host.call('containment.status', {})).then((s) => {
+      setContainment(s ?? null);
+      setChecked((c) => ({ ...c, containment: true }));
+    });
     void main('main.info', {}).then(setInfo);
     void main('main.credentials.status', {}).then(setCreds);
-    void pty.call('pty.shells', {}).then((s) => useTerminals.setState({ shells: s }));
+    void pty
+      .call('pty.shells', {})
+      .then((s) => useTerminals.setState({ shells: s }))
+      .finally(() => setChecked((c) => ({ ...c, shells: true })));
   }, [open]);
   const finish = () => {
     void host.call('settings.set', { key: 'firstRunDone', value: true });
     set({ firstRunOpen: false });
   };
-  const row = (label: string, ok: boolean, detail: string) => (
+  /** `ok` is null while the check runs: a neutral "Checking" with a spinner, not a warning. */
+  const row = (label: string, ok: boolean | null, detail: string) => (
     <div className="flex items-center gap-3 rounded-[var(--radius)] border border-line px-3 py-2">
       <span className="w-40 font-semibold">{label}</span>
       <span className="flex-1 text-ink-muted">{detail}</span>
-      <Badge tone={ok ? 'ok' : 'attention'}>{ok ? 'Ready' : 'Needs attention'}</Badge>
+      {ok === null ? (
+        <Badge>
+          <Spinner className="size-3.5" />
+          Checking
+        </Badge>
+      ) : (
+        <Badge tone={ok ? 'ok' : 'attention'}>{ok ? 'Ready' : 'Needs attention'}</Badge>
+      )}
     </div>
   );
   return (
@@ -735,11 +860,11 @@ export function FirstRunDialog() {
     >
       <div className="flex flex-col gap-2">
         <SectionLabel>This machine</SectionLabel>
-        {row('Shells', shells.length > 0, shells.map((s) => s.label).join(', ') || 'No supported shell found')}
-        {row('Host sandbox', !!containment?.available, sandboxSummary(containment))}
-        {row('Credential store', !!creds?.available, creds ? `${creds.backend}${creds.available ? '' : ' · install a keyring to connect Shortcut or GitHub'}` : 'Checking…')}
+        {row('Shells', shells.length > 0 ? true : checked.shells ? false : null, shells.map((s) => s.label).join(', ') || (checked.shells ? 'No supported shell found' : 'Checking…'))}
+        {row('Host sandbox', checked.containment ? !!containment?.available : null, sandboxSummary(containment))}
+        {row('Credential store', creds ? creds.available : null, creds ? `${creds.backend}${creds.available ? '' : ' · install a keyring to connect Shortcut or GitHub'}` : 'Checking…')}
         <SectionLabel className="mt-3">Agents</SectionLabel>
-        {agents
+        {inAgentOrder(agents)
           .filter((a) => a.id !== 'fake')
           .map((a) => (
             <div key={a.id} className="flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-line px-3 py-2">
@@ -787,9 +912,9 @@ export function ProtocolDialog() {
         </label>
         <input id="proto-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className={inputClass} />
         {shown.length === 0 ? <p className="m-0 text-ink-muted">No messages. The log covers the agent process started in this run of ADE.</p> : null}
-        <div className="flex max-h-[60vh] flex-col gap-1 overflow-auto font-mono text-[11.5px]">
+        <div className="flex max-h-[60vh] flex-col gap-1 overflow-auto font-mono text-[12px]">
           {shown.map((m, i) => (
-            <div key={i} className="rounded border border-line p-1.5">
+            <div key={i} className="rounded-[var(--radius-small)] border border-line p-1.5">
               <span className={m.direction === 'out' ? 'text-accent-soft' : 'text-attention'}>{m.direction === 'out' ? 'ADE → agent' : 'agent → ADE'}</span> <span className="text-ink-muted">{m.ts.slice(11, 23)}</span>
               <div className="break-all whitespace-pre-wrap">{m.body.length > 4000 ? `${m.body.slice(0, 4000)}…` : m.body}</div>
             </div>

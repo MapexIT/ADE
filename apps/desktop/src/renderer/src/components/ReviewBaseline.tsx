@@ -135,7 +135,7 @@ export function BaselineUnderCheck({ session, view, check }: { session: Session;
         ) : null}
       </div>
       {check.verdict === 'unknown' && check.base.detail ? (
-        <pre className="m-0 ml-6 max-h-40 overflow-auto rounded-[var(--radius)] bg-surface-sunken p-2 font-mono text-[11.5px] whitespace-pre-wrap">{check.base.detail}</pre>
+        <pre className="m-0 ml-6 max-h-40 overflow-auto rounded-[var(--radius)] bg-surface-sunken p-2 font-mono text-[12px] whitespace-pre-wrap">{check.base.detail}</pre>
       ) : null}
       {expanded ? <ProblemRows session={session} check={check} /> : null}
     </div>

@@ -1,4 +1,5 @@
 import type { Session } from '@ade/contracts';
+import type { DockviewPanelApi } from 'dockview-react';
 import { createContext, useContext, useEffect } from 'react';
 import { panelSession } from './layout.ts';
 import { useStore } from './store.ts';
@@ -10,6 +11,9 @@ export { panelSession };
  * selected in the Sessions list, as the first panel of each type always does.
  */
 export const PanelSessionContext = createContext<string | null | undefined>(undefined);
+
+/** The Dockview panel a body is drawn in, for bodies that size their own group (the terminal strip collapses). */
+export const PanelApiContext = createContext<DockviewPanelApi | null>(null);
 
 /** The session this panel shows. A pinned session's timeline is loaded if nothing has loaded it yet. */
 export function usePanelSession(): Session | null {

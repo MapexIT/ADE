@@ -6,6 +6,7 @@ import { host, main } from '../lib/bridge.ts';
 import { configFrom, draftFrom, SOURCE_LABELS, statusOf, type McpDraft } from '../lib/mcp.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 type Filter = 'all' | McpServerEntry['source'];
 type Listing = Awaited<ReturnType<typeof host.call<'mcp.list'>>>;
@@ -185,15 +186,17 @@ export function McpDialog() {
                 return (
                   <li key={k} aria-label={`${e.name}, ${SOURCE_LABELS[e.source]}`} className={cx('rounded-[var(--radius)] border bg-surface', e.enabled ? 'border-line' : 'border-line opacity-75')}>
                     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-                      <button
-                        type="button"
-                        aria-expanded={isOpen}
-                        aria-label={`${isOpen ? 'Hide' : 'Show'} details of ${e.name}`}
-                        onClick={() => setExpanded(isOpen ? null : k)}
-                        className="flex min-h-7 min-w-7 items-center justify-center rounded text-ink-muted hover:text-ink"
-                      >
-                        <ChevronRight className={cx('size-4 transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-90')} aria-hidden="true" />
-                      </button>
+                      <Tooltip label={isOpen ? 'Hide details' : 'Show details'}>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-label={`${isOpen ? 'Hide' : 'Show'} details of ${e.name}`}
+                          onClick={() => setExpanded(isOpen ? null : k)}
+                          className="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius)] text-ink-muted hover:bg-surface-raised hover:text-ink"
+                        >
+                          <ChevronRight className={cx('size-4 transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-90')} aria-hidden="true" />
+                        </button>
+                      </Tooltip>
                       <span className="font-semibold">{e.name}</span>
                       <Badge>{SOURCE_LABELS[e.source]}</Badge>
                       <Badge>{e.kind === 'http' ? 'HTTP' : 'Command'}</Badge>
@@ -209,12 +212,16 @@ export function McpDialog() {
                         ) : null}
                         {e.editable ? (
                           <>
-                            <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`Edit ${e.name}`} onClick={() => setEditing({ original: e.name, draft: draftFrom(e.config) })}>
-                              <Pencil className="size-4" aria-hidden="true" />
-                            </Button>
-                            <Button size="dense" variant="ghost" className="w-9 px-0" aria-label={`Remove ${e.name}`} onClick={() => remove(e)}>
-                              <Trash2 className="size-4" aria-hidden="true" />
-                            </Button>
+                            <Tooltip label="Edit">
+                              <Button size="icon" variant="ghost" aria-label={`Edit ${e.name}`} onClick={() => setEditing({ original: e.name, draft: draftFrom(e.config) })}>
+                                <Pencil className="size-4" aria-hidden="true" />
+                              </Button>
+                            </Tooltip>
+                            <Tooltip label="Remove">
+                              <Button size="icon" variant="ghost" aria-label={`Remove ${e.name}`} onClick={() => remove(e)}>
+                                <Trash2 className="size-4" aria-hidden="true" />
+                              </Button>
+                            </Tooltip>
                           </>
                         ) : null}
                         <Switch on={e.enabled} label={e.perWorkspace ? `Pass ${e.name} to new sessions in this workspace` : `Pass ${e.name} to new sessions`} onClick={() => void toggle(e)} />
@@ -334,9 +341,11 @@ function ServerForm({ initial, isNew, onCancel, onSave }: { initial: McpDraft; i
           <div key={i} className="flex gap-2">
             <input aria-label={`${label}: name ${i + 1}`} value={p.key} onChange={(e) => setD({ ...d, pairs: d.pairs.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })} placeholder={d.kind === 'http' ? 'Authorization' : 'API_KEY'} className={cx(inputClass, 'w-48 font-mono')} />
             <input aria-label={`${label}: value ${i + 1}`} value={p.value} onChange={(e) => setD({ ...d, pairs: d.pairs.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)) })} placeholder={d.kind === 'http' ? 'Bearer $DOCS_TOKEN' : '$MY_API_KEY'} className={cx(inputClass, 'flex-1 font-mono')} />
-            <Button variant="ghost" className="w-11 px-0" aria-label={`Remove row ${i + 1}`} onClick={() => setD({ ...d, pairs: d.pairs.filter((_, j) => j !== i) })}>
-              <X className="size-4" aria-hidden="true" />
-            </Button>
+            <Tooltip label="Remove this row">
+              <Button size="icon" variant="ghost" aria-label={`Remove row ${i + 1}`} onClick={() => setD({ ...d, pairs: d.pairs.filter((_, j) => j !== i) })}>
+                <X className="size-4" aria-hidden="true" />
+              </Button>
+            </Tooltip>
           </div>
         ))}
         <Button size="dense" variant="ghost" className="self-start" icon={<Plus className="size-4" aria-hidden="true" />} onClick={() => setD({ ...d, pairs: [...d.pairs, { key: '', value: '' }] })}>

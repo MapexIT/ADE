@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { removeTemp } from '../test/cleanup.ts';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 async function startSession(page: Page, title: string, prompt: string) {
   await page.keyboard.press('Control+n');
@@ -49,13 +49,14 @@ test('CN-11: measure, slim with setup before the next prompt, a port from anothe
     mkdirSync(join(fixLogin, 'node_modules', 'pkg'), { recursive: true });
     for (let i = 0; i < 3; i++) writeFileSync(join(fixLogin, 'node_modules', 'pkg', `f${i}.bin`), Buffer.alloc(600 * 1024, 1));
 
-    // The page opens with Ctrl Shift D and from its top bar button.
+    // The page opens with Ctrl Shift D and from the top bar's More menu; while it is open it is a tab too.
     const nav = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Worktrees/ });
-    await expect(nav).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+D');
     await page.keyboard.press('Control+Shift+D');
     await expect(nav).toHaveAttribute('aria-current', 'page');
+    await expect(nav).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+D');
     await page.keyboard.press('Control+1');
-    await nav.click();
+    await expect(nav).toHaveCount(0);
+    await openPage(page, /^Worktrees/);
     await expect(nav).toHaveAttribute('aria-current', 'page');
     const screen = page.getByRole('main', { name: 'Worktrees' });
     const table = screen.getByRole('table', { name: 'Worktrees of this workspace' });

@@ -2,7 +2,7 @@ import { Pencil, Play, Plus, RefreshCw, Save, Sparkles } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, Skeleton } from '@ade/ui';
 import { ownerLabel, type AgentId, type Skill } from '@ade/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { host } from '../lib/bridge.ts';
+import { host, platform } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { inputClass } from './Modal.tsx';
 import { ExportPickerButton, ImportButton } from './Sharing.tsx';
@@ -27,6 +27,21 @@ function bodyOf(content: string): string {
   return (m ? m[1]! : content).trim();
 }
 
+/**
+ * One entry per SKILL.md: a folder that two agents both read (or the repository and an agent folder pointing at the
+ * same place) is listed once, where it is found first. Paths compare case-blind on Windows.
+ */
+function uniqueByPath(list: Skill[]): Skill[] {
+  const seen = new Set<string>();
+  const key = (p: string) => (platform() === 'win32' ? p.replace(/\\/g, '/').toLowerCase() : p);
+  return list.filter((s) => {
+    const k = key(s.path);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 type Pane =
   | { kind: 'view'; id: string }
   | {
@@ -46,7 +61,7 @@ export function SkillsScreen() {
   const [pane, setPane] = useState<Pane>(null);
 
   const reload = useCallback(
-    async () => setSkills((await attempt(() => host.call('skills.list', { workspaceId }))) ?? []),
+    async () => setSkills(uniqueByPath((await attempt(() => host.call('skills.list', { workspaceId }))) ?? [])),
     [workspaceId],
   );
   useEffect(() => void reload(), [reload]);

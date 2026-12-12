@@ -10,8 +10,9 @@ import { attempt, useStore } from '../../lib/store.ts';
 import { DiffDialog } from './DiffDialog.tsx';
 import { TakeBackDialog } from './TakeBackDialog.tsx';
 import { TryWithoutDialog, TryWithoutPanel } from './TryWithoutPanel.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
-const menuItem = 'flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint';
+const menuItem = 'flex min-h-9 cursor-pointer items-center gap-2 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint';
 
 /** RV-22: one landing in full: what it carried, each file's state now, and what can be done with it. */
 export function LandingDetail({ workspaceId, view, landing, run, tickedIds }: { workspaceId: string; view: LandingsView; landing: Landing; run: TryRun | null; tickedIds: string[] }) {
@@ -42,7 +43,7 @@ export function LandingDetail({ workspaceId, view, landing, run, tickedIds }: { 
   return (
     <section aria-labelledby="landing-detail-title" className="ade-fade-in flex h-full min-h-0 flex-col overflow-auto" key={landing.id}>
       <div className="flex flex-col gap-1.5 border-b border-line p-4">
-        <h2 id="landing-detail-title" tabIndex={-1} className="m-0 text-[15px] font-semibold outline-none focus-visible:underline">
+        <h2 id="landing-detail-title" tabIndex={-1} className="m-0 text-[16px] font-semibold outline-none focus-visible:underline">
           {landing.title}
         </h2>
         <p className="m-0 text-ink-muted">{landedLine(landing, clockTime(landing.ts))}</p>
@@ -90,9 +91,11 @@ export function LandingDetail({ workspaceId, view, landing, run, tickedIds }: { 
           Open session
         </Button>
         <Menu.Root>
-          <Menu.Trigger asChild>
-            <Button size="dense" variant="ghost" aria-label={`More for ${name}'s landing`} icon={<MoreHorizontal className="size-4" aria-hidden="true" />} />
-          </Menu.Trigger>
+          <Tooltip label="More actions" description="Copy patch, copy summary">
+            <Menu.Trigger asChild>
+              <Button size="icon" variant="ghost" aria-label={`More for ${name}'s landing`} icon={<MoreHorizontal className="size-4" aria-hidden="true" />} />
+            </Menu.Trigger>
+          </Tooltip>
           <Menu.Portal>
             <Menu.Content align="end" sideOffset={4} className="ade-pop z-50 min-w-48 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
               <Menu.Item disabled={!landing.patchKept} onSelect={copyPatch} className={cx(menuItem, !landing.patchKept && 'opacity-45')}>

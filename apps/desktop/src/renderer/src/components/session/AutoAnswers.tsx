@@ -1,5 +1,5 @@
 import { CircleCheckBig, Circle } from 'lucide-react';
-import { cx } from '@ade/ui';
+import { Badge, cx } from '@ade/ui';
 import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 
@@ -12,9 +12,9 @@ export function AutoAnswersToggle({ sessionId, disabled }: { sessionId: string; 
   const Icon = on ? CircleCheckBig : Circle;
   return (
     <label
-      title={on ? 'Auto Answers is on: the agent’s questions are answered with the recommended option and it keeps working.' : 'Auto Answers is off: the agent’s questions wait for you.'}
+      title={on ? 'Auto answers is on: the agent’s questions are answered with the recommended option and it keeps working.' : 'Auto answers is off: the agent’s questions wait for you.'}
       className={cx(
-        'relative inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-[var(--radius-small)] border px-2 text-[12px] transition-[background-color,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none',
+        'relative inline-flex h-9 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-[var(--radius-small)] border px-2 text-[12px] transition-[background-color,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none',
         'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent',
         on
           ? 'border-accent bg-accent-strong font-semibold text-accent-ink shadow-[0_0_0_1px_var(--accent),0_6px_18px_-6px_var(--accent-glow)]'
@@ -32,8 +32,10 @@ export function AutoAnswersToggle({ sessionId, disabled }: { sessionId: string; 
         onChange={(e) => void attempt(() => host.call('sessions.setAutoAnswers', { sessionId, enabled: e.target.checked }))}
       />
       <Icon className="size-3.5" aria-hidden="true" />
-      Auto Answers
-      <span className={cx('rounded-[var(--radius-small)] px-1 text-[10px] leading-4 font-semibold uppercase tracking-wide', on ? 'bg-black/20' : 'border border-line')}>{on ? 'On' : 'Off'}</span>
+      Auto answers
+      <Badge tone={on ? 'accent' : 'neutral'} className="px-1.5 py-0 text-[11px] leading-4 font-semibold">
+        {on ? 'On' : 'Off'}
+      </Badge>
     </label>
   );
 }

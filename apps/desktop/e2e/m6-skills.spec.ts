@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 test('M6-T05: build a skill in a form, then try it in a session', async () => {
   const repo = makeRepo();
@@ -12,7 +12,7 @@ test('M6-T05: build a skill in a form, then try it in a session', async () => {
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
-  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  await openPage(page, 'Skills');
   await page.getByRole('button', { name: 'New skill' }).click();
   const form = page.getByRole('form', { name: 'Skill builder' });
   await form.getByLabel('Name').fill('Bad Name');

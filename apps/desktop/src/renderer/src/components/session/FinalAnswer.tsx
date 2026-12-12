@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { copyText } from '../../lib/clipboard.ts';
 import type { FinalAnswerMark } from '../../lib/final-answer.ts';
 import { ReplyText } from './ReplyText.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * WA-17: a turn's final answer, set apart from the agent's working messages: a violet edge, a labelled header and a
@@ -23,16 +24,16 @@ export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
         <span className="ml-auto text-[12px] text-ink-muted" aria-live="polite">
           {copied ? 'Copied' : ''}
         </span>
-        <Button
-          size="normal"
-          variant="ghost"
-          className="w-11 px-0"
-          aria-label={`Copy ${mark.label === 'Final answer' ? 'final answer' : 'last answer'}`}
-          title="Copy"
-          onClick={() => void copyText(mark.text, 'Answer copied.').then((ok) => ok && setCopied(true))}
-        >
-          {copied ? <Check className="size-5" aria-hidden="true" /> : <Copy className="size-5" aria-hidden="true" />}
-        </Button>
+        <Tooltip label="Copy">
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={`Copy ${mark.label === 'Final answer' ? 'final answer' : 'last answer'}`}
+            onClick={() => void copyText(mark.text, 'Answer copied.').then((ok) => ok && setCopied(true))}
+          >
+            {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+          </Button>
+        </Tooltip>
       </div>
       <ReplyText text={mark.text} />
     </section>

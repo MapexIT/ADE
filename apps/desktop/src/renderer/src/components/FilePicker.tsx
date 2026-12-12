@@ -19,7 +19,7 @@ export function FilePicker({ root, onPick, onClose, title = 'Choose a file' }: {
         <Command.List className="max-h-80 overflow-auto">
           <Command.Empty className="p-3 text-ink-muted">{files ? 'No matching files.' : <Waiting>Loading files…</Waiting>}</Command.Empty>
           {(files ?? []).slice(0, 5000).map((f) => (
-            <Command.Item key={f.path} value={f.path} onSelect={() => onPick(f.path)} className="cursor-pointer rounded px-2 py-1.5 font-mono text-[12px] data-[selected=true]:bg-accent-tint">
+            <Command.Item key={f.path} value={f.path} onSelect={() => onPick(f.path)} className="cursor-pointer rounded-[var(--radius-small)] px-2 py-1.5 font-mono text-[12px] data-[selected=true]:bg-accent-tint">
               {f.path}
             </Command.Item>
           ))}

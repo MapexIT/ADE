@@ -95,15 +95,15 @@ export function PlanTaskCard({ task, view, selected, tabbable, onSelect, onStart
             <span className="font-semibold">Forecast:</span> {overlapText(o.files, o.taskId)}
           </p>
           <div className="flex flex-wrap gap-1">
-            <Button size="dense" variant="secondary" className="min-h-8 px-2 text-[12px]" onClick={() => onRunFirst(o.taskId)}>
+            <Button size="dense" variant="secondary" className="px-2 text-[12px]" onClick={() => onRunFirst(o.taskId)}>
               Run {o.taskId} first
             </Button>
-            <Button size="dense" variant="ghost" className="min-h-8 px-2 text-[12px]" aria-expanded={shown === o.taskId} onClick={() => setShown((s) => (s === o.taskId ? null : o.taskId))}>
+            <Button size="dense" variant="ghost" className="px-2 text-[12px]" aria-expanded={shown === o.taskId} onClick={() => setShown((s) => (s === o.taskId ? null : o.taskId))}>
               {shown === o.taskId ? 'Hide files' : 'Show files'}
             </Button>
           </div>
           {shown === o.taskId ? (
-            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 font-mono text-[11.5px] text-ink-muted">
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 font-mono text-[12px] text-ink-muted">
               {o.examples.map((f) => (
                 <li key={f} className="truncate">
                   {f}

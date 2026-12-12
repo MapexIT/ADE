@@ -56,12 +56,12 @@ export function TerritoryTable({
                       {cell.name}
                     </button>
                   ) : (
-                    <button type="button" className={cx('rounded-[var(--radius-small)] text-left focus-visible:outline-2 focus-visible:outline-accent', cell.folder === null && 'italic text-ink-muted')} onClick={(e) => (e.stopPropagation(), onSelect(cell.key))}>
+                    <button type="button" className={cx('rounded-[var(--radius-small)] text-left focus-visible:outline-2 focus-visible:outline-accent', cell.folder === null && 'text-ink-muted')} onClick={(e) => (e.stopPropagation(), onSelect(cell.key))}>
                       {cell.name}
                     </button>
                   )}
                 </th>
-                <td className="px-3 py-2 whitespace-nowrap text-ink-muted">
+                <td className="px-3 py-2 whitespace-nowrap text-ink-muted tabular-nums">
                   {bytesText(cell.bytes)} · {cell.files === 1 ? '1 file' : `${cell.files} files`}
                 </td>
                 <td className="px-3 py-2">

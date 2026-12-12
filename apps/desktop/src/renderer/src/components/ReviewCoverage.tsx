@@ -70,7 +70,7 @@ export function ReviewCoverage({ session, view, onView, onOpen }: { session: Ses
             {headline}
           </p>
           {r && !busy ? (
-            <p className="m-0 text-[12px] text-ink-muted">
+            <p className="m-0 text-[12px] text-ink-muted tabular-nums">
               {[
                 r.outOfDate ? 'Out of date: a newer checkpoint exists' : null,
                 `${r.name}${r.format ? ` · ${COVERAGE_FORMAT_LABEL[r.format]}` : ''}${r.report && r.status === 'measured' ? ` · ${r.report}` : ''}`,

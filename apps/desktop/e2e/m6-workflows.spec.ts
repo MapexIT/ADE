@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 /**
  * The real agents must never run in tests, so every step uses the fake agent with a different model. Mixing
@@ -40,7 +40,7 @@ test('M6 gate: the story workflow runs end to end and stops at both gates', asyn
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
-  await page.getByRole('button', { name: 'Workflows', exact: true }).click();
+  await openPage(page, 'Workflows');
   const list = page.getByRole('complementary', { name: 'Workflows' });
   await list
     .getByRole('button', { name: /Story to pull request/ })
@@ -81,7 +81,7 @@ test('M6-T03: copy a template, add a step, save it to the repository', async () 
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
-  await page.getByRole('button', { name: 'Workflows', exact: true }).click();
+  await openPage(page, 'Workflows');
   await page
     .getByRole('complementary', { name: 'Workflows' })
     .getByRole('button', { name: /Cross-review/ })

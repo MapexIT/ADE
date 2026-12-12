@@ -93,7 +93,7 @@ export function TraceCard({
     >
       <div className="flex items-center gap-2">
         <ListTree className="size-4 text-accent-soft" aria-hidden="true" />
-        <h2 className="m-0 flex-1 text-[14px] font-semibold">Trace</h2>
+        <h2 className="m-0 flex-1 text-[13px] font-semibold">Trace</h2>
         <Button size="dense" variant="ghost" icon={<X className="size-4" aria-hidden="true" />} onClick={onClose} aria-label="Close trace">
           Close
         </Button>

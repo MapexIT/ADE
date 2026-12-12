@@ -1,7 +1,7 @@
 import type { LandingsSettings } from '@ade/contracts';
 import { summaryLine } from '@ade/session-core';
 import { Button, EmptyState, PageHeader, Skeleton } from '@ade/ui';
-import { FolderTree, History, RefreshCw, SearchCheck } from 'lucide-react';
+import { FolderTree, GitPullRequestArrow, History, RefreshCw, SearchCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { culpritBlocked, dueForRefresh, followLandings, isUncommitted, useLandings } from '../lib/landings.ts';
@@ -117,7 +117,16 @@ export function LandingsScreen() {
           </div>
           {!landings.length ? (
             <div className="p-6">
-              <EmptyState icon={<History className="size-5" aria-hidden="true" />} title="Nothing has landed yet" body="Nothing has landed yet. When you land a session, it is listed here with what became of it." />
+              <EmptyState
+                icon={<History className="size-5" aria-hidden="true" />}
+                title="Nothing has landed yet"
+                body="When you land a session from Review, it is listed here with what became of it, and you can take it back."
+                action={
+                  <Button icon={<GitPullRequestArrow className="size-4" aria-hidden="true" />} onClick={() => useStore.getState().setTab('review')}>
+                    Open Review
+                  </Button>
+                }
+              />
             </div>
           ) : (
             <SplitPane

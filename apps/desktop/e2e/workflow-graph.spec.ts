@@ -5,6 +5,10 @@ import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts
 
 /** Drags from one step's output handle to another step's input handle on the canvas. */
 async function connect(page: Page, from: string, to: string) {
+  // The automatic fit stops at a readable zoom, so in this narrow window a step can sit outside the canvas: the
+  // canvas's own Fit view shows them all, as a user would do before dragging.
+  await page.getByRole('button', { name: 'Fit View' }).click();
+  await page.waitForTimeout(300);
   const source = page.locator(`.react-flow__node[data-id="${from}"] .react-flow__handle-right`);
   const target = page.locator(`.react-flow__node[data-id="${to}"] .react-flow__handle-left`);
   const a = (await source.boundingBox())!;
@@ -60,6 +64,7 @@ test('WF-01/16/17: a workflow from scratch with parallel steps, a join and a cyc
 
   // The connection that closes the cycle is marked with its limit; its settings change it.
   // The cycle edge is animated, so its label never counts as "stable"; click it directly.
+  await page.getByRole('button', { name: 'Fit View' }).click();
   await page.getByText('max 1 round', { exact: true }).click({ force: true });
   const settings = page.getByRole('region', { name: 'Connection settings' });
   await expect(settings).toContainText('closes a cycle');
@@ -96,6 +101,9 @@ test('WF-01: each step type has its own shape, and dragging a step never hides t
   for (const type of types) await toolbar.getByRole('button', { name: type, exact: true }).click();
   for (const type of types) await expect(page.locator(`.ade-step-${type.toLowerCase()}`)).toHaveCount(1);
   await page.waitForTimeout(500);
+  // The automatic fit stops at a readable zoom; Fit view brings every step into this narrow window.
+  await page.getByRole('button', { name: 'Fit View' }).click();
+  await page.waitForTimeout(300);
   if (process.env.ADE_SHOTS) await page.screenshot({ path: `${process.env.ADE_SHOTS}/workflow-shapes.png` });
 
   // Connection points are a 14px dot with a 24px hit area, outside every clipped outline: the pointer just beside

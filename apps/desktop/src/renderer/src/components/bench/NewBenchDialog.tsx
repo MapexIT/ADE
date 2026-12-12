@@ -8,6 +8,7 @@ import { host } from '../../lib/bridge.ts';
 import { attempt } from '../../lib/store.ts';
 import { inputClass, Modal } from '../Modal.tsx';
 import { SessionMarkOf } from '../SessionMark.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const dateText = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const checkbox = 'size-4 accent-[var(--accent)]';
@@ -200,7 +201,9 @@ export function NewBenchDialog({ workspaceId, open, onOpenChange, onStarted }: {
                       ))}
                     </select>
                   </label>
-                  <Button size="dense" variant="ghost" aria-label={`Remove configuration ${i + 1}`} icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setConfigs((l) => l.filter((x) => x.key !== c.key))} />
+                  <Tooltip label="Remove this configuration">
+                    <Button size="icon" variant="ghost" aria-label={`Remove configuration ${i + 1}`} icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setConfigs((l) => l.filter((x) => x.key !== c.key))} />
+                  </Tooltip>
                   <span id={`${rowId}-model`} className="w-full text-[12px] text-ink-muted">
                     {[choiceWords(models, 'models'), choiceWords(modes, 'modes')].filter(Boolean).join(' ') || `${agentLabel(c.agentId)} advertised ${models.length} ${models.length === 1 ? 'model' : 'models'} and ${modes.length} ${modes.length === 1 ? 'mode' : 'modes'}.`}
                   </span>

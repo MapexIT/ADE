@@ -240,7 +240,7 @@ export function ChecksPanel({ session }: { session: Session }) {
             <span>{r.name}</span>
             <span className="font-mono text-[12px] text-ink-muted">{r.command.join(' ')}</span>
           </button>
-          {open === r.runId ? <pre className="m-0 max-h-48 overflow-auto rounded-[var(--radius)] bg-surface-sunken p-2 font-mono text-[11.5px] whitespace-pre-wrap">{r.output || 'No output.'}</pre> : null}
+          {open === r.runId ? <pre className="m-0 max-h-48 overflow-auto rounded-[var(--radius)] bg-surface-sunken p-2 font-mono text-[12px] whitespace-pre-wrap">{r.output || 'No output.'}</pre> : null}
           {r.exitCode !== 0 && baseline ? <BaselineFor session={session} view={baseline} configId={r.configId} /> : null}
           {r.exitCode !== 0 ? <FindTheTurn session={session} configId={r.configId} /> : null}
         </div>

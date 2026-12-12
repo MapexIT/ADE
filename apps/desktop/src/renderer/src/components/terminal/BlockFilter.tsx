@@ -168,7 +168,7 @@ export function BlockFilter({ terminalId, block, blocks, cwd, sessionId }: { ter
                 clear(key);
               }
             }}
-            className="min-h-8 w-48 min-w-0 flex-1 rounded border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
+            className="min-h-8 w-48 min-w-0 flex-1 rounded-[var(--radius-small)] border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
           />
           <button type="button" aria-pressed={f.matchCase} className={toggleClass(f.matchCase)} onClick={() => set({ matchCase: !f.matchCase })}>
             Match case
@@ -187,7 +187,7 @@ export function BlockFilter({ terminalId, block, blocks, cwd, sessionId }: { ter
               max={MAX_CONTEXT}
               value={f.context}
               onChange={(e) => set({ context: Math.max(0, Math.min(MAX_CONTEXT, Number(e.target.value) || 0)) })}
-              className="min-h-8 w-14 rounded border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
+              className="min-h-8 w-14 rounded-[var(--radius-small)] border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
             />
           </label>
         </div>

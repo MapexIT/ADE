@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { removeTemp } from '../test/cleanup.ts';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 /** The same helper both sessions add, on one line with `\n` between lines (the fake agent's `edit`). */
 const HELPER = [
@@ -42,7 +42,7 @@ test('PL-12: two sessions add the same block; Integrate lists it, Compare shows 
     // Different words in the second prompt, so the two are not also "Same request".
     await startSession(page, 'Heron', `say Working on the scheduler, adding retries, backoff, jitter, logging and metrics for every queue consumer today.\nedit src/util/duration.ts ${HELPER}`);
 
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Integrate' }).click();
+    await openPage(page, 'Integrate');
     const section = page.getByRole('region', { name: 'Drift' });
     const row = section.getByRole('listitem').filter({ hasText: 'Built twice' });
     // A pass runs 5 s after a turn ends and at most once in 30 s; window focus asks again.

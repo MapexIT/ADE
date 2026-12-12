@@ -46,7 +46,7 @@ export function Modal({
             {description ? <Dialog.Description className="m-0 text-ink-muted">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-auto p-5">{children}</div>
+          <div data-modal-body className="min-h-0 flex-1 overflow-auto p-5">{children}</div>
           {footer ? <div className="flex flex-wrap justify-end gap-2 border-t border-line p-5">{footer}</div> : null}
         </Dialog.Content>
       </Dialog.Portal>

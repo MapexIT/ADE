@@ -13,16 +13,21 @@ export function Tooltip({
   description,
   shortcut,
   side = 'bottom',
+  open,
+  onOpenChange,
   children,
 }: {
   label: string;
   description?: string;
   shortcut?: string;
   side?: 'top' | 'bottom' | 'left' | 'right';
+  /** Controlled open state, for a trigger that must keep its tooltip shut at times (a menu trigger after its menu). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }) {
   return (
-    <RadixTooltip.Root>
+    <RadixTooltip.Root open={open} onOpenChange={onOpenChange}>
       <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
       <RadixTooltip.Portal>
         <RadixTooltip.Content

@@ -47,13 +47,13 @@ export function SavedCommands({ terminalId, disabled }: { terminalId: string; di
           <Menu.Content sideOffset={6} className="z-50 min-w-64 rounded-[var(--radius)] ade-pop border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
             {commands.length === 0 ? <div className="px-3 py-2 text-ink-muted">No saved commands yet.</div> : null}
             {commands.map((c) => (
-              <Menu.Item key={c.id} onSelect={() => run(c)} className="flex min-h-9 cursor-pointer flex-col justify-center rounded px-3 py-1 outline-none data-[highlighted]:bg-accent-tint">
+              <Menu.Item key={c.id} onSelect={() => run(c)} className="flex min-h-9 cursor-pointer flex-col justify-center rounded-[var(--radius-small)] px-3 py-1 outline-none data-[highlighted]:bg-accent-tint">
                 <span>{c.name}</span>
-                <span className="font-mono text-[11.5px] text-ink-muted">{c.command}</span>
+                <span className="font-mono text-[12px] text-ink-muted">{c.command}</span>
               </Menu.Item>
             ))}
             <Menu.Separator className="my-1 h-px bg-line" />
-            <Menu.Item onSelect={() => setEditing(commands.length ? commands : [{ id: newId(), name: '', command: '' }])} className="flex min-h-9 cursor-pointer items-center rounded px-3 outline-none data-[highlighted]:bg-accent-tint">
+            <Menu.Item onSelect={() => setEditing(commands.length ? commands : [{ id: newId(), name: '', command: '' }])} className="flex min-h-9 cursor-pointer items-center rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint">
               Edit saved commands
             </Menu.Item>
           </Menu.Content>

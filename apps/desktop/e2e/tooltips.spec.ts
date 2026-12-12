@@ -12,15 +12,15 @@ test('page tabs show a tooltip with name, description and shortcut; Ctrl 1 to 7 
   const tip = page.locator('.ade-tip[data-state$="open"]');
   // Radix opens on pointer movement; a person's pointer sends many moves, Playwright's hover only one, which Radix
   // sometimes misses on a fresh window. Keep moving within the tab until the tooltip shows.
-  const workItems = nav.getByRole('button', { name: 'Work items' });
+  const run = nav.getByRole('button', { name: 'Run', exact: true });
   let step = 0;
   await expect(async () => {
     step++;
-    await workItems.hover({ position: { x: 6 + (step % 5) * 3, y: 10 + (step % 3) * 3 } });
-    await expect(tip).toContainText('Work items', { timeout: 1000 });
+    await run.hover({ position: { x: 6 + (step % 5) * 3, y: 10 + (step % 3) * 3 } });
+    await expect(tip).toContainText('Run', { timeout: 1000 });
   }).toPass({ timeout: 15_000 });
-  await expect(tip).toContainText('Ctrl 2');
-  await expect(tip).toContainText('assigned to you');
+  await expect(tip).toContainText('Ctrl 6');
+  await expect(tip).toContainText('build configurations');
 
   // Keyboard focus shows it too.
   await nav.getByRole('button', { name: 'Review' }).focus();

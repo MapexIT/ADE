@@ -31,7 +31,7 @@ export function CellPanel({ view, cell, contest, folder, layers }: { view: Terri
         <h2 className="m-0 truncate font-mono text-[13px] font-semibold" title={title}>
           {title}
         </h2>
-        <p className="m-0 text-[12px] text-ink-muted">
+        <p className="m-0 text-[12px] text-ink-muted tabular-nums">
           {bytesText(cell.bytes)} · {cell.files === 1 ? '1 tracked file' : `${cell.files} tracked files`}
         </p>
         {label ? <p className="m-0 w-fit rounded-[var(--radius-small)] border border-attention-line bg-attention-tint px-2 py-0.5 text-[12px] font-semibold text-attention">{label}</p> : null}
@@ -58,7 +58,7 @@ export function CellPanel({ view, cell, contest, folder, layers }: { view: Terri
               {paths.length ? (
                 <details className="text-[12px]">
                   <summary className="cursor-pointer text-ink-muted">{paths.length === 1 ? '1 path' : `${paths.length} paths`}</summary>
-                  <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 font-mono text-[11.5px]">
+                  <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 font-mono text-[12px]">
                     {paths.map((p) => (
                       <li key={p} className="truncate" title={p}>
                         {p}

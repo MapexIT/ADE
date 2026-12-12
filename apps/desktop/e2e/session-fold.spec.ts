@@ -31,7 +31,7 @@ test('WA-04: the session header and the message area fold to one row, and the ch
   await expect(header.getByTestId('session-header-meta')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Hand off' })).toHaveCount(0);
   await expect(header.getByRole('heading', { name: 'Fold task' })).toBeVisible();
-  await expect(header.getByRole('img', { name: 'Auto Answers: off' })).toBeVisible();
+  await expect(header.getByRole('img', { name: 'Auto answers: off' })).toBeVisible();
   await expect(header.getByRole('img', { name: 'Markdown replies: on' })).toBeVisible();
   await expect(header.getByRole('img', { name: /^Sandbox: / })).toBeVisible();
 

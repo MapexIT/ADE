@@ -13,7 +13,7 @@ const END_OPTIONS: { id: WatchRule['end']; label: string }[] = [
   { id: 'none', label: 'Do not tell me when it ends' },
 ];
 
-const inputClass = 'min-h-9 rounded border border-line bg-bg px-2 text-[13px] text-ink focus:border-accent focus:outline-none disabled:opacity-45';
+const inputClass = 'min-h-9 rounded-[var(--radius-small)] border border-line bg-bg px-2 text-[13px] text-ink focus:border-accent focus:outline-none disabled:opacity-45';
 
 /**
  * SM-19: the Watch button and its popover. On a running command it watches that command; with nothing running it

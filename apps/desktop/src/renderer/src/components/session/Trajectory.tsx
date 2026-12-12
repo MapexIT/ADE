@@ -106,7 +106,7 @@ function GraphNode({ node, now, after }: { node: TrajectoryNode; now: number; af
       style={{ left: node.column * (W + COL_GAP), top: node.row * (H + ROW_GAP), width: W, height: H }}
       data-state={node.state}
     >
-      <span className="flex items-center gap-1 text-[10px] leading-4 font-semibold tracking-[0.06em] text-ink-muted uppercase" aria-hidden="true">
+      <span className="flex items-center gap-1 text-[11px] leading-4 font-semibold tracking-[0.06em] text-ink-muted uppercase" aria-hidden="true">
         {PHASE_WORDS[node.phase] ?? node.phase}
       </span>
       <span className={cx('truncate text-[12px] leading-4 font-semibold', node.state === 'failed' ? 'text-danger' : node.state === 'pruned' ? 'text-ink-muted' : 'text-ink')} title={node.label} aria-hidden="true">

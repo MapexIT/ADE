@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 const shot = (name: string) => (process.env.ADE_SHOTS ? `${process.env.ADE_SHOTS}/${name}.png` : undefined);
 
@@ -102,7 +102,7 @@ test('WF-19: a workflow run shows the step it is at, live on the strip and the c
   await stubDirectoryPicker(app, repo);
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
-  await page.getByRole('button', { name: 'Workflows', exact: true }).click();
+  await openPage(page, 'Workflows');
   await page.getByRole('complementary', { name: 'Workflows' }).getByRole('button', { name: /Plan and build/ }).first().click();
   await page.getByRole('button', { name: 'Run workflow' }).click();
   await page.getByLabel('Work item title').fill('Dark mode');

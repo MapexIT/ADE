@@ -65,7 +65,7 @@ export function SessionMark({ shape, fill, monogram, size = 'sm', className }: {
       data-testid="session-mark"
       className={cx(
         'inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-small)] border border-accent/45 bg-surface-sunken font-mono font-semibold leading-none text-ink select-none',
-        size === 'md' ? 'h-6 px-1.5 text-[11px]' : 'h-5 px-1 text-[10px]',
+        size === 'md' ? 'h-6 px-1.5 text-[11px]' : 'h-5 px-1 text-[11px]',
         className,
       )}
     >

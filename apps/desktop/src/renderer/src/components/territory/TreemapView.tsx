@@ -152,21 +152,21 @@ export function TreemapView({
             style={{ left: r.x + 1, top: r.y + 1, width: Math.max(0, r.w - 2), height: Math.max(0, r.h - 2), background: SHADES[level] }}
           >
             {contested ? <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundImage: HATCH }} /> : null}
-            {fenced ? <span aria-hidden="true" data-testid="territory-fence" className="pointer-events-none absolute inset-[3px] rounded-[3px] border-2 border-dashed border-accent-soft" /> : null}
+            {fenced ? <span aria-hidden="true" data-testid="territory-fence" className="pointer-events-none absolute inset-[3px] rounded-[var(--radius-small)] border-2 border-dashed border-accent-soft" /> : null}
             <div role="gridcell" className={cx('relative flex h-full min-w-0 flex-col gap-1', tiny ? 'p-0' : 'p-2')}>
               {tiny ? null : (
                 <>
                   <div className="flex min-w-0 items-baseline gap-2">
-                    <span className={cx('min-w-0 truncate font-semibold', cell.folder === null && 'italic text-ink-muted')}>{cell.name}</span>
+                    <span className={cx('min-w-0 truncate', cell.folder === null ? 'text-[12px] text-ink-muted' : 'font-semibold')}>{cell.name}</span>
                     {roomy ? <span className="shrink-0 truncate text-[11px] text-ink-muted">{cell.files === 1 ? '1 file' : `${cell.files} files`}</span> : null}
                   </div>
                   {contested ? (
-                    <span className="w-fit max-w-full truncate rounded-[3px] bg-bg/85 px-1 text-[11px] font-semibold text-attention">{contestLabel(contest)}</span>
+                    <span className="w-fit max-w-full truncate rounded-[var(--radius-small)] bg-bg/85 px-1 text-[11px] font-semibold text-attention">{contestLabel(contest)}</span>
                   ) : null}
                   {roomy && changers.length ? (
                     <div className="flex min-w-0 flex-wrap items-center gap-1">
                       {changers.slice(0, 6).map((c) => (
-                        <span key={c.ownerId} className="inline-flex items-center gap-1 rounded-[3px] bg-bg/70 pr-1 text-[11px] text-ink">
+                        <span key={c.ownerId} className="inline-flex items-center gap-1 rounded-[var(--radius-small)] bg-bg/70 pr-1 text-[11px] text-ink">
                           <SessionMarkOf sessionId={view.owners.find((o) => o.id === c.ownerId)?.sessionId ?? c.ownerId} />
                           <span className="font-mono">{linesText(c)}</span>
                         </span>

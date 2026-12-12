@@ -1,6 +1,6 @@
 import { Eye, FileCode, FileSearch, Play, Save } from 'lucide-react';
 import Editor from '@monaco-editor/react';
-import { Badge, Button, EmptyState, Waiting } from '@ade/ui';
+import { Badge, Button, EmptyState, ToggleButton, Waiting } from '@ade/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as Monaco from 'monaco-editor';
 import { interpreterFor } from '../lib/runner.ts';
@@ -38,9 +38,9 @@ export function EditorPanel() {
   const follow = useStore((s) => s.follow);
   const set = useStore((s) => s.set);
   const followButton = (
-    <Button icon={<Eye className="size-4" aria-hidden="true" />} size="dense" variant={follow ? 'primary' : 'secondary'} aria-pressed={follow} onClick={() => set({ follow: !follow })} title="WA-06: open the file the agent is working on">
+    <ToggleButton icon={<Eye className="size-4" aria-hidden="true" />} pressed={follow} onClick={() => set({ follow: !follow })} title="Open the file the agent is working on">
       Follow agent
-    </Button>
+    </ToggleButton>
   );
 
   const load = useCallback(async () => {

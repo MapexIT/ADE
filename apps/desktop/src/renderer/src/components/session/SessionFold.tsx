@@ -98,7 +98,7 @@ export function HeaderIndicators({ session }: { session: Session }) {
     >
       <Indicator
         on={autoAnswers}
-        label={`Auto Answers: ${autoAnswers ? 'on' : 'off'}`}
+        label={`Auto answers: ${autoAnswers ? 'on' : 'off'}`}
         icon={
           autoAnswers ? (
             <Zap className={icon} aria-hidden="true" />

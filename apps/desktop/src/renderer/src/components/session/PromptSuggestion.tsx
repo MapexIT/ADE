@@ -18,7 +18,7 @@ export function PromptSuggestionHint({ id, suggestion, onUse }: { id: string; su
       >
         <CornerDownLeft className="size-3.5" aria-hidden="true" />
         Use suggestion
-        <kbd className="rounded border border-line px-1 font-mono text-[11px] text-ink-muted">Tab</kbd>
+        <kbd className="rounded-[var(--radius-small)] border border-line px-1 font-mono text-[11px] text-ink-muted">Tab</kbd>
       </button>
     </div>
   );

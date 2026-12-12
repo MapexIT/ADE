@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { removeTemp } from '../test/cleanup.ts';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir, openPage } from './helpers.ts';
 
 interface FakeState {
   prs: { statusCheckRollup: unknown[] }[];
@@ -57,11 +57,11 @@ test('RV-19: a pull request from a session, its checks and comments, and sending
       s.prs[0]!.statusCheckRollup = [check('IN_PROGRESS')];
     });
 
-    // Pull requests opens from the top bar; the row says its one next step.
+    // Pull requests opens from the top bar's More menu; while it is open it is a tab too. The row says its one next step.
+    await openPage(page, /^Pull requests/);
     const nav = page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Pull requests/ });
-    await expect(nav).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+G');
-    await nav.click();
     await expect(nav).toHaveAttribute('aria-current', 'page');
+    await expect(nav).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+G');
     const screen = page.getByRole('main', { name: 'Pull requests' });
     const row = screen.locator('[data-pr-row]').first();
     await expect(row).toContainText('#1');

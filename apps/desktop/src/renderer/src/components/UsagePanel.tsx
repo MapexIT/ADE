@@ -69,7 +69,7 @@ function UsageCard({ usage: u, now }: { usage: CliUsage; now: Date }) {
   return (
     <section className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface-raised/40 p-4" aria-label={`${label} usage`} data-testid={`usage-${u.agentId}`}>
       <header className="flex items-baseline gap-2">
-        <h3 className="m-0 text-[14px] font-semibold">{label}</h3>
+        <h3 className="m-0 text-[13px] font-semibold">{label}</h3>
         <span className="text-[12px] text-ink-muted" data-testid={`usage-live-count-${u.agentId}`}>
           {u.live.length ? `${u.live.length} live ${u.live.length === 1 ? 'session' : 'sessions'} now` : 'No live sessions'}
         </span>
@@ -160,6 +160,7 @@ function LiveSessions({ usage: u }: { usage: CliUsage }) {
               {here ? (
                 <button
                   type="button"
+                  aria-label={`Open ${s.title} in Sessions`}
                   className="min-w-0 flex-1 truncate rounded-[var(--radius-small)] text-left hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   onClick={() => {
                     setOpen(false);
@@ -237,7 +238,7 @@ function History({ usage: u }: { usage: CliUsage }) {
               const isToday = d.day === today;
               return (
                 <div key={d.day} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                  <span className="truncate text-[10px] tabular-nums text-ink-muted">{d.tokens === null ? '–' : d.tokens ? tokensShort(d.tokens) : ''}</span>
+                  <span className="truncate text-[11px] tabular-nums text-ink-muted">{d.tokens === null ? '–' : d.tokens ? tokensShort(d.tokens) : ''}</span>
                   <span
                     className={cx(
                       'w-full rounded-t-[3px] transition-[height] duration-[var(--motion)] ease-[var(--ease)] motion-reduce:transition-none',
@@ -245,7 +246,7 @@ function History({ usage: u }: { usage: CliUsage }) {
                     )}
                     style={d.tokens === null ? undefined : { height: `${h}px` }}
                   />
-                  <span className={cx('text-[10px]', isToday ? 'font-semibold text-ink' : 'text-ink-muted')}>{dayName(d.day, today)}</span>
+                  <span className={cx('text-[11px]', isToday ? 'font-semibold text-ink' : 'text-ink-muted')}>{dayName(d.day, today)}</span>
                 </div>
               );
             })}
@@ -276,7 +277,7 @@ export function UsageReadout({ agentId }: { agentId: CliUsage['agentId'] }) {
         onClick={openUsage}
         aria-label={`${text}. Show usage by CLI`}
         data-testid="usage-readout"
-        className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-line px-2.5 text-[12px] text-ink-muted transition-[border-color,color] duration-[var(--motion)] ease-[var(--ease)] hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="inline-flex min-h-7 items-center gap-1.5 rounded-[var(--radius-small)] border border-line bg-surface-raised/50 px-2 text-[12px] text-ink-muted transition-[border-color,color] duration-[var(--motion)] ease-[var(--ease)] hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <Activity className="size-3.5" aria-hidden="true" />
         <span>{text}</span>
