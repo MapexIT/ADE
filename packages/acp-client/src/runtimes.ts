@@ -146,8 +146,9 @@ export class AcpRuntime implements AgentRuntime {
   }
 
   async start(opts: StartOptions): Promise<AgentSession> {
-    // CN-04: the agent's own sandbox. Inside WSL the agent runs on Linux, whatever the host is.
-    const sandbox = this.d.agentSandbox?.(opts.permissionProfile, opts.wrapper?.kind === 'wsl' ? 'linux' : process.platform);
+    // CN-04: the agent's own sandbox. Inside WSL the agent runs on Linux, whatever the host is. HI-17: on a remote
+    // machine ADE cannot verify the agent's sandbox, so it switches nothing on and claims nothing (Not sandboxed).
+    const sandbox = opts.wrapper?.kind === 'ssh' ? undefined : this.d.agentSandbox?.(opts.permissionProfile, opts.wrapper?.kind === 'wsl' ? 'linux' : process.platform);
     const withMeta: StartOptions = sandbox?.sessionMeta ? { ...opts, sessionMeta: sandbox.sessionMeta } : opts;
     if (opts.wrapper?.foreign) {
       const cmd = this.foreignCommand(opts.wrapper);
