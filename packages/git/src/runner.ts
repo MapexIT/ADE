@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { remoteFor, type RemoteTarget } from '@ade/remote';
 
 export class GitError extends Error {
   readonly args: string[];
@@ -32,6 +33,9 @@ export interface RunOptions {
 export function git(args: string[], opts: RunOptions & { binary: true }): Promise<Buffer>;
 export function git(args: string[], opts: RunOptions): Promise<string>;
 export function git(args: string[], opts: RunOptions): Promise<string | Buffer> {
+  // HI-17: a folder on a remote machine runs Git there, over that machine's connection.
+  const remote = remoteFor(opts.cwd);
+  if (remote) return remoteGit(remote, args, opts);
   return new Promise((resolve, reject) => {
     const child = execFile(
       'git',
@@ -55,6 +59,20 @@ export function git(args: string[], opts: RunOptions): Promise<string | Buffer> 
     );
     if (opts.input !== undefined) child.stdin?.end(opts.input);
   });
+}
+
+/** Same contract as the local run: argument array, no prompts, the same errors. Host paths are mapped by the target. */
+async function remoteGit(remote: RemoteTarget, args: string[], opts: RunOptions): Promise<string | Buffer> {
+  const r = await remote.exec('git', ['-c', 'core.quotepath=false', ...args], {
+    cwd: opts.cwd,
+    env: { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', ...opts.env },
+    ...(opts.input !== undefined ? { input: opts.input } : {}),
+    ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+  });
+  if (r.error?.code === 'ENOENT') throw new GitError(args, `Git is not installed on ${remote.destination}, or the folder is gone.`, null);
+  const code = r.error ? null : r.code;
+  if (code !== 0 && !(code !== null && opts.okCodes?.includes(code))) throw new GitError(args, r.stderr.toString('utf8') || r.error?.message || '', code);
+  return opts.binary ? r.stdout : r.stdout.toString('utf8');
 }
 
 /** Identity for ADE's own snapshot commits so checkpoints never depend on the user's Git config. */

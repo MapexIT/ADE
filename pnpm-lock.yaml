@@ -216,6 +216,9 @@ importers:
       '@ade/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@ade/remote':
+        specifier: workspace:*
+        version: link:../remote
 
   packages/reasoning:
     dependencies:
