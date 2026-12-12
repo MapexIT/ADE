@@ -46,7 +46,7 @@ import { PeekRoot } from './components/peek/PeekRoot.tsx';
 import { WorkflowsScreen } from './components/workflows/WorkflowsScreen.tsx';
 import { SkillsScreen } from './components/SkillsScreen.tsx';
 import { WorkItemsScreen } from './components/WorkItemsScreen.tsx';
-import { host, onMain, pty } from './lib/bridge.ts';
+import { host, isReplacedConnection, onMain, pty } from './lib/bridge.ts';
 import { buildCommands } from './lib/commands.ts';
 import { runTerminalShortcut, terminalShortcut } from './lib/terminal-shortcuts.ts';
 import { pageForKey, pageForShiftKey } from './lib/pages.ts';
@@ -89,7 +89,11 @@ function useWiring() {
           void useStore
             .getState()
             .init()
-            .catch((err: Error) => s.toast(err.message, 'danger'));
+            // A reconnect cancels the calls of the connection it replaces; the new connection runs init again, so
+            // that cancellation is not news for the user (it showed as a bare "reconnected" toast at launch).
+            .catch((err: Error) => {
+              if (!isReplacedConnection(err)) s.toast(err.message, 'danger');
+            });
       }),
       pty.onConnection((up) => {
         useStore.setState((st) => ({ connection: { ...st.connection, pty: up } }));

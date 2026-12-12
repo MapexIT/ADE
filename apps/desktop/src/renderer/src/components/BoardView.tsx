@@ -1,5 +1,5 @@
 import { CircleAlert, ExternalLink, FolderGit2, Play, RefreshCw, Settings } from 'lucide-react';
-import { Badge, Button, cx, EmptyState, Waiting } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, Skeleton } from '@ade/ui';
 import type { Board, BoardSettings, SessionState, WorkItem } from '@ade/contracts';
 import { isTerminal, STATE_LABELS } from '@ade/session-core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -159,7 +159,7 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
             </>
           ) : null}
           <Button busy={loading} icon={<RefreshCw className="size-4" aria-hidden="true" />} disabled={loading || needsRepo} onClick={() => void load()}>
-            {loading ? 'Loading…' : 'Refresh'}
+            Refresh
           </Button>
         </div>
       ) : null}
@@ -233,7 +233,7 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
           <SelectionBar count={selected.length} onClear={() => setSel(emptySelection)} onStart={() => set({ bulkStart: { workItems: selected } })} />
         </>
       ) : (
-        <Waiting>Loading…</Waiting>
+        <Skeleton label="Loading the board" lines={4} />
       )}
     </div>
   );

@@ -1,5 +1,5 @@
 import { CheckCheck, ExternalLink, GitPullRequestArrow, Link2, Play, RotateCcw, Trash2, Unlink } from 'lucide-react';
-import { AGENT_LABELS, AgentId, type PlanFile, type PlanTask, type PlanTaskView, type Session } from '@ade/contracts';
+import { AGENT_LABELS, AgentId, PRODUCT_AGENTS, type PlanFile, type PlanTask, type PlanTaskView, type Session } from '@ade/contracts';
 import { Button, cx, SectionLabel } from '@ade/ui';
 import { useState } from 'react';
 import { CHECK_WORD, linesOf, SESSION_WORD } from '../../lib/plan.ts';
@@ -251,7 +251,7 @@ export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable
             className={cx(inputClass, 'min-h-9')}
           >
             <option value="">Any agent</option>
-            {(['claude-code', 'codex', 'opencode', 'gemini'] as const).map((a) => (
+            {PRODUCT_AGENTS.map((a) => (
               <option key={a} value={a}>
                 {AGENT_LABELS[a]}
               </option>

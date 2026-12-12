@@ -12,6 +12,7 @@ import { layoutTransition, listItem } from '../lib/motion.ts';
 import { ANSWER_KINDS, ContextSettings, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { useContextSettings } from '../lib/context.ts';
+import { inAgentOrder } from '../lib/format.ts';
 import { useQuota } from '../lib/quota.ts';
 import { Command } from 'cmdk';
 import { useEffect, useMemo, useState } from 'react';
@@ -743,22 +744,38 @@ export function FirstRunDialog() {
   const [info, setInfo] = useState<{ platform: string } | null>(null);
   const [creds, setCreds] = useState<{ available: boolean; backend: string } | null>(null);
   const [containment, setContainment] = useState<ContainmentStatus | null>(null);
+  // Each check says "Checking" until its answer is in, never "Needs attention" before it knows.
+  const [checked, setChecked] = useState({ containment: false, shells: false });
   useEffect(() => {
     if (!open) return;
-    void attempt(() => host.call('containment.status', {})).then((s) => setContainment(s ?? null));
+    void attempt(() => host.call('containment.status', {})).then((s) => {
+      setContainment(s ?? null);
+      setChecked((c) => ({ ...c, containment: true }));
+    });
     void main('main.info', {}).then(setInfo);
     void main('main.credentials.status', {}).then(setCreds);
-    void pty.call('pty.shells', {}).then((s) => useTerminals.setState({ shells: s }));
+    void pty
+      .call('pty.shells', {})
+      .then((s) => useTerminals.setState({ shells: s }))
+      .finally(() => setChecked((c) => ({ ...c, shells: true })));
   }, [open]);
   const finish = () => {
     void host.call('settings.set', { key: 'firstRunDone', value: true });
     set({ firstRunOpen: false });
   };
-  const row = (label: string, ok: boolean, detail: string) => (
+  /** `ok` is null while the check runs: a neutral "Checking" with a spinner, not a warning. */
+  const row = (label: string, ok: boolean | null, detail: string) => (
     <div className="flex items-center gap-3 rounded-[var(--radius)] border border-line px-3 py-2">
       <span className="w-40 font-semibold">{label}</span>
       <span className="flex-1 text-ink-muted">{detail}</span>
-      <Badge tone={ok ? 'ok' : 'attention'}>{ok ? 'Ready' : 'Needs attention'}</Badge>
+      {ok === null ? (
+        <Badge>
+          <Spinner className="size-3.5" />
+          Checking
+        </Badge>
+      ) : (
+        <Badge tone={ok ? 'ok' : 'attention'}>{ok ? 'Ready' : 'Needs attention'}</Badge>
+      )}
     </div>
   );
   return (
@@ -785,11 +802,11 @@ export function FirstRunDialog() {
     >
       <div className="flex flex-col gap-2">
         <SectionLabel>This machine</SectionLabel>
-        {row('Shells', shells.length > 0, shells.map((s) => s.label).join(', ') || 'No supported shell found')}
-        {row('Host sandbox', !!containment?.available, sandboxSummary(containment))}
-        {row('Credential store', !!creds?.available, creds ? `${creds.backend}${creds.available ? '' : ' · install a keyring to connect Shortcut or GitHub'}` : 'Checking…')}
+        {row('Shells', shells.length > 0 ? true : checked.shells ? false : null, shells.map((s) => s.label).join(', ') || (checked.shells ? 'No supported shell found' : 'Checking…'))}
+        {row('Host sandbox', checked.containment ? !!containment?.available : null, sandboxSummary(containment))}
+        {row('Credential store', creds ? creds.available : null, creds ? `${creds.backend}${creds.available ? '' : ' · install a keyring to connect Shortcut or GitHub'}` : 'Checking…')}
         <SectionLabel className="mt-3">Agents</SectionLabel>
-        {agents
+        {inAgentOrder(agents)
           .filter((a) => a.id !== 'fake')
           .map((a) => (
             <div key={a.id} className="flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-line px-3 py-2">

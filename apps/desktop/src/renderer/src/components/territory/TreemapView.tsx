@@ -157,7 +157,7 @@ export function TreemapView({
               {tiny ? null : (
                 <>
                   <div className="flex min-w-0 items-baseline gap-2">
-                    <span className={cx('min-w-0 truncate font-semibold', cell.folder === null && 'italic text-ink-muted')}>{cell.name}</span>
+                    <span className={cx('min-w-0 truncate', cell.folder === null ? 'text-[12px] text-ink-muted' : 'font-semibold')}>{cell.name}</span>
                     {roomy ? <span className="shrink-0 truncate text-[11px] text-ink-muted">{cell.files === 1 ? '1 file' : `${cell.files} files`}</span> : null}
                   </div>
                   {contested ? (

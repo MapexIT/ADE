@@ -1,6 +1,11 @@
-import { AGENT_LABELS, type AgentId, type PromptBlock, type SandboxState, type ToolStatus } from '@ade/contracts';
+import { AGENT_LABELS, PRODUCT_AGENTS, type AgentId, type PromptBlock, type SandboxState, type ToolStatus } from '@ade/contracts';
 
 export const agentLabel = (id: AgentId) => AGENT_LABELS[id];
+
+/** The one order agents are listed in everywhere (docs/UI.md): Codex, Claude Code, OpenCode, Gemini CLI; the test agent last. */
+export const AGENT_ORDER: readonly AgentId[] = [...PRODUCT_AGENTS, 'fake'];
+/** A copy of `list` in AGENT_ORDER. */
+export const inAgentOrder = <T extends { id: AgentId }>(list: readonly T[]): T[] => [...list].sort((a, b) => AGENT_ORDER.indexOf(a.id) - AGENT_ORDER.indexOf(b.id));
 
 /** Removes terminal colour and cursor sequences so output reads as plain text (TM-04 cards, WA-14's tail). */
 // eslint-disable-next-line no-control-regex

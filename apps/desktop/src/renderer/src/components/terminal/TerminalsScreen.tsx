@@ -159,62 +159,65 @@ export function TerminalsScreen() {
   const current = active ? terminals[active] : undefined;
   return (
     <div className="flex h-full min-h-0">
-      <aside aria-label="Terminals" className="flex w-72 shrink-0 flex-col gap-2 overflow-auto border-r border-line bg-surface p-3">
-        {groups.map(([label, list]) => (
-          <section key={label} className="flex flex-col gap-2">
-            <SectionLabel>{label}</SectionLabel>
-            {list.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActive(t.id)}
-                data-attention={attention[t.id] ? attention[t.id]!.reason : undefined}
-                className={cx(
-                  'flex min-h-11 flex-col gap-0.5 rounded-[var(--radius)] border px-3 py-2 text-left',
-                  attention[t.id]
-                    ? 'attention-ring border-2 border-attention-line bg-attention-tint'
-                    : t.agentState === 'waiting'
-                      ? 'border-2 border-attention-line bg-attention-tint'
-                      : t.id === active
-                        ? 'border-2 border-accent bg-accent-tint'
-                        : 'border-line',
-                )}
-              >
-                <span className="font-semibold">{t.title}</span>
-                {t.sessionId ? <SessionLabel sessionId={t.sessionId} className="text-[12px]" /> : null}
-                {attention[t.id] ? (
-                  <span className={cx('text-ink', attention[t.id]!.reason === 'failed' && 'font-semibold')}>{attention[t.id]!.text}</span>
-                ) : (
-                  <span className="text-ink-muted">
-                    {t.exited ? 'Exited' : t.agentState === 'waiting' ? 'Waiting for you' : t.agentState === 'working' ? 'Working' : t.watch ? 'Watching' : t.smart ? 'Smart' : 'Plain'}
-                  </span>
-                )}
-              </button>
-            ))}
-          </section>
-        ))}
-        <div className="mt-auto flex flex-col gap-2">
-          {layout.offer ? (
-            <div className="flex flex-col gap-1.5 rounded-[var(--radius)] border border-dashed border-accent p-2" role="status">
-              <span className="text-[12px]">
-                {layout.offer.terminals.length} terminal(s) from your last session, with their scrollback.
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <Button icon={<RotateCcw className="size-4" aria-hidden="true" />} size="dense" variant="primary" onClick={() => void layout.restore()}>
-                  Restore terminals
-                </Button>
-                <Button size="dense" variant="ghost" onClick={layout.dismiss}>
-                  Not now
-                </Button>
+      {/* With no terminal the list would be an empty column beside the empty state: the empty state alone offers New terminal. */}
+      {groups.length || layout.offer ? (
+        <aside aria-label="Terminals" className="flex w-72 shrink-0 flex-col gap-2 overflow-auto border-r border-line bg-surface p-3">
+          {groups.map(([label, list]) => (
+            <section key={label} className="flex flex-col gap-2">
+              <SectionLabel>{label}</SectionLabel>
+              {list.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActive(t.id)}
+                  data-attention={attention[t.id] ? attention[t.id]!.reason : undefined}
+                  className={cx(
+                    'flex min-h-11 flex-col gap-0.5 rounded-[var(--radius)] border px-3 py-2 text-left',
+                    attention[t.id]
+                      ? 'attention-ring border-2 border-attention-line bg-attention-tint'
+                      : t.agentState === 'waiting'
+                        ? 'border-2 border-attention-line bg-attention-tint'
+                        : t.id === active
+                          ? 'border-2 border-accent bg-accent-tint'
+                          : 'border-line',
+                  )}
+                >
+                  <span className="font-semibold">{t.title}</span>
+                  {t.sessionId ? <SessionLabel sessionId={t.sessionId} className="text-[12px]" /> : null}
+                  {attention[t.id] ? (
+                    <span className={cx('text-ink', attention[t.id]!.reason === 'failed' && 'font-semibold')}>{attention[t.id]!.text}</span>
+                  ) : (
+                    <span className="text-ink-muted">
+                      {t.exited ? 'Exited' : t.agentState === 'waiting' ? 'Waiting for you' : t.agentState === 'working' ? 'Working' : t.watch ? 'Watching' : t.smart ? 'Smart' : 'Plain'}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </section>
+          ))}
+          <div className="mt-auto flex flex-col gap-2">
+            {layout.offer ? (
+              <div className="flex flex-col gap-1.5 rounded-[var(--radius)] border border-dashed border-accent p-2" role="status">
+                <span className="text-[12px]">
+                  {layout.offer.terminals.length} terminal(s) from your last session, with their scrollback.
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <Button icon={<RotateCcw className="size-4" aria-hidden="true" />} size="dense" variant="primary" onClick={() => void layout.restore()}>
+                    Restore terminals
+                  </Button>
+                  <Button size="dense" variant="ghost" onClick={layout.dismiss}>
+                    Not now
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : null}
-          <Button icon={<History className="size-4" aria-hidden="true" />} size="dense" variant="ghost" onClick={() => setHistory(true)}>
-            Command history
-          </Button>
-          <NewTerminalMenu cwd={cwd} sessionId={liveWorktree(session) ? session!.id : null} />
-        </div>
-      </aside>
+            ) : null}
+            <Button icon={<History className="size-4" aria-hidden="true" />} size="dense" variant="ghost" onClick={() => setHistory(true)}>
+              Command history
+            </Button>
+            <NewTerminalMenu cwd={cwd} sessionId={liveWorktree(session) ? session!.id : null} />
+          </div>
+        </aside>
+      ) : null}
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         {current ? (
           <>

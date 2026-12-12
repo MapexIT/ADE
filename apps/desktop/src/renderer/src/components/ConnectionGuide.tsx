@@ -99,7 +99,7 @@ function Shell({ icon, title, body, checking, onCheck, children }: { icon: React
 
 const openUrl = (url: string) => void attempt(() => main('main.openExternal', { url }));
 
-function GitHubGuide({ status, checking, check }: { status: ConnectionStatus | null; checking: boolean; check: () => void }) {
+function GitHubGuide({ status, checking, check, purpose }: { status: ConnectionStatus | null; checking: boolean; check: () => void; purpose: GitHubPurpose }) {
   const set = useStore((s) => s.set);
   const gh = status?.github;
   const git = status?.git;
@@ -112,7 +112,7 @@ function GitHubGuide({ status, checking, check }: { status: ConnectionStatus | n
     <Shell
       icon={<GitBranch className="size-5" />}
       title="Connect GitHub"
-      body="ADE lists the issues assigned to you through the GitHub CLI and your own sign-in. It never sees your password, and reads only."
+      body={GITHUB_PURPOSE[purpose]}
       checking={checking}
       onCheck={check}
     >
@@ -234,10 +234,18 @@ function ShortcutGuide({ status, creds, checking, check }: { status: ConnectionS
 }
 
 /** CO-14: step by step, what is missing to connect a work item source, read from this machine. */
-export function ConnectionGuide({ source, onChecked }: { source: Source; onChecked?: () => void }) {
+/** What the GitHub connection is for on the page that shows the guide: its first sentence says so. */
+type GitHubPurpose = 'issues' | 'pull-requests';
+const GITHUB_PURPOSE: Record<GitHubPurpose, string> = {
+  issues: 'ADE lists the issues assigned to you through the GitHub CLI and your own sign-in. It never sees your password, and reads only.',
+  'pull-requests':
+    'ADE follows the pull requests from your sessions, their checks and reviews, through the GitHub CLI and your own sign-in. It never sees your password.',
+};
+
+export function ConnectionGuide({ source, onChecked, purpose = 'issues' }: { source: Source; onChecked?: () => void; purpose?: GitHubPurpose }) {
   const { status, creds, checking, check } = useConnection(onChecked);
   return source === 'github' ? (
-    <GitHubGuide status={status} checking={checking} check={() => void check(true)} />
+    <GitHubGuide status={status} checking={checking} check={() => void check(true)} purpose={purpose} />
   ) : (
     <ShortcutGuide status={status} creds={creds} checking={checking} check={() => void check(true)} />
   );

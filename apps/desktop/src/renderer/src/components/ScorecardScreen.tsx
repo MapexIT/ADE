@@ -1,4 +1,4 @@
-import { ArrowUpRight, ClipboardCopy, Gauge, MessagesSquare, X } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, ClipboardCopy, Gauge, MessagesSquare, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, Waiting } from '@ade/ui';
 import { SCORE_FEW, type Scorecard, type ScorePeriod, type ScoreRow } from '@ade/contracts';
@@ -491,7 +491,10 @@ function Steering({ card, onOpenSession }: { card: Scorecard; onOpenSession: (id
 function Definitions() {
   return (
     <details className="group rounded-[var(--radius-card)] border border-line bg-surface-sunken/40">
-      <summary className="flex min-h-10 cursor-pointer items-center px-3 font-semibold marker:text-ink-muted focus-visible:outline-2 focus-visible:outline-accent">How this is counted</summary>
+      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 font-semibold focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-4 text-ink-muted transition-transform duration-[var(--motion)] ease-[var(--ease)] group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
+        How this is counted
+      </summary>
       <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-2 border-t border-line px-3 py-3 text-[13px] md:grid-cols-[max-content_1fr]">
         {COLUMNS.map((c) => (
           <div key={c.id} className="contents">

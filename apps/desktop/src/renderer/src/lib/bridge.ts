@@ -29,6 +29,11 @@ declare global {
 
 type ConnectionListener = (connected: boolean) => void;
 
+/** The reason calls fail with when a new port replaces the connection they were sent on. */
+const REPLACED = 'reconnected';
+/** True for a call cancelled because its connection was replaced (the new connection carries on). */
+export const isReplacedConnection = (err: unknown) => err instanceof Error && err.message === REPLACED;
+
 /**
  * A reconnecting connection to one utility process (host or pty). Each restart delivers a new MessagePort;
  * calls wait for a port, and topic listeners survive reconnects (Proxy + Observer).
@@ -49,7 +54,7 @@ class ProcessConnection<A extends ApiDef, T extends TopicDef> {
   ) {}
 
   attach(port: MessagePort) {
-    this.client?.dispose('reconnected');
+    this.client?.dispose(REPLACED);
     this.subscriber?.dispose();
     for (const off of this.offs.splice(0)) off();
     const p = domPort(port);

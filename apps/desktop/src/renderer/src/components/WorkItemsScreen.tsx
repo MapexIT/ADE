@@ -1,5 +1,5 @@
 import { ExternalLink, FolderGit2, Play } from 'lucide-react';
-import { Badge, Button, cx, EmptyState, Tabs, Waiting } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, Skeleton, Tabs } from '@ade/ui';
 import type { WorkItem, WorkItemRole } from '@ade/contracts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { host, main } from '../lib/bridge.ts';
@@ -243,7 +243,7 @@ function RoleColumn({
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 lg:overflow-y-auto">
         {items === null ? (
-          <Waiting>Loading…</Waiting>
+          <Skeleton label={`Loading ${title}`} lines={3} />
         ) : column.error ? (
           <p role="alert" className="m-0 text-ink-muted">
             {column.error}
