@@ -116,6 +116,8 @@ function useWiring() {
       host.on('session.event', streamIntake),
       // SR-12: asides and their streamed answers go to the Aside pane's store.
       ...wireAsides(),
+      // HI-17: remote hosts' connections, for the top bar marker and the banner.
+      followRemote(),
     ];
     if (host.connected) void s.init();
     return () => offs.forEach((off) => off());
@@ -162,6 +164,10 @@ function useShortcuts() {
   }, []);
 }
 
+import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
+import { RemoteBanner } from './components/remote/RemoteMarker.tsx';
+import { followRemote } from './lib/remote.ts';
+
 export function App() {
   useWiring();
   useShortcuts();
@@ -172,6 +178,7 @@ export function App() {
     <div className="flex h-full flex-col">
       <TopBar />
       <ReconnectBanner />
+      <RemoteBanner />
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}
         <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions'}>
@@ -211,6 +218,7 @@ export function App() {
       <NewSessionDialog />
       <BulkStartDialog />
       <ContinueCliDialog />
+      <AddRemoteWorkspaceDialog />
       <CompareDialog />
       <SessionSearchDialog />
       <HandOffDialog />

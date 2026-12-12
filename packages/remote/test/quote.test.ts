@@ -64,7 +64,7 @@ describe('shQuote (HI-17)', () => {
 
   it.skipIf(!sh)('round-trips every nasty argument through a real sh', () => {
     const script = `printf '%s\\0' ${shJoin(NASTY)}`;
-    const out = execFileSync(sh!, ['-c', script], { encoding: 'utf8' });
+    const out = execFileSync(sh!, ['-c', script], { encoding: 'utf8', windowsHide: true });
     expect(out.split('\0').slice(0, -1)).toEqual(NASTY);
   });
 
@@ -73,7 +73,7 @@ describe('shQuote (HI-17)', () => {
     const cmd = terminalCommand(folder, ['printf', '%s|', '-n', '$HOME', 'a b']);
     // Replace `cd` with printing, so nothing has to exist: the outer string is what the remote login shell runs.
     const probe = cmd.replace('cd "$1" && shift && exec "$@"', 'printf "%s|" "$1"; shift; exec "$@"');
-    const out = execFileSync(sh!, ['-c', probe], { encoding: 'utf8' });
+    const out = execFileSync(sh!, ['-c', probe], { encoding: 'utf8', windowsHide: true });
     expect(out).toBe(`${folder}|-n|$HOME|a b|`);
   });
 });

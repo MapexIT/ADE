@@ -73,8 +73,8 @@ export const remoteRequests = {
   open: z.object({ host: RemoteHost, path: RemotePath }),
   status: z.object({}),
   retry: z.object({ host: RemoteHost }),
-  /** The argument array of a terminal that runs `ssh` interactively, to trust a host key or sign in. */
-  loginCommand: z.object({ host: RemoteHost }),
+  /** A folder whose terminal runs `ssh` interactively (no BatchMode), to trust a host key or sign in there. */
+  terminalFolder: z.object({ host: RemoteHost }),
 };
 
 /** Shown wherever a feature cannot work on a remote workspace yet (UK English, one sentence). */

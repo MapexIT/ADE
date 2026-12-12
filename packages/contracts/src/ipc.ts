@@ -1303,7 +1303,7 @@ export const hostApi = defineApi({
   'remote.open': method(remoteRequests.open, Workspace),
   'remote.status': method(remoteRequests.status, z.array(RemoteStatus)),
   'remote.retry': method(remoteRequests.retry, RemoteStatus),
-  'remote.loginCommand': method(remoteRequests.loginCommand, z.object({ command: z.array(z.string()) })),
+  'remote.terminalFolder': method(remoteRequests.terminalFolder, z.object({ cwd: z.string() })),
   // RV-23
   /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */
   'repeats.get': method(RepeatsInputs.get, RepeatsView),

@@ -14,7 +14,6 @@ import {
   registerRemote,
   remoteFor,
   RemoteTarget,
-  sshArgs,
   sshTransport,
   unregisterRemote,
   type RemoteProcess,
@@ -117,11 +116,12 @@ export class RemoteService {
     return { hosts: parseSshConfigHosts(text), sshFound: !!this.deps.transport || this.sshPath() !== null };
   }
 
-  /** An interactive `ssh` for a terminal: the host key prompt and any password are answered in ssh itself. */
-  loginCommand(host: string): { command: string[] } {
-    const ssh = this.sshPath();
-    if (!ssh) throw new RpcError('no_ssh', 'The OpenSSH client (ssh) was not found on this computer.');
-    return { command: [ssh, ...sshArgs({ destination: parseDestination(this.canonical(host))!, batch: false, tty: true })] };
+  /**
+   * The stand-in of the remote machine's `/`: a terminal there runs `ssh` interactively (the pty process does it), so
+   * the host key prompt and any password are answered in ssh's own flow, never in ADE.
+   */
+  terminalFolder(host: string): { cwd: string } {
+    return { cwd: this.target(host).root };
   }
 
   /** `~`, `~/x` and relative paths start at the remote home folder. */

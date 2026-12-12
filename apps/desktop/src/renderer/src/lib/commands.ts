@@ -1,3 +1,4 @@
+import { useRemote } from './remote.ts';
 import { identitiesOf } from './session-identity.ts';
 import { isLive, isTerminal, openItems } from '@ade/session-core';
 import { redirectLoop } from './loops.ts';
@@ -40,6 +41,8 @@ export function buildCommands(): Command[] {
   const peekState = usePeek.getState();
   const cmds: Command[] = [
     { id: 'workspace.open', title: 'Open repository', group: 'Workspace', shortcut: keysOf('workspace.open').label, run: pickAndOpenWorkspace },
+    // HI-17: the same as the workspace menu's "Add remote workspace".
+    { id: 'workspace.remote', title: 'Add remote workspace (SSH)', group: 'Workspace', run: () => useRemote.getState().setDialogOpen(true) },
     ...s.workspaces.filter((w) => w.id !== s.workspaceId).map((w) => ({
       id: `workspace.switch.${w.id}`,
       title: `Switch to ${w.name}`,

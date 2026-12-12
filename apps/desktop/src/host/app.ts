@@ -811,7 +811,7 @@ export function createHost(config: HostConfig) {
     'remote.open': ({ host, path }) => remote.open(host, path),
     'remote.status': () => remote.status(),
     'remote.retry': ({ host }) => remote.retry(host),
-    'remote.loginCommand': ({ host }) => remote.loginCommand(host),
+    'remote.terminalFolder': ({ host }) => remote.terminalFolder(host),
     'workspace.list': () => workspaces.list(),
     'workspace.open': ({ path }) => workspaces.open(path),
     'workspace.setupFile': async ({ workspaceId }) => {
