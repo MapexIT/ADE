@@ -4,7 +4,7 @@ import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
-import { Activity, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Download, ExternalLink, Eye, FileCode2, FlaskConical, FolderGit2, FolderOpen, Gauge, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Settings, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -23,6 +23,7 @@ import { attempt, useStore } from '../lib/store.ts';
 import { useTerminals } from '../lib/terminals.ts';
 import { AUTO_WATCH_SETTING, setAutoWatch } from '../lib/watch.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { SettingsLayout, SettingsPart, type SettingsSection } from './SettingsNav.tsx';
 import { TelegramSettings } from './TelegramSettings.tsx';
 import { SANDBOX_SCOPE } from './NewSessionDialog.tsx';
 import { WorkspaceRules } from './WorkspaceRules.tsx';
@@ -479,9 +480,29 @@ export function SettingsDialog() {
     set({ settingsOpen: false });
   };
 
+  const settingsSections: SettingsSection[] = [
+    { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
+    { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
+    { id: 'settings-telegram', label: 'Telegram', icon: Send },
+    { id: 'settings-workflows', label: 'Workflows', icon: Workflow },
+    { id: 'settings-containment', label: 'Containment', icon: Shield },
+    ...(workspaceId
+      ? [
+          { id: 'settings-rules', label: 'Workspace rules', icon: ScrollText },
+          { id: 'settings-lessons', label: 'Lessons', icon: GraduationCap },
+          { id: 'settings-sensitive', label: 'Sensitive changes', icon: ShieldAlert },
+          { id: 'settings-sync', label: 'Work item sync', icon: RefreshCw },
+          { id: 'settings-instructions', label: 'Instruction files', icon: FileText },
+          { id: 'settings-audit', label: 'Audit log', icon: FileClock },
+          { id: 'settings-sharing', label: 'Export and import', icon: ArrowLeftRight },
+        ]
+      : []),
+    { id: 'settings-mcp', label: 'MCP servers', icon: Server },
+  ];
   return (
     <Modal open={open} onOpenChange={(o) => set({ settingsOpen: o })} title="Settings" wide footer={<><Button onClick={() => set({ settingsOpen: false })}>Close</Button><Button icon={<Save className="size-4" aria-hidden="true" />} variant="primary" onClick={() => void save()}>Save</Button></>}>
-      <div className="grid gap-6 md:grid-cols-2">
+      <SettingsLayout sections={settingsSections}>
+        <SettingsPart id="settings-sessions">
         <section className="flex flex-col gap-3">
           <SectionLabel>Sessions</SectionLabel>
           <Field label="Sessions running at once" htmlFor="set-cap" hint="Extra sessions wait as Queued.">
@@ -616,6 +637,8 @@ export function SettingsDialog() {
           </label>
           <p className="m-0 text-ink-muted">Discarded sessions keep their final patch for 30 days. Notifications appear when a session needs you, finishes or fails, while ADE is in the background. The external editor comes from the ADE_EDITOR environment variable, or your system default.</p>
         </section>
+        </SettingsPart>
+        <SettingsPart id="settings-setup">
         <section className="flex flex-col gap-3">
           <SectionLabel>Workspace setup</SectionLabel>
           <p className="m-0 text-ink-muted">Setup commands, files to copy and MCP servers every session receives live in .ade/workspace.yaml, versioned with your code. Write secrets as $VARIABLE; ADE reads them from its environment.</p>
@@ -662,7 +685,11 @@ export function SettingsDialog() {
             </span>
           </label>
         </section>
+        </SettingsPart>
+        <SettingsPart id="settings-telegram">
         <TelegramSettings available={!!creds?.available} stored={creds?.stored ?? []} onStoredChange={async () => setCreds(await main('main.credentials.status', {}))} />
+        </SettingsPart>
+        <SettingsPart id="settings-workflows">
         <section className="flex flex-col gap-2" aria-label="Workflows">
           <SectionLabel>Workflows</SectionLabel>
           <label className="flex min-h-11 items-start gap-2">
@@ -675,6 +702,8 @@ export function SettingsDialog() {
             </span>
           </label>
         </section>
+        </SettingsPart>
+        <SettingsPart id="settings-containment">
         <section className="flex flex-col gap-2" aria-label="Containment">
           <SectionLabel>Containment</SectionLabel>
           <div className="flex items-center gap-2">
@@ -715,20 +744,49 @@ export function SettingsDialog() {
             </label>
           ) : null}
         </section>
-        {workspaceId ? <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} /> : null}
-        {workspaceId ? <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} /> : null}
-        {workspaceId ? <SensitiveSettingsSection workspaceId={workspaceId} /> : null}
-        {workspaceId ? <WorkItemSyncSettings workspaceId={workspaceId} /> : null}
-        {workspaceId ? <InstructionFiles workspaceId={workspaceId} /> : null}
+        </SettingsPart>
         {workspaceId ? (
-          <section aria-label="Audit log" className="flex flex-col gap-2">
-            <SectionLabel>Audit log</SectionLabel>
-            <ExportAuditButton workspaceId={workspaceId} />
-          </section>
+          <SettingsPart id="settings-rules">
+            <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} />
+          </SettingsPart>
         ) : null}
-        {workspaceId ? <SharingSettings workspaceId={workspaceId} onImported={() => setImported((n) => n + 1)} /> : null}
-        <PersonalMcpSettings />
-      </div>
+        {workspaceId ? (
+          <SettingsPart id="settings-lessons">
+            <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} />
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-sensitive">
+            <SensitiveSettingsSection workspaceId={workspaceId} />
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-sync">
+            <WorkItemSyncSettings workspaceId={workspaceId} />
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-instructions">
+            <InstructionFiles workspaceId={workspaceId} />
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-audit">
+            <section aria-label="Audit log" className="flex flex-col gap-2">
+              <SectionLabel>Audit log</SectionLabel>
+              <ExportAuditButton workspaceId={workspaceId} />
+            </section>
+          </SettingsPart>
+        ) : null}
+        {workspaceId ? (
+          <SettingsPart id="settings-sharing">
+            <SharingSettings workspaceId={workspaceId} onImported={() => setImported((n) => n + 1)} />
+          </SettingsPart>
+        ) : null}
+        <SettingsPart id="settings-mcp">
+          <PersonalMcpSettings />
+        </SettingsPart>
+      </SettingsLayout>
     </Modal>
   );
 }
