@@ -700,3 +700,24 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   5,000 file repository) and `shortcuts.test.ts` pass.
 - [x] **PL15-T05** `e2e/territory.spec.ts` against the production build.
 
+## Remote workspaces (HI-17)
+
+- [x] **HI-17-T01** Feature row HI-17 (count 217), this plan, ARCHITECTURE section 30 and the DECISIONS entries.
+  Done when `apps/desktop/test/help.test.ts` passes.
+- [x] **HI-17-T02** `packages/remote` pure modules: POSIX quoting, ssh arguments and destinations, SSH config hosts,
+  NDJSON framing, the reconnect state machine and stand-in paths. Done when their unit tests pass (quoting round-trips
+  nasty arguments through a real `sh`; the state machine table covers every state and event).
+- [x] **HI-17-T03** The helper and `RemoteTarget` over one connection, with `localNodeTransport` for tests. Done when
+  `packages/remote/test/remote-target.test.ts` passes (upload once, exec, files, streaming and kill, connection loss and
+  reconnect, missing and old Node.js, host key failure).
+- [x] **HI-17-T04** Git on the remote computer for remote paths (runner, temporary index, file operations). Done when
+  `packages/git/test/remote.test.ts` passes.
+- [x] **HI-17-T05** Agent layer: a launch wrapper may start and end processes itself; ACP file requests and terminals go
+  to the path's computer.
+- [x] **HI-17-T06** Host: contracts, migration (`workspaces.remote_json`), `RemoteService`, `SshWrapper`, sessions,
+  files, setup, land, gated features. Done when `apps/desktop/test/remote-workspace.test.ts` passes with the fake agent.
+- [x] **HI-17-T07** Remote terminals and runs (`ssh -tt` into the folder) and the end-to-end test hook. Done when
+  `apps/desktop/test/remote-terminal.test.ts` passes.
+- [x] **HI-17-T08** Renderer: Add remote workspace dialog, remote marker, connection banner, palette entry, honest
+  sandbox line in New session.
+- [x] **HI-17-T09** Gated pages say so; `e2e/remote-ssh.spec.ts` against the production build.

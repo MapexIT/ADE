@@ -862,3 +862,46 @@ into `CoverageView` (newest of each mode, Out of date by tree) and holds every s
 sentence and the RV-24 note. `coverage.get` / `coverage.prompt` / `coverage.cancel` complete the IPC; `coverage.changed`
 tells Review to reload. `ReviewService` adds the sentence to the land audit entry as `untested`; the renderer adds it to
 the confirmation. The session's worktree is never touched.
+
+## 30. Remote workspaces over SSH (HI-17)
+
+**Package.** `packages/remote` (no dependencies) holds the pure parts and the connection: `quote.ts` (POSIX
+`shQuote`/`shJoin`), `ssh.ts` (`parseDestination`, `formatDestination`, `sshArgs`, `bootstrapLine`, `terminalCommand`,
+`findSsh`), `ssh-config.ts` (`Host` entries), `rpc.ts` (NDJSON framing), `reconnect.ts` (the connection state machine,
+pure, exhaustively tested), `paths.ts` (stand-in paths), `remote-target.ts` (`RemoteTarget`, `RemoteProcess`,
+`sshTransport`, `localNodeTransport`) and `registry.ts`; `helper/ade-remote-helper.cjs` is the helper itself.
+
+**Stand-in paths.** A remote path `host:/home/me/app` is known to the rest of ADE as
+`<userData>/remote-hosts/<host, ~xx-encoded>/home/me/app`, an absolute local-looking path. Everything that keys on
+paths (database rows, IPC schemas, the renderer, Git command arguments) keeps working; the places that touch the
+disk ask `remoteFor(path)` and, for a registered host, go to the remote target instead: the Git runner
+(`packages/git/src/runner.ts`), Git's file operations (`packages/git/src/fs.ts`), ACP file requests and terminals in
+`packages/acp-client`, the host's file service, workspace config and run configuration detection. The pty process
+parses the stand-in itself (`parseVirtual`), so it needs no registry.
+
+**Connection.** One `ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
+-- <host> exec /bin/sh -c '<read one line and eval it>'` per host. The first line ADE writes finds Node.js (PATH, then
+nvm, volta, Homebrew and /usr/local), prints `{"t":"no-node"}` without one, or starts a tiny loader that reports the
+cached helper; ADE uploads the helper source once per version (`~/.ade-remote/<sha256 prefix>/helper.cjs`). The helper
+answers requests `{id, m, p}` with `{id, ok|err}` and streams process output as events: `hello`, `which`, `exec`,
+`spawn`/`write`/`end`/`kill`, and `fs.*`. Spawned processes are detached into their own process group; `kill` ends the
+group (SIGTERM, SIGKILL after 1.5 s), and the helper ends every process when its stdin closes, so closing the
+connection ends the whole remote tree. A drop rejects pending calls, ends every remote process with a line saying so,
+and the state machine reconnects after 1, 2, 4, 8, 15 and 30 s; host key, authentication, missing Node.js and unknown
+host failures stop with an action instead (`classifySshFailure`). `RemoteService` (`apps/desktop/src/host/remote.ts`)
+owns the targets, publishes `remote.status`, answers `remote.hosts/test/browse/open/status/retry/terminalFolder`, and
+supplies `SshWrapper`, a launch wrapper (CN-07) whose `spawn` and `killTree` start and end the agent on the remote
+computer. Only `ADE_*`, `CLAUDE_CODE_*`, `CODEX_*`, `OPENCODE_*`, `GEMINI_*` and a few display variables are passed,
+and never one whose name says key, token, secret, password, credential or auth.
+
+**Sessions.** `SessionService.create` refuses the host sandbox, in-place and isolated copies for a remote workspace,
+checks the agent's ACP command on the remote PATH, records containment `none` and sandbox state `not-sandboxed`, and
+creates the worktree under `~/.ade-remote/worktrees/<repo>-<hash>/`. MCP servers ADE serves on loopback (code runner,
+crosstalk, preview) are left out, as the remote agent cannot reach them. Terminals and runs in a remote folder run
+`ssh -tt <host> exec /bin/sh -c 'cd "$1" && exec "${SHELL:-/bin/sh}" -l' sh <path>` (or `... && shift && exec "$@"`
+with the program) as plain terminals. Gated host methods (`REMOTE_GATES` in `host/app.ts`) answer
+`remote_unsupported` in words; the renderer shows a page notice for the gated pages.
+
+**Tests.** `localNodeTransport` runs the same helper and loader with local Node instead of ssh. The host integration
+test (`apps/desktop/test/remote-workspace.test.ts`) and the end-to-end test (`e2e/remote-ssh.spec.ts`, through
+`ADE_REMOTE_TEST_HOME`, honoured only with the fake agent) run whole sessions through it.
