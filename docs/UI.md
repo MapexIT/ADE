@@ -121,6 +121,30 @@ Default to three visible regions at most. Everything else opens on demand and re
 | 15 | Bench | The page header (New bench, Run again, Stop while one runs, Copy as Markdown, Delete with a second press within 4 seconds); the runs on the left (title, "Running · 2 of 4 done · 3 Dec, 14:02", the selected run on `--accent-tint`); the chosen run in the middle: the summary in a polite live region ("1 task, 2 configurations, 2 attempts: 2 done. Few tasks."), a line with where and how the attempts ran and the agent versions, "Configurations are not ranked.", a Matrix and Table toggle; the matrix is tasks by configurations (grid pattern: one tab stop, arrows, Home and End), each cell a real button with its words ("Passes checks · held-out 4 of 4 · 2 of 3 runs") and a 4 px violet bar for the held-out share; the table has one row per attempt. The evidence panel on the right (380 px, slides in over 160 ms) shows how often each outcome happened, then each attempt: checks, held-out tests, closeness, size, steering, receipt items, sensitive findings, files outside the landed paths, time, tokens and cost ("Not reported"), "Looked at later history"; Open, Compare with landed (a wide dialog with both patches), Fork as a session (a prompt box); Land and Pull request shown off with the reason. The New bench dialog: landed sessions with tick boxes, PL-11 marks and the reason a row cannot be chosen; Replay my follow-ups too; configuration rows (agent, model, mode, lessons, runs) with "Not supported" in words; Worktree or Isolated copy with a sentence each; permission profile, Refuse what no rule answers, minutes, cost limit (reported cost only), checks, Keep worktrees; the plan sentence and "Start N attempts". Nothing moves under reduced motion (HI-16) |
 | 16 | Territory | The page header (Refresh); the summary strip ("5 tracked files · 1.2 MB · 3 live sessions" or "No agents at work", a polite live region), the layer toggles Changed, Read, Fences, Planned and Landed (real buttons with `aria-pressed`, on as accent outline on the accent tint; default Changed, Fences and Planned; kept in `localStorage` as `ade.territory.layers`) and a Map and Table toggle; a row with Up and the breadcrumb (`nav` "Folder path", the current folder with `aria-current="location"`); then the map: a squarified treemap of the current folder's subfolders by tracked bytes plus a "Files here" cell, each cell a row of an ARIA `treegrid` (one tab stop; Up and Down move, Right or Enter opens a folder, Left or Backspace goes up, Home and End), filled with one of five violet mixes into `--surface` by how busy it is (changed lines plus claimed files, relative to the busiest cell shown), with the folder name, files, "Contested: 2 sessions" on a dark label over a violet hatch, the PL-11 marks with "+12 −3", a dashed `--accent-soft` outline for a fence and "Fenced · Planned" in words; every cell's accessible name and tooltip say all of it, including the activity word. The Table shows the same cells in the same order with the same words (folder, size, sessions changing with marks, what happens here, state). The right panel (340 px): Forecast (a fence pattern box, the live result in a polite region: each session, plan task or landing with "Changing files there and fenced there: src/b", or "Free ground"; Start session here, primary), "No agents at work" when no session is live, then the selected cell: path, size, the contest label on the attention tint, and each owner as a card (mark and name, Session, Plan task or Landing and the agent, one line per thing it does, its paths in a fold, Peek and Open), and "Reads not reported" for agents that do not say what they read. Loading shows the waiting dots (WA-11). The map fades in when the folder changes; cells ease their fill and border in 160 ms; nothing moves under reduced motion (PL-15) |
 
+## UI refresh
+
+Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new screen.
+
+- **Icon buttons.** An action shown as an icon alone uses `Button size="icon"`: a 36px square, a 16px icon, an
+  `aria-label` and a `Tooltip` with the same words (and its shortcut). Never a bare `title` attribute.
+- **Navigation.** The top bar holds the core pages as tabs with their words (Sessions, Run, Review, Git, Plan).
+  Every other page is in the **More** menu with its icon, shortcut and attention marks; while one of them is open
+  it shows as an extra tab. Narrow windows hide words in a fixed order (right-hand words first, tab words next,
+  the More word last); icons and accessible names stay.
+- **Page header.** Every full page starts with `PageHeader`: its icon, title and one-line description from
+  `lib/pages.ts`, with the page's main actions on the right. Columns inside a page use `h2`.
+- **Toggles are not actions.** A switch between views or a filter is a `ToggleButton` (`aria-pressed`, violet
+  tint and border when on); the solid violet primary fill is kept for the one action that moves work forward.
+- **Type scale.** 11px (labels, legends), 12px (secondary text, chips), 13px (body), 16px (section and page
+  titles). No other sizes in the UI chrome; numbers that change (counts, durations, sizes, costs) use
+  `tabular-nums`. Corners come from the radius tokens only; colours on canvases come from `palette.ts`.
+- **Status glyphs.** A state is never a shade alone: phases in Observe pair their shade with their own icon
+  (starting, working, thinking, writing, tool, command, waiting), always next to the word. Command palette
+  entries carry the icon of what they do (the page icon for Go to).
+- **Settings.** One column with a section list on the left that follows the scroll.
+- **Canvas labels.** Workflow labels are 12px and the automatic fit never zooms below 11px text; Fit view shows
+  the whole graph.
+
 ## Component rules
 
 - Use shadcn/ui components restyled with the tokens. Do not introduce a second component library.
