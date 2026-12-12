@@ -7,7 +7,7 @@ import { host } from '../../lib/bridge.ts';
 import { duration } from '../../lib/format.ts';
 import { runProgress, stepWord } from '../../lib/run-progress.ts';
 import { attempt, useStore } from '../../lib/store.ts';
-import { EDGE_TYPES, NODE_KINDS, buildGraph, useCanvasState } from './graph.tsx';
+import { EDGE_TYPES, NODE_KINDS, buildGraph, fitOptions, hasLoops, useCanvasState } from './graph.tsx';
 import { FollowActive, RunStrip, useRunClock } from './RunProgress.tsx';
 
 export const RUN_STATUS: Record<
@@ -81,7 +81,7 @@ export function RunView({ run }: { run: WorkflowRunView }) {
           nodes={graph.nodes}
           edges={graph.edges}
           fitView
-          fitViewOptions={{ maxZoom: 1.1, padding: '10%' }}
+          fitViewOptions={fitOptions(hasLoops(graph.edges))}
           edgeTypes={EDGE_TYPES}
           nodeTypes={NODE_KINDS}
           onNodesChange={onNodesChange}

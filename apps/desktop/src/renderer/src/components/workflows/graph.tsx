@@ -1,4 +1,4 @@
-import { BaseEdge, Handle, MarkerType, Position, type Edge, type EdgeProps, type Node, type NodeProps, type OnNodesChange } from '@xyflow/react';
+import { BaseEdge, Handle, MarkerType, Position, type Edge, type EdgeProps, type FitViewOptions, type Node, type NodeProps, type OnNodesChange } from '@xyflow/react';
 import { Bot, GitMerge, Hand, Plug, Repeat, Split, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { cx, palette } from '@ade/ui';
 import type { WorkflowRunView } from '@ade/contracts';
@@ -69,6 +69,25 @@ export function CycleEdge({ sourceX, sourceY, targetX, targetY, markerEnd, style
 }
 
 export const EDGE_TYPES = { cycle: CycleEdge };
+
+/** Labels on the canvas are 12 px at zoom 1; fitting never zooms out past the point where they drop below 11 px. */
+const LABEL_PX = 12;
+const MIN_READABLE_ZOOM = 11 / LABEL_PX;
+/**
+ * How the canvas fits the graph: never so small that labels become unreadable (a large workflow scrolls instead),
+ * and with room below for the way back of a loop and its label, which hang under the lowest step.
+ */
+export function fitOptions(loops: boolean): FitViewOptions {
+  // React Flow 13 reads a bare padding number as pixels, so the margin round a fitted graph is a percentage.
+  return {
+    minZoom: MIN_READABLE_ZOOM,
+    maxZoom: 1.1,
+    padding: loops ? { x: '10%', top: '10%', bottom: `${RETURN_DROP + 60}px` } : '10%',
+  };
+}
+
+/** True when the graph has a loop, whose way back needs room under the steps. */
+export const hasLoops = (edges: readonly { type?: string }[]) => edges.some((e) => e.type === 'cycle');
 
 export const TYPE_LABELS: Record<string, string> = {
   agent: 'Agent',
@@ -150,16 +169,16 @@ export function StepNode({ data, selected }: NodeProps<Node<StepData, 'step'>>) 
       <div className="ade-step-fill" aria-hidden="true" />
       <Handle type="target" position={Position.Left} />
       <div className="ade-step-content flex flex-col gap-0.5 text-left">
-        <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
+        <span className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
           <Icon className="size-3.5 shrink-0 text-accent-soft" aria-hidden="true" />
           {TYPE_LABELS[data.type] ?? data.type}
           {data.start ? ' · start' : ''}
         </span>
         <span className={cx('font-semibold text-ink', data.type === 'command' && 'font-mono text-[12px]')}>{data.title}</span>
-        <span className="truncate text-[11px] text-ink-muted">{data.detail}</span>
-        {data.fan ? <span className="text-[11px] text-accent-soft">{data.fan}</span> : null}
+        <span className="truncate text-[12px] text-ink-muted">{data.detail}</span>
+        {data.fan ? <span className="text-[12px] text-accent-soft">{data.fan}</span> : null}
         {data.status ? (
-          <span className="text-[11px] font-semibold text-ink">
+          <span className="text-[12px] font-semibold text-ink">
             {data.status}
             {data.extra ? <span className="font-normal text-ink-muted"> · {data.extra}</span> : null}
           </span>
@@ -276,7 +295,7 @@ export function buildGraph(
         ...(e.cycle && !flowing ? { strokeDasharray: '6 4' } : {}),
         ...(opts.run && !flowing && !travelled ? { opacity: 0.55 } : {}),
       },
-      labelStyle: { fill: palette.ink, fontSize: 11 },
+      labelStyle: { fill: palette.ink, fontSize: LABEL_PX },
       labelBgStyle: { fill: palette.surfaceRaised },
     };
   });

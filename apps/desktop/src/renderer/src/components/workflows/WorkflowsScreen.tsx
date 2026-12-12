@@ -27,7 +27,7 @@ import {
   type Draft,
 } from '../../lib/workflow-draft.ts';
 import { describeNode as detailOf } from '@ade/workflow-engine';
-import { buildGraph, EDGE_TYPES, NODE_KINDS, STEP_ICONS, useCanvasState } from './graph.tsx';
+import { buildGraph, EDGE_TYPES, fitOptions, hasLoops, NODE_KINDS, STEP_ICONS, useCanvasState } from './graph.tsx';
 import { NodeSettings } from './NodeSettings.tsx';
 import { EdgeSettings } from './EdgeSettings.tsx';
 import { NewWorkflowDialog } from './NewWorkflowDialog.tsx';
@@ -37,8 +37,6 @@ import { isLiveRun, runLine } from '../../lib/run-progress.ts';
 import { StartRunDialog, type StartRequest } from './StartRunDialog.tsx';
 import { ExportWorkflowsButton, ImportButton } from '../Sharing.tsx';
 
-/** React Flow 13 reads a bare number as pixels, so the margin round a fitted graph is a percentage. */
-const FIT_PADDING = '10%';
 
 type View = { kind: 'workflow'; id: string } | { kind: 'run'; id: string } | null;
 
@@ -147,11 +145,12 @@ export function WorkflowsScreen() {
   // first fits a single step).
   const stepCount = draft?.nodes.length ?? 0;
   const edgeCount = draft?.edges.length ?? 0;
+  const loops = hasLoops(graph.edges);
   useEffect(() => {
     if (!stepCount) return;
-    const t = setTimeout(() => void flow.current?.fitView({ maxZoom: 1.1, padding: FIT_PADDING, duration: 150 }), 30);
+    const t = setTimeout(() => void flow.current?.fitView({ ...fitOptions(loops), duration: 150 }), 30);
     return () => clearTimeout(t);
-  }, [stepCount, edgeCount]);
+  }, [stepCount, edgeCount, loops]);
   const node = draft?.nodes.find((n) => n.id === selectedNode) ?? null;
   const agentsUsed = useMemo<AgentId[]>(() => {
     const nodes = dialog === 'test' && node ? [node] : (draft?.nodes ?? []);
@@ -437,7 +436,7 @@ export function WorkflowsScreen() {
                     nodes={graph.nodes}
                     edges={graph.edges}
                     fitView
-                    fitViewOptions={{ maxZoom: 1.1, padding: FIT_PADDING }}
+                    fitViewOptions={fitOptions(loops)}
                     edgeTypes={EDGE_TYPES}
                     nodeTypes={NODE_KINDS}
                     onInit={(instance) => (flow.current = instance)}
