@@ -1,10 +1,17 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- the `?raw` import needs this declaration in every program that bundles this file
 /// <reference path="./raw.d.ts" />
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import source from '../helper/ade-remote-helper.cjs?raw';
 
-/** HI-17: the helper's source, uploaded to the remote machine when its copy is missing or different. */
-export const HELPER_SOURCE: string = source;
+/**
+ * HI-17: the helper's source, uploaded to the remote machine when its copy is missing or different. Bundlers (Vite,
+ * electron-vite) inline it as text; plain Node (the code runner's MCP server runs the sources directly) imports the
+ * module instead, so the file is read next to this one.
+ */
+export const HELPER_SOURCE: string =
+  typeof source === 'string' ? source : readFileSync(fileURLToPath(new URL('../helper/ade-remote-helper.cjs', import.meta.url)), 'utf8');
 
 /** The helper's version: the start of its SHA-256, so a changed helper lands in a folder of its own. */
 export const HELPER_VERSION: string = createHash('sha256').update(HELPER_SOURCE).digest('hex').slice(0, 16);
