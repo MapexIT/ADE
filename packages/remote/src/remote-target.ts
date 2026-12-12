@@ -1,0 +1,616 @@
+import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { mkdirSync } from 'node:fs';
+import nodePath from 'node:path';
+import { PassThrough, Writable } from 'node:stream';
+import { HELPER_LOADER, HELPER_SOURCE, HELPER_VERSION, MIN_NODE_MAJOR, nodeMajor } from './helper.ts';
+import { fromVirtual, hostRoot, toVirtual } from './paths.ts';
+import { classifySshFailure, connectionStep, connectionWords, type ConnectionEvent, type ConnectionState, type FailureAction } from './reconnect.ts';
+import { encodeMessage, LineDecoder } from './rpc.ts';
+import { bootstrapLine, HELPER_REMOTE_COMMAND, sshArgs, type SshDestination } from './ssh.ts';
+
+/** What the helper says about the remote machine when the connection opens. */
+export interface RemoteInfo {
+  platform: string;
+  arch: string;
+  node: string;
+  /** Remote paths (POSIX). */
+  home: string;
+  tmp: string;
+  hostname: string;
+  shell: string | null;
+}
+
+/** How a connection is started: the local program and arguments, and an optional first line to send. */
+export interface TransportSpec {
+  command: string;
+  args: string[];
+  cwd?: string;
+  env?: Record<string, string>;
+  /** Sent before anything else (the `sh` bootstrap for `ssh`). */
+  firstLine?: string;
+}
+export type TransportFactory = () => TransportSpec;
+
+/** HI-17: the real transport: the system `ssh`, never prompting (BatchMode), running the bootstrap. */
+export function sshTransport(ssh: string, destination: SshDestination): TransportFactory {
+  return () => ({
+    command: ssh,
+    args: sshArgs({ destination, batch: true, tty: false, command: HELPER_REMOTE_COMMAND }),
+    firstLine: bootstrapLine(HELPER_VERSION, HELPER_LOADER),
+  });
+}
+
+/**
+ * HI-17 tests only: runs the helper's loader directly with a local `node`, as if `ssh` had started it on the remote
+ * machine. `home` stands in for the remote home folder (worktrees and the helper go under it).
+ */
+export function localNodeTransport(opts: { node: string; nodeEnv?: Record<string, string>; home: string }): TransportFactory {
+  return () => {
+    const cwd = nodePath.join(opts.home, '.ade-remote', HELPER_VERSION);
+    mkdirSync(cwd, { recursive: true });
+    return {
+      command: opts.node,
+      args: ['-e', HELPER_LOADER, HELPER_VERSION],
+      cwd,
+      env: { ...(process.env as Record<string, string>), ...opts.nodeEnv, ADE_REMOTE_HOME: opts.home },
+    };
+  };
+}
+
+export interface ExecOptions {
+  cwd: string;
+  env?: Record<string, string>;
+  input?: string | Buffer;
+  timeoutMs?: number;
+  maxBuffer?: number;
+}
+export interface ExecResult {
+  code: number | null;
+  signal: string | null;
+  stdout: Buffer;
+  stderr: Buffer;
+  /** Why the program could not run or was stopped (`ENOENT`, `ETIMEDOUT`), or null. */
+  error: { message: string; code?: string } | null;
+}
+
+export class RemoteError extends Error {
+  readonly code: string | undefined;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = 'RemoteError';
+    this.code = code;
+  }
+}
+
+/** A process on the remote machine, shaped like a `ChildProcess` for what ADE uses (streams and exit events). */
+export class RemoteProcess extends EventEmitter {
+  readonly stdout = new PassThrough();
+  readonly stderr = new PassThrough();
+  readonly stdin: Writable | null;
+  /** Always undefined: a remote pid must never reach local process tools. See `remotePid`. */
+  readonly pid: number | undefined = undefined;
+  remotePid: number | null = null;
+  exitCode: number | null = null;
+  signalCode: string | null = null;
+  handle: string | null = null;
+  private queued: { op: 'write' | 'end'; data?: Buffer; done: (err?: Error | null) => void }[] = [];
+  private ended = false;
+  private readonly target: RemoteTarget;
+
+  constructor(target: RemoteTarget, withStdin: boolean) {
+    super();
+    this.target = target;
+    this.stdin = withStdin
+      ? new Writable({
+          write: (chunk: Buffer, _enc, done) => this.send('write', chunk, done),
+          final: (done) => this.send('end', undefined, done),
+        })
+      : null;
+    this.stdin?.on('error', () => undefined);
+  }
+
+  private send(op: 'write' | 'end', data: Buffer | undefined, done: (err?: Error | null) => void) {
+    if (this.ended) return done();
+    if (!this.handle) {
+      this.queued.push({ op, ...(data ? { data } : {}), done });
+      return;
+    }
+    const h = this.handle;
+    this.target.call(op, op === 'write' ? { h, d: data!.toString('base64') } : { h }).then(
+      () => done(),
+      () => done(),
+    );
+  }
+
+  /** @internal */
+  started(handle: string, pid: number | null) {
+    this.handle = handle;
+    this.remotePid = pid;
+    const queued = this.queued;
+    this.queued = [];
+    for (const q of queued) this.send(q.op, q.data, q.done);
+    this.emit('spawn');
+  }
+
+  /** @internal */
+  finish(code: number | null, signal: string | null, error: Error | null) {
+    if (this.ended) return;
+    this.ended = true;
+    for (const q of this.queued) q.done();
+    this.queued = [];
+    this.exitCode = code;
+    this.signalCode = signal;
+    if (error) this.emit('error', error);
+    this.emit('exit', code, signal);
+    this.stdout.end();
+    this.stderr.end();
+    // 'close' after the streams are drained, like a ChildProcess.
+    setImmediate(() => this.emit('close', code, signal));
+  }
+
+  get running(): boolean {
+    return !this.ended;
+  }
+}
+
+export interface RemoteStat {
+  size: number;
+  mtimeMs: number;
+  atimeMs: number;
+  mtime: Date;
+  atime: Date;
+  isFile(): boolean;
+  isDirectory(): boolean;
+  isSymbolicLink(): boolean;
+}
+export interface RemoteDirent {
+  name: string;
+  isFile(): boolean;
+  isDirectory(): boolean;
+  isSymbolicLink(): boolean;
+}
+
+/**
+ * The file operations ADE's Git helpers and file services need, with `node:fs/promises` signatures for those uses.
+ * Paths are host (stand-in) paths.
+ */
+export interface RemoteFs {
+  readFile(path: string): Promise<Buffer>;
+  readFile(path: string, encoding: 'utf8'): Promise<string>;
+  writeFile(path: string, data: string | Uint8Array): Promise<void>;
+  stat(path: string): Promise<RemoteStat>;
+  lstat(path: string): Promise<RemoteStat>;
+  readdir(path: string): Promise<string[]>;
+  readdirTypes(path: string): Promise<RemoteDirent[]>;
+  mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>;
+  rm(path: string, opts?: { recursive?: boolean; force?: boolean }): Promise<void>;
+  rmdir(path: string): Promise<void>;
+  unlink(path: string): Promise<void>;
+  rename(from: string, to: string): Promise<void>;
+  copyFile(from: string, to: string): Promise<void>;
+  utimes(path: string, atime: Date | number, mtime: Date | number): Promise<void>;
+  realpath(path: string): Promise<string>;
+  mkdtemp(prefix: string): Promise<string>;
+}
+
+const CONNECT_TIMEOUT_MS = 45_000;
+
+type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
+
+/**
+ * HI-17: one remote machine, reached over ONE `ssh` connection that runs the helper (Windows' OpenSSH has no
+ * connection sharing, so ADE multiplexes itself). Git, processes and file operations for paths under this host's
+ * stand-in folder go here. The connection follows `connectionStep`; it opens on first use and reconnects with backoff.
+ */
+export class RemoteTarget extends EventEmitter {
+  readonly destination: string;
+  readonly root: string;
+  private readonly transport: TransportFactory;
+  private connState: ConnectionState = { kind: 'idle' };
+  private child: ChildProcess | null = null;
+  private timer: NodeJS.Timeout | null = null;
+  private connectTimer: NodeJS.Timeout | null = null;
+  private nextId = 1;
+  private readonly pending = new Map<number, Pending>();
+  private readonly procs = new Map<string, RemoteProcess>();
+  private waiters: { resolve: () => void; reject: (e: Error) => void }[] = [];
+  private stderrTail = '';
+  private remoteInfo: RemoteInfo | null = null;
+  /** Bumped per connection, so events from an old one are ignored. */
+  private generation = 0;
+
+  constructor(opts: { destination: string; base: string; transport: TransportFactory }) {
+    super();
+    this.destination = opts.destination;
+    this.root = hostRoot(opts.base, opts.destination);
+    this.transport = opts.transport;
+  }
+
+  get state(): ConnectionState {
+    return this.connState;
+  }
+
+  get words(): string {
+    return connectionWords(this.connState, this.destination);
+  }
+
+  get info(): RemoteInfo | null {
+    return this.remoteInfo;
+  }
+
+  /** True when `path` is one of this host's stand-in paths. */
+  owns(path: string): boolean {
+    return fromVirtual(this.root, path) !== null;
+  }
+
+  toRemote(path: string): string {
+    const remote = fromVirtual(this.root, path);
+    if (remote === null) throw new RemoteError(`${path} is not on ${this.destination}.`);
+    return remote;
+  }
+
+  toHost(remotePath: string): string {
+    return toVirtual(nodePath.dirname(this.root), this.destination, remotePath);
+  }
+
+  /** An absolute path a remote program printed, or one relative to `cwd`, as a host path. */
+  hostPath(cwd: string, printed: string): string {
+    const p = printed.trim();
+    if (p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p)) return this.toHost(p);
+    return nodePath.resolve(cwd, p);
+  }
+
+  // ------------------------------------------------------------------------------------------- connection
+
+  private dispatch(event: ConnectionEvent) {
+    const { state, effects } = connectionStep(this.connState, event);
+    const changed = state !== this.connState;
+    this.connState = state;
+    for (const effect of effects) {
+      if (effect.type === 'start') this.startConnection();
+      else if (effect.type === 'schedule') {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = setTimeout(() => {
+          this.timer = null;
+          this.dispatch({ type: 'timer' });
+        }, effect.delayMs);
+        this.timer.unref?.();
+      } else if (effect.type === 'cancel-timer') {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+      } else if (effect.type === 'stop') this.stopConnection('ADE closed the connection.');
+    }
+    if (state.kind === 'connected') this.settleWaiters(null);
+    else if (state.kind === 'failed' || state.kind === 'idle') this.settleWaiters(new RemoteError(connectionWords(state, this.destination), 'ENOTCONN'));
+    if (changed) this.emit('state', state);
+  }
+
+  private settleWaiters(err: Error | null) {
+    const waiters = this.waiters;
+    this.waiters = [];
+    for (const w of waiters) {
+      if (err) w.reject(err);
+      else w.resolve();
+    }
+  }
+
+  /** Resolves once connected. Starts the connection when nobody has yet; waits through reconnects. */
+  ready(): Promise<void> {
+    if (this.connState.kind === 'connected') return Promise.resolve();
+    if (this.connState.kind === 'failed') return Promise.reject(new RemoteError(this.words, 'ENOTCONN'));
+    const p = new Promise<void>((resolve, reject) => this.waiters.push({ resolve, reject }));
+    if (this.connState.kind === 'idle') this.dispatch({ type: 'want' });
+    return p;
+  }
+
+  /** Try again now (after the user trusted the host or signed in). */
+  retry(): Promise<void> {
+    const p = new Promise<void>((resolve, reject) => this.waiters.push({ resolve, reject }));
+    if (this.connState.kind === 'connected') this.settleWaiters(null);
+    else this.dispatch({ type: this.connState.kind === 'idle' ? 'want' : 'retry' });
+    return p;
+  }
+
+  /** Ends the connection; every remote process ADE started through it ends with it. */
+  async close(): Promise<void> {
+    const child = this.child;
+    this.dispatch({ type: 'close' });
+    if (child && child.exitCode === null) {
+      await new Promise<void>((done) => {
+        const t = setTimeout(() => {
+          killLocal(child);
+          done();
+        }, 3000);
+        child.once('exit', () => {
+          clearTimeout(t);
+          done();
+        });
+      });
+    }
+  }
+
+  private startConnection() {
+    const gen = ++this.generation;
+    this.stderrTail = '';
+    let spec: TransportSpec;
+    try {
+      spec = this.transport();
+    } catch (err) {
+      queueMicrotask(() => this.dispatch({ type: 'failed', reason: (err as Error).message, fatal: 'check-host' }));
+      return;
+    }
+    let child: ChildProcess;
+    try {
+      child = spawn(spec.command, spec.args, {
+        ...(spec.cwd ? { cwd: spec.cwd } : {}),
+        env: spec.env ?? (process.env as Record<string, string>),
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+        shell: false,
+      });
+    } catch (err) {
+      queueMicrotask(() => this.dispatch({ type: 'failed', reason: (err as Error).message, fatal: 'check-host' }));
+      return;
+    }
+    this.child = child;
+    let phase: 'loader' | 'helper' | 'open' = 'loader';
+    const fail = (reason: string, fatal: FailureAction | null) => {
+      if (gen !== this.generation) return;
+      this.generation++;
+      this.clearConnectTimer();
+      killLocal(child);
+      this.child = null;
+      this.dropAll(reason);
+      this.dispatch({ type: 'failed', reason, fatal });
+    };
+    this.connectTimer = setTimeout(() => fail(`The machine did not answer in ${CONNECT_TIMEOUT_MS / 1000} s.`, null), CONNECT_TIMEOUT_MS);
+    const decoder = new LineDecoder(
+      (msg) => {
+        if (gen !== this.generation) return;
+        if (phase === 'loader') {
+          if (msg.t === 'no-node') return fail('Node.js was not found on the remote machine.', 'install-node');
+          if (msg.t !== 'loader') return;
+          const major = nodeMajor(String(msg.node ?? ''));
+          if (major === null || major < MIN_NODE_MAJOR)
+            return fail(`The remote machine has Node.js ${String(msg.node ?? 'of an unknown version')}; ADE needs ${MIN_NODE_MAJOR} or newer.`, 'update-node');
+          phase = 'helper';
+          if (!msg.have) child.stdin?.write(encodeMessage({ t: 'upload', source: HELPER_SOURCE }));
+          return;
+        }
+        if (phase === 'helper') {
+          if (msg.ev !== 'ready') return;
+          phase = 'open';
+          this.call<RemoteInfo>('hello', {}, true).then(
+            (info) => {
+              if (gen !== this.generation) return;
+              this.clearConnectTimer();
+              this.remoteInfo = info;
+              this.dispatch({ type: 'opened' });
+            },
+            (err: Error) => fail(err.message, null),
+          );
+          return;
+        }
+        this.onMessage(msg);
+      },
+      () => undefined,
+    );
+    child.stdout!.on('data', (d: Buffer) => decoder.push(d));
+    child.stderr!.on('data', (d: Buffer) => {
+      this.stderrTail = (this.stderrTail + d.toString('utf8')).slice(-4000);
+    });
+    child.stdin!.on('error', () => undefined);
+    child.on('error', (err) => fail(`Could not start ssh: ${err.message}`, 'check-host'));
+    child.on('exit', () => {
+      if (gen !== this.generation) return;
+      if (phase !== 'open' || this.connState.kind !== 'connected') {
+        const why = classifySshFailure(this.stderrTail);
+        return fail(why.reason, why.fatal);
+      }
+      this.generation++;
+      this.child = null;
+      const reason = classifySshFailure(this.stderrTail).reason;
+      this.dropAll(`The connection to ${this.destination} was lost.`);
+      this.dispatch({ type: 'dropped', reason });
+    });
+    if (spec.firstLine) child.stdin!.write(`${spec.firstLine}\n`);
+  }
+
+  private clearConnectTimer() {
+    if (this.connectTimer) clearTimeout(this.connectTimer);
+    this.connectTimer = null;
+  }
+
+  private stopConnection(reason: string) {
+    this.generation++;
+    this.clearConnectTimer();
+    const child = this.child;
+    this.child = null;
+    this.dropAll(reason);
+    // Closing stdin lets the helper end its processes before it exits; ssh is stopped if it lingers.
+    if (child) {
+      child.stdin?.end();
+      setTimeout(() => {
+        if (child.exitCode === null) killLocal(child);
+      }, 2500).unref();
+    }
+  }
+
+  /** Every request fails and every remote process ends: the connection they ran on is gone. */
+  private dropAll(reason: string) {
+    for (const [, p] of this.pending) p.reject(new RemoteError(reason, 'ECONNRESET'));
+    this.pending.clear();
+    for (const [, proc] of this.procs) {
+      proc.stderr.write(`\n${reason} The process on ${this.destination} was ended with it.\n`);
+      proc.finish(null, 'SIGHUP', null);
+    }
+    this.procs.clear();
+  }
+
+  private onMessage(msg: Record<string, unknown>) {
+    if (typeof msg.id === 'number') {
+      const p = this.pending.get(msg.id);
+      if (!p) return;
+      this.pending.delete(msg.id);
+      const e = msg.e as { message: string; code?: string } | undefined;
+      if (e) p.reject(new RemoteError(e.message, e.code));
+      else p.resolve(msg.r);
+      return;
+    }
+    const h = typeof msg.h === 'string' ? msg.h : null;
+    const proc = h ? this.procs.get(h) : undefined;
+    if (!proc) return;
+    if (msg.ev === 'out') (msg.s === 2 ? proc.stderr : proc.stdout).write(Buffer.from(String(msg.d ?? ''), 'base64'));
+    else if (msg.ev === 'exit') {
+      this.procs.delete(h!);
+      const e = msg.error as { message: string; code?: string } | null;
+      proc.finish(typeof msg.code === 'number' ? msg.code : null, typeof msg.signal === 'string' ? msg.signal : null, e ? new RemoteError(e.message, e.code) : null);
+    }
+  }
+
+  /** One request to the helper. `raw` skips waiting for the connection (used while it opens). */
+  call<T = unknown>(method: string, params: unknown, raw = false): Promise<T> {
+    const go = () =>
+      new Promise<T>((resolve, reject) => {
+        const child = this.child;
+        if (!child?.stdin || child.stdin.destroyed) return reject(new RemoteError(`Not connected to ${this.destination}.`, 'ENOTCONN'));
+        const id = this.nextId++;
+        this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+        child.stdin.write(encodeMessage({ id, m: method, p: params }));
+      });
+    return raw ? go() : this.ready().then(go);
+  }
+
+  // ------------------------------------------------------------------------------------------- processes
+
+  private mapArg = (a: string): string => (a.length > 1 && this.owns(a) ? this.toRemote(a) : a);
+
+  private mapEnv(env: Record<string, string> | undefined): Record<string, string> | undefined {
+    if (!env) return undefined;
+    return Object.fromEntries(Object.entries(env).map(([k, v]) => [k, this.mapArg(v)]));
+  }
+
+  /** Runs a program to completion on the remote machine. Host paths in `cwd`, arguments and env values are mapped. */
+  async exec(command: string, args: string[], opts: ExecOptions): Promise<ExecResult> {
+    const r = await this.call<{ code: number | null; signal: string | null; stdout: string; stderr: string; error: { message: string; code?: string } | null }>('exec', {
+      cmd: command,
+      args: args.map(this.mapArg),
+      cwd: this.toRemote(opts.cwd),
+      env: this.mapEnv(opts.env),
+      ...(opts.input !== undefined ? { input: Buffer.from(opts.input).toString('base64') } : {}),
+      ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+      ...(opts.maxBuffer ? { maxBuffer: opts.maxBuffer } : {}),
+    });
+    return { code: r.code, signal: r.signal, stdout: Buffer.from(r.stdout, 'base64'), stderr: Buffer.from(r.stderr, 'base64'), error: r.error };
+  }
+
+  /** Starts a long-running program (an agent, a command it asked for). Output streams back as it comes. */
+  spawn(command: string, args: string[], opts: { cwd: string; env?: Record<string, string>; stdin?: boolean }): RemoteProcess {
+    const proc = new RemoteProcess(this, opts.stdin !== false);
+    let params: Record<string, unknown>;
+    try {
+      params = { cmd: command, args: args.map(this.mapArg), cwd: this.toRemote(opts.cwd), env: this.mapEnv(opts.env), stdin: opts.stdin !== false };
+    } catch (err) {
+      setImmediate(() => proc.finish(null, null, err as Error));
+      return proc;
+    }
+    this.call<{ h: string; pid: number | null }>('spawn', params).then(
+      ({ h, pid }) => {
+        if (!proc.running) {
+          void this.call('kill', { h }).catch(() => undefined);
+          return;
+        }
+        this.procs.set(h, proc);
+        proc.started(h, pid);
+      },
+      (err: Error) => proc.finish(null, null, err),
+    );
+    return proc;
+  }
+
+  /** Ends a remote process and everything it started (its process group). */
+  async killTree(proc: RemoteProcess): Promise<void> {
+    if (!proc.running) return;
+    if (!proc.handle) {
+      proc.finish(null, 'SIGTERM', null);
+      return;
+    }
+    const exited = new Promise<void>((done) => proc.once('exit', () => done()));
+    await this.call('kill', { h: proc.handle }).catch(() => undefined);
+    await Promise.race([exited, new Promise((r) => setTimeout(r, 3000))]);
+  }
+
+  /** Which of `names` are on the remote PATH (with `node`'s folder added), and where. */
+  which(names: string[]): Promise<Record<string, string | null>> {
+    return this.call('which', { names });
+  }
+
+  /** The remote temporary folder, as a host path. */
+  async tmpdir(): Promise<string> {
+    await this.ready();
+    return this.toHost(this.remoteInfo!.tmp);
+  }
+
+  /** The remote home folder, as a host path. */
+  async home(): Promise<string> {
+    await this.ready();
+    return this.toHost(this.remoteInfo!.home);
+  }
+
+  // ------------------------------------------------------------------------------------------- files
+
+  readonly fs: RemoteFs = this.makeFs();
+
+  private makeFs(): RemoteFs {
+    const p = (path: string) => this.toRemote(path);
+    const toStat = (s: { size: number; mtimeMs: number; atimeMs: number; file: boolean; dir: boolean; link: boolean }): RemoteStat => ({
+      size: s.size,
+      mtimeMs: s.mtimeMs,
+      atimeMs: s.atimeMs,
+      mtime: new Date(s.mtimeMs),
+      atime: new Date(s.atimeMs),
+      isFile: () => s.file,
+      isDirectory: () => s.dir,
+      isSymbolicLink: () => s.link,
+    });
+    const ms = (t: Date | number) => (t instanceof Date ? t.getTime() : t * 1000);
+    const read = async (path: string) => Buffer.from(await this.call<string>('fs.readFile', { path: p(path) }), 'base64');
+    function readFile(path: string): Promise<Buffer>;
+    function readFile(path: string, encoding: 'utf8'): Promise<string>;
+    function readFile(path: string, encoding?: 'utf8'): Promise<Buffer | string> {
+      return read(path).then((data) => (encoding ? data.toString('utf8') : data));
+    }
+    return {
+      readFile,
+      writeFile: async (path, data) => void (await this.call('fs.writeFile', { path: p(path), d: Buffer.from(data).toString('base64') })),
+      stat: async (path) => toStat(await this.call('fs.stat', { path: p(path) })),
+      lstat: async (path) => toStat(await this.call('fs.stat', { path: p(path), lstat: true })),
+      readdir: async (path) => (await this.call<{ name: string }[]>('fs.readdir', { path: p(path) })).map((e) => e.name),
+      readdirTypes: async (path) =>
+        (await this.call<{ name: string; dir: boolean; file: boolean; link: boolean }[]>('fs.readdir', { path: p(path) })).map((e) => ({
+          name: e.name,
+          isDirectory: () => e.dir,
+          isFile: () => e.file,
+          isSymbolicLink: () => e.link,
+        })),
+      mkdir: async (path, opts) => void (await this.call('fs.mkdir', { path: p(path), recursive: !!opts?.recursive })),
+      rm: async (path, opts) => void (await this.call('fs.rm', { path: p(path), recursive: !!opts?.recursive, force: !!opts?.force })),
+      rmdir: async (path) => void (await this.call('fs.rmdir', { path: p(path) })),
+      unlink: async (path) => void (await this.call('fs.unlink', { path: p(path) })),
+      rename: async (from, to) => void (await this.call('fs.rename', { from: p(from), to: p(to) })),
+      copyFile: async (from, to) => void (await this.call('fs.copyFile', { from: p(from), to: p(to) })),
+      utimes: async (path, atime, mtime) => void (await this.call('fs.utimes', { path: p(path), atimeMs: ms(atime), mtimeMs: ms(mtime) })),
+      realpath: async (path) => this.toHost(await this.call<string>('fs.realpath', { path: p(path) })),
+      /** Like `fs.mkdtemp`: `prefix` is a host path (a folder and the start of the new folder's name). */
+      mkdtemp: async (prefix) => this.toHost(await this.call<string>('fs.mkdtemp', { prefix: p(prefix) })),
+    };
+  }
+}
+
+/** Stops a local transport process and its children. */
+function killLocal(child: ChildProcess) {
+  if (child.exitCode !== null || !child.pid) return;
+  if (process.platform === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => undefined);
+  else child.kill('SIGTERM');
+}
