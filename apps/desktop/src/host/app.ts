@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
 import { parseSetting, RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { migrate, openDatabase } from './db.ts';
 import { Repositories } from './repositories.ts';
@@ -821,6 +822,14 @@ export function createHost(config: HostConfig) {
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
       if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings|bench)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      // PL-16: the stay-awake setting is checked like every IPC payload; main re-decides the hold at once.
+      if (key === STAY_AWAKE_SETTING) {
+        const parsed = StayAwakeSettings.safeParse(value);
+        if (!parsed.success) throw new RpcError('invalid', 'The stay-awake setting is not valid.');
+        repos.settings.set(key, parsed.data);
+        bus.emit('awake.setting', parsed.data);
+        return { ok: true };
+      }
       // HI-05: settings the host reads and trusts are checked against their schema (limits, toggles, ...).
       const checked = parseSetting(key, value);
       if (!checked.ok) throw new RpcError('invalid_payload', `The setting ${key} was not saved: ${checked.message}`);
@@ -986,6 +995,10 @@ export function createHost(config: HostConfig) {
     },
     'sessions.answerPermission': ({ sessionId, requestId, optionId, note }) => {
       sessions.answerPermission(sessionId, requestId, optionId, note);
+      return { ok: true };
+    },
+    'sessions.sendPlanComments': ({ sessionId, requestId, comments }) => {
+      sessions.sendPlanComments(sessionId, requestId, comments);
       return { ok: true };
     },
     'sessions.setMode': async ({ sessionId, modeId }) => {

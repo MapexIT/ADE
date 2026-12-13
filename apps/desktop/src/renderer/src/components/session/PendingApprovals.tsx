@@ -4,6 +4,10 @@ import { useMemo, useState } from 'react';
 import { pendingApprovals, pendingApprovalsText } from '../../lib/pending-approvals.ts';
 import { EMPTY, useStore } from '../../lib/store.ts';
 import { ApprovalCard } from './TimelineItems.tsx';
+// AP-13
+import { FileText } from 'lucide-react';
+import { planReviewHeading, planVersionOf } from '@ade/session-core';
+import { isPlanItem, planWaitingText, useSessionDrafts } from '../../lib/plan-review.ts';
 
 /**
  * AP-02: the approvals still waiting, pinned under the timeline so they never scroll away while the agent keeps
@@ -15,6 +19,13 @@ export function PendingApprovals({ sessionId }: { sessionId: string }) {
   const pending = useMemo(() => pendingApprovals(items), [items]);
   const set = useStore((s) => s.set);
   const [open, setOpen] = useState(false);
+  // AP-13: a plan to review is named as such, with its draft comments counted; it is reviewed in the timeline.
+  const fold = useStore((s) => s.views[sessionId]?.planReviews);
+  const drafts = useSessionDrafts(sessionId).length;
+  const planText = (requestId: string) => planWaitingText(planReviewHeading((fold && planVersionOf(fold, requestId)?.version) ?? 1), drafts);
+  const plans = pending.filter(isPlanItem);
+  const others = pending.filter((p) => !isPlanItem(p));
+  const summary = [...plans.map((p) => planText(p.requestId)), ...(others.length ? [pendingApprovalsText(others)] : [])].join(' · ');
 
   if (!pending.length) return null;
   const listId = `pending-approvals-${sessionId}`;
@@ -29,7 +40,7 @@ export function PendingApprovals({ sessionId }: { sessionId: string }) {
       >
         <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
         <Badge tone="attention" data-testid="pending-approvals-count">{pending.length}</Badge>
-        <span className="font-semibold">{pendingApprovalsText(pending.length)}</span>
+        <span className="font-semibold">{summary}</span>
         <span className="flex-1" />
         <span className="text-[12px] text-ink-muted">{open ? 'Hide' : 'Show'}</span>
         {open ? <ChevronDown className="size-4 shrink-0" aria-hidden="true" /> : <ChevronUp className="size-4 shrink-0" aria-hidden="true" />}
@@ -38,7 +49,15 @@ export function PendingApprovals({ sessionId }: { sessionId: string }) {
         <ol id={listId} className="flex max-h-[45vh] flex-col gap-2 overflow-auto">
           {pending.map((item) => (
             <li key={item.key} className="flex flex-col gap-1">
-              <ApprovalCard item={item} sessionId={sessionId} />
+              {isPlanItem(item) ? (
+                <div className="flex items-center gap-2 rounded-[var(--radius)] border border-line bg-surface px-3 py-2">
+                  <FileText className="size-4 text-ink-muted" aria-hidden="true" />
+                  <span className="font-semibold">{planText(item.requestId)}</span>
+                  <span className="text-ink-muted">Review it in the timeline.</span>
+                </div>
+              ) : (
+                <ApprovalCard item={item} sessionId={sessionId} />
+              )}
               <div>
                 <Button
                   size="dense"

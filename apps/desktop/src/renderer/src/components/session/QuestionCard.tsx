@@ -1,7 +1,7 @@
 import type { AgentQuestion, QuestionAnswers } from '@ade/contracts';
 import { AUTO_ANSWERS_BY, isRecommended, recommendedAnswers, type TimelineItem } from '@ade/session-core';
 import { Badge, Button } from '@ade/ui';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel } from '../../lib/format.ts';
 import { attempt, useStore } from '../../lib/store.ts';
@@ -16,9 +16,11 @@ export function QuestionCard({ item, sessionId }: { item: QuestionItem; sessionI
   const session = useStore((s) => s.sessions[sessionId]);
   const [answers, setAnswers] = useState<QuestionAnswers>(() => recommendedAnswers(item.questions));
   const [busy, setBusy] = useState(false);
+  // One radio group per card instance: the same question open in the timeline and in Peek must not share a group.
+  const groupId = useId();
 
   if (item.outcome !== null) {
-    const by = item.answeredBy === AUTO_ANSWERS_BY ? 'by Auto answers' : item.answeredBy === 'user' ? 'by you' : '';
+    const by = item.answeredBy === AUTO_ANSWERS_BY ? 'by Auto answers' : item.answeredBy === 'user' ? 'by you' : item.answeredBy === 'system' ? 'automatically' : '';
     const summary =
       item.outcome === 'answered'
         ? item.questions
@@ -77,7 +79,7 @@ export function QuestionCard({ item, sessionId }: { item: QuestionItem; sessionI
               <label key={o.value} className="flex min-h-9 cursor-pointer items-start gap-2 rounded-[var(--radius-small)] px-2 py-1.5 hover:bg-surface-raised">
                 <input
                   type={q.multiSelect ? 'checkbox' : 'radio'}
-                  name={`${item.requestId}-${q.id}`}
+                  name={`${groupId}-${item.requestId}-${q.id}`}
                   checked={checked}
                   onChange={(e) => pick(q, o.value, e.target.checked)}
                   className="mt-0.5 size-4 accent-[var(--accent)]"

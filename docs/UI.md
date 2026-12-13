@@ -482,6 +482,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl Enter | Send the selected boxes | Session | Send button under the board | `components/session/SessionView.tsx` |
 | Ctrl Shift A | Ask aside | Session | Ask aside button beside Send under the composer | `components/session/AsideButton.tsx` |
 | Esc | Cancel the running turn | Session | Cancel turn button under the composer | `components/session/SessionView.tsx` |
+| Ctrl Enter | Send the plan comments | Session | Send comments button on the plan review | `components/session/PlanReview.tsx` |
 | Ctrl Enter | Save the fence | Session | Save fence button | `components/session/FenceChip.tsx` |
 | J / K | Next or previous session | Catch up | Each session card (Tab or click) | `components/CatchUp.tsx` |
 | Enter | Open the session | Catch up | Open button on the card | `components/CatchUp.tsx` |

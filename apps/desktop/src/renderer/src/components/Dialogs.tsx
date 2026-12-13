@@ -4,7 +4,9 @@ import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
-import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
+import { permissionItemKey } from '@ade/session-core';
+import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -32,6 +34,8 @@ import { SharingSettings } from './Sharing.tsx';
 import { SensitiveSettingsSection } from './ReviewSensitive.tsx';
 import { PersonalMcpSettings, WorkItemSyncSettings } from './ConnectorSettings.tsx';
 import { ExportAuditButton, InstructionFiles } from './HistoryTools.tsx';
+import { defaultStayAwake, parseStayAwake, StayAwakeSettingsSection } from './awake/StayAwakeSettings.tsx'; // PL-16
+import { STAY_AWAKE_SETTING } from '@ade/contracts'; // PL-16
 
 /** CN-07: one line describing the host sandbox on this machine. */
 export function sandboxSummary(s: ContainmentStatus | null): string {
@@ -224,8 +228,14 @@ export function InboxDialog() {
   const [index, setIndex] = useState(0);
   // AP-12: mute and dismiss all.
   const muted = useNotificationsMuted();
+  // AP-13: a plan to review opens in its session, named with its draft comment count; A and R never answer it.
+  const drafts = usePlanDrafts((s) => s.bySession);
+  const planOf = (sessionId: string | null, requestId: string | null) => {
+    const item = sessionId && requestId ? views[sessionId]?.items.find((i) => i.kind === 'permission' && i.requestId === requestId) : undefined;
+    return item?.kind === 'permission' && isPlanItem(item);
+  };
   const items: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote }[] = [
-    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}) })),
+    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}) })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
@@ -236,6 +246,8 @@ export function InboxDialog() {
       return [{ key: `watch-${id}`, sessionId: t.sessionId, title: `${a.command} ${what} in ${where}`, sub: a.text, kind: 'watch', runId: null, url: null, requestId: null, terminalId: id }];
     }),
   ];
+  // The list shrinks as items are answered: the selection stays on the last item instead of falling off the end.
+  const selected = Math.min(index, Math.max(0, items.length - 1));
   const go = (sessionId: string | null, runId: string | null = null, url: string | null = null, terminalId?: string) => {
     if (terminalId) {
       useTerminals.getState().setActive(terminalId);
@@ -247,7 +259,12 @@ export function InboxDialog() {
     if (sessionId) selectSession(sessionId);
     set({ inboxOpen: false, tab: 'sessions' });
   };
+  const openPlan = (sessionId: string, requestId: string) => {
+    set({ timelineFocus: { sessionId, key: permissionItemKey(requestId), seq: Date.now() } });
+    go(sessionId);
+  };
   const answer = (sessionId: string, requestId: string, kind: 'allow' | 'reject') => {
+    if (planOf(sessionId, requestId)) return openPlan(sessionId, requestId);
     const view = views[sessionId];
     const item = view?.items.find((i) => i.kind === 'permission' && i.requestId === requestId);
     const option = item?.kind === 'permission' ? item.options.find((o) => o.kind.startsWith(kind === 'allow' ? 'allow' : 'reject')) : undefined;
@@ -269,7 +286,7 @@ export function InboxDialog() {
       open={open}
       onOpenChange={(o) => set({ inboxOpen: o })}
       title="Needs you"
-      description="Arrow keys move, Enter opens (pull requests open on GitHub), A allows once, R rejects."
+      description="Arrow keys move, Enter opens (pull requests open on GitHub, questions in their session). On an approval, A allows once and R rejects."
       // AP-12: after the list, so opening still focuses the list, not a control.
       footer={
         <div className="flex w-full items-center gap-2">
@@ -301,11 +318,12 @@ export function InboxDialog() {
         autoFocus
         className="m-0 flex list-none flex-col gap-2 rounded-[var(--radius)] p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
-          const cur = items[index];
-          if (e.key === 'ArrowDown') setIndex((i) => Math.min(items.length - 1, i + 1));
-          else if (e.key === 'ArrowUp') setIndex((i) => Math.max(0, i - 1));
+          const cur = items[selected];
+          if (e.key === 'ArrowDown') setIndex(Math.min(items.length - 1, selected + 1));
+          else if (e.key === 'ArrowUp') setIndex(Math.max(0, selected - 1));
           else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId);
-          else if ((e.key === 'a' || e.key === 'r') && cur?.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
+          // A and R answer approvals only: a question is never answered with an option the user has not seen.
+          else if ((e.key === 'a' || e.key === 'r') && cur?.kind === 'permission' && cur.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
           else return;
           e.preventDefault();
         }}
@@ -316,12 +334,12 @@ export function InboxDialog() {
           const kind = KINDS[it.kind] ?? { label: it.kind, icon: Info };
           const Icon = kind.icon;
           return (
-            <motion.li key={it.key} role="option" aria-selected={i === index} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
+            <motion.li key={it.key} role="option" aria-selected={i === selected} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
               <button
                 type="button"
                 aria-keyshortcuts={shortcut('inbox.go').aria}
                 onClick={() => go(it.sessionId, it.runId, it.url, it.terminalId)}
-                className={cx('flex w-full items-start gap-3 rounded-[var(--radius)] border px-3 py-2 text-left', i === index ? 'border-attention-line bg-attention-tint' : 'border-line')}
+                className={cx('flex w-full items-start gap-3 rounded-[var(--radius)] border px-3 py-2 text-left', i === selected ? 'border-attention-line bg-attention-tint' : 'border-line')}
               >
                 <Icon className={cx('mt-0.5 size-4 shrink-0', PR_KINDS.has(it.kind) ? 'text-accent-soft' : 'text-ink-muted')} aria-hidden="true" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -336,14 +354,20 @@ export function InboxDialog() {
                 {/* HI-16: a request from a bench attempt says so. */}
                 {it.bench ? <Badge className="shrink-0">Bench</Badge> : null}
                 <Badge tone={PR_KINDS.has(it.kind) ? 'accent' : 'neutral'} className="shrink-0">
-                  {kind.label}
+                  {it.kind === 'permission' && planOf(it.sessionId, it.requestId) ? 'Plan' : kind.label}
                 </Badge>
               </button>
               {it.kind === 'reviewed' && it.url ? <ReviewedActions url={it.url} /> : null}
               {it.kind === 'review' && it.url ? <RequestActions url={it.url} title={it.title} /> : null}
               {/* CO-16: a note waits for Deliver, Edit or Drop. */}
               {it.kind === 'note' && it.note ? <NoteActions note={it.note} /> : null}
-              {it.kind === 'permission' && it.requestId && it.sessionId ? (
+              {it.kind === 'permission' && it.requestId && it.sessionId && planOf(it.sessionId, it.requestId) ? (
+                <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
+                  <Button size="dense" icon={<FileText className="size-4" aria-hidden="true" />} aria-label={`Open the plan: ${it.title}`} onClick={() => openPlan(it.sessionId!, it.requestId!)}>
+                    Open the plan
+                  </Button>
+                </div>
+              ) : it.kind === 'permission' && it.requestId && it.sessionId ? (
                 // A and R answer the selected approval; these buttons answer this one. Their own keys stay theirs.
                 <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
                   <Button
@@ -413,6 +437,7 @@ export function SettingsDialog() {
   const [runInPlace, setRunInPlace] = useState(false);
   const [claudeNoConsoles, setClaudeNoConsoles] = useState(false);
   const [keepRunning, setKeepRunning] = useState(true);
+  const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
   /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
   const [loops, setLoops] = useState<LoopSettings>({ enabled: true, stopTurn: false });
@@ -458,6 +483,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: 'sessions.runInPlace' }).then((v) => setRunInPlace(v.value === true));
     void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => setClaudeNoConsoles(v.value === true));
     void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => setKeepRunning(v.value !== false));
+    void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => setStayAwake(parseStayAwake(v.value))); // PL-16
     void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(typeof v.value === 'number' ? v.value : 3));
     void host.call('settings.get', { key: 'limits' }).then((v) => setLimits(readLimits(v.value)));
     void host.call('settings.get', { key: 'loops' }).then((v) => {
@@ -529,6 +555,7 @@ export function SettingsDialog() {
     await attempt(() => host.call('settings.set', { key: 'sessions.runInPlace', value: runInPlace }));
     if (platform() === 'win32') await attempt(() => host.call('settings.set', { key: 'agents.claudeNoConsoleWindows', value: claudeNoConsoles }));
     await attempt(() => host.call('settings.set', { key: 'app.keepRunningInBackground', value: keepRunning }));
+    await attempt(() => host.call('settings.set', { key: STAY_AWAKE_SETTING, value: stayAwake })); // PL-16
     if (await attempt(() => host.call('settings.set', { key: AUTO_WATCH_SETTING, value: autoWatch }))) setAutoWatch(autoWatch);
     if (await attempt(() => host.call('settings.set', { key: SEND_GUARD_SETTING, value: sendGuardOn }))) useSendGuardSetting.getState().put(sendGuardOn);
     if (await attempt(() => host.call('settings.set', { key: PROMPT_SUGGESTIONS_SETTING, value: suggestionsOn }))) useSuggestionSetting.getState().put(suggestionsOn);
@@ -540,6 +567,7 @@ export function SettingsDialog() {
   };
 
   const settingsSections: SettingsSection[] = [
+    { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
     { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
     { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
     { id: 'settings-telegram', label: 'Telegram', icon: Send },
@@ -579,6 +607,9 @@ export function SettingsDialog() {
       }
     >
       <SettingsLayout sections={settingsSections}>
+        <SettingsPart id="settings-general">
+          <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
+        </SettingsPart>
         <SettingsPart id="settings-sessions">
         <section className="flex flex-col gap-3">
           <SectionLabel>Sessions</SectionLabel>
