@@ -269,6 +269,18 @@ export class SessionService {
 
   /** HI-16: true when the session's bench refuses what no workspace rule answers (set by the composition root). */
   benchRefuses: ((session: Session) => boolean) | null = null;
+
+  /**
+   * TM-06: ends what a session started outside its agent (its terminals in the pty process, its checks) and waits
+   * until it has. Set by the composition root; never throws.
+   */
+  releaseProcesses: ((session: Session) => Promise<void>) | null = null;
+
+  /** TM-06: called before a session's worktree is removed and when the session ends, after its agent stopped. */
+  async releaseSessionProcesses(sessionId: string): Promise<void> {
+    const session = this.repos.sessions.get(sessionId);
+    if (session) await this.releaseProcesses?.(session).catch(() => undefined);
+  }
   /** HI-16: told the models and modes an agent advertised each time it starts (set by the composition root). */
   onAgentStarted: ((session: Session, advertised: { models: { id: string; name: string }[]; modes: { id: string; name: string }[]; version: string | null }) => void) | null = null;
 
@@ -1337,6 +1349,7 @@ export class SessionService {
   /** Moves a session to a terminal state after a land or discard. */
   async finish(sessionId: string, trigger: 'land' | 'discard'): Promise<void> {
     await this.stopAgent(sessionId);
+    await this.releaseSessionProcesses(sessionId);
     await this.sandbox?.release(sessionId).catch(() => undefined);
     const session = this.repos.sessions.require(sessionId);
     if (session.state === 'interrupted') this.fire(sessionId, 'reopen', 'Reopened at the last checkpoint');

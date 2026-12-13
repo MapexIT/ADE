@@ -137,6 +137,11 @@ export interface HostConfig {
   remoteTransport?: (host: string) => TransportFactory;
 }
 
+/** TM-06: ends a session's terminals, and every terminal inside `worktree` when given; resolves once they exited. */
+export type TerminalKiller = (sessionId: string, worktree: string | null) => Promise<void>;
+/** TM-06: the longest a discard waits for the pty process to end a session's terminals. */
+export const TERMINAL_KILL_TIMEOUT_MS = 15_000;
+
 export const defaultAdapterEntry: AdapterLocator['adapterEntry'] = (pkg) => {
   try {
     const require = createRequire(typeof __filename === 'string' ? __filename : import.meta.url);
@@ -299,6 +304,13 @@ export function createHost(config: HostConfig) {
   crosstalk.recover();
   const resolveCommand = commandResolver(config.node, config.nodeEnv);
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
+  // TM-06: main implements this (terminals live in the pty process); tests leave it unset.
+  let terminalKiller: TerminalKiller | null = null;
+  sessions.releaseProcesses = async (s) => {
+    // The checkout of a session in place is the user's own: its terminals there are not the session's to end.
+    const worktree = s.worktreePath && !s.inPlace ? s.worktreePath : null;
+    await terminalKiller?.(s.id, worktree).catch(() => undefined);
+  };
   review.receiptWarnings = (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`);
   // RV-24: acceptance criteria and evidence are session events; citations are checked against Git and stored events.
   const acceptance = new AcceptanceService({
@@ -558,6 +570,7 @@ export function createHost(config: HostConfig) {
     hasActiveTurn: (sessionId) => sessions.hasActiveTurn(sessionId),
     agentPids: (sessionId) => sessions.agentPids(sessionId),
     discard: (sessionId) => review.discard(sessionId),
+    releaseTerminals: (sessionId) => sessions.releaseSessionProcesses(sessionId),
     record: (sessionId, event) => void sessions.record(sessionId, event),
     pullRequest: (sessionId) => repos.settings.get<Record<string, PullRequestRecord>>(PULL_REQUESTS_KEY, {})[sessionId]?.number ?? null,
     kill: (pid) => killTree(pid),
@@ -1723,6 +1736,10 @@ export function createHost(config: HostConfig) {
     /** HI-08: main hands over the preview driver once its window code is ready. */
     setPreviewDriver(driver: PreviewDriver | null) {
       previewDriver = driver;
+    },
+    /** TM-06: main hands over how to end a session's terminals (they live in the pty process). */
+    setTerminalKiller(killer: TerminalKiller | null) {
+      terminalKiller = killer;
     },
     async dispose() {
       disposed = true;

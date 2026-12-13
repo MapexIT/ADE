@@ -1,10 +1,13 @@
 import { ptyApi, WatchRule, type CommandBlock, type TerminalInfo, type WatchFired } from '@ade/contracts';
+import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { TerminalManager, type PtyLike } from '../src/pty/terminal-manager.ts';
 
 class FakePty implements PtyLike {
   static last: FakePty;
-  readonly pid = 4242;
+  readonly pid: number = 4242;
   written: string[] = [];
   private dataListeners: ((d: string) => void)[] = [];
   private exitListeners: ((e: { exitCode: number }) => void)[] = [];
@@ -241,5 +244,43 @@ describe('TerminalManager: working folder on Windows (SM-13)', () => {
     manager.create({ kind: 'agent-ui', cwd: 'C:\\x', cols: 80, rows: 24, sessionId: null, command: ['node'] });
     FakePty.last.emit(OSC(`7;${url}`));
     expect(changed.some((c) => c.cwd === 'C:\\Users\\dev\\repo')).toBe(true);
+  });
+});
+
+describe('TerminalManager: ending a session (TM-06)', () => {
+  /** A pty whose pid is a real child of this test, so the tree kill only ever reaches our own process. */
+  class ChildPty extends FakePty {
+    readonly child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+    override readonly pid = this.child.pid!;
+    constructor(file: string, args: string[]) {
+      super(file, args);
+      this.child.on('exit', () => this.exit(1));
+    }
+    override kill() {}
+  }
+
+  it('kills the terminals started for the session or inside its worktree, waits for them, and leaves the rest', async () => {
+    const worktree = join(tmpdir(), 'ade-wt', 's1');
+    const ptys: ChildPty[] = [];
+    const exits: string[] = [];
+    const manager = new TerminalManager((file, args) => (ptys.push(new ChildPty(file, args)), ptys.at(-1)!), {
+      data: () => undefined,
+      block: () => undefined,
+      exit: (id) => exits.push(id),
+      changed: () => undefined,
+      runFinished: () => undefined,
+    });
+    const own = manager.create({ kind: 'plain', shell: 'bash', cwd: tmpdir(), cols: 80, rows: 24, sessionId: 's1' });
+    const inside = manager.create({ kind: 'plain', shell: 'bash', cwd: join(worktree, 'src'), cols: 80, rows: 24, sessionId: null });
+    const other = manager.create({ kind: 'plain', shell: 'bash', cwd: join(tmpdir(), 'ade-wt', 's10'), cols: 80, rows: 24, sessionId: 's2' });
+    try {
+      const killed = await manager.killSession('s1', worktree);
+      expect(killed.sort()).toEqual([own.id, inside.id].sort());
+      // Resolved only once both had exited.
+      expect(exits.sort()).toEqual([own.id, inside.id].sort());
+      expect(manager.list().map((t) => t.id)).toEqual([other.id]);
+    } finally {
+      for (const p of ptys) p.child.kill();
+    }
   });
 });

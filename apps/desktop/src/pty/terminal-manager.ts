@@ -8,6 +8,7 @@ import {
   BlockBuilder,
   detectShells,
   initialWatch,
+  isSameOrInside,
   nextWakeAt,
   normaliseShellPath,
   plainLaunch,
@@ -70,6 +71,10 @@ interface Terminal {
   atPrompt: boolean;
   promptTimer: NodeJS.Timeout | null;
   pending: PendingRun[];
+  /** The folder it started in; `info.cwd` follows the shell's `cd`. */
+  startCwd: string;
+  /** TM-06: told when the pty has exited. */
+  exitWaiters: (() => void)[];
 }
 
 const AGENT_IDLE_MS = 3000;
@@ -79,6 +84,8 @@ const RUN_OUTPUT_LIMIT = 200_000;
 export const READY_TIMEOUT_MS = 15_000;
 /** fish marks only the prompt start (no OSC 133;B), so a prompt counts as ready this long after it starts. */
 const PROMPT_SETTLE_MS = 200;
+/** TM-06: how long `kill` waits for a killed terminal's pty to report its exit. */
+export const KILL_WAIT_MS = 5000;
 
 /**
  * Owns every pty: tabs, smart blocks, agent awareness and runs (TM-01, SM-01 to SM-05, CR-02/03).
@@ -221,6 +228,8 @@ export class TerminalManager {
       atPrompt: false,
       promptTimer: null,
       pending: [],
+      startCwd: opts.cwd,
+      exitWaiters: [],
     };
     this.terminals.set(id, term);
     // HI-17: say once, in the terminal, what a remote terminal does not have.
@@ -400,6 +409,7 @@ export class TerminalManager {
     this.events.exit(term.info.id, exitCode);
     if (term.runId) this.events.runFinished(term.runId, exitCode, stripAnsi(term.output));
     this.terminals.delete(term.info.id);
+    for (const w of term.exitWaiters.splice(0)) w();
   }
 
   write(id: string, data: string) {
@@ -413,20 +423,36 @@ export class TerminalManager {
     if (t.watch.running) this.stepWatch(t, { type: 'resize', at: Date.now() });
   }
 
-  /** TM-06: kills the process tree, not just the shell. */
+  /** TM-06: kills the process tree, not just the shell, and waits (up to `KILL_WAIT_MS`) until the pty has exited. */
   async kill(id: string) {
     const t = this.terminals.get(id);
     if (!t) return;
+    const exited = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, KILL_WAIT_MS);
+      t.exitWaiters.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
     await killTree(t.pty.pid, this.platform);
     try {
       t.pty.kill();
     } catch {
       // already gone
     }
+    await exited;
   }
 
-  async killSession(sessionId: string) {
-    await Promise.all([...this.terminals.values()].filter((t) => t.info.sessionId === sessionId).map((t) => this.kill(t.info.id)));
+  /**
+   * TM-06: ends a session's terminals before its worktree goes away: those started for the session and, given its
+   * worktree, every terminal started or now working inside it (a shell's folder locks the worktree on Windows).
+   * Resolves once they have exited. Returns the ids it killed.
+   */
+  async killSession(sessionId: string, worktree?: string | null): Promise<string[]> {
+    const inside = (p: string) => !!worktree && isSameOrInside(p, worktree, this.platform);
+    const ids = [...this.terminals.values()].filter((t) => t.info.sessionId === sessionId || inside(t.startCwd) || inside(t.info.cwd)).map((t) => t.info.id);
+    await Promise.all(ids.map((id) => this.kill(id)));
+    return ids;
   }
 
   /** CR-02/03: a run is a program in a pty (no shell), reported as a terminal and as a run result. */

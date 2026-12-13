@@ -73,6 +73,11 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
           (err: Error) => supervisors.host.post({ type: 'preview-response', id: m.id, ok: false, error: err.message }),
         );
       }
+      // TM-06: the host ends a session's terminals before removing its worktree; with no pty process there are none.
+      if (m.type === 'kill-terminals') {
+        if (supervisors.pty.pid === undefined) supervisors.host.post({ type: 'kill-terminals-done', id: m.id, killed: [] });
+        else supervisors.pty.post(msg);
+      }
       if (m.type === 'notify' && m.sessionId) notify(m.title ?? 'ADE', m.body ?? '', m.sessionId);
       else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true);
       if (m.type === 'background') {
@@ -91,6 +96,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     onMessage: (msg) => {
       const checks = smokeChecks(msg);
       if (checks) smoke?.add('pty', checks);
+      if ((msg as { type?: string })?.type === 'kill-terminals-done') supervisors.host.post(msg);
     },
   }),
 };

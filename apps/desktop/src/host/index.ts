@@ -5,7 +5,7 @@
 import type { MessagePortMain } from 'electron';
 import { AgentId, NOTIFICATIONS_MUTED_SETTING, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
 import { join } from 'node:path';
-import { createHost, defaultAdapterEntry } from './app.ts';
+import { createHost, defaultAdapterEntry, TERMINAL_KILL_TIMEOUT_MS } from './app.ts';
 import { localNodeTransport } from '@ade/remote';
 import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
@@ -125,8 +125,36 @@ host.setPreviewDriver({
   text: async () => String(await previewCall('text', {})),
 });
 
+// TM-06: a session's terminals live in the pty process; main relays this request there and the answer back.
+let killSeq = 0;
+const killWaiting = new Map<number, () => void>();
+host.setTerminalKiller(
+  (sessionId, path) =>
+    new Promise<void>((resolve) => {
+      const id = ++killSeq;
+      // The pty process waits up to 5 s per terminal; never hold a discard up for longer than this.
+      const timer = setTimeout(() => {
+        killWaiting.delete(id);
+        resolve();
+      }, TERMINAL_KILL_TIMEOUT_MS);
+      killWaiting.set(id, () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      parent.postMessage({ type: 'kill-terminals', id, sessionId, path });
+    }),
+);
+
 parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   const msg = event.data as { type?: string } | null;
+  if (msg?.type === 'kill-terminals-done') {
+    const id = (msg as { id?: number }).id;
+    if (typeof id === 'number') {
+      killWaiting.get(id)?.();
+      killWaiting.delete(id);
+    }
+    return;
+  }
   if (msg?.type === 'preview-response') {
     const r = msg as { id: number; ok: boolean; result?: unknown; error?: string };
     const w = previewWaiting.get(r.id);

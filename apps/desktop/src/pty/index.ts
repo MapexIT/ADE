@@ -53,8 +53,8 @@ const handlers: Handlers<PtyApi> = {
     await manager.kill(id);
     return { ok: true };
   },
-  'pty.killSession': async ({ sessionId }) => {
-    await manager.killSession(sessionId);
+  'pty.killSession': async ({ sessionId, path }) => {
+    await manager.killSession(sessionId, path ?? null);
     return { ok: true };
   },
   'pty.list': () => manager.list(),
@@ -86,6 +86,12 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   } else if (msg?.type === 'smoke') {
     // M5-T07: the native terminal module loads and a real shell starts and prints something.
     void smokeShell().then((check) => parent.postMessage({ type: 'smoke-result', checks: [check] }));
+  } else if (msg?.type === 'kill-terminals') {
+    // TM-06: the host ends a session's terminals (relayed by main) before its worktree is removed, and waits for this.
+    const m = msg as { id?: number; sessionId?: string; path?: string | null };
+    const done = (killed: string[]) => parent.postMessage({ type: 'kill-terminals-done', id: m.id, killed });
+    if (typeof m.id !== 'number' || typeof m.sessionId !== 'string') return;
+    void manager.killSession(m.sessionId, typeof m.path === 'string' ? m.path : null).then(done, () => done([]));
   } else if (msg?.type === 'shutdown') {
     void manager.dispose().finally(() => process.exit(0));
   }

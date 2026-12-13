@@ -57,6 +57,8 @@ export interface WorktreesDeps {
   agentPids: (sessionId: string) => { agent: number | null; commands: number[] };
   /** RV-08 Discard for a live session (stops the agent, keeps the patch 30 days). */
   discard: (sessionId: string) => Promise<string | null>;
+  /** TM-06: ends the session's terminals (and waits for them) before its worktree is removed. */
+  releaseTerminals?: (sessionId: string) => Promise<void>;
   record: (sessionId: string, event: { type: 'notice'; level: 'info' | 'warning' | 'error'; text: string }) => void;
   pullRequest: (sessionId: string) => number | null;
   kill: (pid: number) => Promise<void>;
@@ -636,6 +638,8 @@ export class WorktreesService {
   async remove(workspaceId: string, sessionId: string, terminals: readonly { sessionId: string; pid: number }[] = []): Promise<{ patchPath: string | null }> {
     const ws = this.workspace(workspaceId);
     const t = this.sessionTarget(workspaceId, sessionId);
+    // TM-06: ADE's own terminals in the worktree end first (and are waited for); other programs still block removal.
+    await this.deps.releaseTerminals?.(sessionId);
     const live = await this.probeLive(workspaceId, terminals);
     const running = (live.attributed.get(t.key) ?? []).filter((a) => !a.isAgent);
     if (running.length) throw new RpcError('busy', `Stop the ${running.length === 1 ? 'process' : `${running.length} processes`} in this worktree first.`);

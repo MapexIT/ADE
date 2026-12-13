@@ -1,7 +1,8 @@
-import type { AgentId, CommandBlock, ShellKind, TerminalInfo, TerminalKind, WatchFired, WatchReason } from '@ade/contracts';
+import type { AgentId, CommandBlock, Session, ShellKind, TerminalInfo, TerminalKind, WatchFired, WatchReason } from '@ade/contracts';
+import { isSameOrInside } from '@ade/shell-integration/paths';
 import { watchReasonText } from '@ade/shell-integration/watch';
 import { create } from 'zustand';
-import { pty } from './bridge.ts';
+import { platform, pty } from './bridge.ts';
 
 /** SM-19: a fired watch, shown as the attention ring and a reason in words until the terminal is selected. */
 export interface WatchAttention {
@@ -50,17 +51,41 @@ export const useTerminals = create<TerminalState>((set, get) => ({
   },
   async close(id) {
     await pty.call('pty.kill', { id }).catch(() => undefined);
-    buffers.delete(id);
-    set((s) => {
-      const terminals = { ...s.terminals };
-      delete terminals[id];
-      const blocks = { ...s.blocks };
-      delete blocks[id];
-      return { terminals, blocks, attention: omit(s.attention, id), active: s.active === id ? (Object.keys(terminals)[0] ?? null) : s.active };
-    });
+    forget([id]);
     void get();
   },
 }));
+
+/** Takes terminals out of the list (their pty has already been killed). */
+function forget(ids: readonly string[]) {
+  if (!ids.length) return;
+  for (const id of ids) buffers.delete(id);
+  useTerminals.setState((s) => {
+    const terminals = { ...s.terminals };
+    const blocks = { ...s.blocks };
+    let attention = s.attention;
+    for (const id of ids) {
+      delete terminals[id];
+      delete blocks[id];
+      attention = omit(attention, id);
+    }
+    return { terminals, blocks, attention, active: s.active && ids.includes(s.active) ? (Object.keys(terminals)[0] ?? null) : s.active };
+  });
+}
+
+/**
+ * TM-06: when a session is landed or discarded the host has ended its terminals (those started for it and those
+ * in its worktree) before removing the worktree; they leave the terminal list.
+ */
+export function forgetEndedSessionTerminals(session: Pick<Session, 'id' | 'state' | 'worktreePath' | 'inPlace'>) {
+  if (session.state !== 'landed' && session.state !== 'discarded') return;
+  const worktree = session.worktreePath && !session.inPlace ? session.worktreePath : null;
+  const os = platform();
+  const ids = Object.values(useTerminals.getState().terminals)
+    .filter((t) => t.sessionId === session.id || (worktree !== null && isSameOrInside(t.cwd, worktree, os)))
+    .map((t) => t.id);
+  forget(ids);
+}
 
 /** HI-13: forgets a terminal's finished command blocks; a running one stays. */
 export async function clearBlocks(id: string): Promise<void> {

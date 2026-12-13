@@ -1475,7 +1475,8 @@ export const ptyApi = defineApi({
   'pty.write': method(z.object({ id: Id, data: z.string().max(1_000_000) }), Ok),
   'pty.resize': method(z.object({ id: Id, cols: z.number().int().min(2).max(1000), rows: z.number().int().min(2).max(1000) }), Ok),
   'pty.kill': method(z.object({ id: Id }), Ok),
-  'pty.killSession': method(z.object({ sessionId: Id }), Ok),
+  /** TM-06: ends a session's terminals, and with `path` every terminal in its worktree; resolves once they exited. */
+  'pty.killSession': method(z.object({ sessionId: Id, path: AbsPath.optional() }), Ok),
   'pty.list': method(z.object({}), z.array(TerminalInfo)),
   'pty.blocks': method(z.object({ id: Id }), z.array(CommandBlock)),
   /** HI-13: forgets a terminal's finished command blocks; a running one stays. */
