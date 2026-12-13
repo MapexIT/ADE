@@ -232,7 +232,11 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
-  packages/remote: {}
+  packages/remote:
+    dependencies:
+      '@ade/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/session-core:
     dependencies:

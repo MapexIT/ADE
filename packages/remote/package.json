@@ -9,5 +9,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
-  "dependencies": {}
+  "dependencies": {
+    "@ade/contracts": "workspace:*"
+  }
 }

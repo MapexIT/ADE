@@ -1,3 +1,5 @@
+import { remoteWaitWords as waitWords } from '@ade/contracts';
+
 /**
  * HI-17: the connection to one remote host, as a pure state machine. The remote target feeds it what happened and
  * carries out the effects it returns (start `ssh`, arm or cancel the retry timer, stop the connection).
@@ -13,7 +15,7 @@ export type FailureAction =
   | 'update-node'
   /** The name does not resolve or `ssh` refused the destination. */
   | 'check-host'
-  /** Retries ran out; Try again starts over. */
+  /** Automatic reconnect is off; Try again (or Reconnect now) starts over. */
   | 'retry';
 
 export type ConnectionState =
@@ -23,7 +25,9 @@ export type ConnectionState =
   /** Lost or failed; the next attempt starts after `delayMs`. */
   | { kind: 'waiting'; attempt: number; delayMs: number; reason: string; wasConnected: boolean }
   /** Needs the user before ADE tries again. */
-  | { kind: 'failed'; reason: string; action: FailureAction };
+  | { kind: 'failed'; reason: string; action: FailureAction }
+  /** The user pressed Disconnect: ADE does not connect again until they press Connect or Reconnect now. */
+  | { kind: 'disconnected' };
 
 export type ConnectionEvent =
   /** Something needs the connection (a request, a session, opening the workspace). */
@@ -34,52 +38,98 @@ export type ConnectionEvent =
   /** The open connection ended. */
   | { type: 'dropped'; reason: string }
   | { type: 'timer' }
-  /** The user pressed Try again. */
-  | { type: 'retry' }
+  /** The user pressed Connect or Try again: connect now unless already connected. */
+  | { type: 'connect' }
+  /** The user pressed Reconnect now: like Connect, and an open connection is dropped and opened again. */
+  | { type: 'reconnect' }
+  /** The user pressed Disconnect. */
+  | { type: 'disconnect' }
+  /** The reconnect settings changed: a wait longer than the new maximum is shortened, or stopped when retrying is off. */
+  | { type: 'settings' }
   /** ADE closes the connection (shut down, workspace removed). */
   | { type: 'close' };
 
-export type ConnectionEffect = { type: 'start' } | { type: 'schedule'; delayMs: number } | { type: 'cancel-timer' } | { type: 'stop' };
+/** Why the connection is stopped: ADE closing it, the user's Disconnect, or Reconnect now (it opens again at once). */
+export type StopWhy = 'close' | 'disconnect' | 'reconnect';
 
-/** Attempts in one run of retries before ADE stops and asks. */
-export const MAX_ATTEMPTS = 6;
-const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
+export type ConnectionEffect = { type: 'start' } | { type: 'schedule'; delayMs: number } | { type: 'cancel-timer' } | { type: 'stop'; why: StopWhy };
 
-/** The wait before attempt `attempt` (1-based) of a run of retries. Pure. */
-export const backoffMs = (attempt: number): number => BACKOFF_MS[Math.min(Math.max(attempt - 1, 0), BACKOFF_MS.length - 1)]!;
+/** How ADE reconnects (Settings, `remote.maxBackoffSeconds` and `remote.autoReconnect`). */
+export interface ReconnectOptions {
+  /** The longest wait between attempts; the doubling stops here and every later attempt waits this long. */
+  maxBackoffMs: number;
+  /** Off: a lost or failed connection stops and asks instead of retrying. */
+  autoReconnect: boolean;
+  /** A number in [0, 1) for the jitter; injected so the step stays pure. 0.5 means no jitter. */
+  random?: () => number;
+}
+
+/** The first wait; each later one doubles, up to the maximum. */
+export const BASE_BACKOFF_MS = 1_000;
+export const DEFAULT_MAX_BACKOFF_MS = 300_000;
+/** Each wait moves by up to this share either way, so several ADE windows do not retry in step. */
+export const BACKOFF_JITTER = 0.1;
+export const DEFAULT_RECONNECT: ReconnectOptions = { maxBackoffMs: DEFAULT_MAX_BACKOFF_MS, autoReconnect: true };
+
+/**
+ * The wait before attempt `attempt` (1-based) of a run of retries: 1 s, 2 s, 4 s ... doubling, never longer than
+ * `maxMs`. `rand` (0 to 1) moves it by up to 10% either way; 0.5 gives the exact value. Pure.
+ */
+export function backoffMs(attempt: number, maxMs: number = DEFAULT_MAX_BACKOFF_MS, rand = 0.5): number {
+  const cap = Math.max(BASE_BACKOFF_MS, maxMs);
+  const exp = Math.min(Math.max(Math.floor(attempt) - 1, 0), 30);
+  const raw = Math.min(cap, BASE_BACKOFF_MS * 2 ** exp);
+  const r = Number.isFinite(rand) ? Math.min(Math.max(rand, 0), 1) : 0.5;
+  const jittered = raw * (1 + BACKOFF_JITTER * (2 * r - 1));
+  return Math.round(Math.min(cap, Math.max(BASE_BACKOFF_MS, jittered)));
+}
 
 /** One step. Events that do not apply in a state leave it unchanged with no effects. Pure. */
-export function connectionStep(state: ConnectionState, event: ConnectionEvent): { state: ConnectionState; effects: ConnectionEffect[] } {
+export function connectionStep(
+  state: ConnectionState,
+  event: ConnectionEvent,
+  options: ReconnectOptions = DEFAULT_RECONNECT,
+): { state: ConnectionState; effects: ConnectionEffect[] } {
   const same = { state, effects: [] as ConnectionEffect[] };
+  const wait = (attempt: number, reason: string, wasConnected: boolean): { state: ConnectionState; effects: ConnectionEffect[] } => {
+    if (!options.autoReconnect) return { state: { kind: 'failed', reason, action: 'retry' }, effects: [] };
+    const delayMs = backoffMs(attempt, options.maxBackoffMs, options.random?.() ?? 0.5);
+    return { state: { kind: 'waiting', attempt: attempt + (wasConnected ? 0 : 1), delayMs, reason, wasConnected }, effects: [{ type: 'schedule', delayMs }] };
+  };
   if (event.type === 'close') {
     if (state.kind === 'idle') return same;
-    return { state: { kind: 'idle' }, effects: [{ type: 'cancel-timer' }, { type: 'stop' }] };
+    return { state: { kind: 'idle' }, effects: [{ type: 'cancel-timer' }, { type: 'stop', why: 'close' }] };
+  }
+  if (event.type === 'disconnect') {
+    if (state.kind === 'disconnected') return same;
+    if (state.kind === 'idle') return { state: { kind: 'disconnected' }, effects: [] };
+    return { state: { kind: 'disconnected' }, effects: [{ type: 'cancel-timer' }, { type: 'stop', why: 'disconnect' }] };
   }
   switch (state.kind) {
     case 'idle':
-      if (event.type === 'want' || event.type === 'retry') return { state: { kind: 'connecting', attempt: 1 }, effects: [{ type: 'start' }] };
+      if (event.type === 'want' || event.type === 'connect' || event.type === 'reconnect') return { state: { kind: 'connecting', attempt: 1 }, effects: [{ type: 'start' }] };
+      return same;
+    case 'disconnected':
+    case 'failed':
+      if (event.type === 'connect' || event.type === 'reconnect') return { state: { kind: 'connecting', attempt: 1 }, effects: [{ type: 'start' }] };
       return same;
     case 'connecting':
       if (event.type === 'opened') return { state: { kind: 'connected' }, effects: [] };
       if (event.type === 'failed' && event.fatal) return { state: { kind: 'failed', reason: event.reason, action: event.fatal }, effects: [] };
-      if (event.type === 'failed' || event.type === 'dropped') {
-        if (state.attempt >= MAX_ATTEMPTS) return { state: { kind: 'failed', reason: event.reason, action: 'retry' }, effects: [] };
-        const delayMs = backoffMs(state.attempt);
-        return { state: { kind: 'waiting', attempt: state.attempt + 1, delayMs, reason: event.reason, wasConnected: false }, effects: [{ type: 'schedule', delayMs }] };
-      }
+      if (event.type === 'failed' || event.type === 'dropped') return wait(state.attempt, event.reason, false);
       return same;
     case 'connected':
-      if (event.type === 'dropped') {
-        const delayMs = backoffMs(1);
-        return { state: { kind: 'waiting', attempt: 1, delayMs, reason: event.reason, wasConnected: true }, effects: [{ type: 'schedule', delayMs }] };
-      }
+      if (event.type === 'dropped') return wait(1, event.reason, true);
+      if (event.type === 'reconnect') return { state: { kind: 'connecting', attempt: 1 }, effects: [{ type: 'stop', why: 'reconnect' }, { type: 'start' }] };
       return same;
     case 'waiting':
       if (event.type === 'timer') return { state: { kind: 'connecting', attempt: state.attempt }, effects: [{ type: 'start' }] };
-      if (event.type === 'retry') return { state: { kind: 'connecting', attempt: state.attempt }, effects: [{ type: 'cancel-timer' }, { type: 'start' }] };
-      return same;
-    case 'failed':
-      if (event.type === 'retry') return { state: { kind: 'connecting', attempt: 1 }, effects: [{ type: 'start' }] };
+      if (event.type === 'connect' || event.type === 'reconnect') return { state: { kind: 'connecting', attempt: state.attempt }, effects: [{ type: 'cancel-timer' }, { type: 'start' }] };
+      if (event.type === 'settings') {
+        if (!options.autoReconnect) return { state: { kind: 'failed', reason: state.reason, action: 'retry' }, effects: [{ type: 'cancel-timer' }] };
+        const cap = Math.max(BASE_BACKOFF_MS, options.maxBackoffMs);
+        if (state.delayMs > cap) return { state: { ...state, delayMs: cap }, effects: [{ type: 'schedule', delayMs: cap }] };
+      }
       return same;
   }
 }
@@ -90,15 +140,15 @@ export function connectionWords(state: ConnectionState, host: string): string {
     case 'idle':
       return `Not connected to ${host}`;
     case 'connecting':
-      return state.attempt > 1 ? `Reconnecting to ${host} (attempt ${state.attempt} of ${MAX_ATTEMPTS})` : `Connecting to ${host}`;
+      return state.attempt > 1 ? `Reconnecting to ${host} (attempt ${state.attempt})` : `Connecting to ${host}`;
     case 'connected':
       return `Connected to ${host}`;
-    case 'waiting': {
-      const seconds = Math.round(state.delayMs / 1000);
-      return `${state.wasConnected ? 'Connection lost' : 'Could not connect'} — reconnecting in ${seconds} s (attempt ${state.attempt} of ${MAX_ATTEMPTS}). ${state.reason}`;
-    }
+    case 'waiting':
+      return `${state.wasConnected ? 'Connection lost' : 'Could not connect'} — reconnecting in ${waitWords(state.delayMs)} (attempt ${state.attempt}). ${state.reason}`;
     case 'failed':
       return `Could not connect to ${host}. ${state.reason} ${ACTION_WORDS[state.action]}`;
+    case 'disconnected':
+      return `Disconnected from ${host} by you. ADE does not reconnect until you press Connect.`;
   }
 }
 
@@ -108,7 +158,7 @@ export const ACTION_WORDS: Record<FailureAction, string> = {
   'install-node': 'Install Node.js 18 or newer on the remote machine, on the PATH of a non-interactive shell, then try again.',
   'update-node': 'Update Node.js on the remote machine to version 18 or newer, then try again.',
   'check-host': 'Check the host name, or its entry in your SSH config, then try again.',
-  retry: 'Try again when the machine is reachable.',
+  retry: 'Automatic reconnect is off. Try again when the machine is reachable.',
 };
 
 /**
