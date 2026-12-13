@@ -28,6 +28,7 @@ export function EditorPanel() {
   const [mtime, setMtime] = useState<number | null>(null);
   const [goTo, setGoTo] = useState(false);
   const [missing, setMissing] = useState(false);
+  const [notText, setNotText] = useState(false);
   const monacoRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const [platform, setPlatform] = useState('linux');
   const [lsp, setLsp] = useState<{ server: string | null; reason: string | null } | null>(null);
@@ -48,6 +49,7 @@ export function EditorPanel() {
     // Follow mode can open a file the agent has not written yet; that is not an error.
     const file = await host.call('files.read', { path: editor.path }).catch(() => null);
     setMissing(!file);
+    setNotText(!!file?.notText);
     if (file) {
       setContent(file.content);
       setSaved(file.content);
@@ -114,7 +116,7 @@ export function EditorPanel() {
 
   const save = useCallback(
     async (force = false) => {
-      if (!editor || content === null) return;
+      if (!editor || content === null || notText) return;
       // Read the text from the editor itself: a save right after typing must not miss the last keystrokes.
       const text = monacoRef.current?.getValue() ?? content;
       const res = await attempt(() =>
@@ -136,7 +138,7 @@ export function EditorPanel() {
       setMtime(res.mtimeMs);
       toast(`Saved ${basename(editor.path)}.`);
     },
-    [editor, content, mtime, ask, toast],
+    [editor, content, mtime, notText, ask, toast],
   );
 
   useEffect(() => {
@@ -214,6 +216,7 @@ export function EditorPanel() {
           {editor.path}
         </span>
         {editor.sessionId ? <Badge tone="accent">Session worktree</Badge> : <Badge>Your checkout</Badge>}
+        {notText ? <Badge>Read-only</Badge> : null}
         {dirty ? <Badge tone="attention">Unsaved</Badge> : null}
         {lsp ? (
           <Badge tone={lsp.server ? 'accent' : 'neutral'} title={lsp.reason ?? `Diagnostics, hover and go to definition from ${lsp.server}`}>
@@ -237,18 +240,19 @@ export function EditorPanel() {
           </Button>
         </Tooltip>
         <Tooltip label="Save" shortcut={shortcut('editor.save').label}>
-          <Button icon={<Save className="size-4" aria-hidden="true" />} size="dense" variant="primary" disabled={!dirty} aria-keyshortcuts={shortcut('editor.save').aria} onClick={() => void save()}>
+          <Button icon={<Save className="size-4" aria-hidden="true" />} size="dense" variant="primary" disabled={!dirty || notText} aria-keyshortcuts={shortcut('editor.save').aria} onClick={() => void save()}>
             Save
           </Button>
         </Tooltip>
       </div>
       <div className="min-h-0 flex-1">
         {missing ? <p className="m-3 text-ink-muted">This file does not exist yet.</p> : null}
+        {notText ? <p className="m-3 text-ink-muted">This file is not UTF-8 text, so ADE opens it read-only.</p> : null}
         {content === null ? null : (
           <Editor theme="ade-dark" loading={<Waiting>Loading the editor…</Waiting>} path={editor.path} value={content} language={languageOf(editor.path)} onChange={(v) => setContent(v ?? '')} onMount={(e) => {
               monacoRef.current = e;
               setMounted((n) => n + 1);
-            }} options={EDITOR_OPTIONS} />
+            }} options={notText ? { ...EDITOR_OPTIONS, readOnly: true } : EDITOR_OPTIONS} />
         )}
       </div>
       {picker}

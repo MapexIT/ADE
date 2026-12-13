@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import {
   AGENT_LABELS,
@@ -57,6 +57,7 @@ import { landingRef } from './landing-record.ts';
 import type { Repositories } from './repositories.ts';
 import { runArgv, type ResolveCommand } from './run-command.ts';
 import { BENCH_REFUSED, type SandboxProvider, type SessionService } from './session-service.ts';
+import { clearTempWorktrees } from './temp-worktrees.ts';
 import { readWorkspaceConfig, toArgv } from './workspace-config.ts';
 
 const AUDIT_WINDOW = 5000;
@@ -923,9 +924,7 @@ export class BenchService {
       this.save(run);
     }
     // Temporary check worktrees and isolated copies of runs that cannot continue.
-    const names = await readdir(this.deps.tmpRoot).catch(() => [] as string[]);
-    for (const name of names) await rm(join(this.deps.tmpRoot, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
-    if (names.length) for (const ws of this.deps.repos.workspaces.list()) await git(['worktree', 'prune'], { cwd: ws.rootPath }).catch(() => undefined);
+    await clearTempWorktrees(this.deps.tmpRoot, this.deps.repos.workspaces.list().map((ws) => ws.rootPath));
   }
 
   async dispose(): Promise<void> {

@@ -53,12 +53,16 @@ export const ownerLabel = (o: SkillOwner) => `${o.user} on ${o.machine}`;
 /** Limits for the extra files a shared skill carries next to its SKILL.md. */
 export const SKILL_FILE_LIMITS = { files: 50, bytes: 256 * 1024 } as const;
 
-/** A file inside a skill folder: relative, forward slashes, never leaving the folder, never SKILL.md itself. */
+/**
+ * A file inside a skill folder: relative, forward slashes, never leaving the folder, never SKILL.md itself. A colon is
+ * refused anywhere, not only at the start: on Windows a later segment such as `Q:` is a drive of its own, so
+ * `x/Q:/file` would otherwise resolve onto another drive. A colon also names an NTFS alternate data stream.
+ */
 export const SkillFilePath = z
   .string()
   .min(1)
   .max(300)
-  .refine((p) => !/^([a-zA-Z]:|[\\/])/.test(p) && !p.includes('\\'), 'must be relative, with forward slashes')
+  .refine((p) => !p.startsWith('/') && !p.includes('\\') && !p.includes(':'), 'must be relative, with forward slashes')
   .refine((p) => !p.split('/').some((part) => part === '..' || part === '.' || part === ''), 'must stay inside the skill folder')
   .refine((p) => p.toLowerCase() !== 'skill.md' && !p.split('/').includes('.ade-managed'), 'is reserved');
 

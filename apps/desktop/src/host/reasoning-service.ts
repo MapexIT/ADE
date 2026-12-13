@@ -8,6 +8,7 @@ import { isTerminal } from '@ade/session-core';
 import { askOnce } from './one-shot.ts';
 import type { Repositories } from './repositories.ts';
 import type { SandboxProvider, SessionService } from './session-service.ts';
+import { clearTempWorktrees } from './temp-worktrees.ts';
 
 const CALL_TIMEOUT_MS = 10 * 60_000;
 const MAX_CONTEXT = 60_000;
@@ -57,8 +58,11 @@ export class ReasoningService {
     private readonly ask: Ask = askOnce,
   ) {}
 
-  /** Closes runs that were still going when ADE last quit, so their sessions do not look busy forever. */
-  recover(): void {
+  /**
+   * Closes runs that were still going when ADE last quit, so their sessions do not look busy forever, then removes
+   * the temporary worktrees those runs left and has Git forget them. The events are recorded before the first await.
+   */
+  async recover(): Promise<void> {
     for (const w of this.repos.workspaces.list()) {
       for (const s of this.repos.sessions.list(w.id)) {
         if (isTerminal(s.state)) continue;
@@ -73,6 +77,7 @@ export class ReasoningService {
         }
       }
     }
+    await clearTempWorktrees(this.tmpRoot, this.repos.workspaces.list().map((w) => w.rootPath));
   }
 
   isReasoning(sessionId: string) {
@@ -119,6 +124,8 @@ export class ReasoningService {
     const root = this.repos.workspaces.get(s.workspaceId)!.rootPath;
     const lanes: Lane[] = [];
     let calls = 0;
+    /** Set once the method has produced its result; the prompt is sent after the temporary worktrees are gone. */
+    let approach: string | null | undefined;
     try {
       const snap = await snapshot(s.worktreePath!, null, 'ADE reasoning', s.inPlace);
       // Calls that run at the same time (parallel paths, fleet agents) each get their own worktree of the same
@@ -163,8 +170,7 @@ export class ReasoningService {
         },
       });
       calls = result.calls;
-      this.sessions.record(sessionId, { type: 'reasoning.finished', runId, outcome: 'sent', approach: result.approach, calls });
-      await this.sessions.prompt(sessionId, reasonedContent(content, buildPrompt(settings.method, promptText(content), result.approach)));
+      approach = result.approach;
     } catch (err) {
       const cancelled = err instanceof ReasoningCancelled || ac.signal.aborted;
       this.sessions.record(sessionId, { type: 'reasoning.finished', runId, outcome: cancelled ? 'cancelled' : 'failed', approach: null, calls });
@@ -176,5 +182,15 @@ export class ReasoningService {
     } finally {
       for (const lane of lanes) if (lane.added) await git(['worktree', 'remove', '--force', lane.path], { cwd: root }).catch(() => undefined);
     }
+    if (approach === undefined) return;
+    // Exactly one outcome per run: "sent" only once the prompt was accepted, "failed" when sending it threw.
+    try {
+      await this.sessions.prompt(sessionId, reasonedContent(content, buildPrompt(settings.method, promptText(content), approach)));
+    } catch (err) {
+      this.sessions.record(sessionId, { type: 'reasoning.finished', runId, outcome: 'failed', approach: null, calls });
+      this.sessions.record(sessionId, { type: 'notice', level: 'error', text: `Reasoning finished, but sending the prompt failed: ${(err as Error).message.slice(0, 1000)}` });
+      return;
+    }
+    this.sessions.record(sessionId, { type: 'reasoning.finished', runId, outcome: 'sent', approach, calls });
   }
 }

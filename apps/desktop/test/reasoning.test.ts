@@ -142,6 +142,38 @@ describe('GN-01 reasoning methods', () => {
   });
 });
 
+describe('GN-01 outcomes and recovery', () => {
+  it('records one failed outcome, not "sent" as well, when sending the reasoned prompt throws', async () => {
+    const s = await start();
+    const sessions = Object.create(host.sessions) as typeof host.sessions;
+    sessions.prompt = () => Promise.reject(new Error('the queue is closed'));
+    const ask = async () => 'FINAL APPROACH: patch the parser';
+    const service = new ReasoningService(host.repos, sessions, new Map([['fake', {} as AgentRuntime]]), join(root, 'lanes'), () => null, () => ({}), ask as never);
+    await service.prompt(s.id, text('say go'), { ...DEFAULT_SETTINGS, method: 'cot-sc', samples: 2 });
+    await waitFor(() => !service.isReasoning(s.id));
+    const outcomes = events(s.id).flatMap((e) => (e.type === 'reasoning.finished' ? [e.outcome] : []));
+    expect(outcomes).toEqual(['failed']);
+    expect(events(s.id).some((e) => e.type === 'notice' && e.level === 'error' && e.text.includes('the queue is closed'))).toBe(true);
+    expect(sent(s.id)).toEqual(['say hi']);
+  });
+
+  it('recover closes a run ADE quit during and removes the worktrees it left registered in the repository', async () => {
+    const s = await start();
+    const before = (await git(['worktree', 'list'], { cwd: repo })).split('\n').filter(Boolean).length;
+    const tmpRoot = join(root, 'left-lanes');
+    mkdirSync(tmpRoot);
+    // What a reasoning run leaves when ADE quits mid-call: a detached worktree in its temporary folder, and no outcome.
+    await git(['worktree', 'add', '--detach', join(tmpRoot, 'lane-1'), 'HEAD'], { cwd: repo });
+    host.sessions.record(s.id, { type: 'reasoning.started', runId: 'left-run', method: 'got', plannedCalls: 3 });
+    expect((await git(['worktree', 'list'], { cwd: repo })).split('\n').filter(Boolean)).toHaveLength(before + 1);
+    const service = new ReasoningService(host.repos, host.sessions, new Map(), tmpRoot, () => null, () => ({}));
+    await service.recover();
+    expect(events(s.id).filter((e) => e.type === 'reasoning.finished')).toEqual([expect.objectContaining({ runId: 'left-run', outcome: 'cancelled' })]);
+    expect(readdirSync(tmpRoot)).toEqual([]);
+    expect((await git(['worktree', 'list'], { cwd: repo })).split('\n').filter(Boolean)).toHaveLength(before);
+  });
+});
+
 describe('GN-02 composer state and the shared prompt board', () => {
   it('keeps mode and method per session; anything invalid reads as nothing', async () => {
     const s = await start();

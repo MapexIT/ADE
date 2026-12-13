@@ -104,9 +104,13 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   const board = page.getByRole('region', { name: 'Prompt board' });
   await board.scrollIntoViewIfNeeded();
   const pressed = (name: string) => page.getByRole('button', { name: `Include ${name} in the prompt` });
-  const goalBox = (await page.getByRole('region', { name: 'Text box: Goal' }).boundingBox())!;
-  const otherBox = (await page.getByRole('region', { name: 'Text box: Untitled box' }).boundingBox())!;
-  const corner = (await board.boundingBox())!;
+  const goalRegion = page.getByRole('region', { name: 'Text box: Goal' });
+  const otherRegion = page.getByRole('region', { name: 'Text box: Untitled box' });
+  // The board scrolls and the second box sits below the goal box, so bring it into the visible part first.
+  await otherRegion.scrollIntoViewIfNeeded();
+  let goalBox = (await goalRegion.boundingBox())!;
+  const otherBox = (await otherRegion.boundingBox())!;
+  let corner = (await board.boundingBox())!;
   const drag = async (from: { x: number; y: number }, to: { x: number; y: number }, shot?: string) => {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -116,11 +120,22 @@ test('generation methods need confirmation away from IO; the prompt board sends 
     await page.mouse.up();
     await expect(page.getByTestId('prompt-board-band')).toHaveCount(0);
   };
-  // A plain drag below the second box, up into it, replaces the selection with just that box.
-  await drag({ x: otherBox.x + 40, y: otherBox.y + otherBox.height + 12 }, { x: otherBox.x + 60, y: otherBox.y + 40 }, 'board-band');
+  // A plain drag from empty board space beside the second box, into it, replaces the selection with just that box.
+  // Start inside the board's bounding box, level with the part of the second box that is visible and below the goal
+  // box, so the band touches only the second box.
+  const bandTop = Math.max(otherBox.y, corner.y, goalBox.y + goalBox.height) + 8;
+  const bandBottom = Math.min(otherBox.y + otherBox.height, corner.y + corner.height) - 8;
+  expect(bandBottom).toBeGreaterThan(bandTop);
+  const bandY = (bandTop + bandBottom) / 2;
+  const beside = otherBox.x + otherBox.width + (corner.x + corner.width - otherBox.x - otherBox.width) / 2;
+  expect(beside).toBeLessThan(corner.x + corner.width - 16);
+  await drag({ x: beside, y: bandY }, { x: otherBox.x + 60, y: bandY }, 'board-band');
   await expect(pressed('Untitled box')).toHaveAttribute('aria-pressed', 'true');
   await expect(pressed('Goal')).toHaveAttribute('aria-pressed', 'false');
   // Ctrl+drag from the board's top-left corner into the goal box adds it.
+  await goalRegion.scrollIntoViewIfNeeded();
+  goalBox = (await goalRegion.boundingBox())!;
+  corner = (await board.boundingBox())!;
   await page.keyboard.down('Control');
   await drag({ x: corner.x + 4, y: corner.y + 4 }, { x: goalBox.x + 30, y: goalBox.y + 30 });
   await page.keyboard.up('Control');

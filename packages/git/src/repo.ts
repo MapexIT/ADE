@@ -1,4 +1,4 @@
-import { copyFile, mkdir, outputPath, readFile, rename, rm, rmdir, stat, tempDir, unlink, utimes, writeFile } from './fs.ts';
+import { copyDir, copyFile, mkdir, outputPath, readFile, rename, rm, rmdir, stat, tempDir, unlink, utimes, writeFile } from './fs.ts';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { FileChange } from '@ade/contracts';
 import { CHECKPOINT_IDENTITY, git, GitError } from './runner.ts';
@@ -434,30 +434,61 @@ export async function blobContent(cwd: string, sha: string): Promise<Buffer | nu
 
 export const looksBinary =(buf: Buffer | null) => !!buf && buf.subarray(0, 8000).includes(0);
 
+/** `files` are exact paths: `--literal-pathspecs` stops Git reading `[ab].txt` or `*.md` as a pattern. */
 export async function diffPatch(cwd: string, from: string, to: string, files?: string[]): Promise<Buffer> {
-  return git(['diff', '--binary', '-M', from, to, ...(files?.length ? ['--', ...files] : [])], { cwd, binary: true });
+  return git(['--literal-pathspecs', 'diff', '--binary', '-M', from, to, ...(files?.length ? ['--', ...files] : [])], { cwd, binary: true });
 }
 
 /**
  * RV-07 (a): apply selected files to the user's checkout as uncommitted changes. A plain apply is tried
- * first so the user's index is untouched; a three-way apply is the fallback when the checkout moved.
+ * first so the user's index is untouched; a three-way apply is the fallback when the checkout moved. A three-way
+ * apply that would conflict is refused with the checkout untouched: it is tried on a copy of the index first,
+ * because Git would otherwise write conflict markers and leave the index unmerged.
  */
 export async function applyToCheckout(worktree: string, checkout: string, from: string, to: string, files: string[]): Promise<'clean' | 'three-way'> {
   const patch = await diffPatch(worktree, from, to, files);
   if (patch.length === 0) return 'clean';
   try {
+    // A plain apply is all or nothing: on failure nothing was written.
     await git(['apply', '--whitespace=nowarn', '-'], { cwd: checkout, input: patch });
     return 'clean';
   } catch {
-    await git(['apply', '--3way', '--whitespace=nowarn', '-'], { cwd: checkout, input: patch });
-    return 'three-way';
+    // Fall back to a three-way apply below.
   }
+  const refuse = (paths: string[]) => new Error(`Your checkout changed ${paths.length === 1 ? 'this file' : 'these files'} too: ${paths.join(', ')}. Nothing was applied.`);
+  const dir = await tempDir(checkout, 'ade-index-');
+  try {
+    const index = join(dir, 'index');
+    await copyIndex(outputPath(checkout, (await git(['rev-parse', '--git-path', 'index'], { cwd: checkout })).trim()), index);
+    const env = { GIT_INDEX_FILE: index };
+    const merged = await git(['apply', '--cached', '--3way', '--whitespace=nowarn', '-'], { cwd: checkout, env, input: patch }).then(
+      () => true,
+      () => false,
+    );
+    if (!merged) {
+      const unmerged = (await git(['ls-files', '-u', '-z'], { cwd: checkout, env })).split('\0').flatMap((l) => (l.includes('\t') ? [l.slice(l.indexOf('\t') + 1)] : []));
+      // Without unmerged entries the copy failed for another reason; the real apply below then fails without writing.
+      if (unmerged.length) throw refuse([...new Set(unmerged)]);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  try {
+    await git(['apply', '--3way', '--whitespace=nowarn', '-'], { cwd: checkout, input: patch });
+  } catch (err) {
+    const stderr = err instanceof GitError ? err.stderr.replace(/\r/g, '') : '';
+    const patterns = [/^error: (.+): does not match index$/gm, /^error: (.+): already exists in working directory$/gm, /^error: (.+): does not exist in index$/gm, /^error: (.+): patch does not apply$/gm, /^error: patch failed: (.+):\d+$/gm];
+    const paths = [...new Set(patterns.flatMap((re) => [...stderr.matchAll(re)].map((m) => m[1]!)))];
+    if (paths.length) throw refuse(paths);
+    throw new Error(`The changes do not apply to your checkout, so nothing was applied. ${(stderr.trim() || (err as Error).message).split('\n').pop()}`);
+  }
+  return 'three-way';
 }
 
-/** RV-07 (b): commit selected files on the session branch, with the user's own Git identity. */
+/** RV-07 (b): commit selected files (exact paths, never patterns) on the session branch, with the user's own Git identity. */
 export async function commitFiles(worktree: string, files: string[], message: string): Promise<string> {
-  await git(['add', '-A', '--', ...files], { cwd: worktree });
-  await git(['commit', '-m', message, '--', ...files], { cwd: worktree });
+  await git(['--literal-pathspecs', 'add', '-A', '--', ...files], { cwd: worktree });
+  await git(['--literal-pathspecs', 'commit', '-m', message, '--', ...files], { cwd: worktree });
   return (await git(['rev-parse', 'HEAD'], { cwd: worktree })).trim();
 }
 
@@ -474,14 +505,14 @@ export async function discardWorktree(opts: {
   onTrashed?: (moved: string) => void;
 }): Promise<string | null> {
   let saved: string | null = null;
-  try {
-    const head = await snapshot(opts.worktree, null, 'ADE final');
-    const patch = await diffPatch(opts.worktree, opts.baseCommit, head);
-    await mkdir(dirname(opts.patchPath), { recursive: true });
-    await writeFile(opts.patchPath, patch);
+  // Only a worktree folder that is really gone has nothing to keep. Any other failure to keep the patch stops
+  // the discard before anything is removed: a worktree is never deleted without its patch.
+  if (await stat(opts.worktree).then(() => true, () => false)) {
+    await keepFinalPatch(opts.worktree, opts.baseCommit, opts.patchPath).catch((err: Error) => {
+      if (!(err instanceof GitError)) throw err;
+      throw new Error(`ADE could not save the final patch, so it kept the worktree and removed nothing. ${(err.stderr.trim() || err.message).split('\n').pop()}`);
+    });
     saved = opts.patchPath;
-  } catch {
-    // worktree already gone; nothing to keep
   }
   const [moved] = await Promise.all([
     removeWorktree(opts.repo, opts.worktree, opts.branch, opts.trashDir),
@@ -489,6 +520,50 @@ export async function discardWorktree(opts: {
   ]);
   if (moved) opts.onTrashed?.(moved);
   return saved;
+}
+
+/**
+ * RV-08: writes the worktree's final patch (tracked and untracked files, minus ignored ones) to `patchPath`, or
+ * throws a plain-words error with nothing removed. Git cannot put a separate repository inside the worktree (an
+ * untracked folder with its own `.git`) into a patch, and one with no commit even stops `git add`; such folders
+ * are left out of the patch, copied whole next to it (`<patch>-repos/`) and named at the top of the patch, where
+ * `git apply` ignores the text.
+ */
+async function keepFinalPatch(worktree: string, baseCommit: string, patchPath: string): Promise<void> {
+  const nested = (await untrackedFiles(worktree)).filter((p) => p.endsWith('/')).map((p) => p.replace(/\/+$/, ''));
+  const dir = await tempDir(worktree, 'ade-index-');
+  let patch: Buffer;
+  try {
+    const realIndex = outputPath(worktree, (await git(['rev-parse', '--git-path', 'index'], { cwd: worktree })).trim());
+    await copyIndex(realIndex, join(dir, 'index'));
+    const env = { GIT_INDEX_FILE: join(dir, 'index') };
+    try {
+      await git(['add', '-A', '--', '.', ...nested.map((p) => `:(exclude,literal)${p}`)], { cwd: worktree, env });
+    } catch (err) {
+      const stderr = err instanceof GitError ? err.stderr : '';
+      const unreadable = [...new Set([...stderr.matchAll(/unable to index file '([^']+)'/g)].map((m) => m[1]!))];
+      if (unreadable.length) {
+        throw new Error(`ADE could not read ${unreadable.join(', ')}, so it kept the worktree and removed nothing. Close the program that has ${unreadable.length === 1 ? 'the file' : 'the files'} open, then try again.`);
+      }
+      throw err;
+    }
+    const tree = (await git(['write-tree'], { cwd: worktree, env })).trim();
+    patch = await diffPatch(worktree, baseCommit, tree);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  await mkdir(dirname(patchPath), { recursive: true });
+  if (nested.length) {
+    const copies = `${patchPath.replace(/\.patch$/, '')}-repos`;
+    try {
+      for (const p of nested) await copyDir(join(worktree, p), join(copies, p));
+    } catch (err) {
+      throw new Error(`ADE could not copy the separate Git ${nested.length === 1 ? 'repository' : 'repositories'} ${nested.join(', ')} out of the worktree, so it kept the worktree and removed nothing. ${(err as Error).message}`);
+    }
+    const note = [`ADE: these folders are separate Git repositories, so they are not in this patch. A full copy of each is in ${copies}`, ...nested.map((p) => `  ${p}`), '', ''].join('\n');
+    patch = Buffer.concat([Buffer.from(note, 'utf8'), patch]);
+  }
+  await writeFile(patchPath, patch);
 }
 
 // ------------------------------------------------------------------------------------------------ RV-22 Landings

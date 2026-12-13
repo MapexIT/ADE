@@ -27,6 +27,16 @@ import { isIsolatedCopy, snapshotRefName, type HostPaths, type SessionService } 
 
 const PATCH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
+/**
+ * RV-07: the selected paths plus the old path of each selected rename. The review lists a rename under its new
+ * path only; landing that path alone would add the new file and leave the old one behind.
+ */
+export function withRenameSources(files: readonly string[], changes: readonly FileChange[]): string[] {
+  const out = new Set(files);
+  for (const c of changes) if (c.oldPath && out.has(c.path)) out.add(c.oldPath);
+  return [...out];
+}
+
 /** Changes view, per-turn diffs, undo, land and discard (RV-01 to RV-08). Git computes every diff. */
 export class ReviewService {
   constructor(
@@ -176,30 +186,35 @@ export class ReviewService {
     const from = base ?? s.baseCommit;
     if (mode === 'apply') {
       const head = await snapshot(s.worktreePath, null, 'ADE land');
+      // A renamed file lands with its old path, so the old file goes from the checkout.
+      const landed = withRenameSources(files, await changedFiles(s.worktreePath, from, head));
       // RV-22: the checkout's blobs before and after, kept under refs/ade/landings/<id>/. Never fails a landing.
-      const before = await landingBefore(workspace.rootPath, files).catch(() => null);
-      const how = await applyToCheckout(s.worktreePath, workspace.rootPath, from, head, files);
+      const before = await landingBefore(workspace.rootPath, landed).catch(() => null);
+      const how = await applyToCheckout(s.worktreePath, workspace.rootPath, from, head, landed);
       const landing = before ? await landingAfter(before, from, head).catch(() => ({})) : {};
-      await this.recordLanding(sessionId, 'apply', files, { how, unreviewed, receiptWarnings, sensitive, ...staleReads, ...acceptance, ...landing }, 'apply');
+      await this.recordLanding(sessionId, 'apply', landed, { how, unreviewed, receiptWarnings, sensitive, ...staleReads, ...acceptance, ...landing }, 'apply');
       return how;
     }
-    const { commit } = await this.commitForLanding(sessionId, files, message, base);
-    const landing = await landingCommit(workspace.rootPath, from, commit, files).catch(() => ({})); // RV-22, never fails a landing
-    await this.recordLanding(sessionId, 'commit', files, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive, ...staleReads, ...acceptance, ...landing }, 'commit');
+    const { commit, files: landed } = await this.commitForLanding(sessionId, files, message, base);
+    const landing = await landingCommit(workspace.rootPath, from, commit, landed).catch(() => ({})); // RV-22, never fails a landing
+    await this.recordLanding(sessionId, 'commit', landed, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive, ...staleReads, ...acceptance, ...landing }, 'commit');
     return null;
   }
 
   /**
    * Commits the selected files on the session branch, as one commit on top of `base` (a workflow run's base)
-   * so checkpoint commits never reach the branch history. Does not end the session.
+   * so checkpoint commits never reach the branch history. Does not end the session. `files` in the result adds
+   * the old path of each selected rename, which the commit deletes.
    */
-  async commitForLanding(sessionId: string, files: string[], message?: string, base?: string): Promise<{ commit: string }> {
+  async commitForLanding(sessionId: string, files: string[], message?: string, base?: string): Promise<{ commit: string; files: string[] }> {
     const s = this.requireWorktree(sessionId);
     if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     if (s.inPlace) throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are; commit them yourself.');
     if (base && base !== s.baseCommit) await git(['reset', '--soft', base], { cwd: s.worktreePath });
-    return { commit: await commitFiles(s.worktreePath, files, message?.trim() || s.title) };
+    const now = await snapshot(s.worktreePath, null, 'ADE land');
+    const landed = withRenameSources(files, await changedFiles(s.worktreePath, base ?? s.baseCommit, now));
+    return { commit: await commitFiles(s.worktreePath, landed, message?.trim() || s.title), files: landed };
   }
 
   /** CO-05, CO-08: told about every land (action: apply, commit, keep or merged). Set by the composition root. */
@@ -250,8 +265,10 @@ export class ReviewService {
       throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are. Choose "Keep changes" and commit them yourself.');
     }
     const now = await snapshot(s.worktreePath, null, 'ADE land in place', true);
-    const changed = (await changedFiles(s.worktreePath, s.baseCommit, now)).flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path]));
-    const keep = new Set(files);
+    const changes = await changedFiles(s.worktreePath, s.baseCommit, now);
+    const changed = changes.flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path]));
+    // A kept rename keeps its old path deleted too, instead of putting the old file back.
+    const keep = new Set(withRenameSources(files, changes));
     const reverted = changed.filter((f) => !keep.has(f));
     await restoreFiles(s.worktreePath, s.baseCommit, reverted);
     await this.dropSessionRefs(s);
