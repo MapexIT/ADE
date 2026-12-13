@@ -115,6 +115,10 @@ export class AcpAgentSession implements AgentSession {
   private messageCounter = 0;
   private lastUsage: UsageSnapshot | null = null;
   private closed = false;
+  /** Set by `cancel` until the next prompt: requests the agent sends after it was told to stop are answered cancelled. */
+  private cancelRequested = false;
+  /** The conversation `session/load` is replaying, before its answer sets `agentSessionId`. */
+  private loadingSessionId: string | null = null;
   private stderr = '';
 
   private readonly child: ChildLike;
@@ -205,6 +209,9 @@ export class AcpAgentSession implements AgentSession {
 
     const app = acpClient({ name: 'ade' })
       .onNotification('session/update', ({ params }) => {
+        // An update for a conversation this client never opened (another session id) is not shown in this one.
+        const expected = this.agentSessionId || this.loadingSessionId;
+        if (expected && params.sessionId !== expected) return;
         const update = params.update;
         if (update.sessionUpdate === 'tool_call') currentMessage = this.nextMessageId();
         const read = readUsage(update);
@@ -219,6 +226,8 @@ export class AcpAgentSession implements AgentSession {
         if (update.sessionUpdate === 'tool_call') currentMessage = this.nextMessageId();
       })
       .onRequest('session/request_permission', async ({ params, signal }) => {
+        // ACP: after session/cancel the agent should stop asking; one that asks anyway is answered cancelled at once.
+        if (this.cancelRequested) return { outcome: { outcome: 'cancelled' as const } };
         const requestId = randomUUID();
         const controller = new AbortController();
         signal.addEventListener('abort', () => controller.abort());
@@ -251,6 +260,7 @@ export class AcpAgentSession implements AgentSession {
         const p = params as { mode?: unknown; message?: unknown; requestedSchema?: unknown; toolCallId?: unknown; sessionId?: unknown };
         const questions = p.mode === 'form' && p.sessionId === this.agentSessionId ? formQuestions(typeof p.message === 'string' ? p.message : '', p.requestedSchema) : null;
         const handler = this.questionHandler;
+        if (this.cancelRequested) return { action: 'cancel' };
         if (!questions || !handler) return { action: 'decline' };
         const requestId = randomUUID();
         const controller = new AbortController();
@@ -398,6 +408,7 @@ export class AcpAgentSession implements AgentSession {
     let configOptions: SessionConfigOption[] | null | undefined;
     try {
       if (this.opts.resumeSessionId && this.capabilities.loadSession) {
+        this.loadingSessionId = this.opts.resumeSessionId;
         const res = await agent.request('session/load', { sessionId: this.opts.resumeSessionId, cwd: this.agentCwd, mcpServers, ...meta });
         this.agentSessionId = this.opts.resumeSessionId;
         modes = res?.modes;
@@ -465,6 +476,7 @@ export class AcpAgentSession implements AgentSession {
 
   async prompt(content: PromptBlock[]): Promise<StopReason> {
     this.lastTokens = null;
+    this.cancelRequested = false;
     const res = await this.connection.agent.request('session/prompt', {
       sessionId: this.agentSessionId,
       prompt: toAcpContent(content, this.capabilities.promptEmbeddedContext),
@@ -475,6 +487,7 @@ export class AcpAgentSession implements AgentSession {
 
   /** Sends `session/cancel` and answers every pending permission request as cancelled (ACP requirement). */
   async cancel(): Promise<void> {
+    this.cancelRequested = true;
     for (const c of this.pendingPermissions.values()) c.abort();
     await this.connection.agent.notify('session/cancel', { sessionId: this.agentSessionId });
   }
