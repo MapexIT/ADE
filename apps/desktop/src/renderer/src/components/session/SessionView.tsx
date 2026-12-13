@@ -1,4 +1,5 @@
 import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Shield, ShieldCheck, ShieldOff, Zap } from 'lucide-react';
+import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
 import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
@@ -781,7 +782,7 @@ export function SessionView() {
       <EmptyState icon={<MessagesSquare className="size-5" />}
         title={hasWorkspace ? 'No session selected' : 'Open a repository to begin'}
         body={hasWorkspace ? 'A session is one conversation with one agent in its own Git worktree.' : 'ADE works on Git repositories. Each session gets its own worktree, so your checkout is never touched.'}
-        action={hasWorkspace ? <Button icon={<Plus className="size-4" aria-hidden="true" />} variant="primary" onClick={() => set({ newSession: {} })}>New session</Button> : undefined}
+        action={hasWorkspace ? <Button icon={<Plus className="size-4" aria-hidden="true" />} variant="primary" onClick={() => set({ newSession: {} })}>New session</Button> : <OpenRepositoryButton />}
       />
     );
   }
