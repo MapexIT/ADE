@@ -1,5 +1,5 @@
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import path, { dirname, join, relative, resolve, sep } from 'node:path';
 import { RpcError, SKILL_FILE_LIMITS, SkillFilePath, type AgentId, type Skill, type SkillOwner } from '@ade/contracts';
 import { git } from '@ade/git';
 import { parse, stringify } from 'yaml';
@@ -35,6 +35,15 @@ const MARK = 'ade-managed';
 /** HI-15: the owner an export stamps into a skill's metadata. Plain strings, so any Agent Skills reader accepts them. */
 export const OWNER_KEY = 'owner';
 export const OWNER_MACHINE_KEY = 'owner-machine';
+
+/**
+ * True when `target` lies strictly inside `dir`. `relative()` gives an absolute path when the two are on different
+ * Windows drives, so a `..` check alone is not enough. `p` is the path flavour, so tests can check Windows rules on Linux.
+ */
+export function isInside(dir: string, target: string, p: path.PlatformPath = path): boolean {
+  const rel = p.relative(dir, target);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${p.sep}`) && !p.isAbsolute(rel) && p.resolve(target).startsWith(p.resolve(dir) + p.sep);
+}
 
 export function ownerFromMetadata(metadata: Record<string, unknown>): SkillOwner | null {
   const user = metadata[OWNER_KEY];
@@ -259,7 +268,7 @@ export class SkillService {
     for (const file of input.files) {
       if (!SkillFilePath.safeParse(file.path).success) continue;
       const target = resolve(dir, ...file.path.split('/'));
-      if (relative(dir, target).startsWith('..')) continue;
+      if (!isInside(dir, target)) continue;
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, file.content, 'utf8');
     }

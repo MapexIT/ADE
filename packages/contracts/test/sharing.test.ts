@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPORT_MAX_BYTES, exportItemName, parseExport, serialiseExport, type ExportItem } from '../src/sharing.ts';
+import { EXPORT_MAX_BYTES, SkillFilePath, exportItemName, parseExport, serialiseExport, type ExportItem } from '../src/sharing.ts';
 
 const items: ExportItem[] = [
   { kind: 'workflow', name: 'Review', file: 'review.yaml', definition: { name: 'Review', nodes: [] } },
@@ -53,5 +53,28 @@ describe('export envelope (HI-15)', () => {
   it('names items for the preview', () => {
     expect(items.map(exportItemName)).toEqual(['Review', 'Tests', 'Lint', 'Use pnpm, not npm.', 'Allow read: *', 'Context']);
     expect(exportItemName({ kind: 'promptBox', title: ' ', text: 'First line\nsecond', w: 200, h: 100 })).toBe('First line');
+  });
+});
+
+describe('skill file paths (HI-15)', () => {
+  it.each(['templates/notes.md', 'a/b/c.txt', '..notes', 'x.y/z'])('accepts %s', (p) => {
+    expect(SkillFilePath.safeParse(p).success).toBe(true);
+  });
+
+  it.each([
+    'x/Q:/escaped.txt',
+    'Q:/escaped.txt',
+    'Q:escaped.txt',
+    'notes.md:stream',
+    '/etc/passwd',
+    '\\\\server\\share\\x',
+    'a\\b.txt',
+    'a/../../x',
+    './x',
+    'a//b',
+    'SKILL.md',
+    'x/.ade-managed',
+  ])('refuses %s', (p) => {
+    expect(SkillFilePath.safeParse(p).success).toBe(false);
   });
 });
