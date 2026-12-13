@@ -41,3 +41,5 @@ export * from './territory.ts';
 export * from './crosstalk.ts';
 // HI-17
 export * from './remote.ts';
+// PL-16
+export * from './awake.ts';

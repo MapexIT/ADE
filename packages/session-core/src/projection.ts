@@ -1,4 +1,5 @@
 import { TRANSIENT_EVENTS } from '@ade/contracts';
+import { sleptText } from './awake.ts'; // PL-16
 import type {
   AgentQuestion,
   QuestionAnswers,
@@ -497,6 +498,12 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     case 'notice':
       v.items = [...v.items, { kind: 'notice', key: `notice:${event.seq}`, level: event.level, text: event.text }];
+      return v;
+    // PL-16: a plain line where the computer slept, so a long gap is not read as a silent agent.
+    case 'system.suspended':
+      return v;
+    case 'system.resumed':
+      v.items = [...v.items, { kind: 'notice', key: `slept:${event.seq}`, level: 'info', text: sleptText(event.sleptMs) }];
       return v;
     case 'preview.screenshot':
       v.items = [...v.items, { kind: 'screenshot', key: `shot:${event.seq}`, url: event.url, file: event.file }];
