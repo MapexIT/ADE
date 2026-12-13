@@ -1,8 +1,9 @@
 import type { CommandBlock, TerminalInfo } from '@ade/contracts';
+import { detectAgentCli } from '@ade/shell-integration/agent-alert';
 
-/** A command that starts Claude Code: `claude`, `claude.exe`, `claude.cmd`, or through npx. Pure. */
+/** A command that starts Claude Code: `claude`, `claude.exe`, `claude.cmd`, or through npx (SM-22's list). Pure. */
 export function startsClaude(command: string): boolean {
-  return /^\s*(?:npx\s+(?:-y\s+)?(?:@anthropic-ai\/claude-code|claude)|(?:[^\s]*[\\/])?claude(?:\.exe|\.cmd)?)(?:\s|$)/i.test(command);
+  return detectAgentCli(command) === 'claude-code';
 }
 
 /**
