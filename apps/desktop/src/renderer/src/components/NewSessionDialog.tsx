@@ -31,6 +31,9 @@ const PROFILES: { id: PermissionProfile; hint: string }[] = [
 /** CN-12: Autonomous for a session no sandbox contains, for an agent that offers it. */
 const FULL_ACCESS_HINT = 'Nothing asks. Without the sandbox the agent can change any file and run any command your account can, outside the worktree too.';
 
+/** Remembers that the user confirmed full access without the sandbox once, so it stays the default after that. */
+const FULL_ACCESS_CONFIRMED_SETTING = 'sessions.fullAccessConfirmed';
+
 /** CN-07: shown next to the sandbox checkbox, so nobody reads more into "sandboxed" than it enforces. */
 export const SANDBOX_SCOPE = 'Writes are limited to the worktree, its Git data and the agent\'s own folders. Reads and the network are not limited.';
 
@@ -58,7 +61,8 @@ export function NewSessionDialog() {
   /** PL-15: the fence Territory's forecast filled in, editable here. */
   const [fenceText, setFenceText] = useState('');
   const fence = useMemo(() => parsePatterns(fenceText), [fenceText]);
-  const [profile, setProfile] = useState<PermissionProfile>('ask');
+  /** The profile the user picked in this dialog; null means the default, the fullest access the session allows. */
+  const [profileChoice, setProfileChoice] = useState<PermissionProfile | null>(null);
   const [fullAccessConfirmed, setFullAccessConfirmed] = useState(false);
   const [bringChanges, setBringChanges] = useState(false);
   const [containment, setContainment] = useState<ContainmentStatus | null>(null);
@@ -89,8 +93,9 @@ export function NewSessionDialog() {
     setFenceText(prefill?.fence?.join(', ') ?? '');
     setCompareIds([]);
     setTasksText('');
-    setProfile('ask');
+    setProfileChoice(null);
     setFullAccessConfirmed(false);
+    void attempt(() => host.call('settings.get', { key: FULL_ACCESS_CONFIRMED_SETTING })).then((r) => setFullAccessConfirmed(r?.value === true));
     setBringChanges(false);
     setInPlace(false);
     setReasoning(DEFAULT_SETTINGS);
@@ -145,8 +150,23 @@ export function NewSessionDialog() {
   // CN-12: without the sandbox, Autonomous is full access, offered for an agent that allows it and only after a
   // confirmation. Compare keeps needing the sandbox.
   const fullAccessOffered = mode === 'agent' && !sandboxOn && !!agent?.fullAccessWithoutSandbox;
+  // Starting and continuing default to Autonomous: in the sandbox straight away, and without it (CN-12 full access)
+  // once the user has confirmed full access one time. Elsewhere the default is Ask.
+  const fullAccessDefault = fullAccessOffered && fullAccessConfirmed;
+  const profile: PermissionProfile = profileChoice ?? (sandboxOn || fullAccessDefault ? 'autonomous' : 'ask');
+  const setProfile = (p: PermissionProfile) => setProfileChoice(p);
   const fullAccess = profile === 'autonomous' && !sandboxOn;
-  const profileHint = fullAccess && fullAccessOffered ? FULL_ACCESS_HINT : PROFILES.find((p) => p.id === profile)?.hint;
+  const profileHint =
+    fullAccess && fullAccessOffered
+      ? FULL_ACCESS_HINT
+      : profile === 'ask' && fullAccessOffered && !fullAccessConfirmed
+        ? `${PROFILES[0]!.hint} Pick Full access and confirm it once to make it the default.`
+        : PROFILES.find((p) => p.id === profile)?.hint;
+  const confirmFullAccess = (on: boolean) => {
+    setFullAccessConfirmed(on);
+    void attempt(() => host.call('settings.set', { key: FULL_ACCESS_CONFIRMED_SETTING, value: on }));
+  };
+
   const recheckSandbox = async () => {
     const s = await attempt(() => host.call('containment.status', { refresh: true }));
     if (s) {
@@ -581,10 +601,7 @@ export function NewSessionDialog() {
               <select
                 id="ns-profile"
                 value={profile}
-                onChange={(e) => {
-                  setProfile(e.target.value as PermissionProfile);
-                  setFullAccessConfirmed(false);
-                }}
+                onChange={(e) => setProfile(e.target.value as PermissionProfile)}
                 className={inputClass}
               >
                 {PROFILES.map((p) => (
@@ -599,7 +616,7 @@ export function NewSessionDialog() {
                 <input
                   type="checkbox"
                   checked={fullAccessConfirmed}
-                  onChange={(e) => setFullAccessConfirmed(e.target.checked)}
+                  onChange={(e) => confirmFullAccess(e.target.checked)}
                   className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]"
                 />
                 <span>
