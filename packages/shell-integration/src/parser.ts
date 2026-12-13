@@ -20,14 +20,23 @@ const ESC = '\x1b';
 const BEL = '\x07';
 const MAX_OSC = 64 * 1024;
 
+/**
+ * Decodes an OSC 633;E command line in one pass: `\\` is a backslash and `\xHH` a character. The scripts escape `\`
+ * first, so a literal `\x41` typed by the user arrives as `\\x41` and decodes back to `\x41`, not `\A`.
+ */
 export function decodeCommandLine(value: string): string {
-  return value.replace(/\\x([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/\\\\/g, '\\');
+  return value.replace(/\\(\\|x([0-9a-fA-F]{2}))/g, (_, _a: string, h: string | undefined) => (h ? String.fromCharCode(parseInt(h, 16)) : '\\'));
 }
 
 export function fileUrlToPath(url: string): string | null {
   const m = /^file:\/\/[^/]*(\/.*)$/.exec(url);
   if (!m?.[1]) return null;
-  let p = decodeURIComponent(m[1]);
+  let p = m[1];
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    // Not valid percent-encoding (an older script, or another program): the raw text is the best guess.
+  }
   // file:///C:/Users/x -> C:/Users/x on Windows
   if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
   return p;
@@ -115,7 +124,12 @@ export class ShellIntegrationParser {
         break;
       }
       const body = data.slice(start + 2, end);
-      const event = interpret(body);
+      let event: ShellEvent | null = null;
+      try {
+        event = interpret(body);
+      } catch {
+        // A malformed sequence must never take the terminal (or the pty process) down; it shows as text.
+      }
       if (event) {
         flush();
         events.push(event);

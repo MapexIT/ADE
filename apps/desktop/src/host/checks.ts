@@ -5,6 +5,8 @@ import { runArgv, type ResolveCommand } from './run-command.ts';
 import type { SandboxProvider, SessionService } from './session-service.ts';
 
 const OUTPUT_TAIL = 20_000;
+/** RV-10: the longest one check may run; then its process tree is killed and it counts as failed. */
+export const CHECK_TIMEOUT_MS = 30 * 60_000;
 export const checksKey = (workspaceId: string) => `checks.${workspaceId}`;
 
 /**
@@ -14,13 +16,40 @@ export const checksKey = (workspaceId: string) => `checks.${workspaceId}`;
 export class ChecksService {
   private readonly results = new Map<string, CheckResult[]>();
   private readonly running = new Set<string>();
+  /** TM-06: what runs for each session; aborting one kills its process tree (see `runArgv`). */
+  private readonly active = new Map<string, Set<AbortController>>();
 
   constructor(
     private readonly repos: Repositories,
     private readonly sessions: SessionService,
     private readonly resolve: ResolveCommand,
     private readonly sandbox: () => SandboxProvider | null,
+    private readonly timeoutMs = CHECK_TIMEOUT_MS,
   ) {}
+
+  private track(sessionId: string): { signal: AbortSignal; abort(): void; done(): void } {
+    const controller = new AbortController();
+    const set = this.active.get(sessionId) ?? new Set<AbortController>();
+    set.add(controller);
+    this.active.set(sessionId, set);
+    return {
+      signal: controller.signal,
+      abort: () => controller.abort(),
+      done: () => {
+        set.delete(controller);
+        if (!set.size && this.active.get(sessionId) === set) this.active.delete(sessionId);
+      },
+    };
+  }
+
+  /** TM-06: the session ends; its running checks are stopped (process trees killed) and no further one starts. */
+  cancel(sessionId: string): void {
+    for (const c of this.active.get(sessionId) ?? []) c.abort();
+  }
+
+  dispose(): void {
+    for (const id of [...this.active.keys()]) this.cancel(id);
+  }
 
   settings(workspaceId: string): CheckSettings {
     return this.repos.settings.get<CheckSettings>(checksKey(workspaceId), { configIds: [], afterTurn: false });
@@ -65,7 +94,21 @@ export class ChecksService {
     const cwd = join(session.worktreePath, this.configFolder(sessionId, config));
     const command = [...argv];
     const startedAt = new Date().toISOString();
-    const res = (await runArgv(command, { cwd, resolve: this.resolve, wrapper })) ?? { code: null, output: `${command[0]} was not found on the PATH.` };
+    const tracked = this.track(sessionId);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      tracked.abort();
+    }, this.timeoutMs);
+    let res: { code: number | null; output: string };
+    try {
+      res = (await runArgv(command, { cwd, resolve: this.resolve, wrapper, signal: tracked.signal })) ?? { code: null, output: `${command[0]} was not found on the PATH.` };
+    } finally {
+      clearTimeout(timer);
+      tracked.done();
+    }
+    if (timedOut) res = { code: null, output: `${res.output}\nStopped after ${Math.round(this.timeoutMs / 60_000)} minutes, the time limit for a check.` };
+    else if (tracked.signal.aborted) res = { code: null, output: `${res.output}\nStopped because the session ended.` };
     const finishedAt = new Date().toISOString();
     const run = this.repos.runs.record(
       { runConfigId: config.id, sessionId, worktreePath: session.worktreePath, command, startedAt, endedAt: finishedAt, exitCode: res.code, output: res.output },
@@ -83,9 +126,14 @@ export class ChecksService {
     const configs = this.repos.runs.configs(session.workspaceId).filter((c) => configIds.includes(c.id));
     if (!configs.length) throw new RpcError('no_checks', 'Choose which run configurations are checks first.');
     this.running.add(sessionId);
+    const tracked = this.track(sessionId);
     try {
       const out: CheckResult[] = [];
-      for (const config of configs) out.push(await this.runConfig(sessionId, config));
+      for (const config of configs) {
+        if (tracked.signal.aborted) return out;
+        out.push(await this.runConfig(sessionId, config));
+      }
+      if (tracked.signal.aborted) return out;
       const failed = out.filter((r) => r.exitCode !== 0);
       this.sessions.record(sessionId, {
         type: 'notice',
@@ -96,6 +144,7 @@ export class ChecksService {
       this.onResults?.(sessionId, out);
       return out;
     } finally {
+      tracked.done();
       this.running.delete(sessionId);
     }
   }

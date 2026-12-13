@@ -82,6 +82,11 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
           (err: Error) => supervisors.host.post({ type: 'preview-response', id: m.id, ok: false, error: err.message }),
         );
       }
+      // TM-06: the host ends a session's terminals before removing its worktree; with no pty process there are none.
+      if (m.type === 'kill-terminals') {
+        if (supervisors.pty.pid === undefined) supervisors.host.post({ type: 'kill-terminals-done', id: m.id, killed: [] });
+        else supervisors.pty.post(msg);
+      }
       if (m.type === 'notify' && m.sessionId) notify(m.title ?? 'ADE', m.body ?? '', m.sessionId);
       else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true);
       if (m.type === 'background') {
@@ -102,6 +107,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     onMessage: (msg) => {
       const checks = smokeChecks(msg);
       if (checks) smoke?.add('pty', checks);
+      if ((msg as { type?: string })?.type === 'kill-terminals-done') supervisors.host.post(msg);
     },
   }),
 };
@@ -380,33 +386,37 @@ function openPreview(url: string) {
       if (/^https?:\/\//.test(target)) void shell.openExternal(target);
     }
   });
-  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  win.on('closed', () => {
-    previews.delete(origin);
-    if (lastPreview === win) lastPreview = null;
+  // A server redirect must not take the preview off this computer either.
+  win.webContents.on('will-redirect', (e, target) => {
+    if (!isLocalPreviewUrl(target)) e.preventDefault();
   });
-  win.on('focus', () => (lastPreview = win));
-  lastPreview = win;
+  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  win.on('closed', () => previews.delete(origin));
   previews.set(origin, win);
   void win.loadURL(url);
 }
 
-/** HI-08: the agent drives the most recently used preview window through the host's MCP server. */
-let lastPreview: BrowserWindow | null = null;
+/** HI-08: each session's agent drives the preview window it opened itself, through the host's MCP server. */
+const sessionPreviews = new Map<string, BrowserWindow>();
 async function drivePreview(action: string, args: Record<string, string>): Promise<unknown> {
+  const sessionId = args.sessionId ?? '';
+  if (!sessionId) throw new Error('A preview request must name its session.');
   if (action === 'open') {
     if (!isLocalPreviewUrl(args.url ?? '')) throw new Error('Only local addresses can be opened.');
     openPreview(args.url!);
     const win = previews.get(new URL(args.url!).origin)!;
-    lastPreview = win;
+    sessionPreviews.set(sessionId, win);
     await new Promise<void>((resolve) => {
       if (!win.webContents.isLoading()) return resolve();
       win.webContents.once('did-stop-loading', () => resolve());
     });
     return null;
   }
-  const win = lastPreview && !lastPreview.isDestroyed() ? lastPreview : [...previews.values()].find((w) => !w.isDestroyed());
-  if (!win) throw new Error('No preview is open. Open one with preview_open first.');
+  const win = sessionPreviews.get(sessionId);
+  if (!win || win.isDestroyed()) {
+    sessionPreviews.delete(sessionId);
+    throw new Error('This session has no preview open. Open one with preview_open first.');
+  }
   const sel = JSON.stringify(args.selector ?? '');
   switch (action) {
     case 'screenshot':

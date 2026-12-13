@@ -8,7 +8,9 @@ import {
   BlockBuilder,
   detectShells,
   initialWatch,
+  isSameOrInside,
   nextWakeAt,
+  normaliseShellPath,
   plainLaunch,
   ShellIntegrationParser,
   smartLaunch,
@@ -69,6 +71,10 @@ interface Terminal {
   atPrompt: boolean;
   promptTimer: NodeJS.Timeout | null;
   pending: PendingRun[];
+  /** The folder it started in; `info.cwd` follows the shell's `cd`. */
+  startCwd: string;
+  /** TM-06: told when the pty has exited. */
+  exitWaiters: (() => void)[];
 }
 
 const AGENT_IDLE_MS = 3000;
@@ -78,6 +84,8 @@ const RUN_OUTPUT_LIMIT = 200_000;
 export const READY_TIMEOUT_MS = 15_000;
 /** fish marks only the prompt start (no OSC 133;B), so a prompt counts as ready this long after it starts. */
 const PROMPT_SETTLE_MS = 200;
+/** TM-06: how long `kill` waits for a killed terminal's pty to report its exit. */
+export const KILL_WAIT_MS = 5000;
 
 /**
  * Owns every pty: tabs, smart blocks, agent awareness and runs (TM-01, SM-01 to SM-05, CR-02/03).
@@ -126,7 +134,9 @@ export class TerminalManager {
   /** Resolves a program so it can run without a shell (npm `.cmd` shims become `node script.js`). */
   private resolveProgram(command: string[]): { file: string; args: string[] } {
     const [head = '', ...rest] = command;
-    const found = /[\\/]/.test(head) ? head : findOnPath(head) ?? head;
+    // node-pty's own error for a missing program is a bare "File not found:" without the name.
+    const found = /[\\/]/.test(head) ? head : findOnPath(head);
+    if (!found) throw new RpcError('not_found', `${head || 'The command'} was not found on the PATH.`);
     const ext = extname(found).toLowerCase();
     if (this.platform === 'win32' && (ext === '.cmd' || ext === '.bat')) {
       const spawnable = toSpawnable(found, findOnPath('node') ?? 'node');
@@ -220,6 +230,8 @@ export class TerminalManager {
       atPrompt: false,
       promptTimer: null,
       pending: [],
+      startCwd: opts.cwd,
+      exitWaiters: [],
     };
     this.terminals.set(id, term);
     // HI-17: say once, in the terminal, what a remote terminal does not have.
@@ -257,14 +269,21 @@ export class TerminalManager {
     }
     let notified = false;
     if (term.parser) {
-      for (const e of term.parser.feed(data)) {
-        term.builder?.push(e);
-        if (term.builder) this.onShellEvent(term, e);
-        if (e.type === 'cwd' && e.path !== term.info.cwd) this.update(term, { cwd: e.path });
-        if (e.type === 'notify' && term.info.kind === 'agent-ui') {
-          notified = true;
-          this.update(term, { agentState: 'waiting' });
+      // One terminal's odd output must never crash the pty process (and with it every other terminal).
+      try {
+        for (const raw of term.parser.feed(data)) {
+          // SM-13: OSC 7 gives `C:/x` (PowerShell) or `/c/x` (Git Bash) on Windows; ADE uses the native form.
+          const e: ShellEvent = raw.type === 'cwd' ? { ...raw, path: normaliseShellPath(raw.path, this.platform) } : raw;
+          term.builder?.push(e);
+          if (term.builder) this.onShellEvent(term, e);
+          if (e.type === 'cwd' && e.path !== term.info.cwd) this.update(term, { cwd: e.path });
+          if (e.type === 'notify' && term.info.kind === 'agent-ui') {
+            notified = true;
+            this.update(term, { agentState: 'waiting' });
+          }
         }
+      } catch (err) {
+        console.error(`[pty] shell integration failed for terminal ${term.info.id}:`, err);
       }
     }
     if (term.info.kind === 'agent-ui' && !notified) {
@@ -392,6 +411,7 @@ export class TerminalManager {
     this.events.exit(term.info.id, exitCode);
     if (term.runId) this.events.runFinished(term.runId, exitCode, stripAnsi(term.output));
     this.terminals.delete(term.info.id);
+    for (const w of term.exitWaiters.splice(0)) w();
   }
 
   write(id: string, data: string) {
@@ -405,24 +425,40 @@ export class TerminalManager {
     if (t.watch.running) this.stepWatch(t, { type: 'resize', at: Date.now() });
   }
 
-  /** TM-06: kills the process tree, not just the shell. */
+  /** TM-06: kills the process tree, not just the shell, and waits (up to `KILL_WAIT_MS`) until the pty has exited. */
   async kill(id: string) {
     const t = this.terminals.get(id);
     if (!t) return;
+    const exited = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, KILL_WAIT_MS);
+      t.exitWaiters.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
     await killTree(t.pty.pid, this.platform);
     try {
       t.pty.kill();
     } catch {
       // already gone
     }
+    await exited;
   }
 
-  async killSession(sessionId: string) {
-    await Promise.all([...this.terminals.values()].filter((t) => t.info.sessionId === sessionId).map((t) => this.kill(t.info.id)));
+  /**
+   * TM-06: ends a session's terminals before its worktree goes away: those started for the session and, given its
+   * worktree, every terminal started or now working inside it (a shell's folder locks the worktree on Windows).
+   * Resolves once they have exited. Returns the ids it killed.
+   */
+  async killSession(sessionId: string, worktree?: string | null): Promise<string[]> {
+    const inside = (p: string) => !!worktree && isSameOrInside(p, worktree, this.platform);
+    const ids = [...this.terminals.values()].filter((t) => t.info.sessionId === sessionId || inside(t.startCwd) || inside(t.info.cwd)).map((t) => t.info.id);
+    await Promise.all(ids.map((id) => this.kill(id)));
+    return ids;
   }
 
   /** CR-02/03: a run is a program in a pty (no shell), reported as a terminal and as a run result. */
-  run(opts: { command: string[]; cwd: string; sessionId: string | null; runId: string; cols?: number; rows?: number; env?: Record<string, string> }): { terminalId: string } {
+  run(opts: { command: string[]; cwd: string; sessionId: string | null; runId: string; cols?: number; rows?: number; env?: Record<string, string> }): { terminalId: string; terminal: TerminalInfo } {
     const info = this.create({
       kind: 'plain',
       cwd: opts.cwd,
@@ -434,7 +470,7 @@ export class TerminalManager {
       runId: opts.runId,
       ...(opts.env ? { env: opts.env } : {}),
     });
-    return { terminalId: info.id };
+    return { terminalId: info.id, terminal: info };
   }
 
   async dispose() {

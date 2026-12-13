@@ -3,7 +3,8 @@ import { ClipboardPaste, Play, Sparkles, X } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
 import type { AgentId, HistoryEntry, TerminalInfo, TerminalLayout } from '@ade/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { host } from '../../lib/bridge.ts';
+import { isSameOrInside } from '@ade/shell-integration/paths';
+import { host, platform } from '../../lib/bridge.ts';
 import { runInTerminal } from '../../lib/guards.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { scrollback, seedScrollback, useTerminals } from '../../lib/terminals.ts';
@@ -221,7 +222,7 @@ export function useTerminalLayout() {
   const restoring = useRef(false);
 
   const mine = Object.values(terminals).filter(
-    (t) => !t.exited && t.kind !== 'agent-ui' && (t.sessionId ? !!sessions[t.sessionId] : !!workspaceRoot && t.cwd.startsWith(workspaceRoot)),
+    (t) => !t.exited && t.kind !== 'agent-ui' && (t.sessionId ? !!sessions[t.sessionId] : !!workspaceRoot && isSameOrInside(t.cwd, workspaceRoot, platform())),
   );
 
   useEffect(() => {

@@ -288,6 +288,8 @@ export class ReviewService {
   async discard(sessionId: string): Promise<string | null> {
     const s = this.repos.sessions.require(sessionId);
     await this.sessions.stopAgent(sessionId);
+    // TM-06: a terminal working in the worktree locks it on Windows; end the session's terminals first.
+    await this.sessions.releaseSessionProcesses(sessionId);
     let patchPath: string | null = null;
     if (s.inPlace && s.worktreePath && s.baseCommit) {
       // CN-08: never remove the checkout. Keep the patch, then put every file back to the snapshot.

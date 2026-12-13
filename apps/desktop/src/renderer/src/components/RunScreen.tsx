@@ -1,13 +1,14 @@
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
-import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Square, Trash2 } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs, Waiting } from '@ade/ui';
 import type { EnvSet, Run, RunConfig } from '@ade/contracts';
 import { useCallback, useEffect, useState } from 'react';
-import { host, main } from '../lib/bridge.ts';
+import { host, main, pty } from '../lib/bridge.ts';
 import { attachmentText, joinPath } from '../lib/format.ts';
 import { sendChecked } from '../lib/guards.ts';
 import { startRun } from '../lib/runs.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
+import { useTerminals } from '../lib/terminals.ts';
 import { Field, inputClass } from './Modal.tsx';
 import { CompareRunsDialog, EnvSetsDialog, ScratchpadPanel, TestResultsPanel } from './RunExtras.tsx';
 import { TerminalView } from './terminal/TerminalView.tsx';
@@ -33,6 +34,26 @@ export function RunScreen() {
   const toast = useStore((s) => s.toast);
   const active = useStore((s) => s.activeRun);
   const starting = useStore((s) => s.startingRun);
+  // CR-02: the run's terminal says whether it still runs; Stop kills its process tree.
+  const runTerminal = useTerminals((s) => (active ? s.terminals[active.terminalId] : undefined));
+  const [stopping, setStopping] = useState<string | null>(null);
+  const runLive = !!runTerminal && !runTerminal.exited && !active?.ended;
+  const stopRun = async () => {
+    if (!active) return;
+    setStopping(active.runId);
+    if (!(await attempt(() => pty.call('pty.kill', { id: active.terminalId })))) setStopping(null);
+  };
+  const runState = !active
+    ? null
+    : runLive
+      ? stopping === active.runId
+        ? 'Stopping…'
+        : 'Running'
+      : active.ended
+        ? stopping === active.runId
+          ? 'Stopped'
+          : `Ended · exit ${active.ended.exitCode ?? 'unknown'}`
+        : null;
   const runsVersion = useStore((s) => s.runsVersion);
   const [configs, setConfigs] = useState<RunConfig[]>([]);
   const [hiddenConfigs, setHiddenConfigs] = useState(0);
@@ -167,6 +188,18 @@ export function RunScreen() {
           <code title={config.command.join(' ')} className="flex min-h-11 max-w-80 min-w-0 items-center text-[12px] text-ink-muted">
             <span className="truncate">{config.command.join(' ')}</span>
           </code>
+        ) : null}
+        {active && runState ? (
+          <span className="flex min-h-11 items-center gap-2">
+            <span role="status" aria-label={`Run ${active.label}: ${runState}`} className="text-[12px] text-ink-muted">
+              {runState}
+            </span>
+            {runLive ? (
+              <Button icon={<Square className="size-4" aria-hidden="true" />} disabled={stopping === active.runId} onClick={() => void stopRun()} aria-label={`Stop the run ${active.label}`}>
+                Stop
+              </Button>
+            ) : null}
+          </span>
         ) : null}
         {active?.previewUrl ? (
           <Button icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openPreview', { url: active.previewUrl! }))}>
