@@ -1001,13 +1001,13 @@ export class SessionService {
     if (!next) return;
     this.sending.add(sessionId);
     let started = false;
+    const origin = this.origins.get(next.id);
+    this.origins.delete(next.id);
+    const noteFrom = this.noteFroms.get(next.id);
+    this.noteFroms.delete(next.id);
     try {
       // runTurn runs the whole turn and may start the next one itself, so the flag is cleared as soon as this
       // turn is live, and only cleared here when it never started.
-      const origin = this.origins.get(next.id);
-      this.origins.delete(next.id);
-      const noteFrom = this.noteFroms.get(next.id);
-      this.noteFroms.delete(next.id);
       await this.runTurn(
         sessionId,
         next.content,
@@ -1018,9 +1018,24 @@ export class SessionService {
         origin,
         noteFrom,
       );
+    } catch (err) {
+      // The agent could not start (a remote host that is disconnected or unreachable, a missing sandbox): the message
+      // was never sent, so it goes back to the front of the queue instead of being lost.
+      if (!started && !isTerminal(this.repos.sessions.require(sessionId).state)) this.requeue(sessionId, next.content, origin, noteFrom);
+      throw err;
     } finally {
       if (!started) this.sending.delete(sessionId);
     }
+  }
+
+  /** Puts a message that was never sent back at the front of the queue, keeping where it came from. */
+  private requeue(sessionId: string, content: PromptBlock[], origin: MessageOrigin | undefined, noteFrom: NoteFrom | undefined) {
+    const id = this.repos.queue.push(sessionId, content, true);
+    if (origin) this.origins.set(id, origin);
+    if (noteFrom) this.noteFroms.set(id, noteFrom);
+    this.append(sessionId, { type: 'notice', level: 'warning', text: 'Your message was not sent. It stays in the queue and is sent first when you send the next one.' });
+    const session = this.repos.sessions.require(sessionId);
+    this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
   }
 
   private async runTurn(sessionId: string, content: PromptBlock[], onStarted?: () => void, origin?: MessageOrigin, noteFrom?: NoteFrom): Promise<void> {
