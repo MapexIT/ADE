@@ -53,7 +53,7 @@ import { ComposerState, LoopSettings, PromptBoxes, ReceiptSettings, TerminalLayo
 import { changedFiles, diffPatch, git, ignoredPaths } from '@ade/git';
 import { RECEIPT_EVENTS, ReceiptService } from './receipts.ts';
 import { ReviewRequestWatch } from './review-requests.ts';
-import { readTail, ShellHistory } from './shell-history.ts';
+import { readTail, ShellHistory, type ShellHistoryDeps } from './shell-history.ts';
 import { WorkItemService } from './work-items.ts';
 import { commandResolver } from './executors.ts';
 import { WorkflowService } from './workflow-service.ts';
@@ -110,6 +110,8 @@ export interface HostConfig {
   databasePath?: string;
   /** Home folder for the agents' user skills folders (SK-05); tests point it at a temporary folder. */
   homeDir?: string;
+  /** SM-11: overrides where the shells' saved history is read from (tests only, so they never read the user's own). */
+  shellHistory?: Partial<ShellHistoryDeps>;
   /** RV-12: overrides the GitHub CLI and how it is run (tests only). */
   github?: { gh: string | null; run: Runner };
   /** AP-07: poll GitHub for pull requests waiting on the user's review. The app turns it on; tests leave it off. */
@@ -409,6 +411,7 @@ export function createHost(config: HostConfig) {
     powershells: () => [findOnPath('pwsh'), findOnPath('powershell')].filter((p): p is string => !!p),
     env: process.env,
     platform: process.platform,
+    ...config.shellHistory,
   });
   const reviewRequests = new ReviewRequestWatch({
     workspaces: () => repos.workspaces.list(),
