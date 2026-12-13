@@ -123,7 +123,10 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   // A plain drag from empty board space beside the second box, into it, replaces the selection with just that box.
   // Start inside the board's bounding box, level with the part of the second box that is visible and below the goal
   // box, so the band touches only the second box.
-  const bandTop = Math.max(otherBox.y, corner.y, goalBox.y + goalBox.height) + 8;
+  // The board places the second box below the goal box when it is narrow, or beside it when it is wide; only in the
+  // first case must the band stay below the goal box.
+  const stacked = otherBox.x < goalBox.x + goalBox.width;
+  const bandTop = Math.max(otherBox.y, corner.y, stacked ? goalBox.y + goalBox.height : -Infinity) + 8;
   const bandBottom = Math.min(otherBox.y + otherBox.height, corner.y + corner.height) - 8;
   expect(bandBottom).toBeGreaterThan(bandTop);
   const bandY = (bandTop + bandBottom) / 2;
