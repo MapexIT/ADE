@@ -296,6 +296,11 @@ export class RemoteService {
     return join(await t.home(), '.ade-remote', 'worktrees', folder);
   }
 
+  /** Resolves once connected; rejects in words when the user disconnected the host or it needs them. */
+  ready(ws: Workspace): Promise<void> {
+    return this.forWorkspace(ws)!.ready();
+  }
+
   wrapper(ws: Workspace): LaunchWrapper {
     return new SshWrapper(this.forWorkspace(ws)!);
   }
