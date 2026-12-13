@@ -45,3 +45,9 @@ export function outputPath(cwd: string, printed: string): string {
   const r = remoteFor(cwd);
   return r ? r.hostPath(cwd, printed) : resolve(cwd, printed.trim());
 }
+
+/** Copies a folder and everything in it, links as links. Local paths only: a remote path is refused (EXDEV). */
+export async function copyDir(from: string, to: string): Promise<void> {
+  if (on(from) || on(to)) throw Object.assign(new Error(`${from} is on a remote machine; ADE copies folders on this one only.`), { code: 'EXDEV' });
+  await local.cp(from, to, { recursive: true, force: true, verbatimSymlinks: true });
+}

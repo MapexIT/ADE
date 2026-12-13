@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { existsSync, realpathSync } from 'node:fs';
 import { readFile, readFile as readLocal, readdir, stat, writeFile } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
@@ -65,6 +66,9 @@ const fsOf = (path: string): { stat(p: string): Promise<{ size: number; mtimeMs:
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'bin', 'obj', 'dist', 'out', '.venv', 'target']);
 const MAX_FILES = 20_000;
 const MAX_READ = 5 * 1024 * 1024;
+
+/** ED-01: whether the editor can round-trip a file: valid UTF-8 with no NUL byte. Anything else would be corrupted by a save. */
+export const isUtf8Text = (buf: Buffer): boolean => !buf.includes(0) && isUtf8(buf);
 
 /** File tree, read and write for the editor (ED-01) with external-change detection and RV-06 attribution. */
 export class FileService {
@@ -161,7 +165,8 @@ export class FileService {
     const fs = fsOf(full);
     const info = await fs.stat(full);
     if (info.size > MAX_READ) throw new RpcError('too_large', 'The file is too large to open in ADE.');
-    return { path: full, content: (await fs.readFile(full)).toString('utf8'), mtimeMs: info.mtimeMs };
+    const buf = await fs.readFile(full);
+    return { path: full, content: buf.toString('utf8'), mtimeMs: info.mtimeMs, ...(isUtf8Text(buf) ? {} : { notText: true }) };
   }
 
   async write(path: string, content: string, expectedMtimeMs: number | null, sessionId?: string) {
@@ -169,6 +174,8 @@ export class FileService {
     const fs = fsOf(full);
     const current = await fs.stat(full).catch(() => null);
     if (current && expectedMtimeMs !== null && Math.abs(current.mtimeMs - expectedMtimeMs) > 1) return { ok: false as const, conflict: true as const };
+    // The editor opens such a file read-only; this guards against any other caller writing text over it.
+    if (current && !isUtf8Text(await fs.readFile(full))) throw new RpcError('not_text', 'This file is not UTF-8 text, so ADE does not save over it.');
     await fs.writeFile(full, content);
     const info = await fs.stat(full);
     if (sessionId) {
