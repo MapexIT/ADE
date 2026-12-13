@@ -38,6 +38,16 @@ export function planYaml(plan: PlanFile): string {
   return stringify({ version: 1, title: plan.title, ...(plan.goal ? { goal: plan.goal } : {}), tasks }, { lineWidth: 0 });
 }
 
+/**
+ * The YAML library writes LF and drops a byte order mark; a file written on Windows with CRLF (or a BOM) keeps both,
+ * so "Mark done in file" changes one line in Git, not every line.
+ */
+export function keepFileStyle(original: string, written: string): string {
+  const crlf = /\r\n/.test(original);
+  const out = crlf ? written.replace(/\r?\n/g, '\r\n') : written;
+  return original.startsWith('\uFEFF') && !out.startsWith('\uFEFF') ? `\uFEFF${out}` : out;
+}
+
 /** The plan files of a checkout: `.ade/plans/*.yaml`. Only names that pass `PlanFileName` are ever touched. */
 export class PlanStore {
   constructor(private readonly root: (workspaceId: string) => string) {}
@@ -79,12 +89,13 @@ export class PlanStore {
   /** "Mark done in file": sets `done: true` on one task and keeps the rest of the file (comments too) as it was. */
   async markDone(workspaceId: string, path: string, taskId: string): Promise<void> {
     const file = this.file(workspaceId, path);
-    const doc = parseDocument(await this.text(workspaceId, path));
+    const text = await this.text(workspaceId, path);
+    const doc = parseDocument(text);
     const tasks = doc.toJS() as { tasks?: { id?: unknown }[] } | null;
-    const index = tasks?.tasks?.findIndex((t) => t?.id === taskId) ?? -1;
+    const index = tasks?.tasks?.findIndex((t) => typeof t?.id === 'string' && t.id.trim() === taskId) ?? -1;
     if (index < 0) throw new RpcError('not_found', `There is no task ${taskId} in this plan.`);
     doc.setIn(['tasks', index, 'done'], true);
-    await writeFile(file, doc.toString({ lineWidth: 0 }), 'utf8');
+    await writeFile(file, keepFileStyle(text, doc.toString({ lineWidth: 0 })), 'utf8');
   }
 
   async remove(workspaceId: string, path: string): Promise<void> {

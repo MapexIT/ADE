@@ -14,6 +14,7 @@ import {
   CHIP_LABELS,
   clockOf,
   countLine,
+  liveFilter,
   loadStream,
   newLines,
   readStreamFilter,
@@ -118,7 +119,7 @@ function StreamColumn({ workspaceId }: { workspaceId: string }) {
   const [stored, setStored] = useStoredFilter(workspaceId);
   const [text, setText] = useState('');
   const query = useDebounced(text, TEXT_DEBOUNCE_MS);
-  const filter: StreamFilter = useMemo(() => ({ ...stored, text: query }), [stored, query]);
+  const filter: StreamFilter = useMemo(() => liveFilter({ ...stored, text: query }, (id) => !!sessions[id]), [stored, query, sessions]);
 
   // While paused the list does not re-render for new lines: it shows what it held when it paused.
   const frozen = useRef<LiveEntry[]>(entries);
