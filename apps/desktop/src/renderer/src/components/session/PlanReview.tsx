@@ -1,3 +1,4 @@
+import { shortcut } from '../../lib/shortcuts.ts';
 import { ChevronDown, ChevronRight, FileCheck2, GitCompareArrows, MessageSquarePlus, MessageSquareText, Send, Trash2 } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, Session } from '@ade/contracts';
@@ -320,7 +321,7 @@ function PendingPlan({ item, sessionId, version, fold }: { item: PermissionItem;
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant={current.length ? 'primary' : 'secondary'} disabled={!canSend} busy={busy && current.length > 0} onClick={send} aria-keyshortcuts="Control+Enter" title="Send comments (Ctrl Enter)" icon={<Send className="size-4" aria-hidden="true" />}>
+        <Button variant={current.length ? 'primary' : 'secondary'} disabled={!canSend} busy={busy && current.length > 0} onClick={send} aria-keyshortcuts={shortcut('plan-review.send').aria} title={`Send comments (${shortcut('plan-review.send').label})`} icon={<Send className="size-4" aria-hidden="true" />}>
           Send comments
         </Button>
         {item.options.map((o, i) => (
