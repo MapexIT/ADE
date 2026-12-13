@@ -94,6 +94,16 @@ export async function restorePaths(cwd: string, commit: string, paths: string[])
   const failed: { path: string; message: string }[] = [];
   // Throws when Git or the commit is missing, so a failed lookup below can only mean "not in the commit".
   await git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { cwd: root });
+  // On a file system that ignores case (Git's core.ignorecase), `Src/a.ts` is the file the commit has as `src/a.ts`;
+  // a lookup in the commit is exact, so the commit's own spelling is found first. Otherwise the file would be deleted.
+  let spelled: Map<string, string> | null | undefined;
+  const commitSpelling = async (p: string): Promise<string | null> => {
+    if (spelled === undefined) {
+      const ignoreCase = (await git(['config', '--bool', 'core.ignorecase'], { cwd: root, okCodes: [1] }).catch(() => '')).trim() === 'true';
+      spelled = ignoreCase ? new Map((await treePaths(root, commit)).map((t) => [t.toLowerCase(), t])) : null;
+    }
+    return spelled?.get(p.toLowerCase()) ?? null;
+  };
   for (const path of paths) {
     const full = resolve(root, path);
     if (!full.startsWith(root + sep) || path.includes('\0')) {
@@ -101,14 +111,25 @@ export async function restorePaths(cwd: string, commit: string, paths: string[])
       continue;
     }
     try {
-      const spec = `${commit}:${path.replace(/\\/g, '/')}`;
-      const type = await git(['cat-file', '-t', spec], { cwd: root })
-        .then((t) => t.trim())
-        .catch(() => null);
+      const typeOf = (p: string) =>
+        git(['cat-file', '-t', `${commit}:${p}`], { cwd: root })
+          .then((t) => t.trim())
+          .catch(() => null);
+      let gitPath = path.replace(/\\/g, '/');
+      let type = await typeOf(gitPath);
+      if (type === null) {
+        const other = await commitSpelling(gitPath);
+        if (other && other !== gitPath) {
+          gitPath = other;
+          type = await typeOf(gitPath);
+        }
+      }
+      const spec = `${commit}:${gitPath}`;
       if (type === 'blob') {
         const content = await git(['cat-file', '--filters', spec], { cwd: root, binary: true });
-        await mkdir(dirname(full), { recursive: true });
-        await writeFile(full, content);
+        const target = resolve(root, gitPath);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, content);
       } else if (type === null) {
         await rm(full, { force: true });
         for (let dir = dirname(full); dir.startsWith(root + sep); dir = dirname(dir)) {

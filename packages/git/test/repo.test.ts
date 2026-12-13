@@ -203,6 +203,19 @@ describe('restorePaths (CN-10)', () => {
     expect((await git(['diff', '--cached', '--name-only'], { cwd: wt })).trim()).toBe('');
   });
 
+  it('puts back a file named in another case when Git ignores case, instead of deleting it', async () => {
+    await newWorktree();
+    await git(['config', 'core.ignorecase', 'true'], { cwd: repo });
+    mkdirSync(join(wt, 'src'));
+    writeFileSync(join(wt, 'src', 'a.ts'), 'start\n');
+    const start = await snapshot(wt, null);
+    writeFileSync(join(wt, 'src', 'a.ts'), 'changed\n');
+    // An agent reported the file as `Src/A.ts`; on Windows that is the same file.
+    const out = await restorePaths(wt, start, ['Src/A.ts']);
+    expect(out).toEqual({ restored: ['Src/A.ts'], failed: [] });
+    expect(readFileSync(join(wt, 'src', 'a.ts'), 'utf8')).toBe('start\n');
+  });
+
   it('refuses an unknown commit without deleting anything', async () => {
     await newWorktree();
     await expect(restorePaths(wt, '0000000000000000000000000000000000000000', ['keep.txt'])).rejects.toThrow();
