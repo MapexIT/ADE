@@ -577,7 +577,8 @@ export class ReviewRequestWatch {
    */
   credentialsChanged(): void {
     this.generation++;
-    if (!this.usable || this.disposed) return;
+    // Only a started watch checks again: with the watch off (tests, or no GitHub at all) nothing may call gh.
+    if (!this.usable || this.disposed || !this.timer) return;
     const after = this.running ?? Promise.resolve();
     void after.catch(() => undefined).then(() => this.poll()).catch(() => undefined);
   }

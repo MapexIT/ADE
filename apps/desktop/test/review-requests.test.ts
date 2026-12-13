@@ -527,6 +527,20 @@ describe('AP-07, AP-08: a hostile gh and a token that changes mid-check', () => 
     expect(calls.some((a) => a[1] === 'merge')).toBe(false);
   });
 
+  it('never calls gh or GitHub on a token change while the watch is off (tests, no GitHub)', async () => {
+    const creds = new CredentialCache();
+    creds.set({ github: 'stored-token' });
+    const run = vi.fn<Runner>(async () => ({ code: 0, stdout: '', stderr: '' }));
+    const fetch = vi.fn<GitHubFetch>();
+    const w = new ReviewRequestWatch({ workspaces: () => [], creds, run, gh: 'gh', fetch, apiBase: 'http://stand-in', refreshInbox: () => undefined, notify: vi.fn(), settings: memory(), audit: vi.fn() });
+    creds.set({ github: 'other-token' });
+    w.credentialsChanged();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(run).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    w.dispose();
+  });
+
   it('does not show what a check found with a token that was removed while it ran, and checks again at once', async () => {
     const creds = new CredentialCache();
     creds.set({ github: 'stored-token' });
