@@ -386,3 +386,25 @@ export function formQuestions(message: string, requestedSchema: unknown): AgentQ
   for (const q of out) if (!q.text) q.text = q.header ?? message;
   return out;
 }
+
+/** AP-13: the most characters of a plan kept in a permission request's detail (`PLAN_REVIEW_LIMITS.plan`). */
+const PLAN_CHARS = 200_000;
+
+/**
+ * The detail shown on a permission request: the command of a shell call, or (AP-13) the plan of a `switch_mode` call
+ * that leaves plan mode. Verified in the installed adapters: claude-agent-acp 0.109 sends ExitPlanMode with
+ * `rawInput.plan` (and the plan again as a text content block); codex-acp 2.8 sends its plan review with only
+ * `rawInput.plan`. Other agents may put the plan only in text content, so that is read too.
+ */
+export function permissionDetail(toolCall: { kind?: string | null; rawInput?: unknown; content?: readonly ToolCallContent[] | null }): string | null {
+  const raw = toolCall.rawInput && typeof toolCall.rawInput === 'object' ? (toolCall.rawInput as { command?: unknown; plan?: unknown }) : undefined;
+  if (raw && typeof raw.command === 'string') return raw.command;
+  if (raw && Array.isArray(raw.command)) return raw.command.join(' ');
+  if (toolCall.kind !== 'switch_mode') return null;
+  const fromInput = raw && typeof raw.plan === 'string' && raw.plan.trim() ? raw.plan : null;
+  const fromContent = (toolCall.content ?? [])
+    .flatMap((c) => (c.type === 'content' && c.content.type === 'text' ? [c.content.text] : []))
+    .join('\n\n');
+  const plan = fromInput ?? (fromContent.trim() ? fromContent : null);
+  return plan === null ? null : plan.slice(0, PLAN_CHARS);
+}
