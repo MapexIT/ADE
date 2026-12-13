@@ -48,6 +48,8 @@ export interface LandingsDeps {
   tmpRoot: string;
   checkTimeoutMs?: number;
   now?: () => number;
+  /** RV-26: throws while the checkout shows a trial (Take back and Land again write there). */
+  trialGuard?: (workspaceId: string) => void;
 }
 
 class Cancelled extends Error {
@@ -379,6 +381,7 @@ export class LandingsService {
   async apply(workspaceId: string, landingId: string, paths: string[], direction: Direction): Promise<TakeBackResult> {
     const root = this.root(workspaceId);
     const r = this.takeable(workspaceId, landingId);
+    this.deps.trialGuard?.(workspaceId); // RV-26
     const blocked = await operationInProgress(root);
     if (blocked) throw new RpcError('busy', blocked);
     const wanted = [...new Set(paths)].filter((p) => r.files.includes(p));

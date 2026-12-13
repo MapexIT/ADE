@@ -53,6 +53,8 @@ export interface HostEvents {
   'bench.changed': BenchChanged;
   /** PL-15: the territory of a workspace may have changed; an open Territory page reloads. */
   'territory.changed': TerritoryChanged;
+  /** RV-26: a workspace's trial started, moved to another turn or stopped; the banner reloads. */
+  'trial.changed': { workspaceId: string };
   /** SR-12: a piece of a running aside's answer (never stored; the whole answer is, at the end). */
   'aside.chunk': AsideChunk;
 }

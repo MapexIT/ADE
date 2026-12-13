@@ -86,6 +86,7 @@ import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
 // RV-22
 import { LandingsService } from './landings.ts';
+import { TrialService } from './trial.ts'; // RV-26
 import { TerritoryService } from './territory.ts';
 import { BenchService } from './bench.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
@@ -196,6 +197,11 @@ export function createHost(config: HostConfig) {
   );
   sessions.sandbox = containment;
   const review = new ReviewService(repos, sessions, paths);
+  // RV-26: Try in checkout. Only a press writes to the checkout; Land, Discard and Undo turn wait for Stop trying.
+  const trial = new TrialService({ repos, bus, record: (sessionId, event) => void sessions.record(sessionId, event), hasActiveTurn: (sessionId) => sessions.hasActiveTurn(sessionId) });
+  review.trialGuard = { session: (sessionId) => trial.guardSession(sessionId), checkout: (workspaceId) => trial.guardCheckout(workspaceId) };
+  sessions.trialBlocks = (workspaceId) => trial.inPlaceBlock(workspaceId);
+  trial.recover();
   const trace = new TraceService(repos);
   const workspaces = new WorkspaceService(repos);
   const agents = new AgentService(runtimes);
@@ -528,7 +534,7 @@ export function createHost(config: HostConfig) {
   void coverage.recover();
   // RV-22: Landings. Try without runs checks in temporary detached worktrees, removed after every run and at start-up.
   mkdirSync(join(config.userData, 'landings-tmp'), { recursive: true });
-  const landings = new LandingsService({ repos, bus, checks, resolveCommand, sandbox: () => sessions.sandbox, tmpRoot: join(config.userData, 'landings-tmp') });
+  const landings = new LandingsService({ repos, bus, checks, resolveCommand, sandbox: () => sessions.sandbox, tmpRoot: join(config.userData, 'landings-tmp'), trialGuard: (workspaceId) => trial.guardCheckout(workspaceId) });
   void landings.recover();
   // HI-16: Bench. Attempts are ordinary sessions; checks and isolated copies live in `<userData>/bench-tmp`.
   mkdirSync(join(config.userData, 'bench-tmp'), { recursive: true });
@@ -1487,6 +1493,13 @@ export function createHost(config: HostConfig) {
     'landings.settings.set': ({ workspaceId, settings }) => landings.saveSettings(workspaceId, settings),
     // HI-16: Bench.
     'territory.view': ({ workspaceId }) => territory.view(workspaceId), // PL-15
+    // RV-26: Try in checkout
+    'trial.get': ({ workspaceId }) => trial.view(workspaceId),
+    'trial.offer': ({ sessionId, turnIndex }) => trial.offer(sessionId, turnIndex),
+    'trial.preflight': ({ sessionId, turnIndex }) => trial.preflight(sessionId, turnIndex),
+    'trial.start': ({ sessionId, turnIndex }) => trial.start(sessionId, turnIndex),
+    'trial.update': ({ workspaceId }) => trial.update(workspaceId),
+    'trial.stop': ({ workspaceId, choice }) => trial.stop(workspaceId, choice),
     'bench.choices': ({ workspaceId }) => bench.choices(workspaceId),
     'bench.list': ({ workspaceId }) => bench.list(workspaceId),
     'bench.start': (input) => bench.start(input),
@@ -1704,6 +1717,7 @@ export function createHost(config: HostConfig) {
     staleReads,
     bulk,
     landings, // RV-22
+    trial, // RV-26
     bench, // HI-16
     territory, // PL-15
     // PL-12
@@ -1782,6 +1796,7 @@ export const REMOTE_GATES: [RegExp, string][] = [
   [/^workflows\.(start|testNode)$/, 'Running workflows'],
   [/^plans\.(start|startPreview)$/, 'Starting sessions from a plan'],
   [/^aside\.ask$/, 'Ask aside'],
+  [/^trial\.(preflight|start|update)$/, 'Try in checkout'], // RV-26
   [/^sessions\.(pullRequest|pullRequestStatus|pushUpdate|sendReviewComments|sendFailedChecks)$/, 'Pull requests'],
   [/^sessions\.cliList$/, 'Continuing a conversation from an agent’s CLI'],
   [/^sessions\.(draftCommitMessage|reviewAssist|reviewAssessment)$/, 'The review assistant'],

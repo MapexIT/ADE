@@ -269,6 +269,8 @@ export class SessionService {
 
   /** HI-16: true when the session's bench refuses what no workspace rule answers (set by the composition root). */
   benchRefuses: ((session: Session) => boolean) | null = null;
+  /** RV-26: why a session cannot work in the checkout now (a trial shows there). Set by the composition root. */
+  trialBlocks: ((workspaceId: string) => string | null) | null = null;
   /** HI-16: told the models and modes an agent advertised each time it starts (set by the composition root). */
   onAgentStarted: ((session: Session, advertised: { models: { id: string; name: string }[]; modes: { id: string; name: string }[]; version: string | null }) => void) | null = null;
 
@@ -542,6 +544,8 @@ export class SessionService {
     }
     const busy = this.repos.sessions.list(workspaceId).find((s) => s.inPlace && !isTerminal(s.state));
     if (busy) throw new RpcError('in_place_busy', `"${busy.title}" is already working in your checkout. Land or discard it first.`);
+    const trial = this.trialBlocks?.(workspaceId); // RV-26: mutually exclusive with a trial
+    if (trial) throw new RpcError('in_place_busy', trial);
   }
 
   private maybeDequeue() {
