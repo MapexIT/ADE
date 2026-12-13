@@ -94,3 +94,35 @@ describe('RV-07: a renamed file lands without leaving the old file behind', () =
     expect(existsSync(join(repo, 'old.txt'))).toBe(false);
   }, 40_000);
 });
+
+describe('RV-07: a file name with glob characters lands alone', () => {
+  const add = (dir: string) => {
+    writeFileSync(join(dir, 'a.txt'), 'a\n');
+    writeFileSync(join(dir, '[ab].txt'), 'glob\n');
+  };
+
+  it('apply to checkout', async () => {
+    const s = await readySession();
+    add(s.worktreePath);
+    await host.review.land(s.id, 'apply', ['[ab].txt']);
+    expect(readFileSync(join(repo, '[ab].txt'), 'utf8')).toBe('glob\n');
+    expect(existsSync(join(repo, 'a.txt'))).toBe(false);
+  }, 40_000);
+
+  it('commit to branch', async () => {
+    const s = await readySession();
+    add(s.worktreePath);
+    await host.review.land(s.id, 'commit', ['[ab].txt'], 'Odd name');
+    const tree = (await git(['ls-tree', '-r', '--name-only', s.branch!], { cwd: repo })).split('\n');
+    expect(tree).toContain('[ab].txt');
+    expect(tree).not.toContain('a.txt');
+  }, 40_000);
+
+  it('keep in place', async () => {
+    const s = await readySession(true);
+    add(repo);
+    await host.review.land(s.id, 'apply', ['[ab].txt']);
+    expect(existsSync(join(repo, '[ab].txt'))).toBe(true);
+    expect(existsSync(join(repo, 'a.txt'))).toBe(false);
+  }, 40_000);
+});

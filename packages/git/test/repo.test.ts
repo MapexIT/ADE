@@ -306,6 +306,19 @@ describe('landing', () => {
     expect((await git(['for-each-ref', 'refs/ade/'], { cwd: repo })).trim()).toBe('');
   });
 
+  it('RV-07: a file name with glob characters selects only that file', async () => {
+    const base = await newWorktree();
+    writeFileSync(join(wt, 'a.txt'), 'a\n');
+    writeFileSync(join(wt, '[ab].txt'), 'glob\n');
+    const c = await snapshot(wt, null);
+    await applyToCheckout(wt, repo, base, c, ['[ab].txt']);
+    expect(readFileSync(join(repo, '[ab].txt'), 'utf8')).toBe('glob\n');
+    expect(existsSync(join(repo, 'a.txt'))).toBe(false);
+    await commitFiles(wt, ['[ab].txt'], 'Land the odd name');
+    expect((await git(['ls-tree', '-r', '--name-only', 'agent/session-1'], { cwd: repo })).split('\n')).not.toContain('a.txt');
+    expect((await git(['status', '--porcelain'], { cwd: wt })).trim()).toBe('?? a.txt');
+  });
+
   it('RV-08: a separate repository with no commit is copied beside the patch, and the rest is in the patch', async () => {
     const base = await newWorktree();
     writeFileSync(join(wt, 'work.txt'), 'my work\n');

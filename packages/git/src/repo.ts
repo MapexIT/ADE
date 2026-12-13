@@ -432,8 +432,9 @@ export async function blobContent(cwd: string, sha: string): Promise<Buffer | nu
 
 export const looksBinary =(buf: Buffer | null) => !!buf && buf.subarray(0, 8000).includes(0);
 
+/** `files` are exact paths: `--literal-pathspecs` stops Git reading `[ab].txt` or `*.md` as a pattern. */
 export async function diffPatch(cwd: string, from: string, to: string, files?: string[]): Promise<Buffer> {
-  return git(['diff', '--binary', '-M', from, to, ...(files?.length ? ['--', ...files] : [])], { cwd, binary: true });
+  return git(['--literal-pathspecs', 'diff', '--binary', '-M', from, to, ...(files?.length ? ['--', ...files] : [])], { cwd, binary: true });
 }
 
 /**
@@ -452,10 +453,10 @@ export async function applyToCheckout(worktree: string, checkout: string, from: 
   }
 }
 
-/** RV-07 (b): commit selected files on the session branch, with the user's own Git identity. */
+/** RV-07 (b): commit selected files (exact paths, never patterns) on the session branch, with the user's own Git identity. */
 export async function commitFiles(worktree: string, files: string[], message: string): Promise<string> {
-  await git(['add', '-A', '--', ...files], { cwd: worktree });
-  await git(['commit', '-m', message, '--', ...files], { cwd: worktree });
+  await git(['--literal-pathspecs', 'add', '-A', '--', ...files], { cwd: worktree });
+  await git(['--literal-pathspecs', 'commit', '-m', message, '--', ...files], { cwd: worktree });
   return (await git(['rev-parse', 'HEAD'], { cwd: worktree })).trim();
 }
 
