@@ -16,6 +16,8 @@ export interface QuestionDeskDeps {
 interface Pending {
   info: QuestionRequestInfo;
   resolve: (reply: QuestionReply) => void;
+  /** When the questions started to wait (Needs you shows how long). */
+  since: string;
 }
 
 /**
@@ -47,9 +49,9 @@ export class QuestionDesk {
     if (enabled) for (const p of [...(this.pending.get(sessionId)?.values() ?? [])]) this.finish(sessionId, p.info.requestId, { outcome: 'answered', answers: recommendedAnswers(p.info.questions) }, AUTO_ANSWERS);
   }
 
-  /** The questions waiting for the user in a session (for Needs you). */
-  waitingIn(sessionId: string): QuestionRequestInfo[] {
-    return [...(this.pending.get(sessionId)?.values() ?? [])].map((p) => p.info);
+  /** The questions waiting for the user in a session, with when each started to wait (for Needs you). */
+  waitingIn(sessionId: string): { info: QuestionRequestInfo; since: string }[] {
+    return [...(this.pending.get(sessionId)?.values() ?? [])].map((p) => ({ info: p.info, since: p.since }));
   }
 
   /** How many questions wait for the user in a session. */
@@ -67,7 +69,7 @@ export class QuestionDesk {
     return new Promise<QuestionReply>((resolve) => {
       let list = this.pending.get(sessionId);
       if (!list) this.pending.set(sessionId, (list = new Map()));
-      list.set(info.requestId, { info, resolve });
+      list.set(info.requestId, { info, resolve, since: new Date().toISOString() });
       signal.addEventListener('abort', () => this.finish(sessionId, info.requestId, { outcome: 'cancelled' }, 'system'), { once: true });
       this.deps.waiting(sessionId, info.questions.length === 1 ? info.questions[0]!.text : info.message);
     });
