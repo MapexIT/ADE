@@ -346,10 +346,29 @@ export class SessionService {
   recover(): void {
     for (const s of this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user'])) {
       this.repos.turns.closeDangling(s.id, 'interrupted');
+      this.cancelDanglingRequests(s.id);
       this.repos.permissions.cancelDangling(s.id);
       this.setState(s, 'interrupted', 'ADE was closed while the session was running');
     }
     setImmediate(() => this.maybeDequeue());
+  }
+
+  /**
+   * AP-02: approvals and questions left unanswered when ADE closed are cancelled with an event, as a crash does, so the
+   * timeline and the pinned bar stop showing them as waiting.
+   */
+  private cancelDanglingRequests(sessionId: string): void {
+    const events = this.repos.events.listOfTypes(sessionId, ['permission.requested', 'permission.decided', 'question.asked', 'question.answered']);
+    const permissions = new Set<string>();
+    const questions = new Set<string>();
+    for (const e of events) {
+      if (e.type === 'permission.requested') permissions.add(e.requestId);
+      else if (e.type === 'permission.decided') permissions.delete(e.requestId);
+      else if (e.type === 'question.asked') questions.add(e.requestId);
+      else if (e.type === 'question.answered') questions.delete(e.requestId);
+    }
+    for (const requestId of permissions) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
+    for (const requestId of questions) this.append(sessionId, { type: 'question.answered', requestId, outcome: 'cancelled', answers: {}, answeredBy: 'system' });
   }
 
   /**
@@ -1057,10 +1076,11 @@ export class SessionService {
 
   answerPermission(sessionId: string, requestId: string, optionId: string | null, note?: string): void {
     const decision: PermissionDecision = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
-    if (note?.trim()) this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text: note.trim() }]), 'reject-note');
     if (!this.decide(sessionId, requestId, decision, 'user', note?.trim() || null)) {
       throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
     }
+    // Queued only once the request was really answered, so a repeated press does not send the note twice.
+    if (note?.trim()) this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text: note.trim() }]), 'reject-note');
   }
 
   async setMode(sessionId: string, modeId: string): Promise<void> {

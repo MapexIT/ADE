@@ -3,7 +3,7 @@ import { QuestionCard } from './QuestionCard.tsx';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, ToolContent } from '@ade/contracts';
 import { backgroundStatusText, type TimelineItem } from '@ade/session-core';
-import { memo, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, promptPreview, TOOL_STATUS_LABELS } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
@@ -122,11 +122,17 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
   const suggestions = useStore((s) => (workspaceId ? s.ruleAdvice[workspaceId]?.suggestions : undefined));
   const [noteFor, setNoteFor] = useState<PermissionOption | null>(null);
   const [note, setNote] = useState('');
+  // The buttons are off while an answer is on its way, so a second press cannot answer (or queue a note) again.
+  const [busy, setBusy] = useState(false);
+  const noteId = useId();
   const pending = item.decision === null;
   const isQuestion = item.toolKind === 'think';
 
-  const answer = (optionId: string | null, withNote?: string) =>
-    attempt(() => host.call('sessions.answerPermission', { sessionId, requestId: item.requestId, optionId, ...(withNote ? { note: withNote } : {}) }));
+  const answer = async (optionId: string | null, withNote?: string) => {
+    setBusy(true);
+    await attempt(() => host.call('sessions.answerPermission', { sessionId, requestId: item.requestId, optionId, ...(withNote ? { note: withNote } : {}) }));
+    setBusy(false);
+  };
 
   if (!pending) {
     const chosen = item.decision?.outcome === 'selected' ? item.options.find((o) => o.optionId === (item.decision as { optionId: string }).optionId) : null;
@@ -165,6 +171,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
             key={o.optionId}
             variant={i === 0 && o.kind.startsWith('allow') ? 'primary' : o.kind.startsWith('allow') ? 'secondary' : 'secondary'}
             className={cx(o.kind === 'allow_always' && 'border-accent text-accent')}
+            disabled={busy}
             onClick={() => void answer(o.optionId)}
             icon={<OptionIcon kind={o.kind} />}
           >
@@ -172,25 +179,25 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
           </Button>
         ))}
         {rejectOptions[0] ? (
-          <Button onClick={() => setNoteFor(rejectOptions[0]!)} aria-expanded={!!noteFor} icon={<MessageSquareX className="size-4" aria-hidden="true" />}>
+          <Button disabled={busy} onClick={() => setNoteFor(rejectOptions[0]!)} aria-expanded={!!noteFor} icon={<MessageSquareX className="size-4" aria-hidden="true" />}>
             Reject with a note
           </Button>
         ) : null}
       </div>
       {noteFor ? (
         <div className="flex flex-col gap-2">
-          <label htmlFor={`note-${item.requestId}`} className="text-[12px] font-semibold text-ink-muted">
+          <label htmlFor={noteId} className="text-[12px] font-semibold text-ink-muted">
             Tell the agent what to do instead. It is sent when the turn ends.
           </label>
           <textarea
-            id={`note-${item.requestId}`}
+            id={noteId}
             rows={2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             className="rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink focus:border-accent focus:outline-none"
           />
           <div className="flex gap-2">
-            <Button icon={<MessageSquareX className="size-4" aria-hidden="true" />} variant="primary" onClick={() => void answer(noteFor.optionId, note)}>
+            <Button icon={<MessageSquareX className="size-4" aria-hidden="true" />} variant="primary" disabled={busy} onClick={() => void answer(noteFor.optionId, note)}>
               Reject and send the note
             </Button>
             <Button variant="ghost" onClick={() => setNoteFor(null)}>
