@@ -1,5 +1,11 @@
 import type { Landing, LandingFile } from '@ade/contracts';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { git } from '@ade/git';
 import { describe, expect, it, vi } from 'vitest';
+import { parseRawLog } from '../src/host/landings.ts';
+import { removeTemp } from './cleanup.ts';
 import { pageForShiftKey, pageShortcut } from '../src/renderer/src/lib/pages.ts';
 
 vi.mock('../src/renderer/src/lib/bridge.ts', () => ({ host: { call: vi.fn(), on: vi.fn(() => () => undefined) }, pty: { call: vi.fn(), on: vi.fn(() => () => undefined) } }));
@@ -76,5 +82,35 @@ describe('RV-22 Landings page wording', () => {
   it('opens with Ctrl Shift H', () => {
     expect(pageShortcut('landings')).toBe('Ctrl Shift H');
     expect(pageForShiftKey({ ctrlKey: true, metaKey: false, shiftKey: true, altKey: false, key: 'H' })?.tab).toBe('landings');
+  });
+});
+
+describe('RV-22 parseRawLog', () => {
+  it('reads paths Git would quote (a quote, a backslash, a tab) exactly as stored', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ade-rawlog-'));
+    try {
+      await git(['init', '-q', '-b', 'main'], { cwd: repo });
+      const id = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+      const blob = (await git(['hash-object', '-w', '--stdin'], { cwd: repo, input: 'odd\n' })).trim();
+      const odd = 'dir/a"b\\c\td.txt';
+      // Only in the index and the commit: Windows cannot hold such a name on disk, Linux can.
+      await git(['-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},${odd}`], { cwd: repo });
+      await git(['-c', 'core.protectNTFS=false', 'commit', '-q', '-m', 'Odd name'], { cwd: repo, env: id });
+      const out = await git(['log', '-z', '--format=%x01%H%x1f%s', '--raw', '--no-abbrev', '--no-renames', 'HEAD', '--'], { cwd: repo });
+      const head = (await git(['rev-parse', 'HEAD'], { cwd: repo })).trim();
+      expect(parseRawLog(out)).toEqual([{ sha: head, subject: 'Odd name', files: [{ path: odd, newSha: blob }] }]);
+    } finally {
+      removeTemp(repo);
+    }
+  });
+
+  it('reads several commits, a deletion as no blob', () => {
+    const z = '0'.repeat(40);
+    const a = 'a'.repeat(40);
+    const out = `\x01${'1'.repeat(40)}\x1fsecond\0\n:100644 000000 ${a} ${z} D\0x.txt\0\x01${'2'.repeat(40)}\x1ffirst\0\n:000000 100644 ${z} ${a} A\0x.txt\0`;
+    expect(parseRawLog(out)).toEqual([
+      { sha: '1'.repeat(40), subject: 'second', files: [{ path: 'x.txt', newSha: null }] },
+      { sha: '2'.repeat(40), subject: 'first', files: [{ path: 'x.txt', newSha: a }] },
+    ]);
   });
 });
