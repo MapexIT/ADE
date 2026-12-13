@@ -1,4 +1,4 @@
-import type { AgentId, ShellKind, TerminalKind } from '@ade/contracts';
+import type { AgentCli, ShellKind, TerminalKind } from '@ade/contracts';
 
 /**
  * SM-22: Telegram alerts when an agent CLI in a smart terminal finishes. A pure reducer fed by the pty process (which
@@ -12,10 +12,7 @@ import type { AgentId, ShellKind, TerminalKind } from '@ade/contracts';
  * itself (OSC 9 or OSC 777) ends the turn at once. The CLI's command block ending is the run ending.
  */
 
-/** The agent CLIs SM-22 recognises: the agents ADE knows (SM-04, WA-12), by the command that starts them. */
-export type AgentCli = Exclude<AgentId, 'fake'>;
-
-/** Command names and npm packages that start each agent CLI. */
+/** Command names and npm packages that start each agent CLI: the agents ADE knows (SM-04, WA-12). */
 const BINARIES: Record<string, AgentCli> = { claude: 'claude-code', codex: 'codex', opencode: 'opencode', gemini: 'gemini' };
 const PACKAGES: Record<string, AgentCli> = {
   '@anthropic-ai/claude-code': 'claude-code',
