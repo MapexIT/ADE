@@ -22,6 +22,7 @@ import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, SessionUsa
 import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from './lessons.ts';
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { sharingApi, sharingMainApi, SkillName, SkillOwner } from './sharing.ts';
+import { AwakeStatus, awakeMainApi } from './awake.ts'; // PL-16
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
@@ -58,6 +59,7 @@ import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './accepta
 import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from './coverage.ts';
 // CO-16
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
+import { SendPlanComments } from './plan-review.ts'; // AP-13
 
 const Id = z.string().min(1).max(200);
 
@@ -869,7 +871,18 @@ export const hostApi = defineApi({
   ),
   'sessions.queue': method(z.object({ sessionId: Id, content: z.array(PromptBlock).min(1), origin: MessageOrigin.optional() }), z.object({ id: z.string() })),
   'sessions.unqueue': method(z.object({ sessionId: Id, id: Id }), Ok),
-  'sessions.editQueued': method(z.object({ sessionId: Id, id: Id, content: z.array(PromptBlock).min(1) }), Ok),
+  /** Replaces a queued message. It must still say something: blank text with no attachment is refused. */
+  'sessions.editQueued': method(
+    z.object({
+      sessionId: Id,
+      id: Id,
+      content: z
+        .array(PromptBlock)
+        .min(1)
+        .refine((blocks) => blocks.some((b) => b.type !== 'text' || b.text.trim().length > 0), 'A queued message cannot be empty'),
+    }),
+    Ok,
+  ),
   'sessions.cancel': method(z.object({ sessionId: Id }), Ok),
   /** WA-10: "Not a loop": no more loop warnings in the session's current turn. */
   'sessions.dismissLoop': method(z.object({ sessionId: Id }), Ok),
@@ -886,6 +899,8 @@ export const hostApi = defineApi({
     z.object({ sessionId: Id, requestId: Id, optionId: z.string().nullable(), note: z.string().max(10_000).optional() }),
     Ok,
   ),
+  /** AP-13: declines a plan with the agent's reject option and one note listing every comment, in document order. */
+  'sessions.sendPlanComments': method(SendPlanComments, Ok),
   'sessions.setMode': method(z.object({ sessionId: Id, modeId: z.string().min(1) }), Ok),
   /** PL-11: rename a session or change its mark. */
   'sessions.setIdentity': method(SetSessionIdentity, Session),
@@ -1532,6 +1547,7 @@ export const mainApi = defineApi({
   /** HI-07: asks where to save a text file, then writes it. */
   'main.saveText': method(z.object({ title: z.string().max(200), defaultName: z.string().max(200), content: z.string() }), z.object({ path: z.string().nullable() })),
   ...sharingMainApi,
+  ...awakeMainApi, // PL-16
 });
 export type MainApi = typeof mainApi;
 
@@ -1540,5 +1556,7 @@ export const mainTopics = defineTopics({
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
   'focus.inbox': z.object({}),
+  /** PL-16: the stay-awake hold started, stopped or changed its session count. */
+  'awake.changed': AwakeStatus,
 });
 export type MainTopics = typeof mainTopics;

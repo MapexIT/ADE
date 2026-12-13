@@ -1,5 +1,6 @@
 import type { PermissionDecision, PermissionProfile } from '@ade/contracts';
 import type { PermissionRequestInfo } from '@ade/acp-client';
+import { isPlanRequest } from '@ade/session-core';
 
 export interface AutoAnswer {
   decision: PermissionDecision;
@@ -20,6 +21,8 @@ const pick = (request: PermissionRequestInfo, kinds: string[]) => request.option
 
 export const profilePolicy: PermissionPolicy = {
   autoAnswer(profile, request) {
+    // AP-13: a plan review is always the user's to decide; approving one also picks the agent's next mode.
+    if (isPlanRequest(request)) return null;
     switch (profile) {
       case 'read-only': {
         if (!request.kind || !WRITE_KINDS.has(request.kind)) return null;

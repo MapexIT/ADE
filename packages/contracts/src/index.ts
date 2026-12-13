@@ -41,3 +41,9 @@ export * from './territory.ts';
 export * from './crosstalk.ts';
 // HI-17
 export * from './remote.ts';
+// HI-04, HI-05: known settings and their schemas
+export * from './settings.ts';
+// PL-16
+export * from './awake.ts';
+// AP-13
+export * from './plan-review.ts';

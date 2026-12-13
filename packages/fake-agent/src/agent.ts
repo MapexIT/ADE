@@ -37,6 +37,8 @@ interface FakeSession {
   background: Map<string, { toolCallId: string; command: string; timers: ReturnType<typeof setTimeout>[] }>;
   /** ST-08: token counts the current prompt's response reports, set by a `tokens` step. */
   turnTokens?: { inputTokens: number; outputTokens: number; cachedReadTokens?: number; totalTokens: number } | null;
+  /** AP-13: the last plan was declined, so the next prompt is the user's feedback on it. */
+  planDeclined?: boolean;
 }
 
 const agentMeta = { claudeCode: { toolName: 'Agent' } };
@@ -250,6 +252,38 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
             status: allowed ? 'completed' : 'failed',
             content: [{ type: 'content', content: { type: 'text', text: allowed ? `$ ${step.command}\nok` : 'Rejected by the user' } }],
           });
+          break;
+        }
+        case 'planask': {
+          // AP-13: the shape claude-agent-acp 0.109 sends for ExitPlanMode to a client that is not JetBrains AIR.
+          const toolCallId = randomUUID();
+          await send(client, s, {
+            sessionUpdate: 'tool_call',
+            toolCallId,
+            title: 'Approve Plan',
+            kind: 'switch_mode',
+            status: 'pending',
+            rawInput: { plan: step.plan },
+            content: [{ type: 'content', content: { type: 'text', text: step.plan } }],
+          });
+          const res = await client.request('session/request_permission', {
+            sessionId: s.id,
+            toolCall: { toolCallId, title: 'Approve Plan', kind: 'switch_mode', rawInput: { plan: step.plan }, content: [{ type: 'content', content: { type: 'text', text: step.plan } }] },
+            options: [
+              { optionId: 'exit-plan-auto', name: 'Yes, and use auto mode', kind: 'allow_always' },
+              { optionId: 'exit-plan-default', name: 'Yes, manually approve edits', kind: 'allow_once' },
+              { optionId: 'reject', name: 'No, keep planning', kind: 'reject_once' },
+            ],
+          });
+          if (res.outcome.outcome === 'cancelled') return 'cancelled';
+          if (res.outcome.optionId === 'reject') {
+            // Like Claude Code: "keep planning" stops the turn; the feedback comes as the next prompt.
+            await send(client, s, { sessionUpdate: 'tool_call_update', toolCallId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'User chose to keep planning' } }] });
+            s.planDeclined = true;
+            return 'cancelled';
+          }
+          await send(client, s, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', title: 'Exited Plan Mode' });
+          await stream(client, s, 'agent_message_chunk', `Plan approved (${res.outcome.optionId}).`);
           break;
         }
         case 'question': {
@@ -568,7 +602,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       s.turnTokens = null;
       for (const block of params.prompt) s.history.push({ sessionUpdate: 'user_message_chunk', content: block });
       try {
-        const stopReason = await run(client, s, parseScript(promptText(params.prompt)));
+        // AP-13: after a declined plan the prompt is feedback, not a script: echo it so tests can see it arrived.
+        const feedback = s.planDeclined ? promptText(params.prompt) : null;
+        s.planDeclined = false;
+        const stopReason = feedback !== null ? (await stream(client, s, 'agent_message_chunk', `Plan feedback received:\n${feedback}`), 'end_turn' as const) : await run(client, s, parseScript(promptText(params.prompt)));
         // ST-08: ACP's unstable `PromptResponse.usage`, as the real adapters send it.
         return s.turnTokens ? ({ stopReason, usage: s.turnTokens } as { stopReason: StopReason }) : { stopReason };
       } finally {

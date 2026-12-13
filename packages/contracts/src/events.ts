@@ -17,6 +17,10 @@ import { ACCEPTANCE_LIMITS, AcceptanceSource, EvidenceEntry } from './acceptance
 import { CoverageMeasuredFields } from './coverage.ts';
 // CO-16
 import { CrosstalkEventFields, NoteFrom } from './crosstalk.ts';
+// PL-16
+import { AwakeEventFields } from './awake.ts';
+// AP-13
+import { PlanReviewCommentedFields } from './plan-review.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -611,6 +615,11 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('crosstalk.claim'), ...CrosstalkEventFields.claim }),
   z.object({ ...base, type: z.literal('crosstalk.note'), ...CrosstalkEventFields.note }),
   z.object({ ...base, type: z.literal('crosstalk.note_resolved'), ...CrosstalkEventFields.noteResolved }),
+  // PL-16: the computer suspended while this session was live, and how long it slept once it woke.
+  z.object({ ...base, type: z.literal('system.suspended'), ...AwakeEventFields.suspended }),
+  z.object({ ...base, type: z.literal('system.resumed'), ...AwakeEventFields.resumed }),
+  // AP-13: the comments sent on one version of a plan, just before the request is declined with them as the note.
+  z.object({ ...base, type: z.literal('plan_review.commented'), ...PlanReviewCommentedFields }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];

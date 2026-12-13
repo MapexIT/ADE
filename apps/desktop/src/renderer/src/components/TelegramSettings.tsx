@@ -53,7 +53,7 @@ export function TelegramSettings({ available, stored, onStoredChange }: { availa
           disabled={!available}
         />
         <Button icon={<Save className="size-4" aria-hidden="true" />} disabled={!available || (key === 'telegram-password' ? values[key].length < 8 : !values[key])} onClick={() => save(key)}>
-          Save
+          Save {label.toLowerCase()}
         </Button>
         {stored.includes(key) ? (
           <Button icon={<Trash2 className="size-4" aria-hidden="true" />} variant="ghost" onClick={() => remove(key)} aria-label={`Remove ${label.toLowerCase()}`}>
