@@ -27,8 +27,8 @@ export function fitLevel(fits: (level: number) => boolean, max = FIT_MAX): numbe
 export const showsAll = (el: HTMLElement) => el.scrollWidth <= el.clientWidth + 1;
 
 /**
- * Keeps `data-fit` on the header at the smallest level that fits. Runs before paint, again whenever the header or
- * its right-hand group changes size, and when `deps` change (the page, counts), so nothing ever scrolls out of view.
+ * Keeps `data-fit` on the header at the smallest level that fits. Runs before paint, again whenever the header, the
+ * nav or its right-hand group changes size, and when `deps` change (the page, counts), so nothing ever scrolls out of view.
  */
 export function useTopBarFit(header: RefObject<HTMLElement | null>, nav: RefObject<HTMLElement | null>, right: RefObject<HTMLElement | null>, deps: DependencyList) {
   useLayoutEffect(() => {
@@ -50,6 +50,9 @@ export function useTopBarFit(header: RefObject<HTMLElement | null>, nav: RefObje
     });
     ro.observe(h);
     if (right.current) ro.observe(right.current);
+    // The nav fills what the controls beside it leave (UI-R8), so a control appearing on the left (the remote
+    // connection button, HI-17) resizes only the nav: watch it too. Levels change the tabs, not the nav's box.
+    ro.observe(n);
     return () => {
       cancelAnimationFrame(frame);
       ro.disconnect();

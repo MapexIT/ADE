@@ -29,7 +29,7 @@ export function TelegramAlertButton({ terminal }: { terminal: TerminalInfo & { e
           if (!state.disabled) void setTerminalTelegram(terminal.id, !on);
         }}
       >
-        {on ? <BellRing className="size-5" aria-hidden="true" /> : <BellOff className="size-5" aria-hidden="true" />}
+        {on ? <BellRing className="size-4" aria-hidden="true" /> : <BellOff className="size-4" aria-hidden="true" />}
       </Button>
     </Tooltip>
   );
