@@ -260,7 +260,8 @@ export type GitHubWatchStatus = z.infer<typeof GitHubWatchStatus>;
 export const FileEntry = z.object({ path: z.string(), name: z.string(), isDir: z.boolean() });
 export type FileEntry = z.infer<typeof FileEntry>;
 
-export const FileContent = z.object({ path: z.string(), content: z.string(), mtimeMs: z.number() });
+/** `notText`: the file holds a NUL byte or is not valid UTF-8, so the editor opens it read-only (saving would corrupt it). */
+export const FileContent = z.object({ path: z.string(), content: z.string(), mtimeMs: z.number(), notText: z.boolean().optional() });
 export type FileContent = z.infer<typeof FileContent>;
 
 export const CreateSessionInput = z.object({
