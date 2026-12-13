@@ -128,6 +128,9 @@ interface LiveSession {
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 
 const PROTOCOL_RING = 2000;
+/** What a queued session starts with (bring my changes, mode, model, skills), kept so it survives a restart. */
+const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
+type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
 const titleFrom = (content: PromptBlock[]) => {
   const text = content.find((b) => b.type === 'text')?.text ?? 'New session';
@@ -141,7 +144,7 @@ const titleFrom = (content: PromptBlock[]) => {
  */
 export class SessionService {
   private readonly live = new Map<string, LiveSession>();
-  private readonly bootOptions = new Map<string, { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean }>();
+  private readonly bootOptions = new Map<string, BootOptions>();
   /** GN-01: sends the first prompt through a reasoning method once the session is ready (set by the host). */
   firstReasoned: ((sessionId: string, content: PromptBlock[], settings: ReasoningSettings) => Promise<unknown>) | null = null;
   private readonly booting = new Set<string>();
@@ -520,14 +523,16 @@ export class SessionService {
     const prompt: PromptBlock[] = notes ? [...input.prompt, { type: 'text', text: notes.text }] : input.prompt;
     const reasoned = input.reasoning && input.reasoning.method !== 'io' && this.firstReasoned ? { content: prompt, settings: ReasoningSettings.parse(input.reasoning) } : undefined;
     if (!reasoned && prompt.length) this.origins.set(this.repos.queue.push(id, prompt), 'composer');
-    this.bootOptions.set(id, {
+    const boot: BootOptions = {
       bringChanges: input.bringChanges ?? false,
       ...(input.modeId ? { modeId: input.modeId } : {}),
       ...(input.modelId ? { modelId: input.modelId } : {}),
       ...(input.skills?.length ? { skills: input.skills } : {}),
       ...(reasoned ? { reasoned } : {}),
       ...(input.continueFrom ? { continued: true } : {}),
-    });
+    };
+    this.bootOptions.set(id, boot);
+    if (state === 'queued') this.repos.settings.set(bootKey(id), boot);
     this.audit(session, 'session.created', { agent: input.agentId, profile: input.permissionProfile, baseCommit, branch: session.branch, containment, inPlace, ...(fullAccess ? { fullAccess: true } : {}), ...(input.continueFrom ? { continuedFrom: input.continueFrom } : {}), ...(notes ? { lessons: notes.ids } : {}) });
     this.bus.emit('session.changed', { workspaceId: workspace.id, session });
     if (state === 'starting') void this.boot(id);
@@ -601,8 +606,9 @@ export class SessionService {
   private async boot(sessionId: string): Promise<void> {
     if (this.booting.has(sessionId)) return;
     this.booting.add(sessionId);
-    const opts = this.bootOptions.get(sessionId) ?? { bringChanges: false };
+    const opts = this.bootOptions.get(sessionId) ?? this.repos.settings.get<BootOptions | null>(bootKey(sessionId), null) ?? { bringChanges: false };
     this.bootOptions.delete(sessionId);
+    this.repos.settings.delete(bootKey(sessionId));
     try {
       const session = this.repos.sessions.require(sessionId);
       const workspace = this.repos.workspaces.get(session.workspaceId)!;
@@ -997,6 +1003,11 @@ export class SessionService {
     if (!['starting', 'ready', 'interrupted'].includes(session.state)) return;
     // CN-11: a slimmed worktree runs the workspace setup before its next prompt; a failure keeps the message queued.
     if (this.needsSetup?.(sessionId) && this.repos.queue.list(sessionId).length && !(await this.setupBeforePrompt(sessionId))) return;
+    // A worktree removed outside ADE: the agent cannot start in it, so the message waits in the queue, said in words.
+    if (session.worktreePath && !remoteFor(session.worktreePath) && !existsSync(session.worktreePath) && this.repos.queue.list(sessionId).length) {
+      this.append(sessionId, { type: 'notice', level: 'error', text: `The worktree of this session is missing (${session.worktreePath}), so the message was not sent. It stays in the queue.` });
+      return;
+    }
     const next = this.repos.queue.shift(sessionId);
     if (!next) return;
     this.sending.add(sessionId);
@@ -1018,6 +1029,10 @@ export class SessionService {
         origin,
         noteFrom,
       );
+    } catch (err) {
+      // The turn never started (the agent could not start): the message goes back to the front of the queue.
+      if (!started) this.repos.queue.push(sessionId, next.content, true);
+      throw err;
     } finally {
       if (!started) this.sending.delete(sessionId);
     }
@@ -1410,6 +1425,7 @@ export class SessionService {
     const session = this.repos.sessions.require(sessionId);
     if (session.state !== 'queued' || this.booting.has(sessionId)) return false;
     this.bootOptions.delete(sessionId);
+    this.repos.settings.delete(bootKey(sessionId));
     for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
     if (!this.fire(sessionId, 'discard', 'Cancelled before it started')) return false;
     this.audit(session, 'session.cancelledQueued', {});
