@@ -126,3 +126,18 @@ describe('RV-07: a file name with glob characters lands alone', () => {
     expect(existsSync(join(repo, 'a.txt'))).toBe(false);
   }, 40_000);
 });
+
+describe('RV-07: a land that would conflict is refused', () => {
+  it('names the file, leaves the checkout alone and records nothing', async () => {
+    const s = await readySession();
+    writeFileSync(join(s.worktreePath, 'old.txt'), 'the agent rewrote this\n');
+    writeFileSync(join(repo, 'old.txt'), 'you rewrote this\n');
+    await git(['commit', '-q', '-am', 'mine'], { cwd: repo });
+    const index = readFileSync(join(repo, '.git', 'index'));
+    await expect(host.review.land(s.id, 'apply', ['old.txt'])).rejects.toThrow('Your checkout changed this file too: old.txt. Nothing was applied.');
+    expect(readFileSync(join(repo, 'old.txt'), 'utf8')).toBe('you rewrote this\n');
+    expect(readFileSync(join(repo, '.git', 'index')).equals(index)).toBe(true);
+    expect(host.repos.sessions.require(s.id).state).toBe('ready');
+    expect(host.repos.audit.forSession(s.id, 'session.land.apply')).toEqual([]);
+  }, 40_000);
+});

@@ -306,6 +306,51 @@ describe('landing', () => {
     expect((await git(['for-each-ref', 'refs/ade/'], { cwd: repo })).trim()).toBe('');
   });
 
+  it('RV-07: a three-way apply that would conflict is refused with the checkout and index untouched', async () => {
+    const base = await newWorktree();
+    writeFileSync(join(wt, 'keep.txt'), 'theirs\n');
+    writeFileSync(join(wt, 'README.md'), '# Demo from the agent\n');
+    const c = await snapshot(wt, null);
+    // The checkout moved on: keep.txt changed in a commit, and README.md has a staged change of its own.
+    writeFileSync(join(repo, 'keep.txt'), 'mine\n');
+    await git(['commit', '-q', '-am', 'mine'], { cwd: repo, env: ID });
+    writeFileSync(join(repo, 'other.txt'), 'staged\n');
+    await git(['add', 'other.txt'], { cwd: repo });
+    const indexPath = join(repo, '.git', 'index');
+    const before = { index: readFileSync(indexPath), keep: readFileSync(join(repo, 'keep.txt')), readme: readFileSync(join(repo, 'README.md')) };
+    await expect(applyToCheckout(wt, repo, base, c, ['keep.txt', 'README.md'])).rejects.toThrow('Your checkout changed this file too: keep.txt. Nothing was applied.');
+    expect(readFileSync(indexPath).equals(before.index)).toBe(true);
+    expect(readFileSync(join(repo, 'keep.txt')).equals(before.keep)).toBe(true);
+    expect(readFileSync(join(repo, 'README.md')).equals(before.readme)).toBe(true);
+    expect((await git(['ls-files', '-u'], { cwd: repo })).trim()).toBe('');
+  });
+
+  it('RV-07: a three-way apply that merges cleanly still lands', async () => {
+    const lines = (change: Record<number, string>) => Array.from({ length: 12 }, (_, i) => change[i] ?? `line ${i}`).join('\n') + '\n';
+    writeFileSync(join(repo, 'long.txt'), lines({}));
+    await git(['add', 'long.txt'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'long'], { cwd: repo, env: ID });
+    const base = await newWorktree();
+    writeFileSync(join(wt, 'long.txt'), lines({ 10: 'agent' }));
+    const c = await snapshot(wt, null);
+    writeFileSync(join(repo, 'long.txt'), lines({ 8: 'mine' }));
+    await git(['commit', '-q', '-am', 'mine'], { cwd: repo, env: ID });
+    // Line 8 is in the patch's context, so a plain apply fails; the three-way merge keeps both changes.
+    expect(await applyToCheckout(wt, repo, base, c, ['long.txt'])).toBe('three-way');
+    expect(readFileSync(join(repo, 'long.txt'), 'utf8')).toBe(lines({ 8: 'mine', 10: 'agent' }));
+  });
+
+  it('RV-07: an uncommitted change in the checkout is named and nothing is applied', async () => {
+    const base = await newWorktree();
+    writeFileSync(join(wt, 'keep.txt'), 'theirs\n');
+    writeFileSync(join(wt, 'README.md'), '# Demo from the agent\n');
+    const c = await snapshot(wt, null);
+    writeFileSync(join(repo, 'keep.txt'), 'mine, not committed\n');
+    await expect(applyToCheckout(wt, repo, base, c, ['keep.txt', 'README.md'])).rejects.toThrow('Your checkout changed this file too: keep.txt. Nothing was applied.');
+    expect(readFileSync(join(repo, 'keep.txt'), 'utf8')).toBe('mine, not committed\n');
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('# Demo\n');
+  });
+
   it('RV-07: a file name with glob characters selects only that file', async () => {
     const base = await newWorktree();
     writeFileSync(join(wt, 'a.txt'), 'a\n');

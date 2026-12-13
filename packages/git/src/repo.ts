@@ -439,18 +439,48 @@ export async function diffPatch(cwd: string, from: string, to: string, files?: s
 
 /**
  * RV-07 (a): apply selected files to the user's checkout as uncommitted changes. A plain apply is tried
- * first so the user's index is untouched; a three-way apply is the fallback when the checkout moved.
+ * first so the user's index is untouched; a three-way apply is the fallback when the checkout moved. A three-way
+ * apply that would conflict is refused with the checkout untouched: it is tried on a copy of the index first,
+ * because Git would otherwise write conflict markers and leave the index unmerged.
  */
 export async function applyToCheckout(worktree: string, checkout: string, from: string, to: string, files: string[]): Promise<'clean' | 'three-way'> {
   const patch = await diffPatch(worktree, from, to, files);
   if (patch.length === 0) return 'clean';
   try {
+    // A plain apply is all or nothing: on failure nothing was written.
     await git(['apply', '--whitespace=nowarn', '-'], { cwd: checkout, input: patch });
     return 'clean';
   } catch {
-    await git(['apply', '--3way', '--whitespace=nowarn', '-'], { cwd: checkout, input: patch });
-    return 'three-way';
+    // Fall back to a three-way apply below.
   }
+  const refuse = (paths: string[]) => new Error(`Your checkout changed ${paths.length === 1 ? 'this file' : 'these files'} too: ${paths.join(', ')}. Nothing was applied.`);
+  const dir = await tempDir(checkout, 'ade-index-');
+  try {
+    const index = join(dir, 'index');
+    await copyIndex(outputPath(checkout, (await git(['rev-parse', '--git-path', 'index'], { cwd: checkout })).trim()), index);
+    const env = { GIT_INDEX_FILE: index };
+    const merged = await git(['apply', '--cached', '--3way', '--whitespace=nowarn', '-'], { cwd: checkout, env, input: patch }).then(
+      () => true,
+      () => false,
+    );
+    if (!merged) {
+      const unmerged = (await git(['ls-files', '-u', '-z'], { cwd: checkout, env })).split('\0').flatMap((l) => (l.includes('\t') ? [l.slice(l.indexOf('\t') + 1)] : []));
+      // Without unmerged entries the copy failed for another reason; the real apply below then fails without writing.
+      if (unmerged.length) throw refuse([...new Set(unmerged)]);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  try {
+    await git(['apply', '--3way', '--whitespace=nowarn', '-'], { cwd: checkout, input: patch });
+  } catch (err) {
+    const stderr = err instanceof GitError ? err.stderr.replace(/\r/g, '') : '';
+    const patterns = [/^error: (.+): does not match index$/gm, /^error: (.+): already exists in working directory$/gm, /^error: (.+): does not exist in index$/gm, /^error: (.+): patch does not apply$/gm, /^error: patch failed: (.+):\d+$/gm];
+    const paths = [...new Set(patterns.flatMap((re) => [...stderr.matchAll(re)].map((m) => m[1]!)))];
+    if (paths.length) throw refuse(paths);
+    throw new Error(`The changes do not apply to your checkout, so nothing was applied. ${(stderr.trim() || (err as Error).message).split('\n').pop()}`);
+  }
+  return 'three-way';
 }
 
 /** RV-07 (b): commit selected files (exact paths, never patterns) on the session branch, with the user's own Git identity. */
