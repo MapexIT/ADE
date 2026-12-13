@@ -6,6 +6,7 @@ import {
   COMMIT_MS,
   commitStream,
   countLine,
+  liveFilter,
   loadStream,
   newLines,
   parseStreamFilter,
@@ -174,6 +175,16 @@ describe('wording and storage (WA-16)', () => {
     expect(parseStreamFilter(serialiseStreamFilter(f))).toEqual(f);
     expect(serialiseStreamFilter({ ...f, text: 'secret' } as never)).not.toContain('secret');
     for (const raw of [null, '', 'nope', '{"chip":"bogus","sessions":"x","reads":"yes"}']) expect(parseStreamFilter(raw)).toEqual({ chip: 'all', sessions: [], reads: false });
+  });
+
+  it('a stored pick of a session that no longer exists does not empty the stream', () => {
+    const f = { ...defaultStreamFilter(), sessions: ['gone'] };
+    const known = (id: string) => id === 'live';
+    // Before the fix the list kept filtering by "gone" while the menu said "Sessions: all".
+    expect(liveFilter(f, known).sessions).toEqual([]);
+    expect(liveFilter({ ...f, sessions: ['gone', 'live'] }, known).sessions).toEqual(['live']);
+    const same = { ...f, sessions: ['live'] };
+    expect(liveFilter(same, known)).toBe(same);
   });
 
   it('counts, clocks and the new-lines button', () => {
