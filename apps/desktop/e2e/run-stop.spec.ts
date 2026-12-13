@@ -9,7 +9,7 @@ test('CR-02: a run started on the Run page shows its state, and can be stopped a
     await stubDirectoryPicker(app, repo);
     await page.keyboard.press('Control+o');
     await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
-    await page.keyboard.press('Control+6');
+    await page.keyboard.press('Control+8');
 
     await page.getByLabel('Name', { exact: true }).fill('Forever');
     await page.getByLabel('Command').fill('node -e setInterval(()=>{},1000)');
@@ -22,7 +22,7 @@ test('CR-02: a run started on the Run page shows its state, and can be stopped a
     // Away and back: the run is still known, and listed with the terminals.
     await page.keyboard.press('Control+5');
     await expect(page.getByText(/Run · node -e/).filter({ visible: true })).toHaveCount(1);
-    await page.keyboard.press('Control+6');
+    await page.keyboard.press('Control+8');
     await expect(state).toHaveText('Running');
 
     await page.getByRole('button', { name: 'Stop the run Forever' }).click();

@@ -42,7 +42,7 @@ test('CO-15: select work items, bulk start them under the cap, and bulk start a 
   // PL-02: two at once, so the third waits as Queued.
   await page.keyboard.press('Control+,');
   const settings = page.getByRole('dialog', { name: 'Settings' });
-  await settings.getByLabel('Sessions running at once').fill('2');
+  await settings.getByLabel('Agents working at once (normal method)').fill('2');
   await settings.getByRole('button', { name: 'Save', exact: true }).last().click();
   await expect(page.getByText('Settings saved.')).toBeVisible();
   await page.keyboard.press('Escape');

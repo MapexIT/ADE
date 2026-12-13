@@ -32,7 +32,7 @@ test('WA-10: a looping agent is flagged in the timeline, the inbox and Observe, 
   await expect(page.getByRole('option').filter({ hasText: 'May be looping' })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   const looping = page.getByRole('region', { name: 'Agents that may be looping' });
   await expect(looping).toContainText('Looping task');
   await expect(looping).toContainText('Repeated the same step 4 times');
