@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMITS, Limits, MAX_TURN_MINUTES, MAX_TURNS, parseSetting, readLimits } from '../src/settings.ts';
+import { DEFAULT_LIMITS, Limits, MAX_TURN_MINUTES, MAX_TURNS, parseSetting, readAgentLimit, readLimits } from '../src/settings.ts';
 import { readRemoteReconnect, remoteWaitWords } from '../src/remote.ts';
 
 describe('Limits', () => {
@@ -51,6 +51,26 @@ describe('parseSetting', () => {
   it('leaves other keys free-form', () => {
     expect(parseSetting('lastWorkspaceId', 'abc')).toEqual({ ok: true, value: 'abc' });
     expect(parseSetting('toString', 1)).toEqual({ ok: true, value: 1 });
+  });
+});
+
+describe('agent limits (PL-02, GN-01)', () => {
+  it('takes 1 to 20 sessions at once, so values stored under the old maximum of 10 still fit', () => {
+    for (const ok of [1, 3, 10, 20]) expect(parseSetting('concurrencyCap', ok)).toEqual({ ok: true, value: ok });
+    for (const bad of [0, 21, 2.5, '3', null, Number.NaN]) expect(parseSetting('concurrencyCap', bad).ok).toBe(false);
+  });
+
+  it('takes 1 to 20 background agents for reasoning methods', () => {
+    for (const ok of [1, 3, 20]) expect(parseSetting('reasoning.maxConcurrentAgents', ok)).toEqual({ ok: true, value: ok });
+    for (const bad of [0, -1, 21, 1.5, '3', null, undefined, Number.POSITIVE_INFINITY]) expect(parseSetting('reasoning.maxConcurrentAgents', bad).ok).toBe(false);
+  });
+
+  it('reads a stored limit that does not fit as the default', () => {
+    expect(readAgentLimit(undefined, 20, 3)).toBe(3);
+    expect(readAgentLimit(0, 20, 3)).toBe(3);
+    expect(readAgentLimit(21, 20, 3)).toBe(3);
+    expect(readAgentLimit(2.5, 20, 3)).toBe(3);
+    expect(readAgentLimit(7, 20, 3)).toBe(7);
   });
 });
 
