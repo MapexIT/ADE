@@ -24,7 +24,10 @@ beforeEach(async () => {
   writeFileSync(join(repo, 'README.md'), '# Demo\n');
   await git(['add', '-A'], { cwd: repo });
   await git(['commit', '-q', '-m', 'init'], { cwd: repo });
-  host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+  host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY,
+    // Never the user's own shell history: none of PowerShell's, and bash's from an empty folder.
+    shellHistory: { powershells: () => [], env: {}, home: join(root, 'home') },
+  });
 });
 
 afterEach(async () => {
