@@ -20,10 +20,14 @@ export type FailureAction =
 
 export type ConnectionState =
   | { kind: 'idle' }
-  | { kind: 'connecting'; attempt: number }
+  /**
+   * `afterDrop` marks a run of retries that began with a wait (a dropped open connection): its waits are one doubling
+   * further along than a run whose first attempt went at once, so the waits go 1 s, 2 s, 4 s in both.
+   */
+  | { kind: 'connecting'; attempt: number; afterDrop?: true }
   | { kind: 'connected' }
   /** Lost or failed; the next attempt starts after `delayMs`. */
-  | { kind: 'waiting'; attempt: number; delayMs: number; reason: string; wasConnected: boolean }
+  | { kind: 'waiting'; attempt: number; delayMs: number; reason: string; wasConnected: boolean; afterDrop?: true }
   /** Needs the user before ADE tries again. */
   | { kind: 'failed'; reason: string; action: FailureAction }
   /** The user pressed Disconnect: ADE does not connect again until they press Connect or Reconnect now. */
@@ -91,11 +95,16 @@ export function connectionStep(
   options: ReconnectOptions = DEFAULT_RECONNECT,
 ): { state: ConnectionState; effects: ConnectionEffect[] } {
   const same = { state, effects: [] as ConnectionEffect[] };
-  const wait = (attempt: number, reason: string, wasConnected: boolean): { state: ConnectionState; effects: ConnectionEffect[] } => {
+  const wait = (attempt: number, reason: string, wasConnected: boolean, afterDrop: boolean): { state: ConnectionState; effects: ConnectionEffect[] } => {
     if (!options.autoReconnect) return { state: { kind: 'failed', reason, action: 'retry' }, effects: [] };
-    const delayMs = backoffMs(attempt, options.maxBackoffMs, options.random?.() ?? 0.5);
-    return { state: { kind: 'waiting', attempt: attempt + (wasConnected ? 0 : 1), delayMs, reason, wasConnected }, effects: [{ type: 'schedule', delayMs }] };
+    // A run that began with a drop waited before its first attempt, so its waits are one doubling further along.
+    const step = afterDrop && !wasConnected ? attempt + 1 : attempt;
+    const delayMs = backoffMs(step, options.maxBackoffMs, options.random?.() ?? 0.5);
+    const next: ConnectionState = { kind: 'waiting', attempt: attempt + (wasConnected ? 0 : 1), delayMs, reason, wasConnected };
+    return { state: afterDrop ? { ...next, afterDrop: true } : next, effects: [{ type: 'schedule', delayMs }] };
   };
+  /** The next attempt after a wait, keeping whether the run began with a drop. */
+  const resume = (s: Extract<ConnectionState, { kind: 'waiting' }>): ConnectionState => (s.afterDrop ? { kind: 'connecting', attempt: s.attempt, afterDrop: true } : { kind: 'connecting', attempt: s.attempt });
   if (event.type === 'close') {
     if (state.kind === 'idle') return same;
     return { state: { kind: 'idle' }, effects: [{ type: 'cancel-timer' }, { type: 'stop', why: 'close' }] };
@@ -116,15 +125,15 @@ export function connectionStep(
     case 'connecting':
       if (event.type === 'opened') return { state: { kind: 'connected' }, effects: [] };
       if (event.type === 'failed' && event.fatal) return { state: { kind: 'failed', reason: event.reason, action: event.fatal }, effects: [] };
-      if (event.type === 'failed' || event.type === 'dropped') return wait(state.attempt, event.reason, false);
+      if (event.type === 'failed' || event.type === 'dropped') return wait(state.attempt, event.reason, false, !!state.afterDrop);
       return same;
     case 'connected':
-      if (event.type === 'dropped') return wait(1, event.reason, true);
+      if (event.type === 'dropped') return wait(1, event.reason, true, true);
       if (event.type === 'reconnect') return { state: { kind: 'connecting', attempt: 1 }, effects: [{ type: 'stop', why: 'reconnect' }, { type: 'start' }] };
       return same;
     case 'waiting':
-      if (event.type === 'timer') return { state: { kind: 'connecting', attempt: state.attempt }, effects: [{ type: 'start' }] };
-      if (event.type === 'connect' || event.type === 'reconnect') return { state: { kind: 'connecting', attempt: state.attempt }, effects: [{ type: 'cancel-timer' }, { type: 'start' }] };
+      if (event.type === 'timer') return { state: resume(state), effects: [{ type: 'start' }] };
+      if (event.type === 'connect' || event.type === 'reconnect') return { state: resume(state), effects: [{ type: 'cancel-timer' }, { type: 'start' }] };
       if (event.type === 'settings') {
         if (!options.autoReconnect) return { state: { kind: 'failed', reason: state.reason, action: 'retry' }, effects: [{ type: 'cancel-timer' }] };
         const cap = Math.max(BASE_BACKOFF_MS, options.maxBackoffMs);
