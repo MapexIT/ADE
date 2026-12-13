@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { exportAudit, snippet } from '../src/host/history-search.ts';
 import { resolveInstructions } from '../src/host/instruction-files.ts';
-import { hoverText, LspService } from '../src/host/lsp.ts';
+import { hoverText, LspService, uriKey } from '../src/host/lsp.ts';
 import { PreviewMcp } from '../src/host/preview-mcp.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -162,6 +162,16 @@ describe('ED-03 language servers', () => {
     expect((await missing.open(file, '')).reason).toBe('Install typescript-language-server to get diagnostics, hover and go to definition.');
     expect(hoverText([{ language: 'ts', value: 'x: 1' }, 'doc'])).toBe('```ts\nx: 1\n```\n\ndoc');
   }, 30_000);
+
+  it('matches the URIs servers send to the files ADE opened, whatever their encoding', () => {
+    // vscode-uri style (lower-case drive, encoded colon) against Node's pathToFileURL on Windows.
+    expect(uriKey('file:///c%3A/Repo/src/a.ts', true)).toBe(uriKey('file:///C:/Repo/src/a.ts', true));
+    expect(uriKey('file:///c%3A/Repo/%C3%A9t%C3%A9.ts', true)).toBe(uriKey('file:///C:/Repo/%C3%A9t%C3%A9.ts', true));
+    // Linux keeps case: two files that differ only in case stay apart.
+    expect(uriKey('file:///repo/A.ts', false)).not.toBe(uriKey('file:///repo/a.ts', false));
+    expect(uriKey('file:///repo/a%20b.ts', false)).toBe(uriKey('file:///repo/a b.ts', false));
+    expect(uriKey('file:///repo/%E0%A4%A.ts', false)).toBe('file:///repo/%E0%A4%A.ts');
+  });
 });
 
 describe('HI-08 preview tools for agents', () => {
