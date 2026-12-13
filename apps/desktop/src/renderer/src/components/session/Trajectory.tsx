@@ -231,7 +231,7 @@ export function Trajectory({ steps, plannedCalls, outcome }: { steps: ReasoningS
           <Button
             size="dense"
             variant="ghost"
-            icon={playing ? <Pause className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
+            icon={playing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
             onClick={() => {
               if (playing) return setPlaying(false);
               if (cursor === null || cursor >= moments.length - 1) setCursor(0);
@@ -240,13 +240,13 @@ export function Trajectory({ steps, plannedCalls, outcome }: { steps: ReasoningS
           >
             {playing ? 'Pause' : 'Replay'}
           </Button>
-          <Button size="dense" variant="ghost" icon={<ChevronLeft className="size-3.5" aria-hidden="true" />} disabled={cursor === 0} onClick={() => (setPlaying(false), setCursor((c) => Math.max(0, (c ?? moments.length - 1) - 1)))}>
+          <Button size="dense" variant="ghost" icon={<ChevronLeft className="size-4" aria-hidden="true" />} disabled={cursor === 0} onClick={() => (setPlaying(false), setCursor((c) => Math.max(0, (c ?? moments.length - 1) - 1)))}>
             Previous moment
           </Button>
           <Button
             size="dense"
             variant="ghost"
-            icon={<ChevronRight className="size-3.5" aria-hidden="true" />}
+            icon={<ChevronRight className="size-4" aria-hidden="true" />}
             disabled={cursor === null}
             onClick={() => (setPlaying(false), setCursor((c) => (c === null || c + 1 >= moments.length - 1 ? null : c + 1)))}
           >

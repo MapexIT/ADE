@@ -380,7 +380,7 @@ export function ApprovedPlanChip({ session }: { session: Session }) {
   const when = approved.decidedAt ? new Date(approved.decidedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : null;
   return (
     <>
-      <Button size="dense" variant="ghost" className="!min-h-6 rounded-full border-line px-2 text-[12px]" onClick={() => setOpen(true)} icon={<FileCheck2 className="size-3.5" aria-hidden="true" />}>
+      <Button size="dense" variant="ghost" className="rounded-full border-line px-2 text-[12px]" onClick={() => setOpen(true)} icon={<FileCheck2 className="size-3.5" aria-hidden="true" />}>
         Approved plan
         <span className="text-ink-muted">· version {approved.version}</span>
       </Button>

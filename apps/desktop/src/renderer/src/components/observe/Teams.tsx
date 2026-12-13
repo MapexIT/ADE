@@ -72,7 +72,7 @@ function AgentLine({ a }: { a: TeamAgent }) {
       <span className="shrink-0 text-ink-muted">{a.kind === 'reasoner' ? 'read-only' : agentLabel(a.agentId as never)}</span>
       {a.quietMs ? (
         <Tooltip label="No events for a while; the agent may be stuck"><Badge tone="attention">
-          <Hourglass className="size-3" aria-hidden="true" /> quiet {minutes(a.quietMs)}
+          <Hourglass className="size-3.5" aria-hidden="true" /> quiet {minutes(a.quietMs)}
         </Badge></Tooltip>
       ) : null}
     </li>

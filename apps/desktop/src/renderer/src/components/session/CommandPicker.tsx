@@ -193,7 +193,7 @@ export function CommandBrowser({
           className="mt-1 shrink-0"
           aria-label={`Send /${c.name} now`}
           onClick={() => choose(c, true)}
-          icon={<SendHorizontal className="size-3.5" aria-hidden="true" />}
+          icon={<SendHorizontal className="size-4" aria-hidden="true" />}
         >
           Send
         </Button></Tooltip>
@@ -269,7 +269,7 @@ export function CommandBrowser({
                 {recentOnes.length ? (
                   <section aria-label="Recently used">
                     <h3 className="m-0 flex items-center gap-1 px-2 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                      <History className="size-3" aria-hidden="true" /> Recently used
+                      <History className="size-3.5" aria-hidden="true" /> Recently used
                     </h3>
                     <ul className="m-0 list-none p-0">{recentOnes.map(row)}</ul>
                   </section>

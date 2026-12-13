@@ -151,7 +151,7 @@ export function TopBar() {
             onClick={() => setTab(t.tab)}
             data-fit-tab=""
             className={cx(
-              'relative flex min-h-8 shrink-0 items-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
+              'relative flex min-h-9 shrink-0 items-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
               tab === t.tab ? 'font-semibold text-ink' : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
             )}
           >
@@ -190,7 +190,7 @@ export function TopBar() {
                 onBlur={() => (moreTipShut.current = false)}
                 aria-label={moreAttention ? `More pages, ${moreAttention}` : 'More pages'}
                 data-fit-tab=""
-                className="relative flex min-h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-ink-muted hover:bg-surface-raised hover:text-ink data-[state=open]:bg-surface-raised data-[state=open]:text-ink"
+                className="relative flex min-h-9 shrink-0 items-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-ink-muted hover:bg-surface-raised hover:text-ink data-[state=open]:bg-surface-raised data-[state=open]:text-ink"
               >
                 <LayoutGrid className="size-4" aria-hidden="true" />
                 <span data-fit-hide="4">More</span>

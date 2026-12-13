@@ -364,19 +364,19 @@ function Pane({ session }: { session: Session }) {
           <Button
             size="dense"
             variant="ghost"
-            icon={replay.playing ? <Pause className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
+            icon={replay.playing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
             onClick={() => dispatch({ type: replay.playing ? 'stop' : 'play' })}
           >
             {replay.playing ? 'Stop' : 'Replay'}
           </Button>
-          <Button size="dense" variant="ghost" aria-label="Previous step" icon={<ChevronLeft className="size-3.5" aria-hidden="true" />} disabled={replay.cursor === 0} onClick={() => dispatch({ type: 'previous' })}>
+          <Button size="dense" variant="ghost" aria-label="Previous step" icon={<ChevronLeft className="size-4" aria-hidden="true" />} disabled={replay.cursor === 0} onClick={() => dispatch({ type: 'previous' })}>
             Previous
           </Button>
           <Button
             size="dense"
             variant="ghost"
             aria-label="Next step"
-            icon={<ChevronRight className="size-3.5" aria-hidden="true" />}
+            icon={<ChevronRight className="size-4" aria-hidden="true" />}
             disabled={replay.cursor !== null && replay.cursor >= replaySteps.length - 1}
             onClick={() => dispatch({ type: 'next' })}
           >

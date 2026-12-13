@@ -226,16 +226,16 @@ export function NowStrip({ session }: { session: Session }) {
         </span>
         <PlanAndUsage sessionId={session.id} />
         {/* The strip's actions share the first line, so it takes one row when nothing ran before. */}
-        <span className="flex shrink-0 items-center gap-0.5 [&_button]:!min-h-7 [&_button]:px-2">
+        <span className="flex shrink-0 items-center gap-0.5 [&_button]:px-2">
           <Button
             size="dense"
             variant="ghost"
             onClick={() => workspaceId && setHide(workspaceId, !hide)}
             icon={
               hide ? (
-                <Eye className="size-3.5" aria-hidden="true" />
+                <Eye className="size-4" aria-hidden="true" />
               ) : (
-                <EyeOff className="size-3.5" aria-hidden="true" />
+                <EyeOff className="size-4" aria-hidden="true" />
               )
             }
           >
@@ -247,7 +247,7 @@ export function NowStrip({ session }: { session: Session }) {
             aria-pressed={paneOpen}
             className={cx(paneOpen && 'border-accent bg-accent-tint')}
             onClick={() => togglePane(session.id)}
-            icon={<ListOrdered className="size-3.5" aria-hidden="true" />}
+            icon={<ListOrdered className="size-4" aria-hidden="true" />}
           >
             Steps
           </Button></Tooltip>
@@ -257,7 +257,7 @@ export function NowStrip({ session }: { session: Session }) {
             aria-pressed={following}
             className={cx(following && 'border-accent bg-accent-tint')}
             onClick={() => follow(session.id)}
-            icon={<ArrowDownToLine className="size-3.5" aria-hidden="true" />}
+            icon={<ArrowDownToLine className="size-4" aria-hidden="true" />}
           >
             Follow
           </Button></Tooltip>

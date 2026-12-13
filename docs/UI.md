@@ -33,7 +33,16 @@ Flow) read the same values from `packages/ui/src/palette.ts`.
 | `--danger-line` | `#E4E4E7` | Failure borders |
 | `--radius` | `6px` (cards 8px, small 4px) | Corners |
 
-Icons: lucide-react, 16px, next to the words of a control (never instead of them, except a labelled icon button).
+Icons: lucide-react, next to the words of a control (never instead of them, except a labelled icon button). One
+scale (UI-R4, Fluent 2: use icons at their designed sizes): 16 px (`size-4`) in every button, menu, tab and list row;
+14 px (`size-3.5`) only inside chips and badges with 11 to 12 px text; 20 px (`size-5`) only in empty-state tiles.
+lucide's default stroke (2) everywhere; the one exception is the Observe phase tile (`PhaseGlyph`, a 12 px glyph at 2.5
+in a 16 px tile). Size never carries emphasis: variant and weight do.
+
+Targets (UI-R4, WCAG 2.2 SC 2.5.8 and 2.5.5): controls are at least 36 px tall in dense toolbars and 44 px elsewhere;
+never force a button below that with `!min-h-*`. Top-bar tabs and More are 36 px. A chip that is a button may look 24 px
+tall when its hit area reaches 32 px or more (a transparent `::before`, as Material's "glyph smaller than the hit area"),
+with enough gap that hit areas never overlap.
 
 Type: Inter for UI (13px base, 16px section titles), JetBrains Mono for code and terminals (12 to 12.5px).
 Spacing in steps of 4px. Controls are at least 36px tall in dense toolbars and 44px elsewhere.
@@ -420,12 +429,12 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
   Row one: the `md` session label at 14 px, the state badge, any attention badges (May be looping, to check) and In your
-  checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 28 px icon buttons
+  checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 36 px icon buttons
   (`HeaderAction.tsx`: Compare, Hand off, Rename, Background work and Asides with their count beside the icon, Open in
   the agent's UI, Markdown or Plain text, Protocol) and Auto answers at the same height. Each icon button keeps its full
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
   facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission
-  profile, work item) as 24 px chips at 11 px that wrap.
+  profile, work item) as 24 px chips that wrap, 8 px apart between rows; chip buttons keep a 32 px hit area.
 - New session layout: two balanced columns (3 : 2). On the left, the prompt box grows to the height of the settings
   beside it, with Title and Base branch side by side under it; on the right, the agents as 40 px rows, the sandbox (with
   "How to turn on the sandbox" folded under it when the sandbox is not available), the permission profile with the

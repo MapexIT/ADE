@@ -143,8 +143,9 @@ export function SessionHeader({ session }: { session: Session }) {
           </span>
         )}
       </div>
-      {/* The facts: small chips that wrap. Chip buttons are brought down to the badges' height. */}
-      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-1 [&_button]:min-h-6 [&_button]:py-0">
+      {/* The facts: small chips that wrap. Chip buttons look as tall as the badges (24 px) but keep a 32 px hit area
+          (a transparent ::before 4 px above and below, UI-R4); rows are 8 px apart so the areas never overlap. */}
+      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-x-1 gap-y-2 [&_button]:relative [&_button]:min-h-6 [&_button]:py-0 [&_button]:before:absolute [&_button]:before:inset-x-0 [&_button]:before:-inset-y-1 [&_button]:before:content-['']">
         <Badge>
           {agentLabel(session.agentId)}
           {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}

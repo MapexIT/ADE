@@ -75,11 +75,11 @@ export function CliStatus() {
                 setOpen(false);
                 openUsage();
               }}
-              icon={<Activity className="size-3.5" aria-hidden="true" />}
+              icon={<Activity className="size-4" aria-hidden="true" />}
             >
               Usage
             </Button>
-            <Button size="dense" variant="ghost" busy={checking} onClick={() => void recheck()} icon={<RefreshCw className="size-3.5" aria-hidden="true" />}>
+            <Button size="dense" variant="ghost" busy={checking} onClick={() => void recheck()} icon={<RefreshCw className="size-4" aria-hidden="true" />}>
               Check again
             </Button>
           </div>
@@ -109,7 +109,7 @@ function GitHubCliRow() {
         <span className="text-[12px] text-ink-muted">{t.state}</span>
         {t.inUse ? (
           <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-accent px-2 text-[11px] font-semibold text-accent-soft">
-            <GitPullRequest className="size-3" aria-hidden="true" />
+            <GitPullRequest className="size-3.5" aria-hidden="true" />
             In use
           </span>
         ) : null}

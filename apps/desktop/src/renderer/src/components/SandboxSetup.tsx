@@ -39,7 +39,7 @@ export function SandboxSetup({
           size="dense"
           className="self-start"
           busy={checking}
-          icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
+          icon={<RefreshCw className="size-4" aria-hidden="true" />}
           onClick={() => {
             setChecking(true);
             void onRecheck().finally(() => setChecking(false));
