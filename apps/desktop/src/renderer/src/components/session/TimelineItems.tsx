@@ -8,6 +8,7 @@ import { host } from '../../lib/bridge.ts';
 import { agentLabel, promptPreview, TOOL_STATUS_LABELS } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { hintFor } from '../../lib/rule-advice.ts';
+import { editedQueuedContent } from '../../lib/queued-edit.ts';
 import { ScreenshotItem } from '../HistoryTools.tsx';
 import { RuleHint } from '../RuleAdvice.tsx';
 import { LessonHintFor } from '../Lessons.tsx';
@@ -330,9 +331,11 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
                 <Button icon={<Save className="size-4" aria-hidden="true" />}
                   size="dense"
                   variant="primary"
-                  onClick={() =>
-                    void attempt(() => host.call('sessions.editQueued', { sessionId, id: q.id, content: [{ type: 'text', text: draft }] })).then(() => setEditing(null))
-                  }
+                  disabled={!draft.trim()}
+                  onClick={() => {
+                    const content = editedQueuedContent(q.content, draft);
+                    if (content) void attempt(() => host.call('sessions.editQueued', { sessionId, id: q.id, content })).then(() => setEditing(null));
+                  }}
                 >
                   Save
                 </Button>
