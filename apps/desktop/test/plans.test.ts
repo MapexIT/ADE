@@ -7,7 +7,7 @@ import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { draftFromReply, draftPrompt } from '../src/host/plans.ts';
-import { parsePlan, planYaml } from '../src/host/plan-store.ts';
+import { parsePlan, planYaml, PlanStore } from '../src/host/plan-store.ts';
 import { removeTemp } from './cleanup.ts';
 
 let root: string;
@@ -268,5 +268,21 @@ describe('PL-08 draft helpers', () => {
     expect(text).not.toContain('brief');
     expect(text).not.toContain('paths');
     expect(parsePlan(text).plan).toEqual(plan);
+  });
+
+  it('Mark done in file keeps CRLF line ends, a byte order mark and comments', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ade-plan-style-'));
+    try {
+      mkdirSync(join(dir, '.ade', 'plans'), { recursive: true });
+      const file = join(dir, '.ade', 'plans', 'p.yaml');
+      writeFileSync(file, '\uFEFF# my plan\r\nversion: 1\r\ntitle: P\r\ntasks:\r\n  - id: T1 # first\r\n    title: a\r\n');
+      await new PlanStore(() => dir).markDone('w', 'p.yaml', 'T1');
+      expect(readFileSync(file, 'utf8')).toBe('\uFEFF# my plan\r\nversion: 1\r\ntitle: P\r\ntasks:\r\n  - id: T1 # first\r\n    title: a\r\n    done: true\r\n');
+      writeFileSync(file, 'version: 1\ntitle: P\ntasks:\n  - id: T1\n    title: a\n');
+      await new PlanStore(() => dir).markDone('w', 'p.yaml', 'T1');
+      expect(readFileSync(file, 'utf8')).toBe('version: 1\ntitle: P\ntasks:\n  - id: T1\n    title: a\n    done: true\n');
+    } finally {
+      removeTemp(dir);
+    }
   });
 });
