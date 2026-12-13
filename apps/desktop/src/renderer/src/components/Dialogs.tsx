@@ -15,11 +15,11 @@ import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
 import { useQuota } from '../lib/quota.ts';
 import { Command } from 'cmdk';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildCommands, pickAndOpenWorkspace } from '../lib/commands.ts';
 import { host, main, platform, pty } from '../lib/bridge.ts';
 import { shortcut } from '../lib/shortcuts.ts';
-import { attempt, useStore } from '../lib/store.ts';
+import { attempt, attempt as attemptOnce, useStore } from '../lib/store.ts';
 import { useTerminals } from '../lib/terminals.ts';
 import { AUTO_WATCH_SETTING, setAutoWatch } from '../lib/watch.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
@@ -378,6 +378,17 @@ export function InboxDialog() {
   );
 }
 
+/** A host client that records each call, so Settings knows when everything it shows has loaded. */
+function recordingHost(loads: Promise<unknown>[]): Pick<typeof host, 'call'> {
+  return {
+    call: ((method, input) => {
+      const p = host.call(method, input);
+      loads.push(p);
+      return p;
+    }) as typeof host.call,
+  };
+}
+
 /** HI-04: a limit field's value: empty is no limit, anything else a whole number from 1 to `max`. */
 const limitInput = (value: string, max: number): number | null => (value.trim() === '' ? null : Math.min(max, Math.max(1, Math.round(Number(value)) || 1)));
 
@@ -415,9 +426,30 @@ export function SettingsDialog() {
   const [sendGuardOn, setSendGuardOn] = useState(true);
   // ST-11: ask agents for a suggested next prompt.
   const [suggestionsOn, setSuggestionsOn] = useState(true);
+  // Save waits for the values to load, so it never writes the defaults over what is stored.
+  const [loaded, setLoaded] = useState(false);
+  // Workspace rules have their own Save; unsaved rule changes are saved by the footer Save too, or closing warns.
+  const saveRules = useRef<(() => Promise<boolean>) | null>(null);
+  const [rulesDirty, setRulesDirty] = useState(false);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const onRulesPending = (pending: (() => Promise<boolean>) | null) => {
+    saveRules.current = pending;
+    setRulesDirty(!!pending);
+    if (!pending) setConfirmClose(false);
+  };
+  const close = (force = false) => {
+    if (rulesDirty && !force) return setConfirmClose(true);
+    setConfirmClose(false);
+    set({ settingsOpen: false });
+  };
 
   useEffect(() => {
     if (!open) return;
+    setLoaded(false);
+    let cancelled = false;
+    const loads: Promise<unknown>[] = [];
+    // Shadows the bridge for this effect only: every load below is recorded.
+    const host = recordingHost(loads);
     void attempt(() => host.call('containment.status', { refresh: true })).then((s) => setContainment(s ?? null));
     void host.call('settings.get', { key: 'sandbox.byDefault' }).then((v) => setSandboxByDefault(v.value !== false));
     void host.call('settings.get', { key: 'sessions.runInPlace' }).then((v) => setRunInPlace(v.value === true));
@@ -453,9 +485,26 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: 'connectors.shareWithAgents' }).then((v) => setShare(v.value === true));
     void host.call('settings.get', { key: 'workflows.autoTriggers' }).then((v) => setAutoTriggers(v.value === true));
     if (workspaceId) void host.call('workspace.setupFile', { workspaceId }).then(setSetupFile);
+    void Promise.all(loads).then(
+      () => !cancelled && setLoaded(true),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [open, workspaceId]);
 
   const save = async () => {
+    if (!loaded) return;
+    let failed = 0;
+    // Shadows the store's attempt for this function only: every failed save is counted, so the toast is truthful.
+    const attempt = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+      const result = await attemptOnce(fn);
+      if (result === undefined) failed++;
+      return result;
+    };
+    const rulesSaved = saveRules.current ? await saveRules.current() : null;
+    if (rulesSaved === false) failed++;
     await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: Math.max(1, Math.min(10, Math.round(cap) || 3)) }));
     await attempt(() => host.call('settings.set', { key: 'limits', value: limits }));
     await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
@@ -464,7 +513,10 @@ export function SettingsDialog() {
     if (quotaParsed.success) {
       const saved = await attempt(() => host.call('quota.settings.set', quotaParsed.data));
       if (saved) useQuota.getState().putSettings(saved);
-    } else toast(`Usage limit settings were not saved: ${quotaError}`, 'danger');
+    } else {
+      failed++;
+      toast(`Usage limit settings were not saved: ${quotaError}`, 'danger');
+    }
     await attempt(() => host.call('settings.set', { key: 'receipts', value: receipts }));
     await attempt(() => host.call('settings.set', { key: 'ruleAdvice', value: ruleAdvice }));
     await attempt(() => host.call('settings.set', { key: 'lessonAdvice', value: { enabled: lessonAdvice } }));
@@ -477,10 +529,11 @@ export function SettingsDialog() {
     if (await attempt(() => host.call('settings.set', { key: AUTO_WATCH_SETTING, value: autoWatch }))) setAutoWatch(autoWatch);
     if (await attempt(() => host.call('settings.set', { key: SEND_GUARD_SETTING, value: sendGuardOn }))) useSendGuardSetting.getState().put(sendGuardOn);
     if (await attempt(() => host.call('settings.set', { key: PROMPT_SUGGESTIONS_SETTING, value: suggestionsOn }))) useSuggestionSetting.getState().put(suggestionsOn);
-    toast('Settings saved.');
     if (workspaceId) useStore.getState().refreshRuleAdvice(workspaceId);
     if (workspaceId) useStore.getState().refreshLessonAdvice(workspaceId);
-    set({ settingsOpen: false });
+    if (failed) return toast(failed === 1 ? 'One setting was not saved. The others were.' : `${failed} settings were not saved. The others were.`, 'danger');
+    toast(rulesSaved ? 'Settings and workspace rules saved.' : 'Settings saved.');
+    close(true);
   };
 
   const settingsSections: SettingsSection[] = [
@@ -503,7 +556,25 @@ export function SettingsDialog() {
     { id: 'settings-mcp', label: 'MCP servers', icon: Server },
   ];
   return (
-    <Modal open={open} onOpenChange={(o) => set({ settingsOpen: o })} title="Settings" wide footer={<><Button onClick={() => set({ settingsOpen: false })}>Close</Button><Button icon={<Save className="size-4" aria-hidden="true" />} variant="primary" onClick={() => void save()}>Save</Button></>}>
+    <Modal
+      open={open}
+      onOpenChange={(o) => (o ? set({ settingsOpen: true }) : close(confirmClose))}
+      title="Settings"
+      wide
+      footer={
+        <>
+          {confirmClose ? (
+            <span role="alert" className="mr-auto self-center text-[12px] text-ink">
+              Your rule changes are not saved.
+            </span>
+          ) : null}
+          <Button onClick={() => close(confirmClose)}>{confirmClose ? 'Close without saving' : 'Close'}</Button>
+          <Button icon={<Save className="size-4" aria-hidden="true" />} variant="primary" disabled={!loaded} onClick={() => void save()}>
+            Save
+          </Button>
+        </>
+      }
+    >
       <SettingsLayout sections={settingsSections}>
         <SettingsPart id="settings-sessions">
         <section className="flex flex-col gap-3">
@@ -669,7 +740,7 @@ export function SettingsDialog() {
                     })
                   }
                 >
-                  Save
+                  Save {k === 'shortcut' ? 'Shortcut' : 'GitHub'} token
                 </Button>
                 {creds?.stored.includes(k) ? (
                   <Button icon={<Trash2 className="size-4" aria-hidden="true" />} variant="ghost" onClick={() => void attempt(() => main('main.credentials.delete', { key: k })).then(async () => setCreds(await main('main.credentials.status', {})))}>
@@ -750,7 +821,7 @@ export function SettingsDialog() {
         </SettingsPart>
         {workspaceId ? (
           <SettingsPart id="settings-rules">
-            <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} />
+            <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} onPending={onRulesPending} />
           </SettingsPart>
         ) : null}
         {workspaceId ? (
