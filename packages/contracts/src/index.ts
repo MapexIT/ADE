@@ -41,3 +41,5 @@ export * from './territory.ts';
 export * from './crosstalk.ts';
 // HI-17
 export * from './remote.ts';
+// RV-26
+export * from './trial.ts';

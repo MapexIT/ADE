@@ -17,6 +17,8 @@ import { ACCEPTANCE_LIMITS, AcceptanceSource, EvidenceEntry } from './acceptance
 import { CoverageMeasuredFields } from './coverage.ts';
 // CO-16
 import { CrosstalkEventFields, NoteFrom } from './crosstalk.ts';
+// RV-26
+import { TrialEventFields } from './trial.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -611,6 +613,10 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('crosstalk.claim'), ...CrosstalkEventFields.claim }),
   z.object({ ...base, type: z.literal('crosstalk.note'), ...CrosstalkEventFields.note }),
   z.object({ ...base, type: z.literal('crosstalk.note_resolved'), ...CrosstalkEventFields.noteResolved }),
+  // RV-26: Try in checkout started, moved to a newer turn, or stopped (a trial is not a landing).
+  z.object({ ...base, type: z.literal('trial.started'), ...TrialEventFields.started }),
+  z.object({ ...base, type: z.literal('trial.updated'), ...TrialEventFields.updated }),
+  z.object({ ...base, type: z.literal('trial.stopped'), ...TrialEventFields.stopped }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];
