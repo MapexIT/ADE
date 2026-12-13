@@ -26,7 +26,9 @@ function global:prompt {
     }
     $loc = $ExecutionContext.SessionState.Path.CurrentLocation
     if ($loc.Provider.Name -eq 'FileSystem') {
-        $out += __AdeOsc "7;file://localhost/$($loc.ProviderPath -replace '\\', '/')"
+        # OSC 7 carries a file:// URL: percent-encode each part of the folder (a % or a space must not reach ADE raw).
+        $parts = ($loc.ProviderPath -replace '\\', '/') -split '/' | ForEach-Object { [Uri]::EscapeDataString($_) }
+        $out += __AdeOsc "7;file://localhost/$($parts -join '/')"
     }
     $out += __AdeOsc '133;A'
     $out += & $global:__AdeOriginalPrompt

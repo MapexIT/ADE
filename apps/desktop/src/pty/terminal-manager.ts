@@ -257,14 +257,19 @@ export class TerminalManager {
     }
     let notified = false;
     if (term.parser) {
-      for (const e of term.parser.feed(data)) {
-        term.builder?.push(e);
-        if (term.builder) this.onShellEvent(term, e);
-        if (e.type === 'cwd' && e.path !== term.info.cwd) this.update(term, { cwd: e.path });
-        if (e.type === 'notify' && term.info.kind === 'agent-ui') {
-          notified = true;
-          this.update(term, { agentState: 'waiting' });
+      // One terminal's odd output must never crash the pty process (and with it every other terminal).
+      try {
+        for (const e of term.parser.feed(data)) {
+          term.builder?.push(e);
+          if (term.builder) this.onShellEvent(term, e);
+          if (e.type === 'cwd' && e.path !== term.info.cwd) this.update(term, { cwd: e.path });
+          if (e.type === 'notify' && term.info.kind === 'agent-ui') {
+            notified = true;
+            this.update(term, { agentState: 'waiting' });
+          }
         }
+      } catch (err) {
+        console.error(`[pty] shell integration failed for terminal ${term.info.id}:`, err);
       }
     }
     if (term.info.kind === 'agent-ui' && !notified) {

@@ -11,6 +11,20 @@ __ade_escape() {
   printf '%s' "$s"
 }
 
+# OSC 7 carries a file:// URL, so the folder is percent-encoded byte by byte (a `%` or a space in a folder name
+# must not reach ADE raw). LC_ALL=C makes the loop and printf work on bytes, so UTF-8 names encode correctly.
+__ade_urlencode() {
+  local LC_ALL=C s="$1" out='' c i
+  for (( i = 0; i < ${#s}; i++ )); do
+    c="${s:i:1}"
+    case "$c" in
+      [a-zA-Z0-9/._~:-]) out+="$c" ;;
+      *) printf -v c '%%%02X' "'$c"; out+="$c" ;;
+    esac
+  done
+  printf '%s' "$out"
+}
+
 # Runs inside PS0, after the command is read and before it executes.
 __ade_preexec() {
   local cmd
@@ -24,7 +38,7 @@ __ade_prompt_command() {
   # terminal and Command history in ADE see it without waiting for this shell to exit.
   builtin history -a 2>/dev/null
   printf '\e]133;D;%s\a' "$ec"
-  printf '\e]7;file://%s%s\a' "${HOSTNAME:-localhost}" "$PWD"
+  printf '\e]7;file://%s%s\a' "${HOSTNAME:-localhost}" "$(__ade_urlencode "$PWD")"
   return $ec
 }
 

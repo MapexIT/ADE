@@ -222,3 +222,14 @@ describe('TerminalManager', () => {
     }
   });
 });
+
+describe('TerminalManager: robustness', () => {
+  it('keeps going when a terminal reports a folder with a raw % in its name', () => {
+    const { manager, changed, blocks } = setup();
+    const info = smart(manager);
+    expect(() => FakePty.last.emit(`${OSC('7;file://box/home/dev/100%')}${PROMPT}${OSC('633;E;ls')}${OSC('133;C')}x\r\n${OSC('133;D;0')}`)).not.toThrow();
+    expect(changed.at(-1)?.cwd).toBe('/home/dev/100%');
+    expect(blocks.at(-1)).toMatchObject({ command: 'ls', exitCode: 0 });
+    expect(manager.list().map((t) => t.id)).toEqual([info.id]);
+  });
+});

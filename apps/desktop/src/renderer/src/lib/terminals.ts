@@ -111,8 +111,12 @@ function omit<T>(record: Record<string, T>, key: string): Record<string, T> {
 }
 
 let wired = false;
-/** Subscribes to the pty process streams once. Safe across reconnects (the bridge re-subscribes). */
+/**
+ * Subscribes to the pty process streams once (the bridge re-subscribes across reconnects), and on every connection
+ * syncs the terminal list: after the pty process restarted, terminals it no longer has are shown as exited.
+ */
 export function wireTerminals() {
+  syncTerminals();
   if (wired) return;
   wired = true;
   pty.on('pty.data', ({ id, data }) => {
@@ -150,7 +154,23 @@ export function wireTerminals() {
     for (const l of runListeners) l(r);
   });
   void pty.call('pty.shells', {}).then((shells) => useTerminals.setState({ shells }));
-  void pty.call('pty.list', {}).then((list) =>
-    useTerminals.setState((s) => ({ terminals: { ...Object.fromEntries(list.map((t) => [t.id, { ...t, exited: false, exitCode: null }])), ...s.terminals } })),
-  );
+}
+
+function syncTerminals() {
+  // Only terminals known before the call can be missing from its answer; one created meanwhile is not.
+  const known = new Set(Object.keys(useTerminals.getState().terminals));
+  void pty
+    .call('pty.list', {})
+    .then((list) => {
+      const live = new Set(list.map((t) => t.id));
+      useTerminals.setState((s) => {
+        const terminals = { ...Object.fromEntries(list.map((t) => [t.id, { ...t, exited: false, exitCode: null }])), ...s.terminals };
+        for (const id of known) {
+          const t = terminals[id];
+          if (t && !live.has(id) && !t.exited) terminals[id] = { ...t, exited: true, exitCode: null };
+        }
+        return { terminals };
+      });
+    })
+    .catch(() => undefined);
 }

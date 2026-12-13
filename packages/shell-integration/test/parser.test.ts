@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommandBlock } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
-import { BlockBuilder, DEFAULT_SCRIPTS_DIR, ShellIntegrationParser, shellKindOf, smartLaunch, stripAnsi, type ShellEvent } from '../src/index.ts';
+import { BlockBuilder, DEFAULT_SCRIPTS_DIR, fileUrlToPath, ShellIntegrationParser, shellKindOf, smartLaunch, stripAnsi, type ShellEvent } from '../src/index.ts';
 
 const OSC = (body: string, st: 'bel' | 'st' = 'bel') => `\x1b]${body}${st === 'bel' ? '\x07' : '\x1b\\'}`;
 
@@ -123,5 +123,31 @@ describe('shell launch', () => {
     expect(shellKindOf('C:\\Program Files\\Git\\bin\\bash.exe')).toBe('git-bash');
     expect(shellKindOf('/usr/bin/zsh')).toBe('zsh');
     expect(shellKindOf('C:\\x\\pwsh.exe')).toBe('pwsh');
+  });
+});
+
+describe('working folder (OSC 7)', () => {
+  it('decodes a percent-encoded folder, including % and UTF-8', () => {
+    expect(fileUrlToPath('file://box/home/dev/100%25%20done/M%C3%A1t%C3%A9')).toBe('/home/dev/100% done/Máté');
+    expect(fileUrlToPath('file://localhost/C%3A/Users/dev/repo')).toBe('C:/Users/dev/repo');
+  });
+
+  it('keeps the raw text when the folder is not valid percent-encoding', () => {
+    expect(fileUrlToPath('file://box/home/dev/100% done')).toBe('/home/dev/100% done');
+    expect(fileUrlToPath('file://box/home/%E0%A4%A')).toBe('/home/%E0%A4%A');
+  });
+
+  it('never throws on a malformed folder; the stream goes on', () => {
+    const p = new ShellIntegrationParser();
+    const events = p.feed(`${OSC('7;file://box/tmp/50%off')}${OSC('133;A')}$ `);
+    expect(events).toEqual([{ type: 'cwd', path: '/tmp/50%off' }, { type: 'prompt-start' }, { type: 'text', text: '$ ' }]);
+  });
+
+  it('every script percent-encodes the folder it reports', () => {
+    const scripts = Object.fromEntries(['ade.bash', 'ade.ps1', 'ade.fish', join('zsh', '.zshrc')].map((f) => [f, readFileSync(join(DEFAULT_SCRIPTS_DIR, f), 'utf8')]));
+    expect(scripts['ade.bash']).toContain('"$(__ade_urlencode "$PWD")"');
+    expect(scripts[join('zsh', '.zshrc')]).toContain('"$(__ade_urlencode "$PWD")"');
+    expect(scripts['ade.fish']).toContain('string escape --style=url -- $PWD');
+    expect(scripts['ade.ps1']).toContain('[Uri]::EscapeDataString');
   });
 });
