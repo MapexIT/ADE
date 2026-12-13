@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { parseSetting, RpcError, type Handlers, type HostApi } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { migrate, openDatabase } from './db.ts';
@@ -833,7 +833,11 @@ export function createHost(config: HostConfig) {
         bus.emit('awake.setting', parsed.data);
         return { ok: true };
       }
-      repos.settings.set(key, value);
+      // HI-05: settings the host reads and trusts are checked against their schema (limits, toggles, ...).
+      const checked = parseSetting(key, value);
+      if (!checked.ok) throw new RpcError('invalid_payload', `The setting ${key} was not saved: ${checked.message}`);
+      repos.settings.set(key, checked.value);
+      bus.emit('settings.changed', { key });
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
     },

@@ -371,7 +371,10 @@ export const useStore = create<State & Actions>((set, get) => ({
   },
 
   async selectWorkspace(id) {
+    // Only the latest request wins: a slow answer for the workspace before must not replace the current one.
+    const request = ++workspaceRequest;
     const list = await host.call('sessions.list', { workspaceId: id });
+    if (request !== workspaceRequest) return;
     void host.call('settings.set', { key: 'lastWorkspaceId', value: id });
     set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: list[0]?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {} });
     get().refreshRuleAdvice(id);
@@ -541,6 +544,9 @@ export const selectedSession = (s: State) => (s.selectedSessionId ? s.sessions[s
 export const currentWorkspace = (s: State) => s.workspaces.find((w) => w.id === s.workspaceId) ?? null;
 
 /** Runs an async action and turns failures into a toast instead of an unhandled rejection. */
+/** Counts selectWorkspace calls, so a stale answer is dropped. */
+let workspaceRequest = 0;
+
 export async function attempt<T>(fn: () => Promise<T>): Promise<T | undefined> {
   try {
     return await fn();
