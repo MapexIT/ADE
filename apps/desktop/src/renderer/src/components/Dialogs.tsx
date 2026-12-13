@@ -11,7 +11,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
-import { ANSWER_KINDS, ContextSettings, DEFAULT_LIMITS, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
+import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
@@ -438,13 +438,21 @@ function recordingHost(loads: Promise<unknown>[]): Pick<typeof host, 'call'> {
 /** HI-04: a limit field's value: empty is no limit, anything else a whole number from 1 to `max`. */
 const limitInput = (value: string, max: number): number | null => (value.trim() === '' ? null : Math.min(max, Math.max(1, Math.round(Number(value)) || 1)));
 
+/** A typed agent limit as a whole number from 1 to `max`; empty or not a number becomes `fallback`. */
+function clampAgentLimit(typed: number, max: number, fallback: number): number {
+  const n = Math.round(typed);
+  return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : fallback;
+}
+
 /** HI-05: agents, workspace setup, notifications, retention, external editor, connectors. No telemetry setting. */
 export function SettingsDialog() {
   const open = useStore((s) => s.settingsOpen);
   const set = useStore((s) => s.set);
   const workspaceId = useStore((s) => s.workspaceId);
   const toast = useStore((s) => s.toast);
-  const [cap, setCap] = useState(3);
+  // PL-02 and GN-01: how many agents may work at once, for the normal method and for reasoning helpers.
+  const [cap, setCap] = useState(DEFAULT_CONCURRENCY_CAP);
+  const [reasoningAgents, setReasoningAgents] = useState(DEFAULT_REASONING_AGENTS);
   const [limits, setLimits] = useState<Limits>(DEFAULT_LIMITS);
   const [setupFile, setSetupFile] = useState<{ exists: boolean; content: string } | null>(null);
   const [creds, setCreds] = useState<{ available: boolean; backend: string; stored: string[] } | null>(null);
@@ -508,7 +516,8 @@ export function SettingsDialog() {
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
       setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
     );
-    void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(typeof v.value === 'number' ? v.value : 3));
+    void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(readAgentLimit(v.value, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP)));
+    void host.call('settings.get', { key: REASONING_AGENTS_SETTING }).then((v) => setReasoningAgents(readAgentLimit(v.value, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS)));
     void host.call('settings.get', { key: 'limits' }).then((v) => setLimits(readLimits(v.value)));
     void host.call('settings.get', { key: 'loops' }).then((v) => {
       const parsed = LoopSettings.safeParse(v.value ?? {});
@@ -558,7 +567,8 @@ export function SettingsDialog() {
     };
     const rulesSaved = saveRules.current ? await saveRules.current() : null;
     if (rulesSaved === false) failed++;
-    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: Math.max(1, Math.min(10, Math.round(cap) || 3)) }));
+    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: clampAgentLimit(cap, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP) }));
+    await attempt(() => host.call('settings.set', { key: REASONING_AGENTS_SETTING, value: clampAgentLimit(reasoningAgents, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS) }));
     await attempt(() => host.call('settings.set', { key: 'limits', value: limits }));
     await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
     const context = ContextSettings.parse({ ...contextSettings, warnAt: Math.max(60, Math.min(95, Math.round(contextSettings.warnAt) || 80)) });
@@ -601,6 +611,7 @@ export function SettingsDialog() {
 
   const settingsSections: SettingsSection[] = [
     { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
+    { id: 'settings-agent-limits', label: 'Agent limits', icon: Gauge }, // PL-02, GN-01
     { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
     { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
     { id: 'settings-remote', label: 'Remote workspaces', icon: Server }, // HI-17
@@ -644,12 +655,37 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
         </SettingsPart>
+        <SettingsPart id="settings-agent-limits">
+          <section aria-label="Agent limits" className="flex flex-col gap-3">
+            <SectionLabel>Agent limits</SectionLabel>
+            <p className="m-0 text-[12px] text-ink-muted">Changes apply to the next agent that starts. Lowering a limit never stops an agent that is already working.</p>
+            <Field
+              label="Agents working at once (normal method)"
+              htmlFor="set-cap"
+              hint={`From 1 to ${MAX_CONCURRENCY_CAP}. Each session is one agent. More sessions than this wait as Queued and start when one finishes.`}
+            >
+              <input id="set-cap" type="number" min={1} max={MAX_CONCURRENCY_CAP} value={cap} onChange={(e) => setCap(Number(e.target.value))} className={inputClass} />
+            </Field>
+            <Field
+              label="Background agents for reasoning methods"
+              htmlFor="set-reasoning-agents"
+              hint={`From 1 to ${MAX_REASONING_AGENTS}, shared by every reasoning run at once. Reasoning steps over this wait their turn. These read-only helpers do not count towards the sessions limit above.`}
+            >
+              <input
+                id="set-reasoning-agents"
+                type="number"
+                min={1}
+                max={MAX_REASONING_AGENTS}
+                value={reasoningAgents}
+                onChange={(e) => setReasoningAgents(Number(e.target.value))}
+                className={inputClass}
+              />
+            </Field>
+          </section>
+        </SettingsPart>
         <SettingsPart id="settings-sessions">
         <section className="flex flex-col gap-3">
           <SectionLabel>Sessions</SectionLabel>
-          <Field label="Sessions running at once" htmlFor="set-cap" hint="Extra sessions wait as Queued.">
-            <input id="set-cap" type="number" min={1} max={10} value={cap} onChange={(e) => setCap(Number(e.target.value))} className={inputClass} />
-          </Field>
           <Field label="Maximum turns per session" htmlFor="set-turns" hint={`From 1 to ${MAX_TURNS}. Leave empty for no limit.`}>
             <input id="set-turns" type="number" min={1} max={MAX_TURNS} value={limits.maxTurns ?? ''} onChange={(e) => setLimits({ ...limits, maxTurns: limitInput(e.target.value, MAX_TURNS) })} className={inputClass} />
           </Field>
