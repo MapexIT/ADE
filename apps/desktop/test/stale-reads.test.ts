@@ -142,6 +142,17 @@ describe('PL-10 stale reads with the fake agent and real Git', () => {
     expect(await host.handlers['staleReads.get']({ sessionId: a.id, refresh: true })).toMatchObject({ applies: false, entries: [] });
   }, 60_000);
 
+  it('drafts the upstream change of a file named like a pattern, not of the files the pattern matches', async () => {
+    await commit({ '[ab].ts': 'export const ab = 1;\n' });
+    const s = await start('read [ab].ts');
+    await commit({ '[ab].ts': 'export const ab = 2;\n', 'a.ts': 'export const a = 99;\n' });
+    const view = await host.handlers['staleReads.get']({ sessionId: s.id, refresh: true });
+    expect(view.entries.map((e) => e.path)).toEqual(['[ab].ts']);
+    const prompt = await host.handlers['staleReads.prompt']({ sessionId: s.id });
+    expect(prompt.text).toContain('+export const ab = 2;');
+    expect(prompt.text).not.toContain('a = 99');
+  }, 30_000);
+
   it('says reads are not reported when the agent sends no read location', async () => {
     const s = await start('blindread a.ts\nsay done');
     expect(await host.handlers['staleReads.get']({ sessionId: s.id, refresh: true })).toMatchObject({ applies: true, supported: false, readCount: 0 });

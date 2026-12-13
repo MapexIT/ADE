@@ -170,6 +170,17 @@ describe('HI-16 bench', () => {
     expect(cmp.landed).toContain('+WANT=1');
   }, 180_000);
 
+  it("reads a task's landed patch by exact file names, so a name like a pattern brings in no other file", async () => {
+    const s = await host.sessions.create({ workspaceId, agentId: 'fake', prompt: [{ type: 'text', text: 'edit [ab].md landed\nedit a.md not landed\nsay Done.' }], permissionProfile: 'ask', title: 'Pattern' });
+    await waitFor(() => host.repos.sessions.require(s.id).state === 'ready' && host.repos.turns.list(s.id).some((t) => t.endedAt));
+    expect((await host.handlers['sessions.land']({ sessionId: s.id, mode: 'apply', files: ['[ab].md'] })).ok).toBe(true);
+    const task = (await host.handlers['bench.choices']({ workspaceId })).tasks.find((t) => t.sessionId === s.id)!;
+    expect(task.paths).toEqual(['[ab].md']);
+    const landed = await (host.bench as unknown as { landedPatch: (w: string, t: typeof task) => Promise<{ text: string }> }).landedPatch(workspaceId, task);
+    expect(landed.text).toContain('+landed');
+    expect(landed.text).not.toContain('not landed');
+  }, 60_000);
+
   it('runs an attempt in an isolated copy with one commit, outside the repository', async () => {
     const taskId = await landedTask();
     const started = await host.handlers['bench.start']({

@@ -386,9 +386,9 @@ export class StaleReadsService {
       const o = this.deps.repos.sessions.get(liveSessionId);
       const cp = o ? this.newestCheckpoint(o.id) : null;
       if (!o?.worktreePath || !o.baseCommit || !cp) return '';
-      return git(['diff', '--no-color', '-w', '--no-renames', o.baseCommit, cp, '--', path], { cwd: o.worktreePath });
+      return git(['--literal-pathspecs', 'diff', '--no-color', '-w', '--no-renames', o.baseCommit, cp, '--', path], { cwd: o.worktreePath });
     }
-    return git(['diff', '--no-color', '-w', '--no-renames', s.baseCommit, '--', path], { cwd: this.root(s) });
+    return git(['--literal-pathspecs', 'diff', '--no-color', '-w', '--no-renames', s.baseCommit, '--', path], { cwd: this.root(s) });
   }
 
   // ------------------------------------------------------------------------------------------- helpers

@@ -713,7 +713,7 @@ export class BenchService {
     if (!task.landingId) throw new Error('the landed patch is no longer kept');
     const from = landingRef(task.landingId, 'from');
     const to = landingRef(task.landingId, 'to');
-    const text = await git(['diff', '--no-renames', '--no-color', from, to, '--', ...task.paths], { cwd: root }).catch(() => {
+    const text = await git(['--literal-pathspecs', 'diff', '--no-renames', '--no-color', from, to, '--', ...task.paths], { cwd: root }).catch(() => {
       throw new Error('the landed patch is no longer kept');
     });
     return { text, to };
