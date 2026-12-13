@@ -178,3 +178,21 @@ describe('an agent that hangs while starting', { timeout: 60_000 }, () => {
     }
   });
 });
+
+describe('restart while a session is starting', { timeout: 90_000 }, () => {
+  it('the session is interrupted, and the next message sends the first prompt then the new one', async () => {
+    mkdirSync(join(repo, '.ade'), { recursive: true });
+    writeFileSync(join(repo, '.ade', 'workspace.yaml'), `setup:\n  - node -e "setTimeout(() => {}, 4000)"\n`);
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'setup'], { cwd: repo, env: ID });
+    const { session } = await start('say first');
+    await waitFor(() => existsSync(session.worktreePath!));
+    expect(state(session.id)).toBe('starting');
+    await host.dispose();
+    host = makeHost();
+    expect(state(session.id)).toBe('interrupted');
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say second') });
+    await waitFor(() => state(session.id) === 'ready' && messages(session.id).length >= 2, 30_000);
+    expect(messages(session.id)).toEqual(['first', 'second']);
+  });
+});
