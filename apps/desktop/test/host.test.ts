@@ -265,6 +265,13 @@ describe('host with the fake agent', () => {
     expect(host.sessions.limits()).toEqual({ maxTurns: 50, maxTurnMinutes: 60 });
   });
 
+  it('announces a saved setting on the bus, so the background state is reported again (PL-05)', async () => {
+    const keys: string[] = [];
+    host.bus.on('settings.changed', ({ key }) => keys.push(key));
+    await host.handlers['settings.set']({ key: 'app.keepRunningInBackground', value: false });
+    expect(keys).toEqual(['app.keepRunningInBackground']);
+  });
+
   it('caps concurrent sessions and starts queued ones when a slot frees (PL-02)', async () => {
     await host.handlers['settings.set']({ key: 'concurrencyCap', value: 1 });
     const { ws, session: a } = await openAndStart('sleep 300\nsay a');

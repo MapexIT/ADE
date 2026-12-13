@@ -825,6 +825,7 @@ export function createHost(config: HostConfig) {
       const checked = parseSetting(key, value);
       if (!checked.ok) throw new RpcError('invalid_payload', `The setting ${key} was not saved: ${checked.message}`);
       repos.settings.set(key, checked.value);
+      bus.emit('settings.changed', { key });
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
     },
