@@ -211,6 +211,28 @@ describe('worktrees: actions', () => {
     expect((await view()).rows.some((r) => r.sessionId === s.id)).toBe(false);
   });
 
+  it('keeps the branch of a session landed as a commit when its worktree is removed', async () => {
+    await makeRepo();
+    const s = await session('Committed', 'edit feature.txt hello');
+    await host.handlers['sessions.land']({ sessionId: s.id, mode: 'commit', files: ['feature.txt'], message: 'Add feature' });
+    const branch = host.repos.sessions.require(s.id).branch!;
+    const tip = (await git(['rev-parse', `refs/heads/${branch}`], { cwd: repo })).trim();
+    const row = (await view()).rows.find((r) => r.sessionId === s.id)!;
+    expect(row.verdict).toMatchObject({ kind: 'elsewhere', where: `on branch ${branch}` });
+    await host.handlers['worktrees.remove']({ workspaceId, sessionId: s.id, terminals: [] });
+    expect(existsSync(s.worktreePath)).toBe(false);
+    expect((await git(['rev-parse', `refs/heads/${branch}`], { cwd: repo })).trim()).toBe(tip);
+  });
+
+  it('deletes the empty branch of a landed session with its worktree', async () => {
+    await makeRepo();
+    const s = await session('Applied', 'edit feature.txt hello');
+    await host.handlers['sessions.land']({ sessionId: s.id, mode: 'apply', files: ['feature.txt'] });
+    const branch = host.repos.sessions.require(s.id).branch!;
+    await host.handlers['worktrees.remove']({ workspaceId, sessionId: s.id, terminals: [] });
+    expect(await git(['branch', '--list', branch], { cwd: repo })).toBe('');
+  });
+
   it('refuses to stop a pid whose start time differs, and never stops the agent', async () => {
     await makeRepo();
     const s = await session('Stop');
