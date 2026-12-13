@@ -1,6 +1,7 @@
 import type { SessionEvent, ToolKind, Usage } from '@ade/contracts';
 import { loopTitle, type LoopFinding } from './loops.ts';
 import { receiptFromEvent, receiptOpenItems } from './receipt.ts';
+import { awakeBetween, sleepSpanOf, type SleepSpan } from './awake.ts'; // PL-16
 
 /**
  * WA-07: live observability of an agent session, derived from its event stream. Pure and agent-neutral:
@@ -95,6 +96,8 @@ export interface Activity {
   toolPaths: Record<string, string[]>;
   turnStartedAt: number | null;
   nextFeedId: number;
+  /** PL-16: recent stretches the computer slept (newest `MAX_SLEEPS`); not counted as silence or elapsed time. */
+  sleeps: SleepSpan[];
 }
 
 export const RATE_WINDOW_MS = 120_000;
@@ -103,6 +106,7 @@ export const MAX_SEGMENTS = 1500;
 /** WA-15: marks kept per session, for the board's marks and its "tool calls and commands" count. */
 export const MAX_MARKS = 600;
 const MAX_FEED = 80;
+const MAX_SLEEPS = 20;
 
 export const emptyActivity = (): Activity => ({
   startedAt: null,
@@ -139,6 +143,7 @@ export const emptyActivity = (): Activity => ({
   toolPaths: {},
   turnStartedAt: null,
   nextFeedId: 1,
+  sleeps: [],
 });
 
 const VERB: Partial<Record<ToolKind, string>> = {
@@ -236,6 +241,14 @@ export function applyActivityAll(prev: Activity, events: readonly SessionEvent[]
 
 /** Folds one event into `a` in place. */
 function foldInto(a: Activity, e: SessionEvent): void {
+  // PL-16: the computer's sleep is not something the agent did: it neither counts as hearing from the agent nor as
+  // activity; the slept span is kept so silence and elapsed time can leave it out.
+  if (e.type === 'system.suspended') return;
+  if (e.type === 'system.resumed') {
+    const span = sleepSpanOf(e);
+    if (span) a.sleeps = [...a.sleeps, span].slice(-MAX_SLEEPS);
+    return;
+  }
   const at = Date.parse(e.ts) || Date.now();
   a.startedAt ??= at;
   a.lastEventAt = at;
@@ -266,7 +279,7 @@ function foldInto(a: Activity, e: SessionEvent): void {
       a.outcome = {
         stopReason: e.stopReason,
         at,
-        durationMs: a.turnStartedAt === null ? null : at - a.turnStartedAt,
+        durationMs: a.turnStartedAt === null ? null : awakeBetween(a.sleeps, a.turnStartedAt, at),
       };
       a.open = { tools: {}, commands: {} };
       a.loop = null;

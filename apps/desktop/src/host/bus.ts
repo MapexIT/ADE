@@ -1,4 +1,5 @@
 import type { RemoteStatus } from '@ade/contracts'; // HI-17
+import type { StayAwakeSettings } from '@ade/contracts'; // PL-16
 import type { AsideChunk, GitHubWatchStatus, BenchChanged, LandingsChanged, LimitWindow, TerritoryChanged, UsageView } from '@ade/contracts';
 import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
@@ -55,6 +56,10 @@ export interface HostEvents {
   'territory.changed': TerritoryChanged;
   /** SR-12: a piece of a running aside's answer (never stored; the whole answer is, at the end). */
   'aside.chunk': AsideChunk;
+  /** A setting was saved through `settings.set`. */
+  'settings.changed': { key: string };
+  /** PL-16: the stay-awake setting was saved; main decides the hold again. Host-internal. */
+  'awake.setting': StayAwakeSettings;
 }
 
 type Listener<T> = (payload: T) => void;

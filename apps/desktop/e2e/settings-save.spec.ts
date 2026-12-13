@@ -1,0 +1,58 @@
+import { expect, test } from '@playwright/test';
+import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+
+test('HI-05: Settings Save also saves unsaved rules, closing warns about them, and limits are clamped', async () => {
+  const repo = makeRepo();
+  const { app, page } = await launch(userDataDir());
+  await page.getByRole('button', { name: 'Done' }).click();
+  await stubDirectoryPicker(app, repo);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+
+  await page.keyboard.press('Control+,');
+  const dialog = page.getByRole('dialog', { name: 'Settings' });
+  const save = dialog.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeEnabled();
+
+  // Turn limits: 0 becomes 1, too large becomes the maximum, empty means no limit.
+  const turns = dialog.getByLabel('Maximum turns per session');
+  const minutes = dialog.getByLabel('Maximum minutes per turn');
+  await turns.fill('0');
+  await expect(turns).toHaveValue('1');
+  await minutes.fill('99999999');
+  await expect(minutes).toHaveValue('35000');
+  await minutes.fill('');
+  await expect(minutes).toHaveValue('');
+  await expect(dialog.getByText('From 1 to 35000. Leave empty for no limit.')).toBeVisible();
+
+  // An unsaved rule: closing warns first.
+  const rules = dialog.getByRole('region', { name: 'Workspace rules' });
+  await rules.getByRole('button', { name: 'Add rule' }).click();
+  await rules.getByLabel('Rule 1 pattern').fill('npm test');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog.getByText('Your rule changes are not saved.')).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  // The footer Save saves the rule with the other settings.
+  await save.click();
+  await expect(page.getByText('Settings and workspace rules saved.')).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  await page.keyboard.press('Control+,');
+  await expect(dialog.getByRole('region', { name: 'Workspace rules' }).getByLabel('Rule 1 pattern')).toHaveValue('npm test');
+  await expect(dialog.getByLabel('Maximum turns per session')).toHaveValue('1');
+  await expect(dialog.getByLabel('Maximum minutes per turn')).toHaveValue('');
+
+  // Close without saving discards a new rule change.
+  await dialog.getByRole('region', { name: 'Workspace rules' }).getByRole('button', { name: 'Add rule' }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Close without saving' }).click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Control+,');
+  await expect(dialog.getByRole('region', { name: 'Workspace rules' }).getByLabel('Rule 2 pattern')).toHaveCount(0);
+
+  // Each section's own Save button has its own name.
+  await expect(dialog.getByRole('button', { name: 'Save Shortcut token' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Save bot token' })).toBeVisible();
+  await app.close();
+});

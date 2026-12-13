@@ -81,6 +81,7 @@ export function branchSlug(text: string, max = 40): string {
   const slug = text
     .toLowerCase()
     .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, max)

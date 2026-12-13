@@ -8,6 +8,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { PendingApprovals } from './PendingApprovals.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 import { agentLabel, attachmentText, elapsed, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
@@ -30,6 +31,7 @@ import { StaleChip } from './StaleChip.tsx';
 import { DriftChip } from './DriftChip.tsx';
 import { QuotaChip } from './QuotaChip.tsx';
 import { AcceptanceChip } from './AcceptanceChip.tsx'; // RV-24
+import { ApprovedPlanChip } from './PlanReview.tsx'; // AP-13
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
 import { SubagentsToggle } from './SubagentPanel.tsx';
 import { NowStrip } from './NowStrip.tsx';
@@ -165,6 +167,7 @@ export function SessionHeader({ session }: { session: Session }) {
         <DriftChip session={session} />
         <QuotaChip session={session} />
         <AcceptanceChip session={session} />
+        <ApprovedPlanChip session={session} />
         <Badge tone={session.permissionProfile === 'autonomous' && session.sandboxState !== 'sandboxed' ? 'attention' : 'neutral'}>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
       </div>
@@ -483,7 +486,8 @@ export function Composer({ session }: { session: Session }) {
       takeSuggestion(suggestion);
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // An IME composition uses Enter to commit its text, not to send.
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send('send');
     }
@@ -527,37 +531,45 @@ export function Composer({ session }: { session: Session }) {
 
   const actions = (
     <>
+          {/* WA-04: while a turn runs the actions are icon buttons, so the message box keeps its room on the one row.
+              Their full wording is their accessible name and their tooltip. */}
           {reasoning ? (
-            <Button size="dense" variant="ghost" onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))} icon={<CircleStop className="size-4" aria-hidden="true" />}>
-              Cancel reasoning
-            </Button>
+            <Tooltip label="Cancel reasoning">
+              <Button size="icon" variant="ghost" aria-label="Cancel reasoning" onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))}>
+                <CircleStop className="size-4" aria-hidden="true" />
+              </Button>
+            </Tooltip>
           ) : null}
           {busy ? (
             <>
-              <Button
-                size="dense"
-                variant="ghost"
-                onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))}
-                aria-keyshortcuts={shortcut('session.cancel').aria}
-                title={`Cancel turn (${shortcut('session.cancel').label})`}
-                icon={<CircleStop className="size-4" aria-hidden="true" />}
-              >
-                Cancel turn
-              </Button>
-              <Button size="dense" onClick={() => void send('interrupt')} disabled={empty} aria-label={`Interrupt and send to ${targetName}`} title={method !== 'io' ? 'Sends your words as written, without reasoning first' : undefined} icon={<Zap className="size-4" aria-hidden="true" />}>
-                Interrupt and send
-              </Button>
-              <Button
-                size="dense"
-                variant="primary"
-                onClick={() => void send('send')}
-                disabled={empty || waitForReasoning}
-                aria-label={`Queue message for ${targetName}`}
-                aria-keyshortcuts={shortcut(board ? 'composer.send-board' : 'composer.send').aria}
-                icon={<ListPlus className="size-4" aria-hidden="true" />}
-              >
-                Queue message
-              </Button>
+              <Tooltip label="Cancel turn" shortcut={shortcut('session.cancel').label}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => void attempt(() => host.call('sessions.cancel', { sessionId: session.id }))}
+                  aria-label="Cancel turn"
+                  aria-keyshortcuts={shortcut('session.cancel').aria}
+                >
+                  <CircleStop className="size-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
+              <Tooltip label="Interrupt and send" description={method !== 'io' ? 'Cancels the turn and sends your words as written, without reasoning first.' : 'Cancels the turn and sends your message at once.'}>
+                <Button size="icon" onClick={() => void send('interrupt')} disabled={empty} aria-label={`Interrupt and send to ${targetName}`}>
+                  <Zap className="size-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
+              <Tooltip label="Queue message" description="Sent when the turn ends." shortcut={shortcut(board ? 'composer.send-board' : 'composer.send').label}>
+                <Button
+                  size="icon"
+                  variant="primary"
+                  onClick={() => void send('send')}
+                  disabled={empty || waitForReasoning}
+                  aria-label={`Queue message for ${targetName}`}
+                  aria-keyshortcuts={shortcut(board ? 'composer.send-board' : 'composer.send').aria}
+                >
+                  <ListPlus className="size-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             </>
           ) : (
             <Button
@@ -641,7 +653,8 @@ export function Composer({ session }: { session: Session }) {
       {/* WA-04: the message box, Send and the fold button share one row, open or folded. The box is one line high, like
           the buttons, and grows with what is typed (up to 12 rows), so it never starts a row above them. */}
       <div className="flex items-end gap-2" data-testid="composer-row">
-        <div className="min-w-0 flex-1">{input}</div>
+        {/* Never narrower than this, whatever sits beside it. */}
+        <div className="min-w-48 flex-1">{input}</div>
         <div className="flex shrink-0 items-center gap-2">
           {actions}
           <FoldToggle area="footer" />
