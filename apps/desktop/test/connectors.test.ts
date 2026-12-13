@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { CredentialCache, GitHubCliProvider, parseStories, pickSearchTool, type Runner } from '../src/host/connectors.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { CredentialCache, GitHubCliProvider, McpHttpConnection, parseStories, pickSearchTool, type McpConnect, type Runner } from '../src/host/connectors.ts';
 import { WorkItemService } from '../src/host/work-items.ts';
 
 describe('GitHubCliProvider', () => {
@@ -80,5 +80,39 @@ describe('workflow summaries', () => {
     expect(all.every((w) => w.problems.every((p) => p.level !== 'error'))).toBe(true);
     const broken = summarise('repo:x.yaml', 'repository', '.ade/workflows/x.yaml', 'name: x\nnodes:\n  - { id: a, type: agent, agent: codex, prompt: p }\n  - { id: l, type: land, mode: commit }\nedges:\n  - { from: a, to: l }\n');
     expect(broken.problems.some((p) => p.level === 'error' && p.nodeId === 'l')).toBe(true);
+  });
+});
+
+describe('Shortcut MCP connection', () => {
+  const fakeClient = () => {
+    const c = { closed: false, close: async () => void (c.closed = true) };
+    return c;
+  };
+
+  it('throws away a connection that was still opening when the token was removed, and opens one per burst of callers', async () => {
+    let token: string | null = 'old-token';
+    const opened: { token: string; client: ReturnType<typeof fakeClient> }[] = [];
+    let release: (() => void) | null = null;
+    const connect: McpConnect = async (_url, t) => {
+      const client = fakeClient();
+      opened.push({ token: t, client });
+      if (t === 'old-token') await new Promise<void>((r) => (release = r));
+      return client as never;
+    };
+    const conn = new McpHttpConnection('http://stand-in/mcp', () => token, connect);
+    const a = conn.ensure();
+    const b = conn.ensure();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    expect(opened).toHaveLength(1);
+    token = null;
+    await conn.close();
+    release!();
+    await expect(a).rejects.toThrow(/disconnected/);
+    await expect(b).rejects.toThrow(/disconnected/);
+    expect(opened[0]!.client.closed).toBe(true);
+    await expect(conn.ensure()).rejects.toThrow('Not connected.');
+    token = 'new-token';
+    await conn.ensure();
+    expect(opened.map((o) => o.token)).toEqual(['old-token', 'new-token']);
   });
 });
