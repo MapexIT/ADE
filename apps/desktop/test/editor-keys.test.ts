@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { editorKeyAction } from '../src/renderer/src/lib/editor-keys.ts';
+import { editorKeyAction, editorText, readFailure } from '../src/renderer/src/lib/editor-keys.ts';
 
 vi.mock('../src/renderer/src/lib/bridge.ts', () => ({ host: { call: vi.fn(), on: vi.fn(() => () => undefined) }, pty: { call: vi.fn() } }));
 const { useStore } = await import('../src/renderer/src/lib/store.ts');
@@ -44,5 +44,20 @@ describe('ED-01 editor keys', () => {
     useStore.setState({ editorDirty: false });
     useStore.getState().openEditor('/w/c.ts', null);
     expect(useStore.getState().editor?.path).toBe('/w/c.ts');
+  });
+
+  it('saves a file with a byte order mark with the mark kept', () => {
+    // Monaco's getValue() drops the BOM unless asked to keep it; the editor used to save BOM files without it.
+    const seen: unknown[] = [];
+    const ed = { getValue: (o?: { preserveBOM: boolean; lineEnding: string }) => (seen.push(o), o?.preserveBOM ? '\uFEFFa\r\n' : 'a\r\n') };
+    expect(editorText(ed)).toBe('\uFEFFa\r\n');
+    expect(seen).toEqual([{ preserveBOM: true, lineEnding: '' }]);
+  });
+
+  it('says why a file cannot open instead of "does not exist yet"', () => {
+    expect(readFailure(new Error("ENOENT: no such file or directory, stat 'C:\\w\\a.ts'"))).toBeNull();
+    expect(readFailure(new Error('The file is too large to open in ADE.'))).toBe('The file is too large to open in ADE.');
+    expect(readFailure(new Error("EISDIR: illegal operation on a directory, read"))).toBe('This is a folder, not a file.');
+    expect(readFailure(new Error('That path is outside every workspace and worktree.'))).toMatch(/outside every workspace/);
   });
 });

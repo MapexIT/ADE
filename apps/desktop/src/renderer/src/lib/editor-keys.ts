@@ -22,3 +22,17 @@ export function editorKeyAction(e: EditorKey, ctx: { visible: boolean; dialogOpe
 
 /** Whether an element is laid out (not inside a `hidden` page or a collapsed panel). */
 export const isShown = (el: HTMLElement | null): boolean => !!el && el.getClientRects().length > 0;
+
+/** What the editor reads back from Monaco: its line ends as they are and the file's byte order mark, if it had one. */
+export const editorText = (ed: { getValue(options?: { preserveBOM: boolean; lineEnding: string }): string }): string => ed.getValue({ preserveBOM: true, lineEnding: '' });
+
+/**
+ * Why `files.read` failed, for the editor: null when the file simply does not exist yet (follow mode opens files the
+ * agent has not written), otherwise the host's reason in words (too large, outside every worktree, a folder).
+ */
+export function readFailure(err: unknown): string | null {
+  const message = err instanceof Error ? err.message : String(err);
+  if (/ENOENT|no such file/i.test(message)) return null;
+  if (/EISDIR/i.test(message)) return 'This is a folder, not a file.';
+  return message || 'ADE could not open this file.';
+}

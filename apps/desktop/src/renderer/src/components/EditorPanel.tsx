@@ -11,7 +11,7 @@ import { basename, languageOf } from '../lib/format.ts';
 import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
 import { shortcut } from '../lib/shortcuts.ts';
-import { editorKeyAction, isShown } from '../lib/editor-keys.ts';
+import { editorKeyAction, editorText, isShown, readFailure } from '../lib/editor-keys.ts';
 import { FilePicker } from './FilePicker.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { liveWorktree } from '../lib/format.ts';
@@ -30,6 +30,7 @@ export function EditorPanel() {
   const [goTo, setGoTo] = useState(false);
   const [missing, setMissing] = useState(false);
   const [notText, setNotText] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
   const monacoRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [platform, setPlatform] = useState('linux');
@@ -49,8 +50,13 @@ export function EditorPanel() {
   const load = useCallback(async () => {
     if (!editor) return;
     // Follow mode can open a file the agent has not written yet; that is not an error.
-    const file = await host.call('files.read', { path: editor.path }).catch(() => null);
-    setMissing(!file);
+    let failure: string | null = null;
+    const file = await host.call('files.read', { path: editor.path }).catch((err: unknown) => {
+      failure = readFailure(err);
+      return null;
+    });
+    setMissing(!file && failure === null);
+    setReadError(failure);
     setNotText(!!file?.notText);
     if (file) {
       setContent(file.content);
@@ -120,7 +126,7 @@ export function EditorPanel() {
     async (force = false) => {
       if (!editor || content === null || notText) return;
       // Read the text from the editor itself: a save right after typing must not miss the last keystrokes.
-      const text = monacoRef.current?.getValue() ?? content;
+      const text = monacoRef.current ? editorText(monacoRef.current) : content;
       const res = await attempt(() =>
         host.call('files.write', { path: editor.path, content: text, expectedMtimeMs: force ? null : mtime, ...(editor.sessionId ? { sessionId: editor.sessionId } : {}) }),
       );
@@ -150,7 +156,7 @@ export function EditorPanel() {
       e.preventDefault();
       if (action === 'goto') setGoTo(true);
       // Save writes only real changes, like the Save button.
-      else if (monacoRef.current && monacoRef.current.getValue() !== saved) void save();
+      else if (monacoRef.current && editorText(monacoRef.current) !== saved) void save();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -246,9 +252,10 @@ export function EditorPanel() {
       </div>
       <div className="min-h-0 flex-1">
         {missing ? <p className="m-3 text-ink-muted">This file does not exist yet.</p> : null}
+        {readError ? <p role="alert" className="m-3 text-ink-muted">{readError}</p> : null}
         {notText ? <p className="m-3 text-ink-muted">This file is not UTF-8 text, so ADE opens it read-only.</p> : null}
         {content === null ? null : (
-          <Editor theme="ade-dark" loading={<Waiting>Loading the editor…</Waiting>} path={editor.path} value={content} language={languageOf(editor.path)} onChange={(v) => setContent(v ?? '')} onMount={(e) => {
+          <Editor theme="ade-dark" loading={<Waiting>Loading the editor…</Waiting>} path={editor.path} value={content} language={languageOf(editor.path)} onChange={(v) => setContent(monacoRef.current ? editorText(monacoRef.current) : (v ?? ''))} onMount={(e) => {
               monacoRef.current = e;
               setMounted((n) => n + 1);
             }} options={notText ? { ...EDITOR_OPTIONS, readOnly: true } : EDITOR_OPTIONS} />
