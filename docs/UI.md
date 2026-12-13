@@ -189,6 +189,11 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   side is three groups (status; Peek, Needs you and Telegram; Help, Settings, Search and the CLIs) split by a `--line`
   hairline that the fit removes first.
 - **Settings.** One column with a section list on the left that follows the scroll.
+- **Settings, Agent limits** (second section, after General): a muted line "Changes apply to the next agent that
+  starts. Lowering a limit never stops an agent that is already working.", then two number inputs: "Agents working at
+  once (normal method)" (1 to 20, default 3; hint: each session is one agent, more wait as Queued) and "Background
+  agents for reasoning methods" (1 to 20, default 3; hint: shared by every reasoning run, steps wait their turn, and
+  these helpers do not count towards the sessions limit). Save rounds a typed value and keeps it in range.
 - **Canvas labels.** Workflow labels are 12px and the automatic fit never zooms below 11px text; Fit view shows
   the whole graph.
 
