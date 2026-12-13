@@ -31,6 +31,7 @@ import { StaleChip } from './StaleChip.tsx';
 import { DriftChip } from './DriftChip.tsx';
 import { QuotaChip } from './QuotaChip.tsx';
 import { AcceptanceChip } from './AcceptanceChip.tsx'; // RV-24
+import { ApprovedPlanChip } from './PlanReview.tsx'; // AP-13
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
 import { SubagentsToggle } from './SubagentPanel.tsx';
 import { NowStrip } from './NowStrip.tsx';
@@ -166,6 +167,7 @@ export function SessionHeader({ session }: { session: Session }) {
         <DriftChip session={session} />
         <QuotaChip session={session} />
         <AcceptanceChip session={session} />
+        <ApprovedPlanChip session={session} />
         <Badge tone={session.permissionProfile === 'autonomous' && session.sandboxState !== 'sandboxed' ? 'attention' : 'neutral'}>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
       </div>

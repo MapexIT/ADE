@@ -984,6 +984,10 @@ export function createHost(config: HostConfig) {
       sessions.answerPermission(sessionId, requestId, optionId, note);
       return { ok: true };
     },
+    'sessions.sendPlanComments': ({ sessionId, requestId, comments }) => {
+      sessions.sendPlanComments(sessionId, requestId, comments);
+      return { ok: true };
+    },
     'sessions.setMode': async ({ sessionId, modeId }) => {
       await sessions.setMode(sessionId, modeId);
       return { ok: true };
