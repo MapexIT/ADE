@@ -100,6 +100,12 @@ describe('worktrees', () => {
     expect(slugify('Fix login redirect!')).toBe('fix-login-redirect');
     expect(slugify('***')).toBe('session');
   });
+
+  it('keeps accented words whole', () => {
+    expect(slugify('Título')).toBe('titulo');
+    expect(slugify('Crème brûlée für Ångström')).toBe('creme-brulee-fur-angstrom');
+    expect(slugify('Ｆｕｌｌ width')).toBe('full-width');
+  });
 });
 
 describe('checkpoints and diffs', () => {

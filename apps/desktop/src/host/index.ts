@@ -69,6 +69,10 @@ host.bus.on('session.changed', (e) => {
   broadcast('session.changed', e);
   reportBackground();
 });
+// PL-05: switching "Keep sessions running when the window is closed" takes effect at once, not at the next change.
+host.bus.on('settings.changed', ({ key }) => {
+  if (key === KEEP_RUNNING_SETTING) reportBackground();
+});
 
 /** PL-05: main keeps the app running in the background while sessions are live. */
 function reportBackground() {

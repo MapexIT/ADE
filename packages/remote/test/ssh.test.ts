@@ -68,7 +68,13 @@ describe('parseSshConfigHosts (HI-17)', () => {
       '\tHOST   tabbed',
       'Hostname not-a-host',
     ].join('\r\n');
-    expect(parseSshConfigHosts(text)).toEqual(['devbox', 'build-01', 'build-02', 'gpu', 'quoted name', 'tabbed']);
+    expect(parseSshConfigHosts(text)).toEqual(['devbox', 'build-01', 'build-02', 'gpu', 'tabbed']);
+  });
+
+  it('leaves out names the Add remote workspace dialog would refuse', () => {
+    const text = ['Host "quoted name" ok-host', 'Host a;b c$d e|f g`h', 'Host me@box box:2222 [::1] bad:port', 'Host ' + 'x'.repeat(300)].join('\n');
+    expect(parseSshConfigHosts(text)).toEqual(['ok-host', 'me@box', 'box:2222', '[::1]']);
+    for (const name of parseSshConfigHosts(text)) expect(parseDestination(name)).not.toBeNull();
   });
 
   it('an empty or missing config has no hosts', () => {

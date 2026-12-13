@@ -24,8 +24,8 @@ export function PendingApprovals({ sessionId }: { sessionId: string }) {
   const drafts = useSessionDrafts(sessionId).length;
   const planText = (requestId: string) => planWaitingText(planReviewHeading((fold && planVersionOf(fold, requestId)?.version) ?? 1), drafts);
   const plans = pending.filter(isPlanItem);
-  const others = pending.length - plans.length;
-  const summary = [...plans.map((p) => planText(p.requestId)), ...(others ? [pendingApprovalsText(others)] : [])].join(' · ');
+  const others = pending.filter((p) => !isPlanItem(p));
+  const summary = [...plans.map((p) => planText(p.requestId)), ...(others.length ? [pendingApprovalsText(others)] : [])].join(' · ');
 
   if (!pending.length) return null;
   const listId = `pending-approvals-${sessionId}`;

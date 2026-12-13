@@ -17,6 +17,7 @@ import { reasoningLine, runOfSession, useRuns, useTick } from '../../lib/teams.t
 import { runLine } from '../../lib/run-progress.ts';
 import { attempt, EMPTY, useStore } from '../../lib/store.ts';
 import { ApprovalCard, TimelineRow } from '../session/TimelineItems.tsx';
+import { QuestionCard } from '../session/QuestionCard.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
 import { useSessionIdentities } from '../../lib/session-identity.ts';
 import { usageLine } from '../session/SessionView.tsx';
@@ -299,20 +300,28 @@ function Now({ session }: { session: Session }) {
 }
 
 type PermissionItem = Extract<TimelineItem, { kind: 'permission' }>;
+type QuestionItem = Extract<TimelineItem, { kind: 'question' }>;
 
 /** Pending approvals and questions with exactly the agent's options; other Needs-you items by title. */
 function NeedsYou({ session }: { session: Session }) {
   const pending = useStore(useShallow((s) => (s.views[session.id]?.items ?? EMPTY).filter((i): i is PermissionItem => i.kind === 'permission' && i.decision === null)));
+  // AP-10: questions asked in a form, answered here with the same card as in the timeline.
+  const questions = useStore(useShallow((s) => (s.views[session.id]?.items ?? EMPTY).filter((i): i is QuestionItem => i.kind === 'question' && i.outcome === null)));
   const others = useStore(useShallow((s) => s.inbox.filter((i) => i.sessionId === session.id && i.kind !== 'permission' && i.kind !== 'question')));
   const reduce = !!useReducedMotion();
   const m = peekMotion(reduce).card;
-  if (!pending.length && !others.length) return null;
+  if (!pending.length && !questions.length && !others.length) return null;
   return (
     <section aria-label="Needs you" className="flex flex-col gap-2">
       <AnimatePresence initial={false}>
         {pending.map((item) => (
           <motion.div key={item.key} {...m}>
             <ApprovalCard item={item} sessionId={session.id} />
+          </motion.div>
+        ))}
+        {questions.map((item) => (
+          <motion.div key={item.key} {...m}>
+            <QuestionCard item={item} sessionId={session.id} />
           </motion.div>
         ))}
         {others.map((item) => (
@@ -442,8 +451,9 @@ function MessageBox({ session }: { session: Session }) {
         else await host.call('sessions.prompt', input);
         ok = true;
       } catch (err) {
-        // The session may have started working between the render and the press: queue it instead, once.
-        if (!busy) ok = (await attempt(() => host.call('sessions.queue', input))) !== undefined;
+        // The session may have started working between the render and the press: queue it instead, once. Any other
+        // failure is shown, and the draft stays.
+        if (!busy && (err as { code?: string }).code === 'busy') ok = (await attempt(() => host.call('sessions.queue', input))) !== undefined;
         else useStore.getState().toast((err as Error).message, 'danger');
       }
       setSending(false);

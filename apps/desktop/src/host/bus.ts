@@ -58,6 +58,8 @@ export interface HostEvents {
   'trial.changed': { workspaceId: string };
   /** SR-12: a piece of a running aside's answer (never stored; the whole answer is, at the end). */
   'aside.chunk': AsideChunk;
+  /** A setting was saved through `settings.set`. */
+  'settings.changed': { key: string };
   /** PL-16: the stay-awake setting was saved; main decides the hold again. Host-internal. */
   'awake.setting': StayAwakeSettings;
 }

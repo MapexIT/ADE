@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError } from '@ade/acp-client';
-import type { Workspace } from '@ade/contracts';
+import { readLimits, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
@@ -123,11 +123,6 @@ interface LiveSession {
   turnClock?: { startedAt: number; minutes: number; sleeps: SleepSpan[] } | null;
 }
 
-export interface Limits {
-  maxTurns: number;
-  maxTurnMinutes: number;
-}
-
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 
 const PROTOCOL_RING = 2000;
@@ -244,7 +239,8 @@ export class SessionService {
   }
 
   limits(): Limits {
-    return this.repos.settings.get<Limits>('limits', { maxTurns: 50, maxTurnMinutes: 60 });
+    // HI-04: a stored value that is not a valid limit (0, empty, too large) falls back to the defaults.
+    return readLimits(this.repos.settings.raw('limits'));
   }
 
   concurrencyCap(): number {
@@ -355,10 +351,29 @@ export class SessionService {
   recover(): void {
     for (const s of this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user'])) {
       this.repos.turns.closeDangling(s.id, 'interrupted');
+      this.cancelDanglingRequests(s.id);
       this.repos.permissions.cancelDangling(s.id);
       this.setState(s, 'interrupted', 'ADE was closed while the session was running');
     }
     setImmediate(() => this.maybeDequeue());
+  }
+
+  /**
+   * AP-02: approvals and questions left unanswered when ADE closed are cancelled with an event, as a crash does, so the
+   * timeline and the pinned bar stop showing them as waiting.
+   */
+  private cancelDanglingRequests(sessionId: string): void {
+    const events = this.repos.events.listOfTypes(sessionId, ['permission.requested', 'permission.decided', 'question.asked', 'question.answered']);
+    const permissions = new Set<string>();
+    const questions = new Set<string>();
+    for (const e of events) {
+      if (e.type === 'permission.requested') permissions.add(e.requestId);
+      else if (e.type === 'permission.decided') permissions.delete(e.requestId);
+      else if (e.type === 'question.asked') questions.add(e.requestId);
+      else if (e.type === 'question.answered') questions.delete(e.requestId);
+    }
+    for (const requestId of permissions) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
+    for (const requestId of questions) this.append(sessionId, { type: 'question.answered', requestId, outcome: 'cancelled', answers: {}, answeredBy: 'system' });
   }
 
   /**
@@ -995,7 +1010,7 @@ export class SessionService {
   private async runTurn(sessionId: string, content: PromptBlock[], onStarted?: () => void, origin?: MessageOrigin, noteFrom?: NoteFrom): Promise<void> {
     let session = this.repos.sessions.require(sessionId);
     const limits = this.limits();
-    if (this.repos.turns.list(sessionId).length >= limits.maxTurns) {
+    if (limits.maxTurns !== null && this.repos.turns.list(sessionId).length >= limits.maxTurns) {
       this.append(sessionId, { type: 'notice', level: 'warning', text: `This session reached its limit of ${limits.maxTurns} turns.` });
       return;
     }
@@ -1015,7 +1030,8 @@ export class SessionService {
     if (session.state === 'interrupted') this.fire(sessionId, 'prompt', 'Reopened');
     else this.fire(sessionId, 'prompt');
 
-    live.turnClock = { startedAt: Date.now(), minutes: limits.maxTurnMinutes, sleeps: [] };
+    // HI-04: no turn clock when there is no minute limit; PL-16 keeps slept time out of it.
+    live.turnClock = limits.maxTurnMinutes === null ? null : { startedAt: Date.now(), minutes: limits.maxTurnMinutes, sleeps: [] };
     this.scheduleTurnLimit(sessionId, live);
 
     let stopReason: string;
@@ -1112,10 +1128,11 @@ export class SessionService {
 
   answerPermission(sessionId: string, requestId: string, optionId: string | null, note?: string): void {
     const decision: PermissionDecision = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
-    if (note?.trim()) this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text: note.trim() }]), 'reject-note');
     if (!this.decide(sessionId, requestId, decision, 'user', note?.trim() || null)) {
       throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
     }
+    // Queued only once the request was really answered, so a repeated press does not send the note twice.
+    if (note?.trim()) this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text: note.trim() }]), 'reject-note');
   }
 
   /**

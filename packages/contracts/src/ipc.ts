@@ -873,7 +873,18 @@ export const hostApi = defineApi({
   ),
   'sessions.queue': method(z.object({ sessionId: Id, content: z.array(PromptBlock).min(1), origin: MessageOrigin.optional() }), z.object({ id: z.string() })),
   'sessions.unqueue': method(z.object({ sessionId: Id, id: Id }), Ok),
-  'sessions.editQueued': method(z.object({ sessionId: Id, id: Id, content: z.array(PromptBlock).min(1) }), Ok),
+  /** Replaces a queued message. It must still say something: blank text with no attachment is refused. */
+  'sessions.editQueued': method(
+    z.object({
+      sessionId: Id,
+      id: Id,
+      content: z
+        .array(PromptBlock)
+        .min(1)
+        .refine((blocks) => blocks.some((b) => b.type !== 'text' || b.text.trim().length > 0), 'A queued message cannot be empty'),
+    }),
+    Ok,
+  ),
   'sessions.cancel': method(z.object({ sessionId: Id }), Ok),
   /** WA-10: "Not a loop": no more loop warnings in the session's current turn. */
   'sessions.dismissLoop': method(z.object({ sessionId: Id }), Ok),
