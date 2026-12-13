@@ -11,6 +11,7 @@ import { basename, languageOf } from '../lib/format.ts';
 import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
 import { shortcut } from '../lib/shortcuts.ts';
+import { editorKeyAction, isShown } from '../lib/editor-keys.ts';
 import { FilePicker } from './FilePicker.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { liveWorktree } from '../lib/format.ts';
@@ -30,6 +31,7 @@ export function EditorPanel() {
   const [missing, setMissing] = useState(false);
   const [notText, setNotText] = useState(false);
   const monacoRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [platform, setPlatform] = useState('linux');
   const [lsp, setLsp] = useState<{ server: string | null; reason: string | null } | null>(null);
   const [mounted, setMounted] = useState(0);
@@ -143,19 +145,16 @@ export function EditorPanel() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Ctrl Shift S is the Scorecard (HI-14), not Save.
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        void save();
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
-        e.preventDefault();
-        setGoTo(true);
-      }
+      const action = editorKeyAction(e, { visible: isShown(rootRef.current), dialogOpen: !!document.querySelector('[role="dialog"]') });
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'goto') setGoTo(true);
+      // Save writes only real changes, like the Save button.
+      else if (monacoRef.current && monacoRef.current.getValue() !== saved) void save();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [save]);
+  }, [save, saved]);
 
   const root = liveWorktree(session) ?? workspace?.rootPath ?? null;
   const picker = goTo && root ? (
@@ -172,7 +171,7 @@ export function EditorPanel() {
 
   if (!editor) {
     return (
-      <>
+      <div ref={rootRef} className="flex h-full min-h-0 flex-col">
         <EmptyState icon={<FileCode className="size-5" />}
           title="Editor"
           body="Open a file from the Files tab in the inspector, go to a file by name, or follow the agent."
@@ -188,7 +187,7 @@ export function EditorPanel() {
           }
         />
         {picker}
-      </>
+      </div>
     );
   }
   const dirty = content !== null && content !== saved;
@@ -210,7 +209,7 @@ export function EditorPanel() {
     if (file) await startRun({ command: [...runner, file.path], cwd: folder, sessionId: editor.sessionId, label: `Selection of ${basename(editor.path)}` });
   };
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-1.5">
         <Tooltip label={editor.path}><span className="min-w-0 flex-1 truncate font-mono text-[12px]">
           {editor.path}
