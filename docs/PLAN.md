@@ -721,3 +721,17 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **HI-17-T08** Renderer: Add remote workspace dialog, remote marker, connection banner, palette entry, honest
   sandbox line in New session.
 - [x] **HI-17-T09** Gated pages say so; `e2e/remote-ssh.spec.ts` against the production build.
+
+## Stay awake (PL-16)
+
+- [x] **PL16-T01** Feature row PL-16 (count 218), this plan, ARCHITECTURE section 31 and the DECISIONS entries. Done
+  when `apps/desktop/test/help.test.ts` passes.
+- [x] **PL16-T02** Contracts (`packages/contracts/src/awake.ts`: the `power.stayAwake` setting, `AwakeStatus`, the
+  `system.suspended` and `system.resumed` events, `main.awake.status`, the `awake.changed` main topic) and the pure
+  `packages/session-core/src/awake.ts` (`shouldHold`, slept spans, `limitRemainingMs`, wording), folded into quiet
+  agents, fleet clocks, the timeline and Catch up. Done when `packages/session-core/test/awake.test.ts` passes.
+- [x] **PL16-T03** Main `StayAwake` controller (`main/awake.ts`) over `powerSaveBlocker` and `powerMonitor`, the tray
+  line, the host's sleep events, turn limits that leave slept time out, and the audit entries. Done when
+  `apps/desktop/test/stay-awake.test.ts` passes.
+- [x] **PL16-T04** Renderer: Settings > General and the top bar chip; `e2e/stay-awake.spec.ts` against the production
+  build through the `ADE_POWER_TEST` stand-in.
