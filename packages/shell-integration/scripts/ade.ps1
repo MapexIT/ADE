@@ -6,6 +6,7 @@ $global:__AdeEsc = [char]27
 $global:__AdeBel = [char]7
 $global:__AdeRunning = $false
 $global:__AdeLastHistoryId = -1
+$global:__AdeLastExitCode = $global:LASTEXITCODE
 $global:__AdeOriginalPrompt = $function:prompt
 
 function global:__AdeOsc([string]$body) { return "$($global:__AdeEsc)]$body$($global:__AdeBel)" }
@@ -20,7 +21,12 @@ function global:prompt {
         $code = 0
         if ($last -and $last.Id -ne $global:__AdeLastHistoryId) {
             $global:__AdeLastHistoryId = $last.Id
-            if (-not $ok) { if ($ec) { $code = $ec } else { $code = 1 } }
+            # $LASTEXITCODE belongs to the last native program, however long ago it ran. It is the command's exit code
+            # only when it changed since the last prompt; a failed cmdlet (or a native exit code that did not change)
+            # reports 1.
+            if (-not $ok) {
+                if ($ec -and $ec -ne $global:__AdeLastExitCode) { $code = $ec } else { $code = 1 }
+            }
         }
         $out += __AdeOsc "133;D;$code"
     }
@@ -33,6 +39,8 @@ function global:prompt {
     $out += __AdeOsc '133;A'
     $out += & $global:__AdeOriginalPrompt
     $out += __AdeOsc '133;B'
+    # After the user's prompt, which may run programs of its own (a Git status, say).
+    $global:__AdeLastExitCode = $global:LASTEXITCODE
     return $out
 }
 
