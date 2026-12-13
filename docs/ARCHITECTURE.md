@@ -905,3 +905,32 @@ with the program) as plain terminals. Gated host methods (`REMOTE_GATES` in `hos
 **Tests.** `localNodeTransport` runs the same helper and loader with local Node instead of ssh. The host integration
 test (`apps/desktop/test/remote-workspace.test.ts`) and the end-to-end test (`e2e/remote-ssh.spec.ts`, through
 `ADE_REMOTE_TEST_HOME`, honoured only with the fake agent) run whole sessions through it.
+
+## 31. Try in checkout (RV-26)
+
+`TrialService` (`apps/desktop/src/host/trial.ts`) over Git helpers in `packages/git/src/trial.ts`; contracts in
+`packages/contracts/src/trial.ts`. No table and no migration: the active trial of a workspace is the
+`trial.active.<workspaceId>` setting (its record: session, turn, the shown commit, the snapshots, the files), and its
+history is the session events `trial.started`, `trial.updated` and `trial.stopped` plus audit rows of the same names.
+At start-up a trial still in the setting is shown as left over. Hidden refs keep the commits alive:
+`refs/ade/trials/<workspaceId>/snapshot` (raw snapshot of the checkout before the trial, untracked files included),
+`shown` (the turn's end checkpoint, or a snapshot of the worktree for the latest state), `after` and `after-norm` (raw
+and normalised snapshots right after the trial wrote). **Preflight** (`trialPreflight`): `git diff --raw --no-renames`
+from the session's base to the shown commit; a path with the checkout's own changes (`git status`, untracked included),
+a folder at the path, a file where a folder is needed, or a submodule is a conflict; a file whose working blob
+(`hash-object`, with filters) is the base blob is written directly; any other is checked with `git apply --check` on its
+own patch. **Write** (`trialWrite`): direct files through `checkout-index -f` from a temporary index of the shown commit
+(the checkout's filters, line endings and modes), deletions with empty folders removed, the rest with `git apply` on the
+working tree only; one file at a time, so the first failure names its file and the service restores the snapshot.
+**Stop**: a raw snapshot of the checkout now against `after` gives the files changed during the trial; without any,
+`trialRestore` puts every path that differs from `snapshot` (plus every file the trial wrote) back through a temporary
+index with line-ending conversion off, byte for byte. With edits, `trial.stop { choice: null }` lists them and changes
+nothing; `keep-in-session` runs `keepEditsIn` (a worktree file still as `after-norm` had it takes the checkout's blob
+through the worktree's filters; any other refuses the whole choice) and records `user.edit` audit rows, `keep-in-checkout`
+restores everything else, `throw-away` restores everything. Update restores the snapshot, preflights and writes the
+newer turn, and on any failure writes the turn it showed before; it is refused while the checkout holds edits made
+during the trial. Guards: `ReviewService.trialGuard` (Land, commit, Discard and Undo turn of the tried session; any apply
+landing into a checkout that shows a trial), `LandingsDeps.trialGuard` (Take back, Land again) and
+`SessionService.trialBlocks` (a new in-place session). Remote workspaces are refused (`REMOTE_GATES`). Renderer:
+`components/TrialBanner.tsx` (the banner under the top bar, the Stop dialog with the armed Throw away, and the Review
+button with its preflight dialog) and `lib/trial.ts` (the store, reloaded on `trial.changed`).

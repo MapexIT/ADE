@@ -721,3 +721,18 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **HI-17-T08** Renderer: Add remote workspace dialog, remote marker, connection banner, palette entry, honest
   sandbox line in New session.
 - [x] **HI-17-T09** Gated pages say so; `e2e/remote-ssh.spec.ts` against the production build.
+
+## Try in checkout (RV-26)
+
+- [x] **RV-26-T01** Feature row RV-26 (count 218), this plan, ARCHITECTURE section 31 and the DECISIONS entries. Done
+  when `apps/desktop/test/help.test.ts` passes.
+- [x] **RV-26-T02** Contracts (`packages/contracts/src/trial.ts`, `trial.*` events and IPC methods) and Git helpers
+  (`packages/git/src/trial.ts`: preflight, write, exact restore, keeping edits in a worktree). Done when
+  `packages/git/test/trial.test.ts` passes (conflicts, HEAD and index unchanged, byte-for-byte restore with untracked
+  and deleted files, rollback after a failed write, edits kept or refused).
+- [x] **RV-26-T03** `TrialService` and the guards in Review, Landings and in-place sessions. Done when
+  `apps/desktop/test/trial.test.ts` passes with the fake agent (start, guards, update on a press, the three Stop choices,
+  a trial left by an earlier run).
+- [x] **RV-26-T04** Renderer: the banner on every page, the Stop dialog and Try in checkout with its preflight in Review.
+- [x] **RV-26-T05** `e2e/try-in-checkout.spec.ts` against the production build.
+
