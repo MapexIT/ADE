@@ -17,6 +17,10 @@ import { ACCEPTANCE_LIMITS, AcceptanceSource, EvidenceEntry } from './acceptance
 import { CoverageMeasuredFields } from './coverage.ts';
 // CO-16
 import { CrosstalkEventFields, NoteFrom } from './crosstalk.ts';
+// PL-16
+import { AwakeEventFields } from './awake.ts';
+// AP-13
+import { PlanReviewCommentedFields } from './plan-review.ts';
 // RV-26
 import { TrialEventFields } from './trial.ts';
 
@@ -613,6 +617,11 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('crosstalk.claim'), ...CrosstalkEventFields.claim }),
   z.object({ ...base, type: z.literal('crosstalk.note'), ...CrosstalkEventFields.note }),
   z.object({ ...base, type: z.literal('crosstalk.note_resolved'), ...CrosstalkEventFields.noteResolved }),
+  // PL-16: the computer suspended while this session was live, and how long it slept once it woke.
+  z.object({ ...base, type: z.literal('system.suspended'), ...AwakeEventFields.suspended }),
+  z.object({ ...base, type: z.literal('system.resumed'), ...AwakeEventFields.resumed }),
+  // AP-13: the comments sent on one version of a plan, just before the request is declined with them as the note.
+  z.object({ ...base, type: z.literal('plan_review.commented'), ...PlanReviewCommentedFields }),
   // RV-26: Try in checkout started, moved to a newer turn, or stopped (a trial is not a landing).
   z.object({ ...base, type: z.literal('trial.started'), ...TrialEventFields.started }),
   z.object({ ...base, type: z.literal('trial.updated'), ...TrialEventFields.updated }),

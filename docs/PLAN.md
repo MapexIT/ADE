@@ -722,9 +722,35 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   sandbox line in New session.
 - [x] **HI-17-T09** Gated pages say so; `e2e/remote-ssh.spec.ts` against the production build.
 
+## Plan review (AP-13)
+
+- [x] **AP-13-T01** Feature row AP-13 (count 218), ARCHITECTURE section 31 and the DECISIONS entries, with the wire
+  shape of Claude Code's ExitPlanMode and Codex's plan review read from the installed adapters. Done when
+  `apps/desktop/test/help.test.ts` passes.
+- [x] **AP-13-T02** `packages/session-core/src/plan-review.ts` (versions, word diff, addressed status, carrying drafts,
+  the note), the `plan_review.commented` event and `SessionView.planReviews`. Done when
+  `packages/session-core/test/plan-review.test.ts` passes.
+- [x] **AP-13-T03** `permissionDetail` reads the plan; `sessions.sendPlanComments`; profiles and workspace rules never
+  answer a plan; the fake agent's `planask`. Done when `packages/acp-client/test/permission-detail.test.ts` and
+  `apps/desktop/test/plan-review.test.ts` pass.
+- [x] **AP-13-T04** Renderer: the plan review card, the pinned bar, Needs you and the Approved plan header button;
+  `e2e/plan-review.spec.ts` against the production build.
+## Stay awake (PL-16)
+
+- [x] **PL16-T01** Feature row PL-16 (count 219), this plan, ARCHITECTURE section 32 and the DECISIONS entries. Done
+  when `apps/desktop/test/help.test.ts` passes.
+- [x] **PL16-T02** Contracts (`packages/contracts/src/awake.ts`: the `power.stayAwake` setting, `AwakeStatus`, the
+  `system.suspended` and `system.resumed` events, `main.awake.status`, the `awake.changed` main topic) and the pure
+  `packages/session-core/src/awake.ts` (`shouldHold`, slept spans, `limitRemainingMs`, wording), folded into quiet
+  agents, fleet clocks, the timeline and Catch up. Done when `packages/session-core/test/awake.test.ts` passes.
+- [x] **PL16-T03** Main `StayAwake` controller (`main/awake.ts`) over `powerSaveBlocker` and `powerMonitor`, the tray
+  line, the host's sleep events, turn limits that leave slept time out, and the audit entries. Done when
+  `apps/desktop/test/stay-awake.test.ts` passes.
+- [x] **PL16-T04** Renderer: Settings > General and the top bar chip; `e2e/stay-awake.spec.ts` against the production
+  build through the `ADE_POWER_TEST` stand-in.
 ## Try in checkout (RV-26)
 
-- [x] **RV-26-T01** Feature row RV-26 (count 218), this plan, ARCHITECTURE section 31 and the DECISIONS entries. Done
+- [x] **RV-26-T01** Feature row RV-26 (count 220 with AP-13 and PL-16), this plan, ARCHITECTURE section 33 and the DECISIONS entries. Done
   when `apps/desktop/test/help.test.ts` passes.
 - [x] **RV-26-T02** Contracts (`packages/contracts/src/trial.ts`, `trial.*` events and IPC methods) and Git helpers
   (`packages/git/src/trial.ts`: preflight, write, exact restore, keeping edits in a worktree). Done when

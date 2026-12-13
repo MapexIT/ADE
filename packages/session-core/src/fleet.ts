@@ -4,6 +4,7 @@ import { loopTitle } from './loops.ts';
 import type { Activity, ActivityPhase, PhaseSegment } from './observe.ts';
 import type { SessionView } from './projection.ts';
 import { quietFor } from './teams.ts';
+import { awakeBetween } from './awake.ts'; // PL-16
 
 /**
  * WA-15 Fleet board: one lane per agent session on one shared time axis. Pure and agent-neutral: everything here is
@@ -401,12 +402,12 @@ export function buildLane(input: LaneInput): Lane {
     group = 'working';
     since = a?.startedAt ?? created;
     doing = 'Starting the agent';
-    when = laneClock(now - since);
+    when = laneClock(awakeBetween(a?.sleeps ?? [], since, now)); // PL-16: slept time is not elapsed time
   } else if (s.state === 'working') {
     group = 'working';
     since = a?.phaseSince ?? a?.startedAt ?? created;
     doing = a?.now ?? 'Working';
-    when = laneClock(now - since);
+    when = laneClock(awakeBetween(a?.sleeps ?? [], since, now));
   } else if (s.state === 'queued') {
     group = 'queued';
     doing = 'Queued: waiting for a free slot';

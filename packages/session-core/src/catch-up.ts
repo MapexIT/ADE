@@ -1,4 +1,5 @@
 import type { SessionEvent, SessionEventType } from '@ade/contracts';
+import { sleptWords } from './awake.ts'; // PL-16
 import { splitSentences } from './lessons.ts';
 import { loopTitle } from './loops.ts';
 import { receiptOpenItems, receiptsFrom, repoPath } from './receipt.ts';
@@ -25,6 +26,7 @@ export const CATCH_UP_EVENTS = [
   'agent.message',
   'tool.call',
   'tool.update',
+  'system.resumed', // PL-16
 ] as const satisfies readonly SessionEventType[];
 
 /** Event types the host reads whatever the position: turn numbers and the receipts' later checks. */
@@ -49,6 +51,8 @@ export function isNews(e: SessionEvent): boolean {
       return e.claims.some((c) => c.status !== 'supported') || e.findings.some((f) => f.level === 'warning');
     case 'notice':
       return e.level !== 'info';
+    case 'system.resumed':
+      return e.sleptMs > 0;
     default:
       return false;
   }
@@ -80,6 +84,8 @@ export interface CatchUpDigest {
   files: string[];
   /** The first two sentences of the agent's last message after the position. */
   agentSaid: string | null;
+  /** PL-16: how long the computer slept, in total, while the session was live after the position. */
+  sleptMs: number;
 }
 
 const EDIT_KINDS = new Set(['edit', 'delete', 'move']);
@@ -107,6 +113,7 @@ export function catchUpDigest(events: readonly SessionEvent[], seenSeq: number, 
     notices: [],
     files: [],
     agentSaid: null,
+    sleptMs: 0,
   };
   const turnIndex = new Map<string, number>();
   const commands = new Map<string, string>();
@@ -165,6 +172,9 @@ export function catchUpDigest(events: readonly SessionEvent[], seenSeq: number, 
         break;
       case 'tool.update':
         for (const c of e.content ?? []) if (c.type === 'diff') addPath(c.path);
+        break;
+      case 'system.resumed':
+        out.sleptMs += e.sleptMs;
         break;
       default:
         break;
@@ -231,6 +241,7 @@ export function digestLines(d: CatchUpDigest): string[] {
   for (const r of d.receiptItems) lines.push(`Turn ${r.turnIndex + 1}: ${r.text}`);
   lines.push(...d.loops);
   for (const n of d.notices) if (n.level === 'warning') lines.push(`Warning: ${n.text}`);
+  if (d.sleptMs > 0) lines.push(`Slept while working: the computer slept for ${sleptWords(d.sleptMs)}.`);
   if (d.failedCommands.length) {
     const list = d.failedCommands.map((c) => `${c.command} (exit ${c.exitCode})`);
     lines.push(`${plural(d.failedCommands.length, 'command')} failed: ${withMore(list, CATCH_UP_LIMITS.commands)}`);

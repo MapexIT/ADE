@@ -906,7 +906,74 @@ with the program) as plain terminals. Gated host methods (`REMOTE_GATES` in `hos
 test (`apps/desktop/test/remote-workspace.test.ts`) and the end-to-end test (`e2e/remote-ssh.spec.ts`, through
 `ADE_REMOTE_TEST_HOME`, honoured only with the fake agent) run whole sessions through it.
 
-## 31. Try in checkout (RV-26)
+## 31. Plan review (AP-13)
+
+**Trigger.** A `permission.requested` whose `kind` is `switch_mode` and whose `detail` holds text is a plan review
+(`isPlanRequest` in `packages/session-core/src/plan-review.ts`); anything else stays an approval card. `acp-client`'s
+`permissionDetail` (`mapping.ts`) fills `detail` with the command of a shell call as before, or for a `switch_mode` call
+with `rawInput.plan`, else its text content (at most 200,000 characters). EnterPlanMode carries no plan, so it stays an
+approval card.
+
+**Events.** No new request or decision events: the review reuses `permission.requested` and `permission.decided`. One
+new event, `plan_review.commented {requestId, version, comments: [{quote, start, end, text}]}`, records the comments sent
+on a version just before the request is declined. Offsets are character offsets into that version's plan text; a
+comment on the plan as a whole has an empty quote. Approval needs no event of its own: the version comes from the fold
+and the option and who decided from `permission.decided`.
+
+**Fold.** `applyPlanReviewEvent` folds those three events into `SessionView.planReviews` (one `PlanVersion` per
+proposal: version, chain, text, options, state `waiting`, `approved`, `commented`, `declined` or `withdrawn`, the option,
+who decided and the comments sent). Proposals after the last approved one form a chain and are numbered 1, 2, 3; an
+approved plan ends its chain. The same module has the word-level diff (`wordDiff`: words, whitespace runs and single
+other characters, longest common subsequence after trimming the common prefix and suffix, a whole replacement above 4
+million cells), `commentStatus` ("Text changed" when a removal overlaps the quoted range or an addition falls inside it),
+`carryComment` (moves a draft to a newer version through the diff, else to the nearest copy of the quote, else leaves it
+unanchored) and `formatPlanNote`. No model call anywhere.
+
+**Host.** `sessions.sendPlanComments` checks that the request waits and is a plan, picks `reject_once` (else
+`reject_always`), appends `plan_review.commented`, then calls `answerPermission` with that option and the formatted note,
+which queues the note as the next prompt (AP-03). `profilePolicy.autoAnswer` returns null for a plan review, and the
+session service skips workspace rules for it, so only the user answers it (Auto Answers answers questions only). The
+Needs-you item is titled "Plan to review" and the notification says the agent has a plan to review. Verified in the
+installed claude-agent-acp 0.109: "No, keep planning" interrupts the turn (`deny` with `interrupt: true`), so the note
+starts the next turn, as with any reject-with-a-note.
+
+**Renderer.** `components/session/PlanReview.tsx`: the card renders the Markdown source as written, each line styled by
+kind (`planLines` in `lib/plan-review.ts`), so a selection maps straight to offsets (`textOffset`). Draft comments live
+in a small Zustand store per session (`usePlanDrafts`), not in events: they survive scrolling, the pinned bar and a
+cancelled turn, and are carried to the next version. The pinned bar (`PendingApprovals.tsx`) and Needs you
+(`Dialogs.tsx`) name a plan "Plan to review" with the draft count; Needs you opens it instead of answering it with A or
+R. `ApprovedPlanChip` in the session header opens the last approved plan read-only.
+
+## 32. Stay awake (PL-16)
+
+**Where.** Electron's `powerSaveBlocker` and `powerMonitor` exist only in main, so the hold lives there:
+`main/awake.ts` holds `StayAwake`, a controller with no Electron import (the blocker and power source are passed in)
+that applies the pure `holdDecision` / `shouldHold` from `session-core/awake.ts`. The host already sends main a
+`background` report on every session change (PL-05); it now also carries `awake: { states, settings }` (zod
+`AwakeInput`), and saving the `power.stayAwake` setting (validated with `StayAwakeSettings` in `settings.set`) sends
+one at once, so the hold follows within a message's time. Battery: `on-ac` and `on-battery` where Electron emits them,
+plus `isOnBatteryPower()` every 30 s.
+
+**Honesty.** `holding` is true only while `powerSaveBlocker.isStarted(id)` is. A blocker that does not start is
+stopped and reported as `refused`; main publishes `awake.changed` (and serves `main.awake.status`), the renderer shows
+the chip from it, and the tray menu adds the same line.
+
+**Sleep.** On `suspend` main notes the time and posts `{type: 'power', event: 'suspend'}` to the host; on `resume` it
+posts the wake time and `sleptMs`. `SessionService.systemSuspended` / `systemResumed` append `system.suspended {at}`
+and `system.resumed {at, sleptMs}` to every queued, starting, working or waiting session, pause the turn limit timers
+and re-arm them from `limitRemainingMs` (awake time only). A limit timer that comes due checks again 2 s later, so a
+wake-up whose resume message has not arrived yet does not cancel a turn early. The activity fold keeps resumed spans
+(`Activity.sleeps`, newest 20) without treating them as the agent speaking; `quietFor`, the fleet clocks and turn
+durations subtract them with `awakeBetween`. The projection turns `system.resumed` into a plain info line, and Catch up
+reads it as news ("Slept while working").
+
+**Audit.** Main posts `awake-audit` messages; the host appends `awake.hold_started` / `awake.hold_ended` (actor `ade`,
+no workspace) to the local audit log.
+
+**Tests.** `ADE_POWER_TEST=1`, honoured only with the fake agent like the other end-to-end hooks, swaps
+`powerMonitor` for `TestPowerSource`, reachable from Playwright's `app.evaluate` as `globalThis.__adePowerTest`
+(suspend, resume with a chosen slept time, battery, refuse). The real blocker is still used.
+## 33. Try in checkout (RV-26)
 
 `TrialService` (`apps/desktop/src/host/trial.ts`) over Git helpers in `packages/git/src/trial.ts`; contracts in
 `packages/contracts/src/trial.ts`. No table and no migration: the active trial of a workspace is the
