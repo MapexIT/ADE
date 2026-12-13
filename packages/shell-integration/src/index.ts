@@ -3,3 +3,4 @@ export * from './blocks.ts';
 export * from './shells.ts';
 export * from './problems.ts';
 export * from './watch.ts';
+export * from './paths.ts';

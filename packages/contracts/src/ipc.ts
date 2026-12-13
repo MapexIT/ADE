@@ -264,7 +264,8 @@ export type GitHubWatchStatus = z.infer<typeof GitHubWatchStatus>;
 export const FileEntry = z.object({ path: z.string(), name: z.string(), isDir: z.boolean() });
 export type FileEntry = z.infer<typeof FileEntry>;
 
-export const FileContent = z.object({ path: z.string(), content: z.string(), mtimeMs: z.number() });
+/** `notText`: the file holds a NUL byte or is not valid UTF-8, so the editor opens it read-only (saving would corrupt it). */
+export const FileContent = z.object({ path: z.string(), content: z.string(), mtimeMs: z.number(), notText: z.boolean().optional() });
 export type FileContent = z.infer<typeof FileContent>;
 
 export const CreateSessionInput = z.object({
@@ -1500,14 +1501,16 @@ export const ptyApi = defineApi({
   'pty.write': method(z.object({ id: Id, data: z.string().max(1_000_000) }), Ok),
   'pty.resize': method(z.object({ id: Id, cols: z.number().int().min(2).max(1000), rows: z.number().int().min(2).max(1000) }), Ok),
   'pty.kill': method(z.object({ id: Id }), Ok),
-  'pty.killSession': method(z.object({ sessionId: Id }), Ok),
+  /** TM-06: ends a session's terminals, and with `path` every terminal in its worktree; resolves once they exited. */
+  'pty.killSession': method(z.object({ sessionId: Id, path: AbsPath.optional() }), Ok),
   'pty.list': method(z.object({}), z.array(TerminalInfo)),
   'pty.blocks': method(z.object({ id: Id }), z.array(CommandBlock)),
   /** HI-13: forgets a terminal's finished command blocks; a running one stays. */
   'pty.clearBlocks': method(z.object({ id: Id }), Ok),
   'pty.run': method(
     z.object({ command: z.array(z.string()).min(1), cwd: AbsPath, sessionId: z.string().nullable(), runId: Id, env: z.record(z.string(), z.string()).optional() }),
-    z.object({ terminalId: z.string() }),
+    /** CR-02: `terminal` so the run's terminal is known (and can be stopped) from anywhere in the app. */
+    z.object({ terminalId: z.string(), terminal: TerminalInfo }),
   ),
   /** SM-19: watches the running command, or the next one; null stops watching. */
   'pty.watch': method(z.object({ id: Id, rule: WatchRule.nullable() }), Ok),

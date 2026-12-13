@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./problems": "./src/problems.ts",
-    "./watch": "./src/watch.ts"
+    "./watch": "./src/watch.ts",
+    "./paths": "./src/paths.ts"
   },
   "files": [
     "src",

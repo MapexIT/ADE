@@ -55,7 +55,7 @@ import { pageForKey, pageForShiftKey } from './lib/pages.ts';
 import { TooltipProvider } from './components/Tooltip.tsx';
 import { useStore } from './lib/store.ts';
 import { streamIntake } from './lib/stream.ts';
-import { onBlockFinished, wireTerminals } from './lib/terminals.ts';
+import { forgetEndedSessionTerminals, onBlockFinished, wireTerminals } from './lib/terminals.ts';
 import { wireRuns } from './lib/runs.ts';
 import { wireWatch } from './lib/watch.ts';
 import { wireComparisons } from './lib/comparisons.ts';
@@ -129,7 +129,12 @@ function useWiring() {
       host.on('session.event', (e) => useStore.getState().onEvent(e)),
       // WA-14: live context and cost for the Now strip.
       host.on('session.usage', (u) => useStore.getState().onUsage(u)),
-      host.on('session.changed', ({ session }) => useStore.getState().upsertSession(session)),
+      host.on('session.changed', ({ session }) => {
+        const before = useStore.getState().sessions[session.id]?.state;
+        useStore.getState().upsertSession(session);
+        // TM-06: only when it ends; a terminal opened later in a landed session's worktree stays.
+        if (before && before !== 'landed' && before !== 'discarded') forgetEndedSessionTerminals(session);
+      }),
       host.on('inbox.changed', (inbox) => useStore.setState({ inbox })),
       // AP-07: the desktop notification is skipped while ADE has focus, so say it in the window instead.
       host.on('notify', (n) => {

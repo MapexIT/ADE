@@ -21,6 +21,11 @@ export interface NodeRun {
   input?: HandOff | null;
   startedAt: number | null;
   endedAt: number | null;
+  /**
+   * Counts every time the engine asked for this node to run. A `node.finished` that names an older launch comes from an
+   * executor the run no longer waits for (a retry started the node again), so it is ignored. Older saved runs lack it.
+   */
+  launch?: number;
 }
 
 export type RunStatus = 'running' | 'waiting-gate' | 'paused' | 'succeeded' | 'failed' | 'cancelled';
@@ -56,16 +61,21 @@ export interface RunState {
 export type RunEvent =
   | { type: 'start'; workItem?: Record<string, string>; packet?: Partial<HandOff>; at: number }
   | { type: 'node.started'; nodeId: string; sessionId?: string; at: number }
-  | { type: 'node.session'; nodeId: string; sessionId: string }
-  | { type: 'node.finished'; nodeId: string; outcome: 'pass' | 'fail'; packet: Partial<HandOff>; turns?: number; costUsd?: number; at: number }
+  | { type: 'node.session'; nodeId: string; sessionId: string; launch?: number }
+  | { type: 'node.finished'; nodeId: string; outcome: 'pass' | 'fail'; packet: Partial<HandOff>; turns?: number; costUsd?: number; launch?: number; at: number }
   | { type: 'gate.decided'; nodeId: string; approved: boolean; at: number }
   | { type: 'tick'; minutes: number }
   | { type: 'resume'; at: number }
   | { type: 'retry-from'; nodeId: string; at: number }
+  /**
+   * WF-07: the steps that were running have lost their executors (ADE closed). The run pauses and each of those steps
+   * is held back with the input it started with, so resuming starts it again.
+   */
+  | { type: 'interrupt'; reason: string; at: number }
   | { type: 'cancel'; at: number };
 
 /** What the runner must do next. The reducer never performs side effects itself. */
-export type Effect = { type: 'run-node'; nodeId: string; packet: HandOff } | { type: 'await-gate'; nodeId: string } | { type: 'paused'; reason: string } | { type: 'finished'; status: RunStatus };
+export type Effect = { type: 'run-node'; nodeId: string; packet: HandOff; launch: number } | { type: 'await-gate'; nodeId: string } | { type: 'paused'; reason: string } | { type: 'finished'; status: RunStatus };
 
 export class RunError extends Error {
   constructor(message: string) {
@@ -124,12 +134,16 @@ export function mergePackets(packets: HandOff[], workItem: Record<string, string
 
 type Step = { state: RunState; effects: Effect[] };
 
+const ended = (s: RunState) => s.status === 'cancelled' || s.status === 'succeeded' || s.status === 'failed';
+/** True when an event names a launch other than the node's latest one. Events without a launch are always current. */
+const stale = (nr: NodeRun, launch: number | undefined) => launch !== undefined && launch !== (nr.launch ?? 0);
+
 const withActive = (s: RunState, active: string[]): RunState => ({ ...s, active, current: active[0] ?? null });
 
 /** Ends the run when no branch is running, waiting or held back. */
 function settle(step: Step): Step {
   const s = step.state;
-  if (s.status === 'cancelled' || s.status === 'succeeded' || s.status === 'failed') return step;
+  if (ended(s)) return step;
   if (s.active.length || s.blocked.length) {
     // Waiting at gates only, nothing running: the run waits for a decision.
     if (s.status !== 'paused') {
@@ -168,10 +182,12 @@ function enter(wf: Workflow, s: RunState, nodeId: string, token: Token, at: numb
     const outcome = token.outcome === n.condition ? 'pass' : 'fail';
     return finish(wf, s, n.id, outcome, token.packet, at, { quiet: true });
   }
-  const nodes = { ...s.nodes, [n.id]: { ...s.nodes[n.id]!, status: n.type === 'gate' ? ('waiting' as const) : ('running' as const), startedAt: at, input: token.packet } };
+  const prev = s.nodes[n.id]!;
+  const launch = n.type === 'gate' ? (prev.launch ?? 0) : (prev.launch ?? 0) + 1;
+  const nodes = { ...s.nodes, [n.id]: { ...prev, status: n.type === 'gate' ? ('waiting' as const) : ('running' as const), startedAt: at, input: token.packet, launch } };
   const next = withActive({ ...s, nodes, packet: token.packet }, [...s.active.filter((x) => x !== n.id), n.id]);
   if (n.type === 'gate') return { state: next, effects: [{ type: 'await-gate', nodeId: n.id }] };
-  return { state: { ...next, status: 'running' }, effects: [{ type: 'run-node', nodeId: n.id, packet: token.packet }] };
+  return { state: { ...next, status: 'running' }, effects: [{ type: 'run-node', nodeId: n.id, packet: token.packet, launch }] };
 }
 
 /** The nodes a back edge sends round again: on a forward path from its target to its source. */
@@ -213,7 +229,7 @@ function deliver(wf: Workflow, s: RunState, i: number, token: Token | null, at: 
     const nodes = { ...s.nodes };
     const inbox = { ...s.inbox };
     for (const id of region) {
-      if (!s.active.includes(id)) nodes[id] = { ...blankNode(), attempts: s.nodes[id]?.attempts ?? 0, sessionId: s.nodes[id]?.sessionId ?? null };
+      if (!s.active.includes(id)) nodes[id] = { ...blankNode(), attempts: s.nodes[id]?.attempts ?? 0, sessionId: s.nodes[id]?.sessionId ?? null, launch: s.nodes[id]?.launch ?? 0 };
       // Inputs from outside the cycle arrived once and stay; inputs from inside must arrive again.
       const box = inbox[id];
       if (box) inbox[id] = Object.fromEntries(Object.entries(box).filter(([k]) => !region.has(wf.edges[Number(k)]!.from)));
@@ -293,11 +309,15 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
     case 'node.session': {
       const nr = s.nodes[e.nodeId];
       if (!nr) throw new RunError(`Unknown node ${e.nodeId}`);
+      if (stale(nr, e.launch)) return { state: s, effects: [] };
       return { state: { ...s, nodes: { ...s.nodes, [e.nodeId]: { ...nr, sessionId: e.sessionId } } }, effects: [] };
     }
     case 'node.finished': {
       // A branch still running when the run was cancelled or another branch failed it: nothing to do.
-      if (s.status === 'cancelled' || s.status === 'succeeded' || s.status === 'failed') return { state: s, effects: [] };
+      if (ended(s)) return { state: s, effects: [] };
+      // An executor the run stopped waiting for (the step was retried or interrupted since): its result is dropped.
+      const nr = s.nodes[e.nodeId];
+      if (nr && stale(nr, e.launch)) return { state: s, effects: [] };
       if (!s.active.includes(e.nodeId) || s.nodes[e.nodeId]?.status !== 'running') throw new RunError(`${e.nodeId} is not running.`);
       const base = s.nodes[e.nodeId]!.input ?? s.packet;
       const packet: HandOff = { ...base, ...e.packet, workItem: s.packet.workItem };
@@ -336,7 +356,12 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
       const nodes = { ...s.nodes };
       const reset = new Set(downstream(wf, target.id));
       // Every node after the retried one starts over; their pending inputs are dropped.
-      for (const id of reset) nodes[id] = { ...blankNode(), input: s.nodes[id]?.input ?? null };
+      // The launch count carries on, so a result from an executor started before the retry is recognised as stale.
+      // A step still running counts as launched again, so its executor's late result is dropped too.
+      for (const id of reset) {
+        const was = s.nodes[id];
+        nodes[id] = { ...blankNode(), input: was?.input ?? null, launch: (was?.launch ?? 0) + (was?.status === 'running' && id !== target.id ? 1 : 0) };
+      }
       const inbox = Object.fromEntries(Object.entries(s.inbox).filter(([id]) => !reset.has(id)));
       // A join after the retried step keeps what its other inputs already sent: steps outside the retried part do
       // not run again, so their results (or skips) are filled back in from what they finished with.
@@ -358,7 +383,22 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
       const fresh = withActive({ ...s, nodes, inbox, status: 'running', pauseReason: null, blocked: [], failedBranch: false, log: [...s.log, `retry from ${target.id}`] }, s.active.filter((x) => !reset.has(x)));
       return settle(enter(wf, fresh, target.id, { packet, outcome: 'pass' }, e.at));
     }
+    case 'interrupt': {
+      if (ended(s)) return { state: s, effects: [] };
+      const lost = s.active.filter((id) => s.nodes[id]?.status === 'running');
+      if (!lost.length && s.status !== 'running') return { state: s, effects: [] };
+      const nodes = { ...s.nodes };
+      // Back to pending, with the launch counted, so a late result from the lost executor is never taken.
+      for (const id of lost) nodes[id] = { ...nodes[id]!, status: 'pending', launch: (nodes[id]!.launch ?? 0) + 1 };
+      const held = lost.map((id) => ({ nodeId: id, token: { packet: s.nodes[id]!.input ?? s.packet, outcome: 'pass' as const } }));
+      const already = s.status === 'paused';
+      const reason = already ? (s.pauseReason ?? e.reason) : e.reason;
+      const state = withActive({ ...s, nodes, status: 'paused', pauseReason: reason, blocked: [...s.blocked, ...held], log: already ? s.log : [...s.log, `paused: ${reason}`] }, s.active.filter((id) => !lost.includes(id)));
+      return { state: { ...state, current: state.active[0] ?? state.blocked[0]?.nodeId ?? null }, effects: already ? [] : [{ type: 'paused', reason }] };
+    }
     case 'cancel':
+      // Cancelling a run that has already ended changes nothing.
+      if (ended(s)) return { state: s, effects: [] };
       return { state: { ...withActive(s, []), status: 'cancelled', blocked: [] }, effects: [{ type: 'finished', status: 'cancelled' }] };
   }
 }

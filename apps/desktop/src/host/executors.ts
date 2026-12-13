@@ -65,6 +65,8 @@ export interface ExecutorDeps {
   openPullRequest?: ((sessionId: string, input: { files: string[]; title: string; body: string; draft: boolean; base?: string }) => Promise<{ url: string }>) | null;
 }
 
+const CANCELLED = 'The run was cancelled.';
+
 const text = (t: string): PromptBlock[] => [{ type: 'text', text: t }];
 
 /**
@@ -82,6 +84,8 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
     const agentId = this.ctx.agentOverrides[node.agent] ?? node.agent;
     const prompt = renderPrompt(node.prompt, packet);
     const base = this.ctx.head?.commit ?? this.ctx.baseCommit;
+    // A step that waited its turn while the run was cancelled never starts a session.
+    if (exec.signal.aborted) return { outcome: 'fail', packet: { summary: CANCELLED } };
 
     let sessionId: string | null = null;
     const early: SessionEvent[] = [];
@@ -128,8 +132,10 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
           };
           const abort = () => {
             void this.deps.sessions.cancel(session.id).catch(() => undefined);
-            finish({ failed: 'The run was cancelled.' });
+            finish({ failed: CANCELLED });
           };
+          // Cancelled while the session was being created: the abort event has already fired, so stop the turn now.
+          if (exec.signal.aborted) return abort();
           exec.signal.addEventListener('abort', abort);
           for (const e of early.splice(0)) if (e.sessionId === session.id) handle(e);
           const now = this.deps.repos.sessions.get(session.id)?.state;

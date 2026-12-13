@@ -2,7 +2,7 @@ import type { EnvSet } from '@ade/contracts';
 import { host, main, pty } from './bridge.ts';
 import { detectPreviewUrl, maskSecrets } from './runner.ts';
 import { attempt, useStore } from './store.ts';
-import { onRunFinished, subscribeData, useTerminals } from './terminals.ts';
+import { forget, onRunFinished, subscribeData, useTerminals } from './terminals.ts';
 
 export interface ActiveRun {
   runId: string;
@@ -14,6 +14,8 @@ export interface ActiveRun {
   configId: string | null;
   label: string;
   previewUrl: string | null;
+  /** Set when the run has ended: its exit code (null when unknown, as after Stop). */
+  ended?: { exitCode: number | null };
 }
 
 /** Ends the wait for a run that is still starting (by the token of its `startingRun`). */
@@ -22,6 +24,13 @@ const endWait = (token: string) => () => {
 };
 /** Waits still open per run, ended when the run finishes without printing anything. */
 const waits = new Map<string, () => void>();
+
+/** CR-02: listeners on a run's output (first data, preview address), removed when the run ends. */
+const listeners = new Map<string, (() => void)[]>();
+const dropListeners = (runId: string) => {
+  for (const off of listeners.get(runId) ?? []) off();
+  listeners.delete(runId);
+};
 
 /** Runs started from ADE that have not finished; their secrets are masked when the output is stored. */
 const pending = new Map<string, { run: ActiveRun; secrets: string[]; workspaceId: string | null }>();
@@ -83,7 +92,8 @@ export async function startRun(o: { command: string[]; cwd: string; sessionId: s
   });
   const run: ActiveRun = { runId, terminalId: res.terminalId, startedAt: new Date().toISOString(), command: o.command, cwd: o.cwd, sessionId: o.sessionId, configId: o.configId ?? null, label: o.label, previewUrl: null };
   pending.set(runId, { run, secrets, workspaceId });
-  useTerminals.setState((s) => ({ terminals: { ...s.terminals } }));
+  // The run's terminal joins the terminal list, so it shows (and can be stopped) wherever the user is.
+  useTerminals.setState((s) => (s.terminals[res.terminalId] ? {} : { terminals: { ...s.terminals, [res.terminalId]: { ...res.terminal, exited: false, exitCode: null } } }));
   useStore.setState({ activeRun: run, tab: 'run' });
   // CR-10: a web run opens the preview once it prints a local address.
   let seen = '';
@@ -96,6 +106,7 @@ export async function startRun(o: { command: string[]; cwd: string; sessionId: s
     if (current?.runId === runId) useStore.setState({ activeRun: { ...current, previewUrl: url } });
     void attempt(() => main('main.openPreview', { url }));
   });
+  listeners.set(runId, [first, off]);
   return run;
 }
 
@@ -107,9 +118,14 @@ export function wireRuns() {
   onRunFinished(async (r) => {
     waits.get(r.runId)?.();
     waits.delete(r.runId);
+    dropListeners(r.runId);
     const p = pending.get(r.runId);
     if (!p) return;
     pending.delete(r.runId);
+    // The Run page keeps the outcome; the ended run leaves the terminal list (its output stays in the history).
+    const current = useStore.getState().activeRun;
+    if (current?.runId === r.runId) useStore.setState({ activeRun: { ...current, ended: { exitCode: r.exitCode } } });
+    forget([p.run.terminalId]);
     await attempt(() =>
       host.call('runs.record', {
         ...(p.workspaceId ? { workspaceId: p.workspaceId } : {}),

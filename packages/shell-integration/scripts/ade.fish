@@ -4,7 +4,8 @@ function __ade_escape
 end
 
 function __ade_prompt --on-event fish_prompt
-    printf '\e]7;file://%s%s\a' (hostname) $PWD
+    # OSC 7 carries a file:// URL: percent-encode the folder (fish keeps / and other safe characters as they are).
+    printf '\e]7;file://%s%s\a' (hostname) (string escape --style=url -- $PWD)
     printf '\e]133;A\a'
 end
 
