@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
-test('HI-05: Settings Save also saves unsaved rules, closing warns about them, and limits are clamped', async () => {
+test('HI-05: Settings Save also saves unsaved rules, closing warns about them, and limits are clamped (agent limits too)', async () => {
   const repo = makeRepo();
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();
@@ -25,6 +25,17 @@ test('HI-05: Settings Save also saves unsaved rules, closing warns about them, a
   await expect(minutes).toHaveValue('');
   await expect(dialog.getByText('From 1 to 35000. Leave empty for no limit.')).toBeVisible();
 
+  // Agent limits (PL-02, GN-01): one group, both saved; a typed value over the maximum is saved as the maximum.
+  const limitsGroup = dialog.getByRole('region', { name: 'Agent limits' });
+  await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Agent limits' })).toBeVisible();
+  const sessionsCap = limitsGroup.getByLabel('Agents working at once (normal method)');
+  const reasoningCap = limitsGroup.getByLabel('Background agents for reasoning methods');
+  await expect(sessionsCap).toHaveValue('3');
+  await expect(reasoningCap).toHaveValue('3');
+  await expect(limitsGroup.getByText(/do not count towards the sessions limit above/)).toBeVisible();
+  await sessionsCap.fill('25');
+  await reasoningCap.fill('7');
+
   // An unsaved rule: closing warns first.
   const rules = dialog.getByRole('region', { name: 'Workspace rules' });
   await rules.getByRole('button', { name: 'Add rule' }).click();
@@ -42,6 +53,8 @@ test('HI-05: Settings Save also saves unsaved rules, closing warns about them, a
   await expect(dialog.getByRole('region', { name: 'Workspace rules' }).getByLabel('Rule 1 pattern')).toHaveValue('npm test');
   await expect(dialog.getByLabel('Maximum turns per session')).toHaveValue('1');
   await expect(dialog.getByLabel('Maximum minutes per turn')).toHaveValue('');
+  await expect(dialog.getByLabel('Agents working at once (normal method)')).toHaveValue('20');
+  await expect(dialog.getByLabel('Background agents for reasoning methods')).toHaveValue('7');
 
   // Close without saving discards a new rule change.
   await dialog.getByRole('region', { name: 'Workspace rules' }).getByRole('button', { name: 'Add rule' }).click();

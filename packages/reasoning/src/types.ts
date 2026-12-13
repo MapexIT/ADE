@@ -22,8 +22,14 @@ export interface StrategyContext {
   report(step: StepReport): void;
   /** A number in [0, 1); injected so resampling is reproducible in tests. */
   random(): number;
-  /** How many agent calls may run at once. */
+  /** How many agent calls of this run may run at once. */
   concurrency: number;
+  /**
+   * GN-01: waits for a free background agent shared with other runs, and returns the function that gives it back.
+   * Taken before a step is reported running, so a step waiting its turn is not shown as working. Optional: without
+   * it only `concurrency` limits the run.
+   */
+  slot?(signal: AbortSignal): Promise<() => void>;
 }
 
 export interface StrategyResult {

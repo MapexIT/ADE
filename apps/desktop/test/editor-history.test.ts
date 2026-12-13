@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { exportAudit, snippet } from '../src/host/history-search.ts';
 import { resolveInstructions } from '../src/host/instruction-files.ts';
-import { hoverText, LspService } from '../src/host/lsp.ts';
+import { hoverText, LspService, uriKey } from '../src/host/lsp.ts';
 import { PreviewMcp } from '../src/host/preview-mcp.ts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -109,6 +109,18 @@ describe('HI-06 search and HI-07 export', () => {
     expect(snippet('a'.repeat(300) + ' needle ' + 'b'.repeat(300), 'needle', 40)).toMatch(/^…a+ needle b+…$/);
   }, 30_000);
 
+  it('finds text with quotes and backslashes, which events store JSON-escaped', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const session = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'say Fixed "login" in C:\\src\\app.ts at 100%_done' }], permissionProfile: 'ask' });
+    await waitFor(() => host.repos.sessions.require(session.id).state === 'ready');
+    // Before the fix these found nothing: the stored JSON has \" and \\ where the text has " and \.
+    for (const query of ['"login"', 'C:\\src\\app.ts', '100%_done']) {
+      const found = await host.handlers['history.sessions']({ workspaceId: ws.id, query });
+      expect(found.map((f) => f.sessionId), query).toEqual([session.id]);
+    }
+    expect(await host.handlers['history.sessions']({ workspaceId: ws.id, query: '100%_gone' })).toEqual([]);
+  }, 30_000);
+
   it('redacts local paths and secrets in the export', () => {
     const json = exportAudit(
       [{ id: '1', ts: 't', workspaceId: 'w', sessionId: null, actor: 'user', action: 'x', detail: { path: 'C:\\Users\\me\\repo\\src\\a.ts', wt: '/data/worktrees/s1/file', note: `token ghp_${'a'.repeat(36)}`, home: 'C:\\Users\\me\\notes.txt' } }],
@@ -150,6 +162,16 @@ describe('ED-03 language servers', () => {
     expect((await missing.open(file, '')).reason).toBe('Install typescript-language-server to get diagnostics, hover and go to definition.');
     expect(hoverText([{ language: 'ts', value: 'x: 1' }, 'doc'])).toBe('```ts\nx: 1\n```\n\ndoc');
   }, 30_000);
+
+  it('matches the URIs servers send to the files ADE opened, whatever their encoding', () => {
+    // vscode-uri style (lower-case drive, encoded colon) against Node's pathToFileURL on Windows.
+    expect(uriKey('file:///c%3A/Repo/src/a.ts', true)).toBe(uriKey('file:///C:/Repo/src/a.ts', true));
+    expect(uriKey('file:///c%3A/Repo/%C3%A9t%C3%A9.ts', true)).toBe(uriKey('file:///C:/Repo/%C3%A9t%C3%A9.ts', true));
+    // Linux keeps case: two files that differ only in case stay apart.
+    expect(uriKey('file:///repo/A.ts', false)).not.toBe(uriKey('file:///repo/a.ts', false));
+    expect(uriKey('file:///repo/a%20b.ts', false)).toBe(uriKey('file:///repo/a b.ts', false));
+    expect(uriKey('file:///repo/%E0%A4%A.ts', false)).toBe('file:///repo/%E0%A4%A.ts');
+  });
 });
 
 describe('HI-08 preview tools for agents', () => {

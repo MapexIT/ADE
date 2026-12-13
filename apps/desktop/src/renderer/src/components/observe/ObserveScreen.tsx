@@ -1,4 +1,5 @@
 import { SessionLabel } from '../SessionMark.tsx';
+import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { sessionNameNow } from '../../lib/session-identity.ts';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs } from '@ade/ui';
 import {
@@ -109,6 +110,7 @@ export function ObserveScreen() {
         icon={<ActivityIcon className="size-5" />}
         title="Open a repository"
         body="Observe shows every agent session in a repository as it works."
+        action={<OpenRepositoryButton />}
       />
     );
   }

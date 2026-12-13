@@ -111,6 +111,8 @@ const dismissKey = (i: NeedsYouItem) => `${i.kind}|${i.id}|${i.reviewKey ?? i.ti
 interface PendingPermission {
   info: PermissionRequestInfo;
   resolve: (d: PermissionDecision) => void;
+  /** When the request started to wait: Needs you shows how long it has waited (UI-R6). */
+  since: string;
 }
 
 interface LiveSession {
@@ -327,19 +329,19 @@ export class SessionService {
           kind: p.info.kind === 'think' ? 'question' : 'permission',
           // AP-13: the renderer adds the draft comment count.
           title: isPlanRequest(p.info) ? 'Plan to review' : p.info.title,
-          createdAt: new Date().toISOString(),
+          createdAt: p.since,
           ...(session.benchRunId ? { bench: true } : {}),
         });
       }
       // AP-10: questions asked in a form wait here too.
-      for (const q of this.questions.waitingIn(sessionId)) {
+      for (const { info: q, since } of this.questions.waitingIn(sessionId)) {
         items.push({
           id: q.requestId,
           sessionId,
           sessionTitle: sessionName(this.repos, session),
           kind: 'question',
           title: q.questions.length === 1 ? q.questions[0]!.text : q.message,
-          createdAt: new Date().toISOString(),
+          createdAt: since,
           ...(session.benchRunId ? { bench: true } : {}),
         });
       }
@@ -354,7 +356,8 @@ export class SessionService {
         sessionTitle: sessionName(this.repos, s),
         kind: reason?.startsWith('Setup') ? 'setup-failed' : 'interrupted',
         title: reason ?? 'The session was interrupted',
-        createdAt: s.createdAt,
+        // When it was interrupted, not when the session started.
+        createdAt: last?.ts ?? s.createdAt,
       });
     }
     return items;
@@ -922,7 +925,7 @@ export class SessionService {
     }
 
     return new Promise<PermissionDecision>((resolve) => {
-      live.pending.set(info.requestId, { info, resolve });
+      live.pending.set(info.requestId, { info, resolve, since: new Date().toISOString() });
       signal.addEventListener('abort', () => this.decide(sessionId, info.requestId, { outcome: 'cancelled' }, 'system', null), { once: true });
       if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
       else this.refreshInbox();

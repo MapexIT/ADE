@@ -142,6 +142,77 @@ describe('GN-01 reasoning methods', () => {
   });
 });
 
+describe('GN-01 background agent limit', () => {
+  const running = (id: string) => {
+    const open = new Set<string>();
+    for (const e of events(id)) {
+      if (e.type !== 'reasoning.step') continue;
+      if (e.status === 'running') open.add(e.stepId);
+      else open.delete(e.stepId);
+    }
+    return open.size;
+  };
+
+  it('saves the limit through settings.set, checks it, and reads what does not fit as the default', async () => {
+    expect((await host.handlers['settings.get']({ key: 'reasoning.maxConcurrentAgents' })).value).toBeNull();
+    const service = new ReasoningService(host.repos, host.sessions, new Map(), join(root, 'lanes'), () => null, () => ({}));
+    expect(service.maxAgents()).toBe(3);
+    await host.handlers['settings.set']({ key: 'reasoning.maxConcurrentAgents', value: 12 });
+    expect((await host.handlers['settings.get']({ key: 'reasoning.maxConcurrentAgents' })).value).toBe(12);
+    expect(service.maxAgents()).toBe(12);
+    for (const bad of [0, 21, 2.5, '4']) await expect(async () => host.handlers['settings.set']({ key: 'reasoning.maxConcurrentAgents', value: bad })).rejects.toThrow();
+    expect(service.maxAgents()).toBe(12);
+    host.repos.settings.set('reasoning.maxConcurrentAgents', 99);
+    expect(service.maxAgents()).toBe(3);
+    // The session cap now goes to 20; values stored under the old maximum still fit.
+    await host.handlers['settings.set']({ key: 'concurrencyCap', value: 20 });
+    expect(host.sessions.concurrencyCap()).toBe(20);
+    await expect(async () => host.handlers['settings.set']({ key: 'concurrencyCap', value: 21 })).rejects.toThrow();
+  });
+
+  it('two reasoning runs at once share one limit, and it does not use the session cap', async () => {
+    const a = await start();
+    const b = await start();
+    await host.handlers['settings.set']({ key: 'reasoning.maxConcurrentAgents', value: 2 });
+    let active = 0;
+    let peak = 0;
+    const ask = async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 60));
+      active--;
+      return 'FINAL APPROACH: patch the parser';
+    };
+    const service = new ReasoningService(host.repos, host.sessions, new Map([['fake', {} as AgentRuntime]]), join(root, 'lanes'), () => null, () => ({}), ask as never);
+    await service.prompt(a.id, text('say go'), { ...DEFAULT_SETTINGS, method: 'cot-sc', samples: 4 });
+    await service.prompt(b.id, text('say go'), { ...DEFAULT_SETTINGS, method: 'cot-sc', samples: 4 });
+    expect(await finished(a.id)).toMatchObject({ outcome: 'sent', calls: 4 });
+    expect(await finished(b.id)).toMatchObject({ outcome: 'sent', calls: 4 });
+    expect(peak).toBe(2);
+    expect(service.limiter.running).toBe(0);
+    // Helpers are not sessions: no session was queued for them.
+    expect(host.repos.sessions.inStates(['queued'])).toHaveLength(0);
+    await ended(a.id, 2);
+    await ended(b.id, 2);
+  });
+
+  it('a raised limit starts waiting steps at once; a lowered one stops nothing that runs', async () => {
+    const s = await start();
+    await host.handlers['settings.set']({ key: 'reasoning.maxConcurrentAgents', value: 1 });
+    await host.handlers['sessions.promptReasoned']({ sessionId: s.id, content: text('hang'), settings: { ...DEFAULT_SETTINGS, method: 'got', branches: 3 } });
+    await waitFor(() => running(s.id) === 1);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(running(s.id)).toBe(1);
+    await host.handlers['settings.set']({ key: 'reasoning.maxConcurrentAgents', value: 3 });
+    await waitFor(() => running(s.id) === 3);
+    await host.handlers['settings.set']({ key: 'reasoning.maxConcurrentAgents', value: 1 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(running(s.id)).toBe(3);
+    await host.handlers['sessions.cancel']({ sessionId: s.id });
+    expect(await finished(s.id)).toMatchObject({ outcome: 'cancelled' });
+  });
+});
+
 describe('GN-01 outcomes and recovery', () => {
   it('records one failed outcome, not "sent" as well, when sending the reasoned prompt throws', async () => {
     const s = await start();

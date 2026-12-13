@@ -490,7 +490,15 @@ export const useStore = create<State & Actions>((set, get) => ({
   },
 
   openEditor(path, sessionId, line) {
-    set({ editor: { path, sessionId, ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions' });
+    const go = () => set({ editor: { path, sessionId, ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions' });
+    const { editor, editorDirty } = get();
+    // Opening another file replaces the editor's text: unsaved changes are never dropped without asking.
+    if (editorDirty && editor && editor.path !== path) {
+      const name = editor.path.split(/[\\/]/).pop() || editor.path;
+      get().ask({ title: 'Discard unsaved changes?', body: `Your changes to ${name} have not been saved and will be lost.`, confirmLabel: 'Discard changes', danger: true, onConfirm: go });
+      return;
+    }
+    go();
   },
 
   set(patch) {

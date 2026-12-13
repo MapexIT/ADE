@@ -24,7 +24,7 @@ test('RV-20: Check the base sorts failures into new and failed before, and tests
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
   // Two run configurations (Run page), chosen as checks in Review.
-  await page.keyboard.press('Control+6');
+  await page.keyboard.press('Control+8');
   for (const [name, command] of [
     ['lint', 'node lint.js'],
     ['test', 'node test.js'],

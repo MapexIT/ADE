@@ -495,3 +495,74 @@ describe('AP-07, AP-08: one GraphQL query, time limits and remembered dismissals
     expect(w.inbox()).toEqual([]);
   });
 });
+
+describe('AP-07, AP-08: a hostile gh and a token that changes mid-check', () => {
+  it('falls back to each workspace when the account-wide search prints JSON that is not a list', async () => {
+    const run: Runner = async (_f, args, _env, cwd) => {
+      if (args[0] === 'auth') return { code: 0, stdout: '', stderr: '' };
+      if (args[0] === 'api') return { code: 1, stdout: '', stderr: 'offline' };
+      if (args[0] === 'search') return { code: 0, stdout: '{"message":"API rate limit exceeded"}', stderr: '' };
+      const search = args[args.indexOf('--search') + 1];
+      return { code: 0, stdout: search === 'author:@me' ? (cwd === '/repos/b' ? '{"oops":true}' : '[]') : JSON.stringify(cwd === '/repos/a' ? [pr(3)] : []), stderr: '' };
+    };
+    const { w } = watch(run);
+    await expect(w.poll()).resolves.toBeUndefined();
+    expect(w.inbox().map((i) => i.url)).toEqual(['https://github.com/acme/web/pull/3']);
+    expect(w.status().ok).toBe(true);
+  });
+
+  it('refuses to squash merge when it never saw the head, rather than merging whatever is there', async () => {
+    const answer = { data: { viewer: { login: 'me', pullRequests: { nodes: [{ number: 4, title: 'Mine', url: 'https://github.com/acme/web/pull/4', latestReviews: { nodes: [{ author: { login: 'bob' }, state: 'APPROVED', submittedAt: '2026-12-01T10:00:00Z' }] } }] } }, search: { nodes: [] } } };
+    const calls: string[][] = [];
+    const run: Runner = async (_f, args) => {
+      calls.push(args);
+      if (args[0] === 'auth') return { code: 0, stdout: '', stderr: '' };
+      if (args[0] === 'api') return { code: 0, stdout: JSON.stringify(answer), stderr: '' };
+      return { code: 0, stdout: '', stderr: '' };
+    };
+    const { w } = watch(run);
+    await w.poll();
+    expect(w.inbox()).toHaveLength(1);
+    await expect(w.squashMerge('https://github.com/acme/web/pull/4')).rejects.toThrow(/which commit/);
+    expect(calls.some((a) => a[1] === 'merge')).toBe(false);
+  });
+
+  it('never calls gh or GitHub on a token change while the watch is off (tests, no GitHub)', async () => {
+    const creds = new CredentialCache();
+    creds.set({ github: 'stored-token' });
+    const run = vi.fn<Runner>(async () => ({ code: 0, stdout: '', stderr: '' }));
+    const fetch = vi.fn<GitHubFetch>();
+    const w = new ReviewRequestWatch({ workspaces: () => [], creds, run, gh: 'gh', fetch, apiBase: 'http://stand-in', refreshInbox: () => undefined, notify: vi.fn(), settings: memory(), audit: vi.fn() });
+    creds.set({ github: 'other-token' });
+    w.credentialsChanged();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(run).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    w.dispose();
+  });
+
+  it('does not show what a check found with a token that was removed while it ran, and checks again at once', async () => {
+    const creds = new CredentialCache();
+    creds.set({ github: 'stored-token' });
+    let release: (() => void) | null = null;
+    const fetch: GitHubFetch = async (url, init) => {
+      const answer = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
+      if (url.endsWith('/graphql')) {
+        // The token is removed while this request is on its way.
+        await new Promise<void>((r) => (release = r));
+        void init;
+        return answer(200, { data: { viewer: { login: 'me', pullRequests: { nodes: [] } }, search: { nodes: [{ number: 9, title: 'Secret repo', url: 'https://github.com/acme/private/pull/9' }] } } });
+      }
+      return answer(404, { message: 'Not Found' });
+    };
+    const w = new ReviewRequestWatch({ workspaces: () => [], creds, run: vi.fn<Runner>(), gh: null, fetch, apiBase: 'http://stand-in', refreshInbox: () => undefined, notify: vi.fn(), settings: memory(), audit: vi.fn() });
+    const first = w.poll();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    creds.set({});
+    w.credentialsChanged();
+    release!();
+    await first;
+    await vi.waitFor(() => expect(w.status().via).toBe('none'));
+    expect(w.inbox()).toEqual([]);
+  });
+});

@@ -11,7 +11,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
-import { ANSWER_KINDS, ContextSettings, DEFAULT_LIMITS, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
+import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
@@ -115,6 +115,19 @@ export function CommandPalette() {
   const set = useStore((s) => s.set);
   const commands = useMemo(() => (open ? buildCommands() : []), [open]);
   const groups = [...new Set(commands.map((c) => c.group))];
+  // cmdk tells items apart by value. Two commands with the same text (two repositories with the same folder name)
+  // were one item to it: both lit up, and the arrow keys and Enter could never reach the second.
+  const values = useMemo(() => {
+    const seen = new Map<string, number>();
+    return new Map(
+      commands.map((c) => {
+        const text = `${c.group} ${c.title}`;
+        const n = (seen.get(text) ?? 0) + 1;
+        seen.set(text, n);
+        return [c.id, n === 1 ? text : `${text} (${n})`];
+      }),
+    );
+  }, [commands]);
   return (
     <Modal open={open} onOpenChange={(o) => set({ paletteOpen: o })} title="Search and commands">
       <Command label="Command palette" className="flex flex-col gap-2">
@@ -128,7 +141,7 @@ export function CommandPalette() {
                 .map((c) => (
                   <Command.Item
                     key={c.id}
-                    value={`${c.group} ${c.title}`}
+                    value={values.get(c.id)}
                     onSelect={() => {
                       set({ paletteOpen: false });
                       void c.run();
@@ -228,7 +241,9 @@ export function InboxDialog() {
   const terminals = useTerminals((t) => t.terminals);
   const attention = useTerminals((t) => t.attention);
   const sessions = useStore((s) => s.sessions);
-  const [index, setIndex] = useState(0);
+  // The selection follows its item, so a request that arrives above it (blocking items come first) never moves the
+  // selection onto something else, which A or R would then answer unseen. The index is the fallback once it is answered.
+  const [selection, setSelection] = useState<{ key: string | null; index: number }>({ key: null, index: 0 });
   // AP-12: mute and dismiss all.
   const muted = useNotificationsMuted();
   // AP-13: a plan to review opens in its session, named with its draft comment count; A and R never answer it.
@@ -257,7 +272,14 @@ export function InboxDialog() {
   const items = [...blocking, ...later];
   const groupsId = useId();
   // The list shrinks as items are answered: the selection stays on the last item instead of falling off the end.
-  const selected = Math.min(index, Math.max(0, items.length - 1));
+  const kept = selection.key === null ? -1 : items.findIndex((i) => i.key === selection.key);
+  const selected = kept >= 0 ? kept : Math.min(selection.index, Math.max(0, items.length - 1));
+  const select = (i: number) => setSelection({ key: items[i]?.key ?? null, index: i });
+  // The highlighted item is the selection even before an arrow key is pressed (the first one, or the one after an answer).
+  const shownKey = items[selected]?.key ?? null;
+  useEffect(() => {
+    if (shownKey !== null && shownKey !== selection.key) setSelection({ key: shownKey, index: selected });
+  }, [shownKey, selected, selection.key]);
   const go = (sessionId: string | null, runId: string | null = null, url: string | null = null, terminalId?: string) => {
     if (terminalId) {
       useTerminals.getState().setActive(terminalId);
@@ -286,7 +308,7 @@ export function InboxDialog() {
   const dismissAll = async () => {
     for (const id of Object.keys(attention)) useTerminals.getState().clearAttention(id);
     const res = await attempt(() => host.call('inbox.dismissAll', {}));
-    setIndex(0);
+    select(0);
     if (res) useStore.getState().toast(waiting ? `Dismissed. ${waiting} still ${waiting === 1 ? 'waits' : 'wait'} for your answer.` : 'Dismissed everything.');
   };
   return (
@@ -319,6 +341,7 @@ export function InboxDialog() {
         </div>
       }
     >
+      {items.length ? (
       <div
         role="listbox"
         aria-label="Needs you"
@@ -327,8 +350,8 @@ export function InboxDialog() {
         className="flex flex-col gap-4 rounded-[var(--radius)] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
           const cur = items[selected];
-          if (e.key === 'ArrowDown') setIndex(Math.min(items.length - 1, selected + 1));
-          else if (e.key === 'ArrowUp') setIndex(Math.max(0, selected - 1));
+          if (e.key === 'ArrowDown') select(Math.min(items.length - 1, selected + 1));
+          else if (e.key === 'ArrowUp') select(Math.max(0, selected - 1));
           else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId);
           // A and R answer approvals only: a question is never answered with an option the user has not seen.
           else if ((e.key === 'a' || e.key === 'r') && cur?.kind === 'permission' && cur.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
@@ -414,9 +437,12 @@ export function InboxDialog() {
           ) : null,
         )}
       </div>
-      {items.length === 0 ? (
-        <EmptyState icon={<CheckCheck className="size-5" />} title="Nothing is waiting on you" body="Approvals and questions from every session appear here." />
-      ) : null}
+      ) : (
+        // An empty listbox drew a bare focus ring above this. Focus lands here instead of on a footer button.
+        <div tabIndex={-1} autoFocus className="outline-none focus-visible:outline-none">
+          <EmptyState icon={<CheckCheck className="size-5" />} title="Nothing is waiting on you" body="Approvals and questions from every session appear here." />
+        </div>
+      )}
     </Modal>
   );
 }
@@ -438,13 +464,21 @@ function recordingHost(loads: Promise<unknown>[]): Pick<typeof host, 'call'> {
 /** HI-04: a limit field's value: empty is no limit, anything else a whole number from 1 to `max`. */
 const limitInput = (value: string, max: number): number | null => (value.trim() === '' ? null : Math.min(max, Math.max(1, Math.round(Number(value)) || 1)));
 
+/** A typed agent limit as a whole number from 1 to `max`; empty or not a number becomes `fallback`. */
+function clampAgentLimit(typed: number, max: number, fallback: number): number {
+  const n = Math.round(typed);
+  return Number.isFinite(n) && n >= 1 ? Math.min(max, n) : fallback;
+}
+
 /** HI-05: agents, workspace setup, notifications, retention, external editor, connectors. No telemetry setting. */
 export function SettingsDialog() {
   const open = useStore((s) => s.settingsOpen);
   const set = useStore((s) => s.set);
   const workspaceId = useStore((s) => s.workspaceId);
   const toast = useStore((s) => s.toast);
-  const [cap, setCap] = useState(3);
+  // PL-02 and GN-01: how many agents may work at once, for the normal method and for reasoning helpers.
+  const [cap, setCap] = useState(DEFAULT_CONCURRENCY_CAP);
+  const [reasoningAgents, setReasoningAgents] = useState(DEFAULT_REASONING_AGENTS);
   const [limits, setLimits] = useState<Limits>(DEFAULT_LIMITS);
   const [setupFile, setSetupFile] = useState<{ exists: boolean; content: string } | null>(null);
   const [creds, setCreds] = useState<{ available: boolean; backend: string; stored: string[] } | null>(null);
@@ -508,7 +542,8 @@ export function SettingsDialog() {
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
       setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
     );
-    void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(typeof v.value === 'number' ? v.value : 3));
+    void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(readAgentLimit(v.value, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP)));
+    void host.call('settings.get', { key: REASONING_AGENTS_SETTING }).then((v) => setReasoningAgents(readAgentLimit(v.value, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS)));
     void host.call('settings.get', { key: 'limits' }).then((v) => setLimits(readLimits(v.value)));
     void host.call('settings.get', { key: 'loops' }).then((v) => {
       const parsed = LoopSettings.safeParse(v.value ?? {});
@@ -558,7 +593,8 @@ export function SettingsDialog() {
     };
     const rulesSaved = saveRules.current ? await saveRules.current() : null;
     if (rulesSaved === false) failed++;
-    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: Math.max(1, Math.min(10, Math.round(cap) || 3)) }));
+    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: clampAgentLimit(cap, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP) }));
+    await attempt(() => host.call('settings.set', { key: REASONING_AGENTS_SETTING, value: clampAgentLimit(reasoningAgents, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS) }));
     await attempt(() => host.call('settings.set', { key: 'limits', value: limits }));
     await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
     const context = ContextSettings.parse({ ...contextSettings, warnAt: Math.max(60, Math.min(95, Math.round(contextSettings.warnAt) || 80)) });
@@ -601,6 +637,7 @@ export function SettingsDialog() {
 
   const settingsSections: SettingsSection[] = [
     { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
+    { id: 'settings-agent-limits', label: 'Agent limits', icon: Gauge }, // PL-02, GN-01
     { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
     { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
     { id: 'settings-remote', label: 'Remote workspaces', icon: Server }, // HI-17
@@ -644,12 +681,37 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
         </SettingsPart>
+        <SettingsPart id="settings-agent-limits">
+          <section aria-label="Agent limits" className="flex flex-col gap-3">
+            <SectionLabel>Agent limits</SectionLabel>
+            <p className="m-0 text-[12px] text-ink-muted">Changes apply to the next agent that starts. Lowering a limit never stops an agent that is already working.</p>
+            <Field
+              label="Agents working at once (normal method)"
+              htmlFor="set-cap"
+              hint={`From 1 to ${MAX_CONCURRENCY_CAP}. Each session is one agent. More sessions than this wait as Queued and start when one finishes.`}
+            >
+              <input id="set-cap" type="number" min={1} max={MAX_CONCURRENCY_CAP} value={cap} onChange={(e) => setCap(Number(e.target.value))} className={inputClass} />
+            </Field>
+            <Field
+              label="Background agents for reasoning methods"
+              htmlFor="set-reasoning-agents"
+              hint={`From 1 to ${MAX_REASONING_AGENTS}, shared by every reasoning run at once. Reasoning steps over this wait their turn. These read-only helpers do not count towards the sessions limit above.`}
+            >
+              <input
+                id="set-reasoning-agents"
+                type="number"
+                min={1}
+                max={MAX_REASONING_AGENTS}
+                value={reasoningAgents}
+                onChange={(e) => setReasoningAgents(Number(e.target.value))}
+                className={inputClass}
+              />
+            </Field>
+          </section>
+        </SettingsPart>
         <SettingsPart id="settings-sessions">
         <section className="flex flex-col gap-3">
           <SectionLabel>Sessions</SectionLabel>
-          <Field label="Sessions running at once" htmlFor="set-cap" hint="Extra sessions wait as Queued.">
-            <input id="set-cap" type="number" min={1} max={10} value={cap} onChange={(e) => setCap(Number(e.target.value))} className={inputClass} />
-          </Field>
           <Field label="Maximum turns per session" htmlFor="set-turns" hint={`From 1 to ${MAX_TURNS}. Leave empty for no limit.`}>
             <input id="set-turns" type="number" min={1} max={MAX_TURNS} value={limits.maxTurns ?? ''} onChange={(e) => setLimits({ ...limits, maxTurns: limitInput(e.target.value, MAX_TURNS) })} className={inputClass} />
           </Field>
