@@ -263,7 +263,7 @@ export function CommandBrowser({
                     }
                   }}
                   placeholder="Search by name or what it does"
-                  className="w-full rounded-[var(--radius)] border border-line bg-bg py-1.5 pl-8 pr-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                  className="w-full rounded-[var(--radius)] border border-line-control bg-bg py-1.5 pl-8 pr-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                 />
               </label>
               <div className="-mx-1 min-h-0 flex-1 overflow-auto">

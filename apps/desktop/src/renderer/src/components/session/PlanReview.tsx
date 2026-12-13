@@ -361,7 +361,7 @@ function DraftRow({ comment, text, version, autoFocus, onEdit, onRemove }: { com
           value={comment.text}
           placeholder="Your comment"
           onChange={(e) => onEdit(e.target.value)}
-          className="min-w-0 flex-1 rounded-[var(--radius)] border border-line bg-bg p-2 text-ink focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="min-w-0 flex-1 rounded-[var(--radius)] border border-line-control bg-bg p-2 text-ink focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
         />
         <Button size="icon" variant="ghost" aria-label={`Remove comment on ${shortQuote(comment.quote)}`} title="Remove comment" onClick={onRemove} icon={<Trash2 className="size-4" aria-hidden="true" />} />
       </div>

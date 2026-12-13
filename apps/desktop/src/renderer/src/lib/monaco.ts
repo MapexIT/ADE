@@ -21,7 +21,7 @@ const TOKEN_RULES: monaco.editor.ITokenThemeRule[] = [
   ...tokens({ foreground: palette.ink, fontStyle: 'italic' }, 'emphasis'),
   ...tokens({ foreground: palette.ink, fontStyle: 'bold' }, 'strong'),
   ...tokens({ foreground: palette.white, fontStyle: 'underline' }, 'invalid'),
-  ...tokens({ foreground: palette.inkFaint, fontStyle: 'italic' }, 'comment', 'comment.doc'),
+  ...tokens({ foreground: palette.inkDim, fontStyle: 'italic' }, 'comment', 'comment.doc'),
   ...tokens({ foreground: palette.inkMuted }, 'delimiter', 'delimiter.html', 'delimiter.xml', 'operator', 'operator.scss', 'operator.sql', 'operator.swift', 'meta.scss', 'meta.tag'),
   ...tokens({ foreground: palette.accentSoft, fontStyle: 'bold' }, 'keyword', 'keyword.flow', 'keyword.json', 'keyword.flow.scss', 'predefined.sql', 'storage'),
   ...tokens({ foreground: palette.accentSoft }, 'variable.predefined', 'annotation', 'metatag', 'metatag.content.html', 'metatag.html', 'metatag.xml', 'metatag.php'),
@@ -38,7 +38,7 @@ monaco.editor.defineTheme('ade-dark', {
   colors: {
     'editor.background': palette.surfaceSunken,
     'editor.foreground': palette.ink,
-    'editorLineNumber.foreground': palette.inkFaint,
+    'editorLineNumber.foreground': palette.inkDim,
     'editorLineNumber.activeForeground': palette.accentSoft,
     'editor.selectionBackground': '#3b2a63',
     'editor.inactiveSelectionBackground': '#2a2042',

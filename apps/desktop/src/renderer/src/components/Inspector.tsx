@@ -126,7 +126,7 @@ export function Inspector() {
               <div className="flex flex-col gap-1.5">
                 {changes.length ? changes.map((c) => <ChangeRow key={c.path} c={c} />) : <span className="text-ink-muted">No changes yet.</span>}
               </div>
-              <Button variant="secondary" className="border-accent font-semibold text-accent" onClick={() => setTab('review')} disabled={!changes.length} icon={<GitCompareArrows className="size-4" aria-hidden="true" />}>
+              <Button variant="secondary" className="border-accent font-semibold text-accent-soft" onClick={() => setTab('review')} disabled={!changes.length} icon={<GitCompareArrows className="size-4" aria-hidden="true" />}>
                 Review changes
               </Button>
               {session.worktreePath && !onRemote ? (

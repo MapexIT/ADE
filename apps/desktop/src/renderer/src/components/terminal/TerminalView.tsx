@@ -165,7 +165,7 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
               if (e.key === 'Escape') setSearch(null);
             }}
             placeholder="Search"
-            className="min-h-8 w-48 rounded-[var(--radius-small)] border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
+            className="min-h-8 w-48 rounded-[var(--radius-small)] border border-line-control bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
           />
           <Tooltip label="Previous match" shortcut={shortcut('terminal.search.previous').label}>
             <button

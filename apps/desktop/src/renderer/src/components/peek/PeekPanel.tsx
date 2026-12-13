@@ -485,7 +485,7 @@ function MessageBox({ session }: { session: Session }) {
         onChange={(e) => peek({ type: 'draft', sessionId: session.id, text: e.target.value })}
         onKeyDown={onKey}
         placeholder={busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change.'}
-        className="w-full resize-none rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+        className="w-full resize-none rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
       />
       <div className="flex justify-end gap-2">
         {busy ? (

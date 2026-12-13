@@ -266,7 +266,7 @@ export function FileTree({ root, sessionId, changes = [] }: { root: string; sess
               }
             }}
             placeholder="Filter files"
-            className="min-h-8 w-full rounded-[var(--radius)] border border-line bg-bg pr-7 pl-8 text-[13px] text-ink focus:border-accent focus:outline-none"
+            className="min-h-8 w-full rounded-[var(--radius)] border border-line-control bg-bg pr-7 pl-8 text-[13px] text-ink focus:border-accent focus:outline-none"
           />
           {filter ? (
             <Tooltip label="Clear filter">

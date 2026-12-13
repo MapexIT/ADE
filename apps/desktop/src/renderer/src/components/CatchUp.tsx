@@ -141,7 +141,7 @@ export function CatchUpButton() {
         icon={count ? <BellDot className="size-4 text-accent" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
         aria-keyshortcuts={shortcut('catch-up.open').aria}
       >
-        Catch up{count ? <span className="font-semibold text-accent">{` ${count}`}</span> : null}
+        Catch up{count ? <span className="font-semibold text-accent-soft">{` ${count}`}</span> : null}
       </Button>
     </Tooltip>
   );

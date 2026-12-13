@@ -522,7 +522,7 @@ export function Composer({ session }: { session: Session }) {
           {...menu.inputProps}
           aria-describedby={[suggestion ? `suggestion-${session.id}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}` : ''].filter(Boolean).join(' ') || undefined}
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
-          className="block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none"
+          className="block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line-control bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
         <SlashMenu menu={menu} agent={agentName} />
       </div>

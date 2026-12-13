@@ -96,7 +96,7 @@ export function AsideBox({ session }: { session: Session }) {
           }
         }}
         placeholder="What is it doing, and why?"
-        className="w-full resize-y rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+        className="w-full resize-y rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
       />
       {error ? (
         <p role="alert" className="m-0 text-[13px] font-semibold text-ink">

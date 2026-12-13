@@ -15,7 +15,7 @@ export function FilePicker({ root, onPick, onClose, title = 'Choose a file' }: {
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={title}>
       <Command label={title} className="flex flex-col gap-2">
-        <Command.Input autoFocus placeholder="Type to search files" className="min-h-11 rounded-[var(--radius)] border border-line bg-bg px-3 text-ink focus:border-accent focus:outline-none" />
+        <Command.Input autoFocus placeholder="Type to search files" className="min-h-11 rounded-[var(--radius)] border border-line-control bg-bg px-3 text-ink focus:border-accent focus:outline-none" />
         <Command.List className="max-h-80 overflow-auto">
           <Command.Empty className="p-3 text-ink-muted">{files ? 'No matching files.' : <Waiting>Loading files…</Waiting>}</Command.Empty>
           {(files ?? []).slice(0, 5000).map((f) => (

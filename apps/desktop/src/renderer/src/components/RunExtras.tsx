@@ -90,7 +90,7 @@ export function TestResultsPanel({ run }: { run: Run }) {
           <summary className="cursor-pointer font-mono text-[12px]">
             {file} · {tests.length}
             {tests[0]?.file ? (
-              <button type="button" className="ml-2 text-accent underline" onClick={() => again(rerunCommand(summary.framework, run.command, { kind: 'file', file: tests[0]!.file! }), file)}>
+              <button type="button" className="ml-2 text-accent-soft underline" onClick={() => again(rerunCommand(summary.framework, run.command, { kind: 'file', file: tests[0]!.file! }), file)}>
                 run file
               </button>
             ) : null}

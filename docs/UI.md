@@ -17,12 +17,14 @@ Flow) read the same values from `packages/ui/src/palette.ts`.
 | `--surface-sunken` | `#050506` | Terminals, code, canvas, inputs |
 | `--line` | `#24242A` | Hairlines and borders |
 | `--line-strong` | `#3A3A42` | Hovered borders |
+| `--line-control` | `#6B6B76` | Borders that identify a control: inputs, text areas, selects (3.6 to 3.9:1, WCAG 1.4.11) |
 | `--ink` | `#FAFAFA` | Primary text |
 | `--ink-muted` | `#A1A1AA` | Secondary text |
-| `--accent` | `#8B5CF6` | Selection, focus ring, indicators |
+| `--accent` | `#8B5CF6` | Selection, focus ring, indicators, fills (not text on a surface: 3.8 to 4.5:1) |
 | `--accent-strong` | `#7C3AED` | Primary button fill (white text, 5.7:1) |
+| `--accent-hover` | `#6D28D9` | Primary button hover (white text, 7.1:1) |
 | `--accent-tint` | `#1D1530` | Selected backgrounds |
-| `--accent-soft` | `#C4B5FD` | Text on accent tint, success |
+| `--accent-soft` | `#C4B5FD` | Violet text and links on any surface or tint, success |
 | `--attention` | `#DDD6FE` | Needs you, waiting |
 | `--attention-tint` | `#261B44` | Attention backgrounds |
 | `--attention-line` | `#A78BFA` | Attention borders and rings |
@@ -37,6 +39,12 @@ Type: Inter for UI (13px base, 16px section titles), JetBrains Mono for code and
 Spacing in steps of 4px. Controls are at least 36px tall in dense toolbars and 44px elsewhere.
 
 Colour never carries meaning alone: every state also has a word (Waiting on you, Failed, Sandboxed).
+
+Contrast (UI-R1): text reaches 4.5:1 and control borders, state indicators and the focus ring 3:1 against what they
+sit on (WCAG 2.2 SC 1.4.3 and 1.4.11). Violet text is `--accent-soft`, never `--accent`; `--line` stays a quiet hairline
+between panels, and a border that is the only edge of a control uses `--line-control`. Code comments and line numbers
+use `palette.inkDim` (`#8A8A94`, 5.1:1 or more). `packages/ui/test/contrast.test.ts` checks every documented pair.
+APCA (the WCAG 3 candidate) is a second check for dark UI, not the pass rule.
 
 ## Motion presets
 

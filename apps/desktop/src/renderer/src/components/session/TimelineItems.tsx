@@ -198,7 +198,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
             rows={2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink focus:border-accent focus:outline-none"
+            className="rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink focus:border-accent focus:outline-none"
           />
           <div className="flex gap-2">
             <Button icon={<MessageSquareX className="size-4" aria-hidden="true" />} variant="primary" disabled={busy} onClick={() => void answer(noteFor.optionId, note)}>

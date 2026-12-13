@@ -9,7 +9,7 @@ type ButtonSize = Size | 'icon';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    'bg-accent-strong text-accent-ink font-semibold border border-accent shadow-[0_1px_0_rgb(255_255_255/0.12)_inset,0_6px_18px_-6px_var(--accent-glow)] hover:bg-accent hover:shadow-[0_1px_0_rgb(255_255_255/0.16)_inset,0_8px_24px_-6px_var(--accent-glow)]',
+    'bg-accent-strong text-accent-ink font-semibold border border-accent shadow-[0_1px_0_rgb(255_255_255/0.12)_inset,0_6px_18px_-6px_var(--accent-glow)] hover:bg-accent-hover hover:shadow-[0_1px_0_rgb(255_255_255/0.16)_inset,0_8px_24px_-6px_var(--accent-glow)]',
   secondary:
     'bg-surface-raised/60 text-ink border border-line hover:border-line-strong hover:bg-surface-raised',
   ghost: 'bg-transparent text-ink-muted border border-transparent hover:text-ink hover:bg-surface-raised',

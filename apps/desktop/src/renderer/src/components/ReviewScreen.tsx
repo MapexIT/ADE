@@ -672,7 +672,7 @@ export function ReviewScreen() {
                     <label htmlFor="line-comment" className="font-semibold">
                       Comment on line {comment.line} for the agent
                     </label>
-                    <textarea id="line-comment" rows={2} value={comment.text} onChange={(e) => setComment({ ...comment, text: e.target.value })} autoFocus className="rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink focus:border-accent focus:outline-none" />
+                    <textarea id="line-comment" rows={2} value={comment.text} onChange={(e) => setComment({ ...comment, text: e.target.value })} autoFocus className="rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink focus:border-accent focus:outline-none" />
                     <div className="flex gap-2">
                       <Button icon={<MessageSquarePlus className="size-4" aria-hidden="true" />} variant="primary" disabled={!comment.text.trim()} onClick={addToReview}>
                         Add to review
@@ -706,7 +706,7 @@ export function ReviewScreen() {
                   <label htmlFor="commit-msg" className="sr-only">
                     Commit message
                   </label>
-                  <textarea id="commit-msg" rows={commitMessage.includes('\n') ? 4 : 1} value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} placeholder={`Commit message (default: ${session.title})`} className="min-h-11 min-w-64 flex-1 rounded-[var(--radius)] border border-line bg-bg px-3 py-2.5 text-ink focus:border-accent focus:outline-none" />
+                  <textarea id="commit-msg" rows={commitMessage.includes('\n') ? 4 : 1} value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} placeholder={`Commit message (default: ${session.title})`} className="min-h-11 min-w-64 flex-1 rounded-[var(--radius)] border border-line-control bg-bg px-3 py-2.5 text-ink focus:border-accent focus:outline-none" />
                   <Button busy={drafting} icon={<Sparkles className="size-4" aria-hidden="true" />} size="dense" variant="ghost" disabled={busy || drafting || !changes.length} onClick={() => void draftMessage()} title="RV-13: asks this session's agent (adds a turn)">
                     {drafting ? 'Drafting…' : 'Draft with the agent'}
                   </Button>
