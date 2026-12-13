@@ -343,7 +343,8 @@ export class SessionService {
       }
     }
     for (const s of this.repos.sessions.inStates(['interrupted'])) {
-      const last = this.repos.events.list(s.id).filter((e) => e.type === 'session.state_changed').at(-1);
+      // Only the state changes: Needs you is rebuilt on every state change, and a long session has thousands of events.
+      const last = this.repos.events.listOfTypes(s.id, ['session.state_changed']).at(-1);
       const reason = last?.type === 'session.state_changed' ? last.reason : null;
       items.push({
         id: `interrupted:${s.id}`,

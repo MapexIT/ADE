@@ -133,3 +133,24 @@ describe('session lifecycle across restarts', { timeout: 60_000 }, () => {
     await waitFor(() => state(a.id) === 'ready' && state(b.id) === 'ready');
   }, 60_000);
 });
+
+describe('session lifecycle with long histories', { timeout: 60_000 }, () => {
+  it('Needs you does not read the whole event log of an interrupted session', async () => {
+    const { session } = await start('say before\ncrash 3');
+    await waitFor(() => state(session.id) === 'interrupted');
+    for (let i = 0; i < 5000; i++) host.repos.events.append({ sessionId: session.id, type: 'notice', level: 'info', text: `filler ${i}` });
+    const list = host.repos.events.list.bind(host.repos.events);
+    let full = 0;
+    host.repos.events.list = (id: string) => {
+      full++;
+      return list(id);
+    };
+    const started = performance.now();
+    const items = host.sessions.inbox();
+    const took = performance.now() - started;
+    host.repos.events.list = list;
+    expect(items.find((i) => i.sessionId === session.id)?.title).toBe('The agent stopped unexpectedly');
+    expect(full).toBe(0);
+    expect(took).toBeLessThan(500);
+  });
+});
