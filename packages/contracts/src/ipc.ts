@@ -59,6 +59,7 @@ import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './accepta
 import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from './coverage.ts';
 // CO-16
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
+import { SendPlanComments } from './plan-review.ts'; // AP-13
 
 const Id = z.string().min(1).max(200);
 
@@ -887,6 +888,8 @@ export const hostApi = defineApi({
     z.object({ sessionId: Id, requestId: Id, optionId: z.string().nullable(), note: z.string().max(10_000).optional() }),
     Ok,
   ),
+  /** AP-13: declines a plan with the agent's reject option and one note listing every comment, in document order. */
+  'sessions.sendPlanComments': method(SendPlanComments, Ok),
   'sessions.setMode': method(z.object({ sessionId: Id, modeId: z.string().min(1) }), Ok),
   /** PL-11: rename a session or change its mark. */
   'sessions.setIdentity': method(SetSessionIdentity, Session),

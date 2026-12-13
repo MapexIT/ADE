@@ -34,6 +34,9 @@ import {
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
 import { assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
 import { limitRemainingMs, SLEEP_RECORD_STATES, type SleepSpan } from '@ade/session-core'; // PL-16
+// AP-13
+import { foldPlanReviews, formatPlanNote, inDocumentOrder, isPlanRequest, planVersionOf, rejectOptionOf } from '@ade/session-core';
+import { NO_PLAN_COMMENTS, type PlanComment } from '@ade/contracts';
 import type { EventBus } from './bus.ts';
 import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';
@@ -305,7 +308,8 @@ export class SessionService {
           sessionId,
           sessionTitle: sessionName(this.repos, session),
           kind: p.info.kind === 'think' ? 'question' : 'permission',
-          title: p.info.title,
+          // AP-13: the renderer adds the draft comment count.
+          title: isPlanRequest(p.info) ? 'Plan to review' : p.info.title,
           createdAt: new Date().toISOString(),
           ...(session.benchRunId ? { bench: true } : {}),
         });
@@ -842,7 +846,8 @@ export class SessionService {
     this.append(sessionId, { type: 'permission.requested', requestId: info.requestId, toolCallId: info.toolCallId, title: info.title, kind: info.kind, detail: info.detail, options: info.options }, live.turn?.id ?? null);
 
     // AP-06: workspace rules answer first; then the permission profile. Every automatic answer is logged.
-    const byRule = ruleAnswer(this.rules(session.workspaceId), info);
+    // AP-13: never a plan review: no rule answers one (and no profile does, see permission-policy.ts).
+    const byRule = isPlanRequest(info) ? null : ruleAnswer(this.rules(session.workspaceId), info);
     const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info);
     if (auto) {
       this.recordDecision(sessionId, info.requestId, auto.decision, auto.decidedBy, byRule ? `Workspace rule: ${byRule.rule.decision} "${byRule.rule.pattern}"` : null);
@@ -868,7 +873,7 @@ export class SessionService {
       signal.addEventListener('abort', () => this.decide(sessionId, info.requestId, { outcome: 'cancelled' }, 'system', null), { once: true });
       if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
       else this.refreshInbox();
-      this.notify(sessionId, info.kind === 'think' ? 'The agent has a question' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
+      this.notify(sessionId, info.kind === 'think' ? 'The agent has a question' : isPlanRequest(info) ? 'The agent has a plan for you to review' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
     });
   }
 
@@ -1107,6 +1112,23 @@ export class SessionService {
     if (!this.decide(sessionId, requestId, decision, 'user', note?.trim() || null)) {
       throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
     }
+  }
+
+  /**
+   * AP-13: declines a plan with the agent's reject option and one note listing every comment in document order,
+   * through the reject-with-a-note path (AP-03). The comments are recorded first, so the next version can say which
+   * text changed.
+   */
+  sendPlanComments(sessionId: string, requestId: string, comments: PlanComment[]): void {
+    const pending = this.live.get(sessionId)?.pending.get(requestId);
+    if (!pending) throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
+    if (!isPlanRequest(pending.info)) throw new RpcError('not_a_plan', 'That request is not a plan.');
+    const reject = rejectOptionOf(pending.info.options);
+    if (!reject) throw new RpcError('no_reject_option', `${NO_PLAN_COMMENTS}.`);
+    const version = planVersionOf(foldPlanReviews(this.repos.events.list(sessionId)), requestId)?.version ?? 1;
+    const ordered = inDocumentOrder(comments);
+    this.append(sessionId, { type: 'plan_review.commented', requestId, version, comments: ordered });
+    this.answerPermission(sessionId, requestId, reject.optionId, formatPlanNote(version, ordered));
   }
 
   async setMode(sessionId: string, modeId: string): Promise<void> {
