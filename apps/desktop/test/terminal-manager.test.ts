@@ -1,4 +1,4 @@
-import { ptyApi, WatchRule, type CommandBlock, type TerminalInfo, type WatchFired } from '@ade/contracts';
+import { ptyApi, WatchRule, type AgentCliFinished, type CommandBlock, type TerminalInfo, type WatchFired } from '@ade/contracts';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -290,5 +290,92 @@ describe('TerminalManager: an unknown program (CR-02)', () => {
     const { manager } = setup();
     expect(() => manager.run({ command: ['ade-no-such-program-xyz', '--flag'], cwd: process.cwd(), sessionId: null, runId: 'r1' })).toThrow('ade-no-such-program-xyz was not found on the PATH.');
     expect(manager.list()).toEqual([]);
+  });
+});
+
+describe('TerminalManager: Telegram alerts for agent CLIs (SM-22)', () => {
+  function alerts() {
+    const finished: AgentCliFinished[] = [];
+    const changed: TerminalInfo[] = [];
+    const manager = new TerminalManager((file, args) => new FakePty(file, args), {
+      data: () => undefined,
+      block: () => undefined,
+      exit: () => undefined,
+      changed: (i) => changed.push(i),
+      runFinished: () => undefined,
+      agentFinished: (f) => finished.push(f),
+    });
+    return { manager, finished, changed };
+  }
+  const startClaude = (pty: FakePty) => pty.emit(`${PROMPT}${OSC('633;E;claude')}${OSC('133;C')}Welcome\r\n`);
+
+  it('is on by default in a smart shell, null in a plain one, and keeps a restored choice', () => {
+    const { manager } = alerts();
+    const info = smart(manager);
+    if (!info.smart) return; // no integration scripts for this shell here: nothing to check
+    expect(info.telegram).toBe(true);
+    expect(manager.create({ kind: 'smart', shell: 'bash', cwd: '/repo', cols: 80, rows: 24, sessionId: null, telegram: false }).telegram).toBe(false);
+    const plain = manager.create({ kind: 'plain', shell: 'bash', cwd: '/repo', cols: 80, rows: 24, sessionId: null });
+    expect(plain.telegram).toBeNull();
+    expect(() => manager.setTelegram(plain.id, true)).toThrow('smart PowerShell and bash');
+  });
+
+  it('reports a finished turn and the exit, once each, and nothing while switched off', () => {
+    vi.useFakeTimers();
+    try {
+      const { manager, finished, changed } = alerts();
+      const info = smart(manager);
+      if (!info.smart) return;
+      const pty = FakePty.last;
+      startClaude(pty);
+      vi.advanceTimersByTime(6000);
+      expect(finished).toEqual([]);
+      manager.write(info.id, 'fix the tests\r');
+      for (let i = 0; i < 40; i++) {
+        pty.emit('working…');
+        vi.advanceTimersByTime(200);
+      }
+      vi.advanceTimersByTime(10_000);
+      expect(finished).toHaveLength(1);
+      expect(finished[0]).toMatchObject({ id: info.id, cli: 'claude-code', outcome: 'turn', exitCode: null });
+      expect(finished[0]!.durationMs).toBeGreaterThanOrEqual(7000);
+
+      // Off: the same turn sends nothing, and the switch shows in the terminal's info.
+      manager.setTelegram(info.id, false);
+      expect(changed.at(-1)?.telegram).toBe(false);
+      manager.write(info.id, '\r');
+      for (let i = 0; i < 40; i++) {
+        pty.emit('working…');
+        vi.advanceTimersByTime(200);
+      }
+      vi.advanceTimersByTime(10_000);
+      expect(finished).toHaveLength(1);
+
+      manager.setTelegram(info.id, true);
+      pty.emit(`bye\r\n${OSC('133;D;3')}`);
+      expect(finished).toHaveLength(2);
+      expect(finished[1]).toMatchObject({ cli: 'claude-code', outcome: 'exit', exitCode: 3 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores commands that are not agent CLIs', () => {
+    vi.useFakeTimers();
+    try {
+      const { manager, finished } = alerts();
+      const info = smart(manager);
+      if (!info.smart) return;
+      FakePty.last.emit(`${PROMPT}${OSC('633;E;npm test')}${OSC('133;C')}`);
+      for (let i = 0; i < 40; i++) {
+        FakePty.last.emit('ok');
+        vi.advanceTimersByTime(200);
+      }
+      vi.advanceTimersByTime(10_000);
+      FakePty.last.emit(OSC('133;D;0'));
+      expect(finished).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -28,6 +28,7 @@ const manager = new TerminalManager(
     changed: (info) => broadcast('pty.changed', info),
     runFinished: (runId, exitCode, output) => broadcast('pty.runFinished', { runId, exitCode, output }),
     watchFired: (fired) => broadcast('pty.watchFired', fired),
+    agentFinished: (finished) => broadcast('pty.agentFinished', finished),
   },
   process.env.ADE_SHELL_SCRIPTS || undefined,
 );
@@ -66,6 +67,10 @@ const handlers: Handlers<PtyApi> = {
   'pty.run': (o) => manager.run(o),
   'pty.watch': ({ id, rule }) => {
     manager.watch(id, rule);
+    return { ok: true };
+  },
+  'pty.setTelegram': ({ id, on }) => {
+    manager.setTelegram(id, on);
     return { ok: true };
   },
   'pty.runWhenReady': ({ id, command }) => manager.runWhenReady(id, command),

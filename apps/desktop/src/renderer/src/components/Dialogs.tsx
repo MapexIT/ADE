@@ -37,6 +37,8 @@ import { PersonalMcpSettings, WorkItemSyncSettings } from './ConnectorSettings.t
 import { ExportAuditButton, InstructionFiles } from './HistoryTools.tsx';
 import { defaultStayAwake, parseStayAwake, StayAwakeSettingsSection } from './awake/StayAwakeSettings.tsx'; // PL-16
 import { STAY_AWAKE_SETTING } from '@ade/contracts'; // PL-16
+import { readRemoteReconnect } from '@ade/contracts'; // HI-17
+import { remoteSettingsError, RemoteSettingsSection, type RemoteReconnectDraft } from './remote/RemoteSettings.tsx'; // HI-17
 
 /** CN-07: one line describing the host sandbox on this machine. */
 export function sandboxSummary(s: ContainmentStatus | null): string {
@@ -455,6 +457,7 @@ export function SettingsDialog() {
   const [claudeNoConsoles, setClaudeNoConsoles] = useState(false);
   const [keepRunning, setKeepRunning] = useState(true);
   const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
+  const [remoteReconnect, setRemoteReconnect] = useState<RemoteReconnectDraft>({ maxBackoffSeconds: 300, autoReconnect: true }); // HI-17
   /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
   const [loops, setLoops] = useState<LoopSettings>({ enabled: true, stopTurn: false });
@@ -501,6 +504,10 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => setClaudeNoConsoles(v.value === true));
     void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => setKeepRunning(v.value !== false));
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => setStayAwake(parseStayAwake(v.value))); // PL-16
+    // HI-17: how ADE reconnects to remote workspaces.
+    void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
+      setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
+    );
     void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(typeof v.value === 'number' ? v.value : 3));
     void host.call('settings.get', { key: 'limits' }).then((v) => setLimits(readLimits(v.value)));
     void host.call('settings.get', { key: 'loops' }).then((v) => {
@@ -573,6 +580,15 @@ export function SettingsDialog() {
     if (platform() === 'win32') await attempt(() => host.call('settings.set', { key: 'agents.claudeNoConsoleWindows', value: claudeNoConsoles }));
     await attempt(() => host.call('settings.set', { key: 'app.keepRunningInBackground', value: keepRunning }));
     await attempt(() => host.call('settings.set', { key: STAY_AWAKE_SETTING, value: stayAwake })); // PL-16
+    // HI-17: a typed maximum wait out of range is not saved, and says why.
+    const remoteError = remoteSettingsError(remoteReconnect);
+    if (remoteError) {
+      failed++;
+      toast(`Remote workspace settings were not saved: ${remoteError}`, 'danger');
+    } else {
+      await attempt(() => host.call('settings.set', { key: 'remote.maxBackoffSeconds', value: remoteReconnect.maxBackoffSeconds }));
+      await attempt(() => host.call('settings.set', { key: 'remote.autoReconnect', value: remoteReconnect.autoReconnect }));
+    }
     if (await attempt(() => host.call('settings.set', { key: AUTO_WATCH_SETTING, value: autoWatch }))) setAutoWatch(autoWatch);
     if (await attempt(() => host.call('settings.set', { key: SEND_GUARD_SETTING, value: sendGuardOn }))) useSendGuardSetting.getState().put(sendGuardOn);
     if (await attempt(() => host.call('settings.set', { key: PROMPT_SUGGESTIONS_SETTING, value: suggestionsOn }))) useSuggestionSetting.getState().put(suggestionsOn);
@@ -587,6 +603,7 @@ export function SettingsDialog() {
     { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
     { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
     { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
+    { id: 'settings-remote', label: 'Remote workspaces', icon: Server }, // HI-17
     { id: 'settings-telegram', label: 'Telegram', icon: Send },
     { id: 'settings-workflows', label: 'Workflows', icon: Workflow },
     { id: 'settings-containment', label: 'Containment', icon: Shield },
@@ -810,6 +827,9 @@ export function SettingsDialog() {
             </span>
           </label>
         </section>
+        </SettingsPart>
+        <SettingsPart id="settings-remote">
+          <RemoteSettingsSection value={remoteReconnect} onChange={setRemoteReconnect} />
         </SettingsPart>
         <SettingsPart id="settings-telegram">
         <TelegramSettings available={!!creds?.available} stored={creds?.stored ?? []} onStoredChange={async () => setCreds(await main('main.credentials.status', {}))} />

@@ -58,6 +58,7 @@ import { streamIntake } from './lib/stream.ts';
 import { forgetEndedSessionTerminals, onBlockFinished, wireTerminals } from './lib/terminals.ts';
 import { wireRuns } from './lib/runs.ts';
 import { wireWatch } from './lib/watch.ts';
+import { wireTelegramAlerts } from './lib/telegram-alerts.ts';
 import { wireComparisons } from './lib/comparisons.ts';
 import { FanOutDialog } from './components/terminal/Comparison.tsx';
 import { recordBlock } from './lib/problems.ts';
@@ -123,6 +124,7 @@ function useWiring() {
           wireTerminals();
           wireRuns();
           wireWatch();
+          wireTelegramAlerts();
           wireComparisons();
         }
       }),

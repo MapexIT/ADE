@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ContextSettings } from './context.ts';
 import { LoopSettings, ReceiptSettings, RuleAdviceSettings } from './ipc.ts';
 import { LessonAdviceSettings } from './lessons.ts';
+import { RemoteMaxBackoffSeconds } from './remote.ts';
 
 /** HI-04: the most a turn may run, in minutes. Beyond about 24 days `setTimeout` would fire at once. */
 export const MAX_TURN_MINUTES = 35_000;
@@ -42,6 +43,9 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'agents.claudeNoConsoleWindows': z.boolean(),
   'connectors.shareWithAgents': z.boolean(),
   'workflows.autoTriggers': z.boolean(),
+  // HI-17: remote connections: the longest wait between reconnect attempts (seconds), and whether ADE retries at all.
+  'remote.maxBackoffSeconds': RemoteMaxBackoffSeconds,
+  'remote.autoReconnect': z.boolean(),
 };
 
 /** The value to store for a setting: parsed by its schema when the key has one. */

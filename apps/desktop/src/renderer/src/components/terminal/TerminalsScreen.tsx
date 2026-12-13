@@ -16,6 +16,7 @@ import { SmartBlocks } from './SmartBlocks.tsx';
 import { SplitPane } from '../SplitPane.tsx';
 import { TerminalView } from './TerminalView.tsx';
 import { WatchControl } from './WatchControl.tsx';
+import { TelegramAlertButton } from './TelegramAlertButton.tsx';
 
 import { AGENT_COMMANDS } from '../../lib/agent-ui.ts';
 import { SubagentsButton } from './SubagentsButton.tsx';
@@ -230,6 +231,7 @@ export function TerminalsScreen() {
               <span className="ml-auto" />
               <SubagentsButton terminal={current} />
               <IdleWatch terminal={current} />
+              <TelegramAlertButton terminal={current} />
               <SavedCommands terminalId={current.id} disabled={current.exited || current.kind === 'agent-ui'} />
               <Tooltip label="Close terminal" description="Ends the shell and anything running in it">
                 <Button size="icon" variant="ghost" aria-label="Close terminal" onClick={() => void close(current.id)}>
@@ -314,6 +316,7 @@ export function TerminalPanel() {
           <span className="ml-auto flex items-center gap-1">
             <SubagentsButton terminal={current} />
             <IdleWatch terminal={current} />
+            <TelegramAlertButton terminal={current} />
           </span>
         ) : null}
       </div>

@@ -22,7 +22,9 @@ export const RemotePath = z.string().trim().min(1).max(4096);
 export const RemoteLocation = z.object({ host: RemoteHost, path: z.string() });
 export type RemoteLocation = z.infer<typeof RemoteLocation>;
 
-export const RemoteConnectionKind = z.enum(['idle', 'connecting', 'connected', 'waiting', 'failed']);
+/** `disconnected`: the user pressed Disconnect, and ADE does not reconnect until they press Connect. */
+export const RemoteConnectionKind = z.enum(['idle', 'connecting', 'connected', 'waiting', 'failed', 'disconnected']);
+export type RemoteConnectionKind = z.infer<typeof RemoteConnectionKind>;
 export const RemoteFailureAction = z.enum(['trust-host', 'sign-in', 'install-node', 'update-node', 'check-host', 'retry']);
 export type RemoteFailureAction = z.infer<typeof RemoteFailureAction>;
 
@@ -33,6 +35,16 @@ export const RemoteStatus = z.object({
   words: z.string(),
   /** What helps when `kind` is `failed`. */
   action: RemoteFailureAction.nullable(),
+  /** When `kind` is `waiting`: when the next attempt starts (ms since the epoch), for a live countdown. */
+  retryAt: z.number().nullable().default(null),
+  /** When `kind` is `connecting` or `waiting`: the attempt in this run of retries (1-based). */
+  attempt: z.number().int().positive().nullable().default(null),
+  /** When `kind` is `waiting`: why the last attempt failed or the connection was lost. */
+  reason: z.string().nullable().default(null),
+  /** When `kind` is `waiting`: true when an open connection was lost (not a failed attempt). */
+  wasConnected: z.boolean().default(false),
+  /** The last round trip to ADE's helper on this connection, in ms (when it opened or at the last check). */
+  latencyMs: z.number().nonnegative().nullable().default(null),
 });
 export type RemoteStatus = z.infer<typeof RemoteStatus>;
 
@@ -73,9 +85,50 @@ export const remoteRequests = {
   open: z.object({ host: RemoteHost, path: RemotePath }),
   status: z.object({}),
   retry: z.object({ host: RemoteHost }),
+  /** HI-17 connection controls: Connect, Disconnect, Reconnect now and Check connection, for one host. */
+  connect: z.object({ host: RemoteHost }),
+  disconnect: z.object({ host: RemoteHost }),
+  reconnect: z.object({ host: RemoteHost }),
+  check: z.object({ host: RemoteHost }),
   /** A folder whose terminal runs `ssh` interactively (no BatchMode), to trust a host key or sign in there. */
   terminalFolder: z.object({ host: RemoteHost }),
 };
+
+/**
+ * The result of Check connection: a real round trip, to ADE's helper when connected or a short `ssh` probe when
+ * not. It never changes the connection state.
+ */
+export const RemoteCheckResult = z.object({
+  host: z.string(),
+  ok: z.boolean(),
+  /** `helper`: a request to ADE's helper on the open connection. `ssh`: a separate short `ssh` run. */
+  via: z.enum(['helper', 'ssh']),
+  latencyMs: z.number().nonnegative().nullable(),
+  /** The result in words (UK English, one or two sentences). */
+  words: z.string(),
+  /** When it is done (ms since the epoch). */
+  at: z.number(),
+});
+export type RemoteCheckResult = z.infer<typeof RemoteCheckResult>;
+
+/** HI-17: the longest wait between reconnect attempts, in seconds (Settings, `remote.maxBackoffSeconds`). */
+export const REMOTE_MAX_BACKOFF = { min: 5, max: 3600, default: 300 } as const;
+export const RemoteMaxBackoffSeconds = z.number().int().min(REMOTE_MAX_BACKOFF.min).max(REMOTE_MAX_BACKOFF.max);
+/** HI-17: the reconnect settings, as stored values read them (anything that does not fit falls back to the default). */
+export function readRemoteReconnect(maxBackoff: unknown, auto: unknown): { maxBackoffSeconds: number; autoReconnect: boolean } {
+  const parsed = RemoteMaxBackoffSeconds.safeParse(maxBackoff);
+  return { maxBackoffSeconds: parsed.success ? parsed.data : REMOTE_MAX_BACKOFF.default, autoReconnect: auto !== false };
+}
+
+/** A wait in words: `45 s`, `1 min 20 s`, `5 min`, `1 h`. Rounded to whole seconds, at least `1 s` while any is left. Pure. */
+export function remoteWaitWords(ms: number): string {
+  const total = ms > 0 ? Math.max(1, Math.round(ms / 1000)) : 0;
+  if (total < 60) return `${total} s`;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return [h ? `${h} h` : '', m ? `${m} min` : '', s ? `${s} s` : ''].filter(Boolean).join(' ');
+}
 
 /** Shown wherever a feature cannot work on a remote workspace yet (UK English, one sentence). */
 export const REMOTE_UNSUPPORTED = 'Not available for remote workspaces';

@@ -6,6 +6,7 @@ import { pickAndOpenWorkspace } from '../lib/commands.ts';
 import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
 import { RemoteMarker } from './remote/RemoteMarker.tsx';
+import { RemoteConnectionControl } from './remote/RemoteConnection.tsx'; // HI-17
 import { useRemote, workspaceLocation } from '../lib/remote.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { PAGES } from '../lib/pages.ts';
@@ -139,6 +140,7 @@ export function TopBar() {
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>
+      <RemoteConnectionControl /> {/* HI-17: only while a remote workspace is the current one */}
 
       {/* UI-R8: the page tabs fill all the width between the workspace switcher and the right-hand group. Each tab grows
           from its own width (`grow shrink-0`, basis auto), so the nav still overflows, and the fit still steps down, exactly

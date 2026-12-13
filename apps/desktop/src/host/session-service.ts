@@ -59,6 +59,8 @@ export interface RemoteSessionSupport {
   /** Where the session's worktree folder goes on the remote machine (a host stand-in path). */
   worktreesDir(workspace: Workspace, folder: string): Promise<string>;
   wrapper(workspace: Workspace): LaunchWrapper;
+  /** Resolves once the workspace's host is connected; rejects, in words, when the user disconnected it or it failed. */
+  ready(workspace: Workspace): Promise<void>;
   /** Throws, in words, when the agent is not installed on the remote machine. */
   checkAgent(workspace: Workspace, runtime: AgentRuntime): Promise<void>;
   /** A setup command in a remote worktree. */
@@ -748,6 +750,8 @@ export class SessionService {
     let wrapper: LaunchWrapper | null = null;
     if (workspace.remote) {
       if (!this.remote) throw new Error('Remote workspaces are not available in this build.');
+      // HI-17: a host the user disconnected (or that needs them) refuses in words before anything starts.
+      await this.remote.ready(workspace);
       wrapper = this.remote.wrapper(workspace);
     } else if (session.containment !== 'none') {
       if (!this.sandbox) throw new Error('The host sandbox is not available; the session will not start without it.');

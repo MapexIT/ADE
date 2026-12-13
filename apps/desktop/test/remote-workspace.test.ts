@@ -104,7 +104,9 @@ describe('remote workspaces (HI-17)', () => {
     expect(remoteFor(ws.rootPath)).not.toBeNull();
     expect(ws.name).toBe('repo');
     expect((await host.handlers['workspace.list']({}))[0]?.remote).toEqual(ws.remote);
-    expect(await host.handlers['remote.status']({})).toEqual([{ host: 'devbox', kind: 'connected', words: 'Connected to devbox', action: null }]);
+    expect(await host.handlers['remote.status']({})).toEqual([
+      { host: 'devbox', kind: 'connected', words: 'Connected to devbox', action: null, retryAt: null, attempt: null, reason: null, wasConnected: false, latencyMs: expect.any(Number) },
+    ]);
 
     const session = await host.handlers['sessions.create']({
       workspaceId: ws.id,
@@ -187,6 +189,43 @@ describe('remote workspaces (HI-17)', () => {
     await waitFor(() => target.state.kind === 'connected');
     await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say back again') });
     await waitFor(() => host.repos.turns.list(session.id).length === 2 && host.repos.sessions.require(session.id).state === 'ready');
+  });
+
+  it('connection controls: Check connection, Disconnect (no auto reconnect), Connect, Reconnect now and the settings', async () => {
+    const ws = await host.handlers['remote.open']({ host: 'devbox', path: repo });
+    const statuses: { kind: string }[] = [];
+    host.bus.on('remote.status', (s) => statuses.push(s));
+    const check = await host.handlers['remote.check']({ host: 'devbox' });
+    expect(check).toMatchObject({ host: 'devbox', ok: true, via: 'helper' });
+    expect(check.words).toMatch(/^Connected to devbox · \d+ ms round trip/);
+    expect((await host.handlers['remote.status']({}))[0]?.latencyMs).toBe(check.latencyMs);
+
+    const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('say first'), permissionProfile: 'auto-edit', bringChanges: false });
+    await waitFor(() => host.repos.sessions.require(session.id).state === 'ready');
+    const off = await host.handlers['remote.disconnect']({ host: 'devbox' });
+    expect(off).toMatchObject({ kind: 'disconnected', words: 'Disconnected from devbox by you. ADE does not reconnect until you press Connect.' });
+    await waitFor(() => host.repos.events.list(session.id).find((e) => e.type === 'notice' && e.text.includes('You disconnected from devbox.')));
+    // A prompt does not reconnect: it is refused in words while disconnected.
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say again') });
+    await waitFor(() => host.repos.events.list(session.id).find((e) => JSON.stringify(e).includes('Disconnected from devbox by you')));
+    expect(remoteFor(ws.rootPath)!.state.kind).toBe('disconnected');
+    const probe = await host.handlers['remote.check']({ host: 'devbox' });
+    expect(probe).toMatchObject({ ok: true, via: 'ssh' });
+    expect(remoteFor(ws.rootPath)!.state.kind).toBe('disconnected');
+
+    expect(await host.handlers['remote.connect']({ host: 'devbox' })).toMatchObject({ kind: 'connecting', attempt: 1 });
+    await waitFor(() => remoteFor(ws.rootPath)!.state.kind === 'connected');
+    await host.handlers['remote.reconnect']({ host: 'devbox' });
+    await waitFor(() => remoteFor(ws.rootPath)!.state.kind === 'connected');
+    expect(statuses.map((s) => s.kind)).toEqual(expect.arrayContaining(['disconnected', 'connecting', 'connected']));
+
+    // The settings are validated per key and read at the next wait.
+    await expect(Promise.resolve().then(() => host.handlers['settings.set']({ key: 'remote.maxBackoffSeconds', value: 2 }))).rejects.toThrow(/was not saved/);
+    await host.handlers['settings.set']({ key: 'remote.maxBackoffSeconds', value: 5 });
+    await host.handlers['settings.set']({ key: 'remote.autoReconnect', value: false });
+    (remoteFor(ws.rootPath) as unknown as { child: { kill(): void } }).child.kill();
+    await waitFor(() => remoteFor(ws.rootPath)!.state.kind === 'failed');
+    expect((await host.handlers['remote.status']({}))[0]).toMatchObject({ kind: 'failed', action: 'retry' });
   });
 
   it('sends no credential-like variables to the remote machine', () => {
