@@ -25,13 +25,27 @@ export function readLimits(raw: unknown): Limits {
   return parsed.success ? parsed.data : DEFAULT_LIMITS;
 }
 
+/** PL-02: the most sessions the user may let run at once (normal method). Stored values from the old maximum of 10 still fit. */
+export const MAX_CONCURRENCY_CAP = 20;
+export const DEFAULT_CONCURRENCY_CAP = 3;
+/** GN-01: the most background helper agents all reasoning runs together may use at once. */
+export const MAX_REASONING_AGENTS = 20;
+export const DEFAULT_REASONING_AGENTS = 3;
+export const REASONING_AGENTS_SETTING = 'reasoning.maxConcurrentAgents';
+
+/** A stored agent limit, or `fallback` when what is stored does not fit `1..max`. */
+export function readAgentLimit(raw: unknown, max: number, fallback: number): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= max ? raw : fallback;
+}
+
 /**
  * The settings the host reads and trusts, with the shape each must have. `settings.set` checks a value against its
  * key's schema; keys not listed here are free-form renderer state.
  */
 export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   limits: Limits,
-  concurrencyCap: z.number().int().min(1).max(10),
+  concurrencyCap: z.number().int().min(1).max(MAX_CONCURRENCY_CAP),
+  [REASONING_AGENTS_SETTING]: z.number().int().min(1).max(MAX_REASONING_AGENTS),
   loops: LoopSettings,
   receipts: ReceiptSettings,
   context: ContextSettings,

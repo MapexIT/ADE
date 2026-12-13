@@ -49,7 +49,7 @@ test('RV-25: Run coverage counts 6 untested lines, a later test brings it to 0, 
     await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
     // The run configuration .ade/workspace.yaml names under coverage.
-    await page.keyboard.press('Control+6');
+    await page.keyboard.press('Control+8');
     await page.getByLabel('Name', { exact: true }).fill('unit');
     await page.getByLabel('Command').fill('node cov.js');
     await page.getByRole('button', { name: 'Save configuration' }).click();

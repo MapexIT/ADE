@@ -25,7 +25,7 @@ test('WA-16: one live stream of what every agent did, filtered, that opens the s
   await expect(page.getByText('Turn 1 · finished')).toBeVisible();
 
   // Observe, then the Stream button opens the column.
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   await page.getByRole('button', { name: 'Stream' }).click();
   const column = page.getByRole('complementary', { name: 'Activity stream' });
   const list = column.getByRole('list', { name: 'What every agent did' });
@@ -67,11 +67,11 @@ test('WA-16: one live stream of what every agent did, filtered, that opens the s
   await expect(page.locator('[data-marked]')).toContainText('notes.txt');
 
   // After a restart with the same data, the stream shows the same lines from stored events.
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   await expect(column).toBeVisible();
   await app.close();
   ({ app, page } = await launch(data));
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   const again = page.getByRole('complementary', { name: 'Activity stream' }).getByRole('list', { name: 'What every agent did' });
   await expect(again).toContainText('Edited notes.txt');
   await expect(again).toContainText('Asks: Run npm test · Needs you');

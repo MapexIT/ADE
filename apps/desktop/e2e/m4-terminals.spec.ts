@@ -36,7 +36,7 @@ test('M4 gate: failed block, Fix with agent starts a turn with the block, a run 
   await expect(page.locator('main[aria-label="Session"]').getByText('Command: git definitely-not-a-command')).toBeVisible();
 
   // Running a configuration adds a history row.
-  await page.keyboard.press('Control+6');
+  await page.keyboard.press('Control+8');
   await page.getByLabel('Configuration', { exact: true }).selectOption({ label: 'npm test' });
   await page.getByLabel('Worktree', { exact: true }).selectOption({ label: 'Your checkout' });
   await page.getByRole('button', { name: 'Run the configuration' }).click();

@@ -21,7 +21,7 @@ test('OB-T00: Observe has Board, Agents and Teams views and a Stream column, kep
   await expect(page.getByText('Turn 1 · finished')).toBeVisible();
   await expect(page.getByText(reply, { exact: true })).toBeVisible();
 
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   const views = page.getByRole('tablist', { name: 'Observe view' });
   await expect(views.getByRole('tab')).toHaveText(['Board', 'Agents', 'Teams']);
   // The board is the default view.
@@ -54,7 +54,7 @@ test('OB-T00: Observe has Board, Agents and Teams views and a Stream column, kep
 
   // Both choices are kept for the workspace across a reload.
   await page.reload();
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   await expect(page.getByRole('tablist', { name: 'Observe view' }).getByRole('tab', { name: 'Teams' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('complementary', { name: 'Activity stream' })).toBeVisible();
   await page.getByRole('button', { name: 'Stream' }).click();

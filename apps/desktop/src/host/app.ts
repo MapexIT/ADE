@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { parseSetting, RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { parseSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { migrate, openDatabase } from './db.ts';
@@ -495,6 +495,10 @@ export function createHost(config: HostConfig) {
   const assistant = new ReviewAssistant(repos, runtimes, join(config.userData, 'review-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   const reasoning = new ReasoningService(repos, sessions, runtimes, join(config.userData, 'reasoning-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   void reasoning.recover();
+  // GN-01: a raised limit on background agents for reasoning methods applies to steps already waiting.
+  bus.on('settings.changed', ({ key }) => {
+    if (key === REASONING_AGENTS_SETTING) reasoning.limitChanged();
+  });
   // SR-12: side questions to a session's own agent, read-only, in temporary worktrees outside every repository.
   const asides = new AsideService({
     repos,
@@ -1781,6 +1785,8 @@ export function createHost(config: HostConfig) {
       credentials.set(values);
       void shortcut.reset();
       telegram.configure();
+      // AP-07, AP-08: a round under way may have used the old GitHub token; check again with the new one.
+      reviewRequests.credentialsChanged();
     },
     /** HI-08: main hands over the preview driver once its window code is ready. */
     setPreviewDriver(driver: PreviewDriver | null) {

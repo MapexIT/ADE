@@ -71,6 +71,12 @@ const MAX_READ = 5 * 1024 * 1024;
 export const isUtf8Text = (buf: Buffer): boolean => !buf.includes(0) && isUtf8(buf);
 
 /** File tree, read and write for the editor (ED-01) with external-change detection and RV-06 attribution. */
+/**
+ * Whether a `path.relative` result stays inside its root. Only a `..` segment leaves it: a file or folder whose name
+ * merely starts with two dots (`..env`, `...`) is inside.
+ */
+export const insideRoot = (rel: string): boolean => rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith('../'));
+
 export class FileService {
   constructor(
     private readonly repos: Repositories,
@@ -97,8 +103,7 @@ export class FileService {
       ...this.repos.workspaces.list().flatMap((w) => this.repos.sessions.list(w.id).map((s) => s.worktreePath).filter((p): p is string => !!p)),
     ];
     const ok = roots.some((r) => {
-      const rel = relative(real(resolve(r)), fullReal);
-      return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+      return insideRoot(relative(real(resolve(r)), fullReal));
     });
     if (!ok) throw new RpcError('forbidden', 'That path is outside every workspace and worktree.');
     return full;
@@ -111,11 +116,10 @@ export class FileService {
       ...this.repos.workspaces.list().map((w) => w.rootPath),
       ...this.repos.workspaces.list().flatMap((w) => this.repos.sessions.list(w.id).map((s) => s.worktreePath).filter((p): p is string => !!p)),
     ].map((r) => resolve(r));
-    const inside = roots.filter((r) => {
-      const rel = relative(r, full);
-      return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+    const holders = roots.filter((r) => {
+      return insideRoot(relative(r, full));
     });
-    return inside.sort((a, b) => b.length - a.length)[0] ?? dirname(full);
+    return holders.sort((a, b) => b.length - a.length)[0] ?? dirname(full);
   }
 
   async list(root: string): Promise<FileEntry[]> {

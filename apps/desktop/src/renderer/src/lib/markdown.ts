@@ -85,14 +85,27 @@ const splitRow = (line: string): string[] => {
 
 const startsBlock = (line: string): boolean => FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line);
 
-/** Only web and mail links are kept as links; anything else (javascript:, file:, relative) stays as text. */
+/**
+ * Only web links are kept as links, because they are all the main process opens (`main.openExternal`); anything else
+ * (mailto:, javascript:, file:, relative) stays as text.
+ */
 export function safeHref(href: string): string | null {
   const h = href.trim();
-  return /^(https?:\/\/|mailto:)/i.test(h) ? h : null;
+  return /^https?:\/\//i.test(h) ? h : null;
 }
 
-export function parseInline(text: string): Inline[] {
+/**
+ * How deep quotes, lists and emphasis nest before the rest is kept as plain text. Agents never nest this deep; a reply
+ * that does (`> > > …` thousands of times) would otherwise overflow the stack and take the timeline down.
+ */
+export const MAX_NESTING = 24;
+
+export function parseInline(text: string, depth = 0): Inline[] {
+  if (depth >= MAX_NESTING) return text ? [{ type: 'text', text }] : [];
   const out: Inline[] = [];
+  // The first position from which each emphasis mark is known to have no closer: a later opener of the same mark
+  // cannot find one either, so long lines of unmatched `*` stay linear instead of quadratic.
+  const noClose = new Map<string, number>();
   let buf = '';
   const flush = () => {
     if (buf) out.push({ type: 'text', text: buf });
@@ -125,14 +138,14 @@ export function parseInline(text: string): Inline[] {
       if (m) {
         const href = safeHref(m[2]!);
         flush();
-        if (href) out.push({ type: 'link', href, children: parseInline(m[1]!) });
-        else out.push(...parseInline(m[1]!));
+        if (href) out.push({ type: 'link', href, children: parseInline(m[1]!, depth + 1) });
+        else out.push(...parseInline(m[1]!, depth + 1));
         i += m[0].length;
         continue;
       }
     }
     if (ch === '<') {
-      const m = /^<((?:https?:\/\/|mailto:)[^\s<>]+)>/i.exec(rest);
+      const m = /^<(https?:\/\/[^\s<>]+)>/i.exec(rest);
       if (m) {
         flush();
         out.push({ type: 'link', href: m[1]!, children: [{ type: 'text', text: m[1]! }] });
@@ -155,9 +168,12 @@ export function parseInline(text: string): Inline[] {
       // `_` inside a word (snake_case) is not emphasis.
       const wordBefore = i > 0 && /\w/.test(text[i - 1]!);
       if (!(ch === '_' && wordBefore) && !(ch === '~' && mark.length < 2) && i + mark.length < text.length && !/\s/.test(text[i + mark.length]!)) {
-        const close = findClose(text, i + mark.length, mark);
+        const from = i + mark.length;
+        const known = noClose.get(mark);
+        const close = known !== undefined && from >= known ? -1 : findClose(text, from, mark);
+        if (close < 0 && (known === undefined || from < known)) noClose.set(mark, from);
         if (close > 0) {
-          const inner = parseInline(text.slice(i + mark.length, close));
+          const inner = parseInline(text.slice(from, close), depth + 1);
           flush();
           if (ch === '~') out.push({ type: 'del', children: inner });
           else if (mark.length === 3) out.push({ type: 'strong', children: [{ type: 'em', children: inner }] });
@@ -221,10 +237,12 @@ function paragraph(lines: string[]): Inline[] {
 }
 
 export function parseMarkdown(source: string): Block[] {
-  return parseBlocks(source.replace(/\r\n?/g, '\n').split('\n'));
+  return parseBlocks(source.replace(/\r\n?/g, '\n').split('\n'), 0);
 }
 
-function parseBlocks(lines: string[]): Block[] {
+function parseBlocks(lines: string[], depth: number): Block[] {
+  // Too deep: the rest is one plain paragraph, its markers left as typed.
+  if (depth >= MAX_NESTING) return lines.some((l) => l.trim()) ? [{ type: 'paragraph', children: [{ type: 'text', text: lines.filter((l) => l.trim()).join('\n') }] }] : [];
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -259,12 +277,12 @@ function parseBlocks(lines: string[]): Block[] {
     if (QUOTE.test(line)) {
       const inner: string[] = [];
       while (i < lines.length && lines[i]!.trim() && (QUOTE.test(lines[i]!) || !startsBlock(lines[i]!))) inner.push(lines[i++]!.replace(QUOTE, ''));
-      blocks.push({ type: 'quote', blocks: parseBlocks(inner) });
+      blocks.push({ type: 'quote', blocks: parseBlocks(inner, depth + 1) });
       continue;
     }
     const item = ITEM.exec(line);
     if (item) {
-      const [list, next] = parseList(lines, i);
+      const [list, next] = parseList(lines, i, depth);
       blocks.push(list);
       i = next;
       continue;
@@ -297,7 +315,7 @@ function parseBlocks(lines: string[]): Block[] {
   return blocks;
 }
 
-function parseList(lines: string[], from: number): [Block, number] {
+function parseList(lines: string[], from: number, depth: number): [Block, number] {
   const first = ITEM.exec(lines[from]!)!;
   const baseIndent = indentOf(first[1]!);
   const ordered = /\d/.test(first[2]!);
@@ -341,7 +359,7 @@ function parseList(lines: string[], from: number): [Block, number] {
       checked = task[1] !== ' ';
       body[0] = body[0]!.slice(task[0].length);
     }
-    items.push({ checked, blocks: parseBlocks(body) });
+    items.push({ checked, blocks: parseBlocks(body, depth + 1) });
     // Stop after a blank line not followed by another item of this list.
     if (blank && !(i < lines.length && ITEM.test(lines[i]!))) break;
   }
