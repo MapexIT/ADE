@@ -1,4 +1,5 @@
 import { ClearHistoryButton, DeleteEntryButton } from '../ClearHistoryButton.tsx';
+import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 
 const FINISHED = new Set(['succeeded', 'failed', 'cancelled']);
 import { Copy, FilePlus2, ListChecks, Play, Plus, Save, Undo2, Workflow } from 'lucide-react';
@@ -208,6 +209,7 @@ export function WorkflowsScreen() {
         icon={<Workflow className="size-5" />}
         title="Open a repository first"
         body="Workflows live in .ade/workflows/ inside a repository."
+        action={<OpenRepositoryButton />}
       />
     );
 
