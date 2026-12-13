@@ -9,12 +9,12 @@ export const MAX_TURN_MINUTES = 35_000;
 export const MAX_TURNS = 10_000;
 
 /**
- * HI-04: session limits, stored under the settings key `limits`. Each is a positive whole number, or null for no
- * limit. Read with `readLimits`, which falls back to the defaults for anything stored that does not fit.
+ * HI-04: session limits, stored under the settings key `limits`. Turns are a positive whole number and minutes a
+ * positive number (Settings rounds what is typed to whole minutes), or null for no limit. Read with `readLimits`, which falls back to the defaults for anything stored that does not fit.
  */
 export const Limits = z.object({
   maxTurns: z.number().int().min(1).max(MAX_TURNS).nullable(),
-  maxTurnMinutes: z.number().int().min(1).max(MAX_TURN_MINUTES).nullable(),
+  maxTurnMinutes: z.number().positive().max(MAX_TURN_MINUTES).nullable(),
 });
 export type Limits = z.infer<typeof Limits>;
 export const DEFAULT_LIMITS: Limits = { maxTurns: 50, maxTurnMinutes: 60 };

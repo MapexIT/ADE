@@ -8,8 +8,10 @@ describe('Limits', () => {
     expect(Limits.safeParse({ maxTurns: null, maxTurnMinutes: null }).success).toBe(true);
   });
 
-  it('refuses 0, negatives, fractions, too-large values and non-numbers', () => {
-    for (const bad of [0, -1, 1.5, MAX_TURN_MINUTES + 1, Number.NaN, Number.POSITIVE_INFINITY, '', '60', undefined]) {
+  it('refuses 0, negatives, too-large values and non-numbers, and fractions of a turn', () => {
+    // Minutes may be a fraction (Settings rounds what is typed); turns are whole.
+    expect(Limits.safeParse({ maxTurns: 10, maxTurnMinutes: 1.5 }).success).toBe(true);
+    for (const bad of [0, -1, MAX_TURN_MINUTES + 1, Number.NaN, Number.POSITIVE_INFINITY, '', '60', undefined]) {
       expect(Limits.safeParse({ maxTurns: 10, maxTurnMinutes: bad }).success).toBe(false);
     }
     for (const bad of [0, -5, 2.5, MAX_TURNS + 1, '', undefined]) {
