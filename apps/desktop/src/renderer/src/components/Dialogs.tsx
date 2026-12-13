@@ -236,6 +236,8 @@ export function InboxDialog() {
       return [{ key: `watch-${id}`, sessionId: t.sessionId, title: `${a.command} ${what} in ${where}`, sub: a.text, kind: 'watch', runId: null, url: null, requestId: null, terminalId: id }];
     }),
   ];
+  // The list shrinks as items are answered: the selection stays on the last item instead of falling off the end.
+  const selected = Math.min(index, Math.max(0, items.length - 1));
   const go = (sessionId: string | null, runId: string | null = null, url: string | null = null, terminalId?: string) => {
     if (terminalId) {
       useTerminals.getState().setActive(terminalId);
@@ -269,7 +271,7 @@ export function InboxDialog() {
       open={open}
       onOpenChange={(o) => set({ inboxOpen: o })}
       title="Needs you"
-      description="Arrow keys move, Enter opens (pull requests open on GitHub), A allows once, R rejects."
+      description="Arrow keys move, Enter opens (pull requests open on GitHub, questions in their session). On an approval, A allows once and R rejects."
       // AP-12: after the list, so opening still focuses the list, not a control.
       footer={
         <div className="flex w-full items-center gap-2">
@@ -301,11 +303,12 @@ export function InboxDialog() {
         autoFocus
         className="m-0 flex list-none flex-col gap-2 rounded-[var(--radius)] p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
-          const cur = items[index];
-          if (e.key === 'ArrowDown') setIndex((i) => Math.min(items.length - 1, i + 1));
-          else if (e.key === 'ArrowUp') setIndex((i) => Math.max(0, i - 1));
+          const cur = items[selected];
+          if (e.key === 'ArrowDown') setIndex(Math.min(items.length - 1, selected + 1));
+          else if (e.key === 'ArrowUp') setIndex(Math.max(0, selected - 1));
           else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId);
-          else if ((e.key === 'a' || e.key === 'r') && cur?.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
+          // A and R answer approvals only: a question is never answered with an option the user has not seen.
+          else if ((e.key === 'a' || e.key === 'r') && cur?.kind === 'permission' && cur.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
           else return;
           e.preventDefault();
         }}
@@ -316,12 +319,12 @@ export function InboxDialog() {
           const kind = KINDS[it.kind] ?? { label: it.kind, icon: Info };
           const Icon = kind.icon;
           return (
-            <motion.li key={it.key} role="option" aria-selected={i === index} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
+            <motion.li key={it.key} role="option" aria-selected={i === selected} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
               <button
                 type="button"
                 aria-keyshortcuts={shortcut('inbox.go').aria}
                 onClick={() => go(it.sessionId, it.runId, it.url, it.terminalId)}
-                className={cx('flex w-full items-start gap-3 rounded-[var(--radius)] border px-3 py-2 text-left', i === index ? 'border-attention-line bg-attention-tint' : 'border-line')}
+                className={cx('flex w-full items-start gap-3 rounded-[var(--radius)] border px-3 py-2 text-left', i === selected ? 'border-attention-line bg-attention-tint' : 'border-line')}
               >
                 <Icon className={cx('mt-0.5 size-4 shrink-0', PR_KINDS.has(it.kind) ? 'text-accent-soft' : 'text-ink-muted')} aria-hidden="true" />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
