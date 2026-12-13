@@ -105,7 +105,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | # | Screen | Purpose |
 | --- | --- | --- |
 | 1 | Main workspace | Sessions list, peek panel (PL-09), timeline with plan, approval card, rule suggestion under a decided approval, turn receipt, context chip in the session header with its popover, stale-reads chip, popover and card (PL-10), compaction card and Fresh start dialog (WA-13), usage limit card, resume chip and Continue with another agent dialog (SR-11), composer (Chat or Board, generation method), background work pane beside the timeline (WA-12: Sub-agents tree and Background tasks list with live status, then the selected one's prompt or command, activity or live output, and summary), inspector, terminal strip |
-| 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), plain terminal |
+| 2 | Smart terminal | Terminal list, command blocks, problems with new, still there and fixed, suggested command, status bar, agent terminal with attention ring, Background work button while Claude Code runs (WA-12), Telegram alerts button in smart PowerShell and bash terminals (SM-22), plain terminal |
 | 3 | Review and land | Sensitive changes (RV-18) and Repeated changes (RV-23) above the changed files, changed files with a shield on flagged ones, per-turn selector, side-by-side diff with a margin mark on flagged lines, comment to agent, review assistant, receipts to check, checks with the baseline line and Find the turn under each failed check (RV-20, RV-21), landing actions |
 | 4 | Workflow canvas | Node palette, skills list, node graph, run strip, node settings with skills |
 | 5 | Work items and new session | Shortcut and GitHub items by state, new-session form with a preview of what is sent; tick boxes, "Select all" per column, the sticky "N selected" bar and the Start many dialog (CO-15) |
@@ -168,6 +168,14 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   exit code and who stopped it are words ("Finished · exit 0", "Stopped by the agent"). The list is a
   `role="listbox"` with arrow keys, Home and End. The pane, its header button and the terminal button are all
   called "Background work", with "· N running" in soft violet. No new shortcut.
+- Telegram alerts button (SM-22, `components/terminal/TelegramAlertButton.tsx`): an icon-only `size="icon"` button
+  (36 px target, 20 px icon) in the terminal header and the terminal strip, shown only for smart PowerShell and bash
+  terminals. On: a ringing bell, accent-outlined on the accent tint with the soft violet glow (as the Needs-you mute
+  button), `aria-pressed="true"`, named "Telegram alerts on for this terminal". Off: a muted crossed-out bell,
+  `aria-pressed="false"`, "Telegram alerts off for this terminal". While Telegram is not set up or switched off it is
+  `aria-disabled` at 45% opacity (still focusable so its tooltip shows), named "Telegram alerts unavailable for this
+  terminal" plus the reason, and the tooltip says "Set up Telegram in Settings to turn this on" or "Turn Telegram
+  notifications on in Settings to turn this on". The state is always in words, never colour alone. No new shortcut.
 - Context gauge (WA-13): a chip beside the fence chip says "Context 62%" with a thin violet bar, "Context 84% · nearly
   full" on the attention tint, or muted "Context not reported"; its popover lists the fill at each turn end with the
   growth in words. The compaction card uses the attention tokens; the fresh-start divider is a soft violet separator
