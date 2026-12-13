@@ -943,3 +943,33 @@ in a small Zustand store per session (`usePlanDrafts`), not in events: they surv
 cancelled turn, and are carried to the next version. The pinned bar (`PendingApprovals.tsx`) and Needs you
 (`Dialogs.tsx`) name a plan "Plan to review" with the draft count; Needs you opens it instead of answering it with A or
 R. `ApprovedPlanChip` in the session header opens the last approved plan read-only.
+
+## 32. Stay awake (PL-16)
+
+**Where.** Electron's `powerSaveBlocker` and `powerMonitor` exist only in main, so the hold lives there:
+`main/awake.ts` holds `StayAwake`, a controller with no Electron import (the blocker and power source are passed in)
+that applies the pure `holdDecision` / `shouldHold` from `session-core/awake.ts`. The host already sends main a
+`background` report on every session change (PL-05); it now also carries `awake: { states, settings }` (zod
+`AwakeInput`), and saving the `power.stayAwake` setting (validated with `StayAwakeSettings` in `settings.set`) sends
+one at once, so the hold follows within a message's time. Battery: `on-ac` and `on-battery` where Electron emits them,
+plus `isOnBatteryPower()` every 30 s.
+
+**Honesty.** `holding` is true only while `powerSaveBlocker.isStarted(id)` is. A blocker that does not start is
+stopped and reported as `refused`; main publishes `awake.changed` (and serves `main.awake.status`), the renderer shows
+the chip from it, and the tray menu adds the same line.
+
+**Sleep.** On `suspend` main notes the time and posts `{type: 'power', event: 'suspend'}` to the host; on `resume` it
+posts the wake time and `sleptMs`. `SessionService.systemSuspended` / `systemResumed` append `system.suspended {at}`
+and `system.resumed {at, sleptMs}` to every queued, starting, working or waiting session, pause the turn limit timers
+and re-arm them from `limitRemainingMs` (awake time only). A limit timer that comes due checks again 2 s later, so a
+wake-up whose resume message has not arrived yet does not cancel a turn early. The activity fold keeps resumed spans
+(`Activity.sleeps`, newest 20) without treating them as the agent speaking; `quietFor`, the fleet clocks and turn
+durations subtract them with `awakeBetween`. The projection turns `system.resumed` into a plain info line, and Catch up
+reads it as news ("Slept while working").
+
+**Audit.** Main posts `awake-audit` messages; the host appends `awake.hold_started` / `awake.hold_ended` (actor `ade`,
+no workspace) to the local audit log.
+
+**Tests.** `ADE_POWER_TEST=1`, honoured only with the fake agent like the other end-to-end hooks, swaps
+`powerMonitor` for `TestPowerSource`, reachable from Playwright's `app.evaluate` as `globalThis.__adePowerTest`
+(suspend, resume with a chosen slept time, battery, refuse). The real blocker is still used.
