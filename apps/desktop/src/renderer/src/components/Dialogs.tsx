@@ -115,6 +115,19 @@ export function CommandPalette() {
   const set = useStore((s) => s.set);
   const commands = useMemo(() => (open ? buildCommands() : []), [open]);
   const groups = [...new Set(commands.map((c) => c.group))];
+  // cmdk tells items apart by value. Two commands with the same text (two repositories with the same folder name)
+  // were one item to it: both lit up, and the arrow keys and Enter could never reach the second.
+  const values = useMemo(() => {
+    const seen = new Map<string, number>();
+    return new Map(
+      commands.map((c) => {
+        const text = `${c.group} ${c.title}`;
+        const n = (seen.get(text) ?? 0) + 1;
+        seen.set(text, n);
+        return [c.id, n === 1 ? text : `${text} (${n})`];
+      }),
+    );
+  }, [commands]);
   return (
     <Modal open={open} onOpenChange={(o) => set({ paletteOpen: o })} title="Search and commands">
       <Command label="Command palette" className="flex flex-col gap-2">
@@ -128,7 +141,7 @@ export function CommandPalette() {
                 .map((c) => (
                   <Command.Item
                     key={c.id}
-                    value={`${c.group} ${c.title}`}
+                    value={values.get(c.id)}
                     onSelect={() => {
                       set({ paletteOpen: false });
                       void c.run();
@@ -228,7 +241,9 @@ export function InboxDialog() {
   const terminals = useTerminals((t) => t.terminals);
   const attention = useTerminals((t) => t.attention);
   const sessions = useStore((s) => s.sessions);
-  const [index, setIndex] = useState(0);
+  // The selection follows its item, so a request that arrives above it (blocking items come first) never moves the
+  // selection onto something else, which A or R would then answer unseen. The index is the fallback once it is answered.
+  const [selection, setSelection] = useState<{ key: string | null; index: number }>({ key: null, index: 0 });
   // AP-12: mute and dismiss all.
   const muted = useNotificationsMuted();
   // AP-13: a plan to review opens in its session, named with its draft comment count; A and R never answer it.
@@ -257,7 +272,14 @@ export function InboxDialog() {
   const items = [...blocking, ...later];
   const groupsId = useId();
   // The list shrinks as items are answered: the selection stays on the last item instead of falling off the end.
-  const selected = Math.min(index, Math.max(0, items.length - 1));
+  const kept = selection.key === null ? -1 : items.findIndex((i) => i.key === selection.key);
+  const selected = kept >= 0 ? kept : Math.min(selection.index, Math.max(0, items.length - 1));
+  const select = (i: number) => setSelection({ key: items[i]?.key ?? null, index: i });
+  // The highlighted item is the selection even before an arrow key is pressed (the first one, or the one after an answer).
+  const shownKey = items[selected]?.key ?? null;
+  useEffect(() => {
+    if (shownKey !== null && shownKey !== selection.key) setSelection({ key: shownKey, index: selected });
+  }, [shownKey, selected, selection.key]);
   const go = (sessionId: string | null, runId: string | null = null, url: string | null = null, terminalId?: string) => {
     if (terminalId) {
       useTerminals.getState().setActive(terminalId);
@@ -286,7 +308,7 @@ export function InboxDialog() {
   const dismissAll = async () => {
     for (const id of Object.keys(attention)) useTerminals.getState().clearAttention(id);
     const res = await attempt(() => host.call('inbox.dismissAll', {}));
-    setIndex(0);
+    select(0);
     if (res) useStore.getState().toast(waiting ? `Dismissed. ${waiting} still ${waiting === 1 ? 'waits' : 'wait'} for your answer.` : 'Dismissed everything.');
   };
   return (
@@ -319,6 +341,7 @@ export function InboxDialog() {
         </div>
       }
     >
+      {items.length ? (
       <div
         role="listbox"
         aria-label="Needs you"
@@ -327,8 +350,8 @@ export function InboxDialog() {
         className="flex flex-col gap-4 rounded-[var(--radius)] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
           const cur = items[selected];
-          if (e.key === 'ArrowDown') setIndex(Math.min(items.length - 1, selected + 1));
-          else if (e.key === 'ArrowUp') setIndex(Math.max(0, selected - 1));
+          if (e.key === 'ArrowDown') select(Math.min(items.length - 1, selected + 1));
+          else if (e.key === 'ArrowUp') select(Math.max(0, selected - 1));
           else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId);
           // A and R answer approvals only: a question is never answered with an option the user has not seen.
           else if ((e.key === 'a' || e.key === 'r') && cur?.kind === 'permission' && cur.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
@@ -414,9 +437,12 @@ export function InboxDialog() {
           ) : null,
         )}
       </div>
-      {items.length === 0 ? (
-        <EmptyState icon={<CheckCheck className="size-5" />} title="Nothing is waiting on you" body="Approvals and questions from every session appear here." />
-      ) : null}
+      ) : (
+        // An empty listbox drew a bare focus ring above this. Focus lands here instead of on a footer button.
+        <div tabIndex={-1} autoFocus className="outline-none focus-visible:outline-none">
+          <EmptyState icon={<CheckCheck className="size-5" />} title="Nothing is waiting on you" body="Approvals and questions from every session appear here." />
+        </div>
+      )}
     </Modal>
   );
 }
