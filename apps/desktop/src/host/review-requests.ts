@@ -119,6 +119,21 @@ export function fromPullsQuery(body: unknown): { requested: GhPullRequest[]; min
   return { requested, mine };
 }
 
+/**
+ * Pull requests from `gh pr list` or `gh search prs` output: null unless it is a JSON list, and only entries with a
+ * number and a URL (a rate-limit or error object, or a stray warning, must not break the round). Pure.
+ */
+export function pullList(stdout: string): GhPullRequest[] | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(stdout || '[]');
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(data)) return null;
+  return data.filter((p): p is GhPullRequest => !!p && typeof p === 'object' && typeof (p as GhPullRequest).number === 'number' && typeof (p as GhPullRequest).url === 'string');
+}
+
 /** The GitHub REST API; tests point it at a stand-in. */
 export const GITHUB_API = 'https://api.github.com';
 
@@ -334,7 +349,7 @@ export class ReviewRequestWatch {
   private async list(cwd: string, search: string, fields: string): Promise<GhPullRequest[] | null> {
     const res = await this.gh(['pr', 'list', '--search', search, '--state', 'open', '--limit', '50', '--json', fields], cwd);
     if (res.code !== 0) return null;
-    return JSON.parse(res.stdout || '[]') as GhPullRequest[];
+    return pullList(res.stdout);
   }
 
   /**
@@ -344,11 +359,7 @@ export class ReviewRequestWatch {
   private async requestedAnywhere(): Promise<GhPullRequest[] | null> {
     const res = await this.gh(['search', 'prs', '--review-requested=@me', '--state=open', '--limit', '100', '--json', 'number,title,url,createdAt,isDraft,author']);
     if (res.code !== 0) return null;
-    try {
-      return JSON.parse(res.stdout || '[]') as GhPullRequest[];
-    } catch {
-      return null;
-    }
+    return pullList(res.stdout);
   }
 
   /** The GitHub REST API with the stored token: a JSON request that throws with GitHub's own message on refusal. */
@@ -402,7 +413,7 @@ export class ReviewRequestWatch {
     }
   }
 
-  private async roundWithToken(): Promise<void> {
+  private async roundWithToken(generation: number): Promise<void> {
     const token = this.deps.creds.get('github');
     // No token: nothing to ask with, and whatever was shown goes (as when signing out of `gh`).
     if (!token) {
@@ -410,15 +421,16 @@ export class ReviewRequestWatch {
       return this.report({ via: 'none', ok: false });
     }
     const found = await this.foundWithToken(token);
-    // Offline or refused: keep what was shown rather than flashing it away.
-    if (this.disposed) return;
+    // Offline or refused: keep what was shown rather than flashing it away. The token changed meanwhile: the next round decides.
+    if (this.disposed || generation !== this.generation) return;
     if (!found) return this.report({ via: 'token', ok: false });
     this.show([{ workspace: null, ...found }], true);
     this.report({ via: 'token', ok: true });
   }
 
   private async round(): Promise<void> {
-    if (!this.deps.gh) return this.roundWithToken();
+    const generation = this.generation;
+    if (!this.deps.gh) return this.roundWithToken(generation);
     // Only for a signed-in user: the user's own `gh` login first, else the stored token. Neither clears the items.
     this.ghLogin = 'own';
     const signedIn = (await this.gh(['auth', 'status'])).code === 0;
@@ -435,7 +447,7 @@ export class ReviewRequestWatch {
     this.publish({ cli, via }, false);
     // Both lists in one GraphQL call (every repository); the searches below only when that fails.
     const quick = await this.foundWithGraphql();
-    if (this.disposed) return;
+    if (this.disposed || generation !== this.generation) return;
     if (quick) {
       this.show([{ workspace: null, ...quick }], true);
       return this.report({ cli, via, ok: true });
@@ -457,7 +469,7 @@ export class ReviewRequestWatch {
     );
     found.push(...perWorkspace.filter((f): f is Found => !!f));
     // When nothing could be reached (offline, GitHub down), keep what was shown rather than flashing it away.
-    if (this.disposed) return;
+    if (this.disposed || generation !== this.generation) return;
     if (found.length === 0) return this.report({ cli, via, ok: false });
     this.show(found, !!anywhere);
     this.report({ cli, via, ok: true });
@@ -519,24 +531,26 @@ export class ReviewRequestWatch {
     if (!item) throw new RpcError('not_found', 'That pull request is no longer waiting on you.');
     const workspace = this.folders.get(url);
     const head = this.heads.get(url);
+    // Without the head that was shown, GitHub could merge commits the user never saw: refuse instead.
+    if (!head) throw new RpcError('stale', 'ADE does not know which commit this pull request is at. Check again, then merge.');
     if (!this.deps.gh) return this.squashWithToken(url, token!, head);
-    const args = ['pr', 'merge', url, '--squash', ...(head ? ['--match-head-commit', head] : [])];
+    const args = ['pr', 'merge', url, '--squash', '--match-head-commit', head];
     const res = await this.deps.run(this.deps.gh, args, this.env(), workspace?.rootPath);
     if (res.code !== 0) throw new RpcError('merge_failed', `GitHub did not merge the pull request: ${(res.stderr || res.stdout).trim().slice(0, 1000)}`);
-    this.deps.audit({ workspaceId: workspace?.id ?? null, sessionId: null, actor: 'user', action: 'github.pull_request.squash_merged', detail: { url, head: head ?? null } });
+    this.deps.audit({ workspaceId: workspace?.id ?? null, sessionId: null, actor: 'user', action: 'github.pull_request.squash_merged', detail: { url, head } });
     this.drop(url);
   }
 
   /** AP-08 without `gh`: `PUT /pulls/{n}/merge` (squash) with the head that was shown, so newer commits make GitHub refuse. */
-  private async squashWithToken(url: string, token: string, head: string | undefined): Promise<void> {
+  private async squashWithToken(url: string, token: string, head: string): Promise<void> {
     const at = pullOf(url);
     if (!at) throw new RpcError('not_found', 'That is not a GitHub pull request address.');
     try {
-      await this.api(token)(`/repos/${at.owner}/${at.repo}/pulls/${at.number}/merge`, { method: 'PUT', body: { merge_method: 'squash', ...(head ? { sha: head } : {}) } });
+      await this.api(token)(`/repos/${at.owner}/${at.repo}/pulls/${at.number}/merge`, { method: 'PUT', body: { merge_method: 'squash', sha: head } });
     } catch (err) {
       throw new RpcError('merge_failed', `GitHub did not merge the pull request: ${(err as Error).message.slice(0, 1000)}`);
     }
-    this.deps.audit({ workspaceId: null, sessionId: null, actor: 'user', action: 'github.pull_request.squash_merged', detail: { url, head: head ?? null } });
+    this.deps.audit({ workspaceId: null, sessionId: null, actor: 'user', action: 'github.pull_request.squash_merged', detail: { url, head } });
     this.drop(url);
   }
 
@@ -552,6 +566,20 @@ export class ReviewRequestWatch {
     const dismissed = this.deps.settings.get<string[]>(DISMISSED_KEY, []).filter((k) => k !== key && !k.startsWith(`${url}@`));
     this.deps.settings.set(DISMISSED_KEY, [...dismissed, key].slice(-500));
     this.drop(url);
+  }
+
+  /** Bumped when the stored tokens change, so a round that started with the old token does not show its result. */
+  private generation = 0;
+
+  /**
+   * The stored GitHub token was saved or removed: a round already under way (which may have used the old token) is
+   * not shown, and a new round runs as soon as it ends, so removing the token clears its items at once.
+   */
+  credentialsChanged(): void {
+    this.generation++;
+    if (!this.usable || this.disposed) return;
+    const after = this.running ?? Promise.resolve();
+    void after.catch(() => undefined).then(() => this.poll()).catch(() => undefined);
   }
 
   dispose(): void {
