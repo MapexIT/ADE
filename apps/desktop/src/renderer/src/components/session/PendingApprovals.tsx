@@ -29,7 +29,7 @@ export function PendingApprovals({ sessionId }: { sessionId: string }) {
       >
         <ShieldAlert className="size-4 shrink-0" aria-hidden="true" />
         <Badge tone="attention" data-testid="pending-approvals-count">{pending.length}</Badge>
-        <span className="font-semibold">{pendingApprovalsText(pending.length)}</span>
+        <span className="font-semibold">{pendingApprovalsText(pending)}</span>
         <span className="flex-1" />
         <span className="text-[12px] text-ink-muted">{open ? 'Hide' : 'Show'}</span>
         {open ? <ChevronDown className="size-4 shrink-0" aria-hidden="true" /> : <ChevronUp className="size-4 shrink-0" aria-hidden="true" />}
