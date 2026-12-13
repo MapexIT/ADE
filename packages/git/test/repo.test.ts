@@ -427,6 +427,54 @@ describe('landing', () => {
     }
   }, 30_000);
 
+  it('RV-08: discarding again finishes a worktree an earlier discard left half removed, and keeps its patch', async () => {
+    const base = await newWorktree();
+    writeFileSync(join(wt, 'left.txt'), 'left behind\n');
+    const patchPath = join(root, 'patches', 's1.patch');
+    mkdirSync(join(root, 'patches'));
+    writeFileSync(patchPath, 'the patch the first discard kept\n');
+    // What `git worktree remove --force` leaves when it stops on a file it cannot delete: the record is gone, and
+    // so is the worktree's `.git`, but other files are still there.
+    rmSync(join(wt, '.git'));
+    await git(['worktree', 'prune'], { cwd: repo });
+    const saved = await discardWorktree({ repo, worktree: wt, branch: 'agent/session-1', baseCommit: base, sessionId: 's1', patchPath });
+    expect(saved).toBe(patchPath);
+    expect(readFileSync(patchPath, 'utf8')).toBe('the patch the first discard kept\n');
+    expect(existsSync(wt)).toBe(false);
+    expect((await git(['branch', '--list', 'agent/session-1'], { cwd: repo })).trim()).toBe('');
+  });
+
+  it.skipIf(process.platform !== 'win32')('RV-08: a file nothing can delete stops the discard in words, and a second discard finishes it', async () => {
+    const base = await newWorktree();
+    writeFileSync(join(wt, 'work.txt'), 'my work\n');
+    const held = join(wt, 'held.txt');
+    writeFileSync(held, 'held\n');
+    // Readable, so the patch is kept, but neither deletable nor movable while the holder runs.
+    const holder = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', `$f = [IO.File]::Open($env:ADE_HELD, 'Open', 'Read', 'Read'); Write-Output held; Start-Sleep -Seconds 60; $f.Close()`],
+      { env: { ...process.env, ADE_HELD: held }, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    const patchPath = join(root, 'patches', 's1.patch');
+    const trash = join(root, 'trash');
+    try {
+      await new Promise<void>((done, fail) => {
+        holder.stdout.on('data', () => done());
+        holder.on('exit', () => fail(new Error('the holder exited')));
+      });
+      await expect(discardWorktree({ repo, worktree: wt, branch: 'agent/session-1', baseCommit: base, sessionId: 's1', patchPath, trashDir: trash })).rejects.toThrow(/could not delete everything in .*Close the program/);
+      expect(readFileSync(patchPath, 'utf8')).toContain('my work');
+    } finally {
+      holder.kill();
+      await new Promise((done) => (holder.exitCode !== null ? done(null) : holder.on('exit', done)));
+    }
+    const saved = await discardWorktree({ repo, worktree: wt, branch: 'agent/session-1', baseCommit: base, sessionId: 's1', patchPath, trashDir: trash });
+    expect(saved).toBe(patchPath);
+    expect(readFileSync(patchPath, 'utf8')).toContain('my work');
+    expect(existsSync(wt)).toBe(false);
+    expect((await git(['branch', '--list', 'agent/session-1'], { cwd: repo })).trim()).toBe('');
+  }, 60_000);
+
   it('PL-13: with a trash folder, moves the worktree aside and Git forgets it', async () => {
     const base = await newWorktree();
     await snapshot(wt, checkpointRef('s1', 0));

@@ -143,13 +143,34 @@ export async function removeWorktree(repo: string, path: string, branch: string 
   try {
     await git(['worktree', 'remove', '--force', path], { cwd: repo });
   } catch (err) {
-    // Already gone from disk: prune the stale record instead.
+    // Already gone from disk, or Git stopped on a file it could not delete (it forgets the worktree all the same):
+    // delete what is left, then prune the stale record.
     if (!(err instanceof GitError)) throw err;
-    await rm(path, { recursive: true, force: true });
+    const left = await rm(path, { recursive: true, force: true }).then(
+      () => null,
+      (e: Error) => e,
+    );
     await git(['worktree', 'prune'], { cwd: repo });
+    if (left) {
+      // Git no longer knows the folder, so the branch can go now and a second try only has the folder left to delete.
+      if (branch) await git(['branch', '-D', branch], { cwd: repo }).catch(() => undefined);
+      throw new Error(`ADE could not delete everything in ${path} (${left.message.split('\n')[0]}). Close the program that has a file open in it, then try again.`);
+    }
   }
   if (branch) await git(['branch', '-D', branch], { cwd: repo }).catch(() => undefined);
   return null;
+}
+
+/**
+ * True when `worktree` is a folder Git no longer reads as a worktree: its `.git` is gone, or points at a worktree
+ * record that is gone. That is what an earlier removal leaves when it stopped on a file it could not delete.
+ */
+async function halfRemoved(worktree: string): Promise<boolean> {
+  if (!(await stat(join(worktree, '.git')).then(() => true, () => false))) return true;
+  return git(['rev-parse', '--git-dir'], { cwd: worktree }).then(
+    () => false,
+    (err: unknown) => err instanceof GitError && /not a git repository/i.test(err.stderr),
+  );
 }
 
 /** Untracked files that are not ignored, relative to `cwd`. */
@@ -508,11 +529,17 @@ export async function discardWorktree(opts: {
   // Only a worktree folder that is really gone has nothing to keep. Any other failure to keep the patch stops
   // the discard before anything is removed: a worktree is never deleted without its patch.
   if (await stat(opts.worktree).then(() => true, () => false)) {
-    await keepFinalPatch(opts.worktree, opts.baseCommit, opts.patchPath).catch((err: Error) => {
-      if (!(err instanceof GitError)) throw err;
-      throw new Error(`ADE could not save the final patch, so it kept the worktree and removed nothing. ${(err.stderr.trim() || err.message).split('\n').pop()}`);
-    });
-    saved = opts.patchPath;
+    if (await halfRemoved(opts.worktree)) {
+      // An earlier discard kept the patch, then stopped on a file it could not delete: Git has nothing left to put
+      // in a patch, so the patch it kept stays and the rest of the folder goes.
+      saved = (await stat(opts.patchPath).then(() => true, () => false)) ? opts.patchPath : null;
+    } else {
+      await keepFinalPatch(opts.worktree, opts.baseCommit, opts.patchPath).catch((err: Error) => {
+        if (!(err instanceof GitError)) throw err;
+        throw new Error(`ADE could not save the final patch, so it kept the worktree and removed nothing. ${(err.stderr.trim() || err.message).split('\n').pop()}`);
+      });
+      saved = opts.patchPath;
+    }
   }
   const [moved] = await Promise.all([
     removeWorktree(opts.repo, opts.worktree, opts.branch, opts.trashDir),
