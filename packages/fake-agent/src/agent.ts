@@ -71,6 +71,9 @@ export interface FakeAgentOptions {
   fork?: boolean;
   /** CO-16: advertise HTTP MCP (`mcpCapabilities.http`), so the client passes HTTP servers and `mcptool` can call them. */
   mcpHttp?: boolean;
+  /** Hostile steps: ends the process (`crash`) and writes raw bytes to the protocol stream (`garbage`). */
+  exit?: (code: number) => void;
+  writeRaw?: (line: string) => void;
 }
 
 /** CO-16: the HTTP servers among those ACP passed, with their headers as a record. */
@@ -314,6 +317,40 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         case 'sleep':
           await sleep(s, step.ms);
           break;
+        case 'crash':
+          (options.exit ?? (() => undefined))(step.code);
+          await new Promise<void>(() => undefined);
+          break;
+        case 'askaftercancel': {
+          await new Promise<void>((done) => {
+            s.cancel = done;
+          });
+          const toolCallId = randomUUID();
+          const res = await client.request('session/request_permission', {
+            sessionId: s.id,
+            toolCall: { toolCallId, title: `Run ${step.command}`, kind: 'execute', rawInput: { command: step.command } },
+            options: [
+              { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
+              { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
+            ],
+          });
+          await send(client, s, { sessionUpdate: 'agent_message_chunk', messageId: randomUUID(), content: { type: 'text', text: `Permission outcome: ${res.outcome.outcome}` } });
+          return 'cancelled';
+        }
+        case 'garbage':
+          options.writeRaw?.('this is not json {\n');
+          break;
+        case 'stray':
+          await client.notify('session/update', { sessionId: 'not-a-session', update: { sessionUpdate: 'agent_message_chunk', messageId: randomUUID(), content: { type: 'text', text: step.text } } });
+          break;
+        case 'flood': {
+          const messageId = randomUUID();
+          const piece = 'x'.repeat(64_000);
+          for (let sent = 0; sent < step.size && !s.cancelled; sent += piece.length) {
+            await send(client, s, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: piece.slice(0, Math.min(piece.length, step.size - sent)) } });
+          }
+          break;
+        }
         case 'mcp':
           await stream(client, s, 'agent_message_chunk', `MCP servers: ${s.mcp.length ? s.mcp.join(', ') : 'none'}.`);
           break;
