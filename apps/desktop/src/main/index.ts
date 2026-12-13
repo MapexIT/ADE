@@ -306,33 +306,37 @@ function openPreview(url: string) {
       if (/^https?:\/\//.test(target)) void shell.openExternal(target);
     }
   });
-  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  win.on('closed', () => {
-    previews.delete(origin);
-    if (lastPreview === win) lastPreview = null;
+  // A server redirect must not take the preview off this computer either.
+  win.webContents.on('will-redirect', (e, target) => {
+    if (!isLocalPreviewUrl(target)) e.preventDefault();
   });
-  win.on('focus', () => (lastPreview = win));
-  lastPreview = win;
+  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  win.on('closed', () => previews.delete(origin));
   previews.set(origin, win);
   void win.loadURL(url);
 }
 
-/** HI-08: the agent drives the most recently used preview window through the host's MCP server. */
-let lastPreview: BrowserWindow | null = null;
+/** HI-08: each session's agent drives the preview window it opened itself, through the host's MCP server. */
+const sessionPreviews = new Map<string, BrowserWindow>();
 async function drivePreview(action: string, args: Record<string, string>): Promise<unknown> {
+  const sessionId = args.sessionId ?? '';
+  if (!sessionId) throw new Error('A preview request must name its session.');
   if (action === 'open') {
     if (!isLocalPreviewUrl(args.url ?? '')) throw new Error('Only local addresses can be opened.');
     openPreview(args.url!);
     const win = previews.get(new URL(args.url!).origin)!;
-    lastPreview = win;
+    sessionPreviews.set(sessionId, win);
     await new Promise<void>((resolve) => {
       if (!win.webContents.isLoading()) return resolve();
       win.webContents.once('did-stop-loading', () => resolve());
     });
     return null;
   }
-  const win = lastPreview && !lastPreview.isDestroyed() ? lastPreview : [...previews.values()].find((w) => !w.isDestroyed());
-  if (!win) throw new Error('No preview is open. Open one with preview_open first.');
+  const win = sessionPreviews.get(sessionId);
+  if (!win || win.isDestroyed()) {
+    sessionPreviews.delete(sessionId);
+    throw new Error('This session has no preview open. Open one with preview_open first.');
+  }
   const sel = JSON.stringify(args.selector ?? '');
   switch (action) {
     case 'screenshot':

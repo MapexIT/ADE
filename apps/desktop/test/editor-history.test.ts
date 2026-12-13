@@ -158,11 +158,11 @@ describe('HI-08 preview tools for agents', () => {
     const shots: [string, string, string][] = [];
     const preview = new PreviewMcp(
       () => ({
-        open: async (url) => void calls.push(`open ${url}`),
+        open: async (id, url) => void calls.push(`${id} open ${url}`),
         screenshot: async () => Buffer.from('89504e470d0a1a0a', 'hex'),
-        click: async (s) => void calls.push(`click ${s}`),
-        type: async (s, t) => void calls.push(`type ${s} ${t}`),
-        text: async () => 'Hello page',
+        click: async (id, s) => void calls.push(`${id} click ${s}`),
+        type: async (id, s, t) => void calls.push(`${id} type ${s} ${t}`),
+        text: async (id) => `Hello page of ${id}`,
       }),
       join(root, 'shots'),
       (sessionId, url, file) => shots.push([sessionId, url, file]),
@@ -175,12 +175,21 @@ describe('HI-08 preview tools for agents', () => {
       expect(refused.isError).toBe(true);
       await client.callTool({ name: 'preview_open', arguments: { url: 'http://localhost:5173/' } });
       await client.callTool({ name: 'preview_click', arguments: { selector: '#go' } });
-      expect(((await client.callTool({ name: 'preview_text', arguments: {} })).content as { text: string }[])[0]!.text).toBe('Hello page');
+      expect(((await client.callTool({ name: 'preview_text', arguments: {} })).content as { text: string }[])[0]!.text).toBe('Hello page of session-1');
       const shot = await client.callTool({ name: 'preview_screenshot', arguments: {} });
       expect((shot.content as { type: string }[])[0]!.type).toBe('image');
       await client.close();
-      expect(calls).toEqual(['open http://localhost:5173/', 'click #go']);
+      expect(calls).toEqual(['session-1 open http://localhost:5173/', 'session-1 click #go']);
       expect(shots[0]!.slice(0, 2)).toEqual(['session-1', 'http://localhost:5173/']);
+      // Another session's agent acts on its own preview, and its screenshots carry no URL of session-1's.
+      const other = await preview.specFor('session-2');
+      const second = new Client({ name: 'test', version: '1' });
+      await second.connect(new StreamableHTTPClientTransport(new URL(other.url), { requestInit: { headers: other.headers } }));
+      await second.callTool({ name: 'preview_click', arguments: { selector: '#x' } });
+      await second.callTool({ name: 'preview_screenshot', arguments: {} });
+      await second.close();
+      expect(calls.at(-1)).toBe('session-2 click #x');
+      expect(shots[1]!.slice(0, 2)).toEqual(['session-2', '']);
       // Without the token, nothing.
       const res = await fetch(spec.url, { method: 'POST', body: '{}' });
       expect(res.status).toBe(401);

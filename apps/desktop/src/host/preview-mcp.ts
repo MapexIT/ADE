@@ -5,13 +5,16 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { LoopbackMcp, type LoopbackSpec } from './loopback-mcp.ts';
 
-/** HI-08: what drives the preview window. Main implements it (see main/index.ts); tests use a fake. */
+/**
+ * HI-08: what drives the preview window. Main implements it (see main/index.ts); tests use a fake. Every call names
+ * the session: a session drives only the preview it opened itself, never another session's.
+ */
 export interface PreviewDriver {
-  open(url: string): Promise<void>;
-  screenshot(): Promise<Buffer>;
-  click(selector: string): Promise<void>;
-  type(selector: string, text: string): Promise<void>;
-  text(): Promise<string>;
+  open(sessionId: string, url: string): Promise<void>;
+  screenshot(sessionId: string): Promise<Buffer>;
+  click(sessionId: string, selector: string): Promise<void>;
+  type(sessionId: string, selector: string, text: string): Promise<void>;
+  text(sessionId: string): Promise<string>;
 }
 
 const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?(\/|$)/;
@@ -23,7 +26,8 @@ const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?(\/
  */
 export class PreviewMcp {
   private readonly http = new LoopbackMcp('ade-preview', (sessionId) => this.build(sessionId));
-  private current: string | null = null;
+  /** The URL each session last opened, for its screenshots. */
+  private readonly current = new Map<string, string>();
 
   constructor(
     private readonly driver: () => PreviewDriver | null,
@@ -51,27 +55,27 @@ export class PreviewMcp {
       { description: 'Open a local web app (http://localhost:<port>/...) in ADE\'s preview window.', inputSchema: { url: z.string().describe('A localhost URL') } },
       async ({ url }) => {
         if (!LOCAL.test(url)) return { isError: true, ...text('Only local addresses (localhost) can be opened in the preview.') };
-        await drive().open(url);
-        this.current = url;
+        await drive().open(sessionId, url);
+        this.current.set(sessionId, url);
         return text(`Opened ${url}.`);
       },
     );
     server.registerTool('preview_screenshot', { description: 'Take a screenshot of the preview window. It is also shown to the user in the session.' }, async () => {
-      const png = await drive().screenshot();
+      const png = await drive().screenshot(sessionId);
       const file = `${randomUUID()}.png`;
       writeFileSync(join(this.screenshotsDir, file), png);
-      this.onScreenshot(sessionId, this.current ?? '', file);
+      this.onScreenshot(sessionId, this.current.get(sessionId) ?? '', file);
       return { content: [{ type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' }] };
     });
     server.registerTool('preview_click', { description: 'Click the first element matching a CSS selector in the preview.', inputSchema: { selector: z.string() } }, async ({ selector }) => {
-      await drive().click(selector);
+      await drive().click(sessionId, selector);
       return text(`Clicked ${selector}.`);
     });
     server.registerTool('preview_type', { description: 'Type text into the first element matching a CSS selector in the preview.', inputSchema: { selector: z.string(), text: z.string() } }, async ({ selector, text: value }) => {
-      await drive().type(selector, value);
+      await drive().type(sessionId, selector, value);
       return text(`Typed into ${selector}.`);
     });
-    server.registerTool('preview_text', { description: 'Read the visible text of the page in the preview.' }, async () => text((await drive().text()).slice(0, 50_000)));
+    server.registerTool('preview_text', { description: 'Read the visible text of the page in the preview.' }, async () => text((await drive().text(sessionId)).slice(0, 50_000)));
     return server;
   }
 

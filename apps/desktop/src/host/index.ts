@@ -118,11 +118,11 @@ const previewCall = (action: string, args: Record<string, string>) =>
     parent.postMessage({ type: 'preview-request', id, action, args });
   });
 host.setPreviewDriver({
-  open: async (url) => void (await previewCall('open', { url })),
-  screenshot: async () => Buffer.from(String(await previewCall('screenshot', {})), 'base64'),
-  click: async (selector) => void (await previewCall('click', { selector })),
-  type: async (selector, text) => void (await previewCall('type', { selector, text })),
-  text: async () => String(await previewCall('text', {})),
+  open: async (sessionId, url) => void (await previewCall('open', { sessionId, url })),
+  screenshot: async (sessionId) => Buffer.from(String(await previewCall('screenshot', { sessionId })), 'base64'),
+  click: async (sessionId, selector) => void (await previewCall('click', { sessionId, selector })),
+  type: async (sessionId, selector, text) => void (await previewCall('type', { sessionId, selector, text })),
+  text: async (sessionId) => String(await previewCall('text', { sessionId })),
 });
 
 // TM-06: a session's terminals live in the pty process; main relays this request there and the answer back.
