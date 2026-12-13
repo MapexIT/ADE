@@ -49,6 +49,7 @@ import { SkillsScreen } from './components/SkillsScreen.tsx';
 import { WorkItemsScreen } from './components/WorkItemsScreen.tsx';
 import { host, isReplacedConnection, onMain, pty } from './lib/bridge.ts';
 import { foldFrom, SESSION_FOLD_SETTING, useSessionFold } from './lib/session-fold.ts';
+import { draftsFrom, PLAN_DRAFTS_SETTING, usePlanDrafts } from './lib/plan-review.ts';
 import { buildCommands } from './lib/commands.ts';
 import { runTerminalShortcut, terminalShortcut } from './lib/terminal-shortcuts.ts';
 import { pageForKey, pageForShiftKey } from './lib/pages.ts';
@@ -100,14 +101,51 @@ function keepSessionFold(): () => void {
   });
 }
 
+/** Until the kept drafts are read, saving would overwrite them with this window's (empty) ones. */
+let planDraftsRestored = false;
+/** AP-13: draft plan comments come back from the host's settings after a restart. */
+function restorePlanDrafts() {
+  void host
+    .call('settings.get', { key: PLAN_DRAFTS_SETTING })
+    .then((r) => {
+      planDraftsRestored = true;
+      usePlanDrafts.getState().restore(draftsFrom(r.value));
+    })
+    .catch(() => {});
+}
+
+/** AP-13: every change to the draft plan comments is saved in the host's settings (a moment after typing stops). */
+function keepPlanDrafts(): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const save = () => {
+    timer = null;
+    if (!planDraftsRestored) return;
+    void host.call('settings.set', { key: PLAN_DRAFTS_SETTING, value: usePlanDrafts.getState().bySession }).catch(() => {});
+  };
+  const flush = () => timer && (clearTimeout(timer), save());
+  window.addEventListener('beforeunload', flush);
+  const off = usePlanDrafts.subscribe((state, prev) => {
+    if (state.bySession === prev.bySession) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(save, 300);
+  });
+  return () => {
+    flush();
+    window.removeEventListener('beforeunload', flush);
+    off();
+  };
+}
+
 function useWiring() {
   useEffect(() => {
     const s = useStore.getState();
     const offs = [
       keepSessionFold(),
+      keepPlanDrafts(),
       host.onConnection((up) => {
         useStore.setState((st) => ({ connection: { ...st.connection, host: up } }));
         if (up) restoreSessionFold();
+        if (up) restorePlanDrafts();
         if (up)
           void useStore
             .getState()
