@@ -60,6 +60,8 @@ import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from '.
 // CO-16
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 import { SendPlanComments } from './plan-review.ts'; // AP-13
+// RV-26
+import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
 
 const Id = z.string().min(1).max(200);
 
@@ -1301,6 +1303,13 @@ export const hostApi = defineApi({
   'landings.cancel': method(LandingsInputs.cancel, Ok),
   'landings.settings.get': method(LandingsInputs.settingsGet, LandingsSettings),
   'landings.settings.set': method(LandingsInputs.settingsSet, LandingsSettings),
+  // RV-26: Try in checkout. Every write to the checkout is a press; no agent event ever writes there.
+  'trial.get': method(TrialInputs.get, TrialView),
+  'trial.offer': method(TrialInputs.offer, TrialOffer),
+  'trial.preflight': method(TrialInputs.preflight, TrialPreflight),
+  'trial.start': method(TrialInputs.start, TrialView),
+  'trial.update': method(TrialInputs.update, TrialView),
+  'trial.stop': method(TrialInputs.stop, TrialStopResult),
   // HI-16: Bench, replaying landed sessions on other configurations. Starting needs the user's press; nothing lands.
   'bench.choices': method(BenchInputs.choices, BenchChoices),
   'bench.list': method(BenchInputs.list, z.array(BenchRun)),
@@ -1383,6 +1392,7 @@ export const hostTopics = defineTopics({
   'usage.changed': UsageView,
   // RV-22: something landed, was taken back or landed again, or a Try without run moved on.
   'landings.changed': LandingsChanged,
+  'trial.changed': TrialChanged, // RV-26
   // HI-16: a bench run changed (an attempt started, ended or was scored), or was deleted.
   'bench.changed': BenchChanged,
   // PL-15: a turn ended, a session changed state, a fence was set or something landed; an open Territory page reloads.

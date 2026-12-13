@@ -34,6 +34,8 @@ import { acceptanceLandWarning } from '@ade/session-core';
 import { ReviewCoverage } from './ReviewCoverage.tsx';
 import { useCoverage } from '../lib/coverage.ts';
 import { coverageLandWarning, fileCountLabel, fromRanges, GUTTER_LABEL, ONLY_NEW_LABEL } from '@ade/session-core';
+// RV-26
+import { TryInCheckoutButton } from './TrialBanner.tsx';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -711,6 +713,7 @@ export function ReviewScreen() {
                 </>
               )}
               <div className="ml-auto flex flex-wrap gap-2">
+                <TryInCheckoutButton session={session} turnIndex={turnIndex} />
                 {session.inPlace ? (
                   <Button icon={<Check className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
                     Keep changes

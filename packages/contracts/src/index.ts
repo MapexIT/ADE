@@ -47,3 +47,5 @@ export * from './settings.ts';
 export * from './awake.ts';
 // AP-13
 export * from './plan-review.ts';
+// RV-26
+export * from './trial.ts';

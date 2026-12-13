@@ -138,6 +138,7 @@ export class ReviewService {
   /** RV-04: restore the worktree to the state before `turnIndex` started. */
   async undoTurn(sessionId: string, turnIndex: number): Promise<void> {
     const s = this.requireWorktree(sessionId);
+    this.trialGuard?.session(sessionId); // RV-26
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish or cancel it first.');
     const turn = this.repos.turns.byIndex(sessionId, turnIndex);
     if (!turn?.startCheckpoint) throw new RpcError('no_checkpoint', 'That turn has no checkpoint.');
@@ -153,6 +154,9 @@ export class ReviewService {
   async land(sessionId: string, mode: 'apply' | 'commit', files: string[], message?: string, base?: string): Promise<'clean' | 'three-way' | null> {
     const s = this.requireWorktree(sessionId);
     if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16: nothing lands from a bench attempt
+    // RV-26: the tried session cannot land, and nothing is applied into a checkout that shows a trial.
+    this.trialGuard?.session(sessionId);
+    if (mode === 'apply') this.trialGuard?.checkout(s.workspaceId);
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     // RV-15 (AC8): which landed files were not reviewed as they are now. Never allowed to fail a landing.
     const unreviewed = await this.progress(sessionId)
@@ -211,6 +215,7 @@ export class ReviewService {
     if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     if (s.inPlace) throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are; commit them yourself.');
+    this.trialGuard?.session(sessionId); // RV-26
     if (base && base !== s.baseCommit) await git(['reset', '--soft', base], { cwd: s.worktreePath });
     const now = await snapshot(s.worktreePath, null, 'ADE land');
     const landed = withRenameSources(files, await changedFiles(s.worktreePath, base ?? s.baseCommit, now));
@@ -234,6 +239,9 @@ export class ReviewService {
 
   /** RV-24: acceptance criteria not shown, one line each, for the land audit entry. Set by the composition root. */
   acceptanceWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
+
+  /** RV-26: refuses Land, Discard and Undo turn of a tried session, and an apply into a checkout that shows a trial. Set by the composition root. */
+  trialGuard: { session(sessionId: string): void; checkout(workspaceId: string): void } | null = null;
 
   /** RV-25: the untested-lines sentence for the land audit entry. Set by the composition root. */
   coverageWarnings: ((sessionId: string) => Promise<string[]>) | null = null;
@@ -287,6 +295,7 @@ export class ReviewService {
   /** RV-08: remove worktree and branch; the final patch is kept for 30 days. */
   async discard(sessionId: string): Promise<string | null> {
     const s = this.repos.sessions.require(sessionId);
+    this.trialGuard?.session(sessionId); // RV-26
     await this.sessions.stopAgent(sessionId);
     // TM-06: a terminal working in the worktree locks it on Windows; end the session's terminals first.
     await this.sessions.releaseSessionProcesses(sessionId);

@@ -761,6 +761,30 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     // AP-13: folded into `planReviews` by `applyEvent`; the permission item stays the timeline entry.
     case 'plan_review.commented':
       return v;
+    // RV-26: a trial in the user's checkout, as a line in the timeline (it is not a landing).
+    case 'trial.started':
+    case 'trial.updated':
+    case 'trial.stopped':
+      v.items = [...v.items, { kind: 'notice', key: `trial:${event.seq}`, level: 'info', text: trialNotice(event) }];
+      return v;
+  }
+}
+
+/** RV-26: the timeline line of a trial event. Pure. */
+export function trialNotice(event: Extract<SessionEvent, { type: 'trial.started' | 'trial.updated' | 'trial.stopped' }>): string {
+  const at = (n: number | null) => (n === null ? 'its latest state' : `turn ${n}`);
+  if (event.type === 'trial.started') return `Tried in your checkout at ${at(event.turnNumber)} (${event.files.length === 1 ? '1 file' : `${event.files.length} files`}). Nothing was committed.`;
+  if (event.type === 'trial.updated') return `Your checkout now shows ${at(event.turnNumber)}.`;
+  const kept = event.keptFiles.length === 1 ? '1 file' : `${event.keptFiles.length} files`;
+  switch (event.outcome) {
+    case 'restored':
+      return 'Stopped trying. Your checkout is back as it was.';
+    case 'kept-in-session':
+      return `Stopped trying. Your edits to ${kept} were kept in the session; your checkout is back as it was.`;
+    case 'kept-in-checkout':
+      return `Stopped trying. Your edits to ${kept} stayed in your checkout; the rest is back as it was.`;
+    case 'thrown-away':
+      return 'Stopped trying. Your edits made during the trial were thrown away; your checkout is back as it was.';
   }
 }
 
