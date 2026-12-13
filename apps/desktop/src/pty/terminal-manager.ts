@@ -456,7 +456,7 @@ export class TerminalManager {
   }
 
   /** CR-02/03: a run is a program in a pty (no shell), reported as a terminal and as a run result. */
-  run(opts: { command: string[]; cwd: string; sessionId: string | null; runId: string; cols?: number; rows?: number; env?: Record<string, string> }): { terminalId: string } {
+  run(opts: { command: string[]; cwd: string; sessionId: string | null; runId: string; cols?: number; rows?: number; env?: Record<string, string> }): { terminalId: string; terminal: TerminalInfo } {
     const info = this.create({
       kind: 'plain',
       cwd: opts.cwd,
@@ -468,7 +468,7 @@ export class TerminalManager {
       runId: opts.runId,
       ...(opts.env ? { env: opts.env } : {}),
     });
-    return { terminalId: info.id };
+    return { terminalId: info.id, terminal: info };
   }
 
   async dispose() {

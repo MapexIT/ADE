@@ -99,6 +99,7 @@ export function subscribeData(id: string, listener: (data: string) => void): () 
   dataListeners.set(id, set);
   return () => {
     set.delete(listener);
+    if (!set.size && dataListeners.get(id) === set) dataListeners.delete(id);
   };
 }
 

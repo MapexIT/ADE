@@ -1483,7 +1483,8 @@ export const ptyApi = defineApi({
   'pty.clearBlocks': method(z.object({ id: Id }), Ok),
   'pty.run': method(
     z.object({ command: z.array(z.string()).min(1), cwd: AbsPath, sessionId: z.string().nullable(), runId: Id, env: z.record(z.string(), z.string()).optional() }),
-    z.object({ terminalId: z.string() }),
+    /** CR-02: `terminal` so the run's terminal is known (and can be stopped) from anywhere in the app. */
+    z.object({ terminalId: z.string(), terminal: TerminalInfo }),
   ),
   /** SM-19: watches the running command, or the next one; null stops watching. */
   'pty.watch': method(z.object({ id: Id, rule: WatchRule.nullable() }), Ok),
