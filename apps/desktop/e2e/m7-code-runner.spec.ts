@@ -11,7 +11,7 @@ test('M7-T05: scratchpad snippet; an environment set with a masked secret; two r
   await stubDirectoryPicker(app, repo);
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
-  await page.keyboard.press('Control+6');
+  await page.keyboard.press('Control+8');
 
   // CR-07: the sample JavaScript snippet runs in a temporary folder.
   await page.getByRole('tab', { name: 'Scratchpad' }).click();
@@ -78,7 +78,7 @@ test('M7-T05: scratchpad snippet; an environment set with a masked secret; two r
   // CR-15: after a restart the deleted run stays gone, and Clear history (pressed twice) empties the rest.
   const again = await launch(data);
   await expect(again.page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
-  await again.page.keyboard.press('Control+6');
+  await again.page.keyboard.press('Control+8');
   const left = again.page.getByRole('region', { name: 'Run history' });
   await expect(left.getByText('node -e console.log(process.env.GREETING,process.env.TOKEN)')).toHaveCount(2);
   await expect(left.getByText(/snippet\.mjs/)).toHaveCount(0);

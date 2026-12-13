@@ -30,7 +30,7 @@ test('PL-06: fit matrix, a check that passes alone and fails together, and landi
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
   // A run configuration "both" (Run page), chosen as the check in Review after session A.
-  await page.keyboard.press('Control+6');
+  await page.keyboard.press('Control+8');
   await page.getByLabel('Name', { exact: true }).fill('both');
   await page.getByLabel('Command').fill('npm test');
   await page.getByRole('button', { name: 'Save configuration' }).click();

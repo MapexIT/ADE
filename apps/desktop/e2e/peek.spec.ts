@@ -56,7 +56,7 @@ test('PL-09: peek at a session from another page, answer it, message it, pin it'
   await expect(page.getByRole('heading', { name: 'Session A' })).toBeVisible();
 
   // From Observe: focus Session B's card and press the shortcut.
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('button', { name: 'Observe' })).toHaveAttribute('aria-current', 'page');
   // OB-T00: Observe opens on the board; the cards are under Agents.
