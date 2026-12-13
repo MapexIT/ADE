@@ -7,6 +7,7 @@ import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
+import { PendingApprovals } from './PendingApprovals.tsx';
 import { agentLabel, attachmentText, elapsed, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
@@ -750,6 +751,7 @@ export function SessionView() {
         <div className="flex min-w-0 flex-1 flex-col">
           <PlanPanel sessionId={memoSession.id} />
           <Timeline sessionId={memoSession.id} />
+          <PendingApprovals key={memoSession.id} sessionId={memoSession.id} />
           {/* The user's side (what runs now, asides, the composer) wears the header's violet edge and tint, so the
               agent's timeline reads apart from it. */}
           <div className="flex shrink-0 flex-col border-t border-l-[3px] border-t-accent/40 border-l-accent bg-accent-tint" data-testid="session-footer">
