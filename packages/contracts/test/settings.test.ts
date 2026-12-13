@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_LIMITS, Limits, MAX_TURN_MINUTES, MAX_TURNS, parseSetting, readLimits } from '../src/settings.ts';
+
+describe('Limits', () => {
+  it('accepts positive whole numbers up to the maximum, and null for no limit', () => {
+    expect(Limits.safeParse({ maxTurns: 1, maxTurnMinutes: 1 }).success).toBe(true);
+    expect(Limits.safeParse({ maxTurns: MAX_TURNS, maxTurnMinutes: MAX_TURN_MINUTES }).success).toBe(true);
+    expect(Limits.safeParse({ maxTurns: null, maxTurnMinutes: null }).success).toBe(true);
+  });
+
+  it('refuses 0, negatives, fractions, too-large values and non-numbers', () => {
+    for (const bad of [0, -1, 1.5, MAX_TURN_MINUTES + 1, Number.NaN, Number.POSITIVE_INFINITY, '', '60', undefined]) {
+      expect(Limits.safeParse({ maxTurns: 10, maxTurnMinutes: bad }).success).toBe(false);
+    }
+    for (const bad of [0, -5, 2.5, MAX_TURNS + 1, '', undefined]) {
+      expect(Limits.safeParse({ maxTurns: bad, maxTurnMinutes: 10 }).success).toBe(false);
+    }
+  });
+
+  it('keeps the longest turn timer within what setTimeout can wait', () => {
+    expect(MAX_TURN_MINUTES * 60_000).toBeLessThan(2 ** 31);
+  });
+
+  it('reads stored values that do not fit as the defaults', () => {
+    expect(readLimits(null)).toEqual(DEFAULT_LIMITS);
+    expect(readLimits(undefined)).toEqual(DEFAULT_LIMITS);
+    expect(readLimits({ maxTurns: 0, maxTurnMinutes: 60 })).toEqual(DEFAULT_LIMITS);
+    expect(readLimits({ maxTurns: 5, maxTurnMinutes: 10 ** 9 })).toEqual(DEFAULT_LIMITS);
+    expect(readLimits({ maxTurns: 5, maxTurnMinutes: null })).toEqual({ maxTurns: 5, maxTurnMinutes: null });
+  });
+});
+
+describe('parseSetting', () => {
+  it('checks the keys the host trusts', () => {
+    expect(parseSetting('limits', { maxTurns: 0, maxTurnMinutes: 60 }).ok).toBe(false);
+    expect(parseSetting('limits', { maxTurns: 3, maxTurnMinutes: 60 })).toEqual({ ok: true, value: { maxTurns: 3, maxTurnMinutes: 60 } });
+    expect(parseSetting('concurrencyCap', 0).ok).toBe(false);
+    expect(parseSetting('concurrencyCap', null).ok).toBe(false);
+    expect(parseSetting('concurrencyCap', 4).ok).toBe(true);
+    expect(parseSetting('app.keepRunningInBackground', 'no').ok).toBe(false);
+    expect(parseSetting('app.keepRunningInBackground', false)).toEqual({ ok: true, value: false });
+  });
+
+  it('fills defaults for object settings', () => {
+    expect(parseSetting('loops', {})).toEqual({ ok: true, value: { enabled: true, stopTurn: false } });
+  });
+
+  it('leaves other keys free-form', () => {
+    expect(parseSetting('lastWorkspaceId', 'abc')).toEqual({ ok: true, value: 'abc' });
+    expect(parseSetting('toString', 1)).toEqual({ ok: true, value: 1 });
+  });
+});

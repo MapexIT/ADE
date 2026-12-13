@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError } from '@ade/acp-client';
-import type { Workspace } from '@ade/contracts';
+import { readLimits, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
@@ -115,11 +115,6 @@ interface LiveSession {
   protocol: ProtocolMessage[];
   closing: boolean;
   turnTimer: NodeJS.Timeout | null;
-}
-
-export interface Limits {
-  maxTurns: number;
-  maxTurnMinutes: number;
 }
 
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
@@ -238,7 +233,8 @@ export class SessionService {
   }
 
   limits(): Limits {
-    return this.repos.settings.get<Limits>('limits', { maxTurns: 50, maxTurnMinutes: 60 });
+    // HI-04: a stored value that is not a valid limit (0, empty, too large) falls back to the defaults.
+    return readLimits(this.repos.settings.raw('limits'));
   }
 
   concurrencyCap(): number {
@@ -939,7 +935,7 @@ export class SessionService {
   private async runTurn(sessionId: string, content: PromptBlock[], onStarted?: () => void, origin?: MessageOrigin, noteFrom?: NoteFrom): Promise<void> {
     let session = this.repos.sessions.require(sessionId);
     const limits = this.limits();
-    if (this.repos.turns.list(sessionId).length >= limits.maxTurns) {
+    if (limits.maxTurns !== null && this.repos.turns.list(sessionId).length >= limits.maxTurns) {
       this.append(sessionId, { type: 'notice', level: 'warning', text: `This session reached its limit of ${limits.maxTurns} turns.` });
       return;
     }
@@ -959,10 +955,13 @@ export class SessionService {
     if (session.state === 'interrupted') this.fire(sessionId, 'prompt', 'Reopened');
     else this.fire(sessionId, 'prompt');
 
-    live.turnTimer = setTimeout(() => {
-      this.append(sessionId, { type: 'notice', level: 'warning', text: `The turn hit the ${limits.maxTurnMinutes} minute limit and was cancelled.` });
-      void this.cancel(sessionId);
-    }, limits.maxTurnMinutes * 60_000);
+    const minutes = limits.maxTurnMinutes;
+    if (minutes !== null) {
+      live.turnTimer = setTimeout(() => {
+        this.append(sessionId, { type: 'notice', level: 'warning', text: `The turn hit the ${minutes} minute limit and was cancelled.` });
+        void this.cancel(sessionId);
+      }, minutes * 60_000);
+    }
 
     let stopReason: string;
     try {

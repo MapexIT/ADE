@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { parseSetting, RpcError, type Handlers, type HostApi } from '@ade/contracts';
 import { EventBus } from './bus.ts';
 import { migrate, openDatabase } from './db.ts';
 import { Repositories } from './repositories.ts';
@@ -821,7 +821,10 @@ export function createHost(config: HostConfig) {
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
       if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings|bench)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
-      repos.settings.set(key, value);
+      // HI-05: settings the host reads and trusts are checked against their schema (limits, toggles, ...).
+      const checked = parseSetting(key, value);
+      if (!checked.ok) throw new RpcError('invalid_payload', `The setting ${key} was not saved: ${checked.message}`);
+      repos.settings.set(key, checked.value);
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
     },

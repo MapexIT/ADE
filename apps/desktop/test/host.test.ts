@@ -254,6 +254,17 @@ describe('host with the fake agent', () => {
     expect(host.repos.turns.list(session.id)).toHaveLength(0);
   });
 
+  it('refuses turn limits that would cancel or block every turn, and reads bad stored ones as the defaults (HI-04)', async () => {
+    for (const value of [{ maxTurns: 0, maxTurnMinutes: 60 }, { maxTurns: 5, maxTurnMinutes: 40_000 }, { maxTurns: 5 }, null, '60']) {
+      await expect(async () => host.handlers['settings.set']({ key: 'limits', value })).rejects.toThrow(/limits was not saved/);
+    }
+    await expect(async () => host.handlers['settings.set']({ key: 'concurrencyCap', value: 0 })).rejects.toThrow();
+    await host.handlers['settings.set']({ key: 'limits', value: { maxTurns: 7, maxTurnMinutes: null } });
+    expect(host.sessions.limits()).toEqual({ maxTurns: 7, maxTurnMinutes: null });
+    host.repos.settings.set('limits', { maxTurns: 0, maxTurnMinutes: 0 });
+    expect(host.sessions.limits()).toEqual({ maxTurns: 50, maxTurnMinutes: 60 });
+  });
+
   it('caps concurrent sessions and starts queued ones when a slot frees (PL-02)', async () => {
     await host.handlers['settings.set']({ key: 'concurrencyCap', value: 1 });
     const { ws, session: a } = await openAndStart('sleep 300\nsay a');

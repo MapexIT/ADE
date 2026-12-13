@@ -9,7 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
-import { ANSWER_KINDS, ContextSettings, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
+import { ANSWER_KINDS, ContextSettings, DEFAULT_LIMITS, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
@@ -378,6 +378,9 @@ export function InboxDialog() {
   );
 }
 
+/** HI-04: a limit field's value: empty is no limit, anything else a whole number from 1 to `max`. */
+const limitInput = (value: string, max: number): number | null => (value.trim() === '' ? null : Math.min(max, Math.max(1, Math.round(Number(value)) || 1)));
+
 /** HI-05: agents, workspace setup, notifications, retention, external editor, connectors. No telemetry setting. */
 export function SettingsDialog() {
   const open = useStore((s) => s.settingsOpen);
@@ -385,7 +388,7 @@ export function SettingsDialog() {
   const workspaceId = useStore((s) => s.workspaceId);
   const toast = useStore((s) => s.toast);
   const [cap, setCap] = useState(3);
-  const [limits, setLimits] = useState({ maxTurns: 50, maxTurnMinutes: 60 });
+  const [limits, setLimits] = useState<Limits>(DEFAULT_LIMITS);
   const [setupFile, setSetupFile] = useState<{ exists: boolean; content: string } | null>(null);
   const [creds, setCreds] = useState<{ available: boolean; backend: string; stored: string[] } | null>(null);
   const [token, setToken] = useState({ shortcut: '', github: '' });
@@ -421,7 +424,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => setClaudeNoConsoles(v.value === true));
     void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => setKeepRunning(v.value !== false));
     void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(typeof v.value === 'number' ? v.value : 3));
-    void host.call('settings.get', { key: 'limits' }).then((v) => v.value && setLimits(v.value as typeof limits));
+    void host.call('settings.get', { key: 'limits' }).then((v) => setLimits(readLimits(v.value)));
     void host.call('settings.get', { key: 'loops' }).then((v) => {
       const parsed = LoopSettings.safeParse(v.value ?? {});
       setLoops(parsed.success ? parsed.data : { enabled: true, stopTurn: false });
@@ -453,7 +456,7 @@ export function SettingsDialog() {
   }, [open, workspaceId]);
 
   const save = async () => {
-    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: Math.max(1, Math.min(10, cap)) }));
+    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: Math.max(1, Math.min(10, Math.round(cap) || 3)) }));
     await attempt(() => host.call('settings.set', { key: 'limits', value: limits }));
     await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
     const context = ContextSettings.parse({ ...contextSettings, warnAt: Math.max(60, Math.min(95, Math.round(contextSettings.warnAt) || 80)) });
@@ -508,11 +511,11 @@ export function SettingsDialog() {
           <Field label="Sessions running at once" htmlFor="set-cap" hint="Extra sessions wait as Queued.">
             <input id="set-cap" type="number" min={1} max={10} value={cap} onChange={(e) => setCap(Number(e.target.value))} className={inputClass} />
           </Field>
-          <Field label="Maximum turns per session" htmlFor="set-turns">
-            <input id="set-turns" type="number" min={1} value={limits.maxTurns} onChange={(e) => setLimits({ ...limits, maxTurns: Number(e.target.value) })} className={inputClass} />
+          <Field label="Maximum turns per session" htmlFor="set-turns" hint={`From 1 to ${MAX_TURNS}. Leave empty for no limit.`}>
+            <input id="set-turns" type="number" min={1} max={MAX_TURNS} value={limits.maxTurns ?? ''} onChange={(e) => setLimits({ ...limits, maxTurns: limitInput(e.target.value, MAX_TURNS) })} className={inputClass} />
           </Field>
-          <Field label="Maximum minutes per turn" htmlFor="set-mins">
-            <input id="set-mins" type="number" min={1} value={limits.maxTurnMinutes} onChange={(e) => setLimits({ ...limits, maxTurnMinutes: Number(e.target.value) })} className={inputClass} />
+          <Field label="Maximum minutes per turn" htmlFor="set-mins" hint={`From 1 to ${MAX_TURN_MINUTES}. Leave empty for no limit.`}>
+            <input id="set-mins" type="number" min={1} max={MAX_TURN_MINUTES} value={limits.maxTurnMinutes ?? ''} onChange={(e) => setLimits({ ...limits, maxTurnMinutes: limitInput(e.target.value, MAX_TURN_MINUTES) })} className={inputClass} />
           </Field>
           <label className="flex min-h-11 items-start gap-2">
             <input type="checkbox" checked={sendGuardOn} onChange={(e) => setSendGuardOn(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
