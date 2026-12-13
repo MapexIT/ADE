@@ -609,6 +609,16 @@ Standing notes from the user:
 
 ## Open questions
 
+- **How agent CLIs end a turn in a plain terminal (SM-22).** No agent CLI marks its turn end in the byte stream for
+  sure: ADE reads it from output that stops for 4 s after Enter (the CLIs animate a spinner or timer while they work)
+  or from an OSC 9 / 777 notification, which Claude Code and Codex print only when the user set them up for it. Not
+  checked on real `claude`, `codex`, `opencode` or `gemini` (`VERIFY`): whether an idle prompt box ever redraws on its
+  own (a redraw counts only after Enter, so it cannot start a turn), whether a permission prompt reads as a finished
+  turn (it does, by design: the agent waits for the user), and how long a slow start (MCP servers) prints. Defaults:
+  4 s quiet, 5 s minimum turn or run, the start of the CLI counts as a turn so `claude "fix it"` reports.
+- **Telegram alerts and the desktop mute (SM-22).** AP-12's mute covers desktop notifications only; CO-12 messages are
+  sent while muted. SM-22 follows CO-12. Default: the mute does not stop Telegram alerts.
+
 - **Territory: contest at parent folders (PL-15).** A folder is contested when two owners change, fence or plan anywhere
   under it, so `src` reads contested when one session works in `src/a` and another in `src/b`. Should a parent count
   only owners that meet in the same child? Default: anywhere under it; drilling down shows where they really meet.

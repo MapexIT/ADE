@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TelegramStatus } from '@ade/contracts';
-import { AUTH_TTL_MS, parseCommand, passwordMatches, TelegramApi, TelegramError, TelegramNotifier, type FetchLike, type TgMessage } from '../src/host/telegram.ts';
+import { AUTH_TTL_MS, durationWords, terminalAlertText, parseCommand, passwordMatches, TelegramApi, TelegramError, TelegramNotifier, type FetchLike, type TgMessage } from '../src/host/telegram.ts';
 
 const TOKEN = '123:abc-test-token';
 
@@ -178,5 +178,26 @@ describe('CO-12 Telegram notifier', () => {
     await expect.poll(() => n.status().chats).toBe(1);
     await expect.poll(() => api.calls.filter((c) => c.method === 'getUpdates').at(-1)?.params.offset).toBe(11);
     n.dispose();
+  });
+});
+
+describe('SM-22 terminal alert text', () => {
+  it('says the duration in words', () => {
+    expect(durationWords(400)).toBe('0 s');
+    expect(durationWords(45_000)).toBe('45 s');
+    expect(durationWords(185_000)).toBe('3 min 5 s');
+    expect(durationWords(120_000)).toBe('2 min');
+    expect(durationWords(72 * 60_000)).toBe('1 h 12 min');
+  });
+
+  it('names the CLI, the outcome, the terminal, the workspace and the duration, and nothing else', () => {
+    expect(terminalAlertText({ cliLabel: 'Claude Code', outcome: 'turn', exitCode: null, durationMs: 65_000, terminalTitle: 'Smart · bash', workspace: 'demo-repo', session: null })).toEqual({
+      title: 'Claude Code finished its turn',
+      body: 'Terminal: Smart · bash\nWorkspace: demo-repo\nTurn took 1 min 5 s',
+    });
+    expect(terminalAlertText({ cliLabel: 'Codex', outcome: 'exit', exitCode: 2, durationMs: 9000, terminalTitle: 'Smart · powershell', workspace: null, session: 'Fix login' })).toEqual({
+      title: 'Codex exited (code 2)',
+      body: 'Terminal: Smart · powershell\nSession: Fix login\nRan for 9 s',
+    });
   });
 });

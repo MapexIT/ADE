@@ -34,7 +34,7 @@ import { commitDetail, commitDiff, gitGraph } from './git-graph.ts';
 import { ReviewAssistant } from './review-assistant.ts';
 import { ReasoningService } from './reasoning-service.ts';
 import { AsideService } from './aside-service.ts'; // SR-12
-import { TelegramNotifier, type FetchLike } from './telegram.ts';
+import { TelegramNotifier, terminalAlertText, type FetchLike } from './telegram.ts';
 import { LoopWatch } from './loop-watch.ts';
 import { askOnce } from './one-shot.ts';
 import { ScratchService } from './scratch.ts';
@@ -76,7 +76,7 @@ import { readCliTranscript } from './claude-transcript.ts';
 import { outputReadable, readTaskOutput } from './claude-background.ts';
 import { BackgroundWatcher } from './background-watch.ts';
 import { ContextWatch } from './context-watch.ts';
-import { ContextSettings, QuotaSettings, type AgentId } from '@ade/contracts';
+import { AGENT_LABELS, ContextSettings, QuotaSettings, type AgentId } from '@ade/contracts';
 import { UsageService } from './usage.ts';
 // PL-12
 import { DriftService } from './drift.ts';
@@ -1294,6 +1294,15 @@ export function createHost(config: HostConfig) {
       if (!st.enabled) throw new RpcError('disabled', 'Turn Telegram notifications on first.');
       if (!st.chats) throw new RpcError('no_chats', 'No chat is signed in. Send /auth and the password to the bot first.');
       return { sent: await telegram.notify('Test notification', 'Telegram notifications from ADE work.') };
+    },
+    // SM-22: an agent CLI in a smart terminal finished. Like every CO-12 notification, nothing is sent while Telegram is off.
+    'telegram.terminalAlert': async (a) => {
+      if (!telegram.status().enabled) return { sent: 0 };
+      const session = a.sessionId ? repos.sessions.get(a.sessionId) : null;
+      const workspaceId = a.workspaceId ?? session?.workspaceId ?? null;
+      const ws = workspaceId ? repos.workspaces.get(workspaceId) : null;
+      const { title, body } = terminalAlertText({ cliLabel: AGENT_LABELS[a.cli], outcome: a.outcome, exitCode: a.exitCode, durationMs: a.durationMs, terminalTitle: a.terminalTitle, workspace: ws?.name ?? null, session: session?.title ?? null });
+      return { sent: await telegram.notify(title, body) };
     },
     'promptBoard.get': ({ workspaceId }) => {
       workspaceRoot(workspaceId);

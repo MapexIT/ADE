@@ -14,6 +14,7 @@ const term = (id: string, patch: Partial<TerminalInfo & { exited: boolean }> = {
   agentState: 'none',
   agentId: null,
   watch: null,
+  telegram: null,
   exited: false,
   ...patch,
 });

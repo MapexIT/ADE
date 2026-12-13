@@ -234,6 +234,14 @@ deleted files, renames, binary files and CRLF line endings.
 - Watch (SM-19): `pty.watch` sets a `WatchRule` on a smart terminal; the pty process feeds the pure
   `watchStep` reducer from the parser and publishes `pty.watchFired`; `TerminalInfo.watch` carries the rule.
 - Run when ready (SM-21): `pty.runWhenReady` types one line into a smart shell once its prompt is ready.
+- Agent CLI Telegram alerts (SM-22): `TerminalInfo.telegram` is true or false in smart PowerShell and bash terminals
+  (on by default) and null elsewhere; `pty.setTelegram` switches it and `pty.create` takes a restored choice. The
+  pty process feeds the pure `alertStep` reducer (`@ade/shell-integration/agent-alert`) with the running block's
+  command, keystrokes (`pty.write`), output, OSC 9 / 777 notifications, resizes and the block's end, and publishes
+  `pty.agentFinished` (CLI, turn or exit, exit code, duration; never output) for terminals that are on. The renderer
+  forwards it while Telegram can send to the host's `telegram.terminalAlert`, which formats the message and sends it
+  through the CO-12 notifier. The choice is saved with the terminal in its SM-13 layout (`telegram`). Like every
+  CO-12 notification it ignores the AP-12 desktop mute.
 - Block filters (SM-20) and comparisons (SM-21) are renderer state only, not persisted.
 - Problems (SM-18): when a smart block finishes, the renderer runs `extractProblems` from
   `@ade/shell-integration/problems` over the block's stored output, the host stores a snapshot per workspace,
