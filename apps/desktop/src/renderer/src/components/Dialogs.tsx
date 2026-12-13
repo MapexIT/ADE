@@ -981,7 +981,7 @@ export function FirstRunDialog() {
                   {containment.kind === 'wsl' ? 'Can run sandboxed in WSL' : 'Runs sandboxed'}
                 </Badge></Tooltip>
               ) : (
-                <Tooltip label="Shown honestly: nothing is labelled sandboxed unless the operating system enforces it"><Badge tone="attention">
+                <Tooltip label="Shown honestly: nothing is labelled sandboxed unless the operating system enforces it"><Badge tone="danger">
                   Not sandboxed{info?.platform === 'win32' ? ' on Windows' : ''}
                 </Badge></Tooltip>
               )}

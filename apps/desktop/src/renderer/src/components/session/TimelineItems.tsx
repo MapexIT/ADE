@@ -174,7 +174,6 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
           <Button
             key={o.optionId}
             variant={i === 0 && o.kind.startsWith('allow') ? 'primary' : o.kind.startsWith('allow') ? 'secondary' : 'secondary'}
-            className={cx(o.kind === 'allow_always' && 'border-accent text-accent')}
             disabled={busy}
             onClick={() => void answer(o.optionId)}
             icon={<OptionIcon kind={o.kind} />}

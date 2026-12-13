@@ -51,7 +51,7 @@ export function ScratchpadPanel() {
         <Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" variant="primary" onClick={() => void run()}>
           Run snippet
         </Button>
-        {status ? <Badge tone={status.sandboxed ? 'ok' : 'attention'}>{status.sandboxed ? 'Sandboxed' : 'Not sandboxed'}</Badge> : null}
+        {status ? <Badge tone={status.sandboxed ? 'ok' : 'danger'}>{status.sandboxed ? 'Sandboxed' : 'Not sandboxed'}</Badge> : null}
         {status?.note ? <span className="text-[12px] text-ink-muted">{status.note}</span> : null}
       </div>
       <div className="min-h-64 flex-1 overflow-hidden rounded-[var(--radius)] border border-line">

@@ -1,6 +1,6 @@
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
 import { CatchUpButton, NewsDot, useNewsIds } from './CatchUp.tsx';
-import { ChevronRight, History, MessagesSquare, Plus, Search } from 'lucide-react';
+import { BellRing, ChevronRight, History, MessagesSquare, Plus, Search } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { Session } from '@ade/contracts';
@@ -232,16 +232,21 @@ export function SessionsList() {
                       onClick={() => select(s.id)}
                       aria-current={isSel ? 'true' : undefined}
                       className={cx(
-                        // A card per session: violet edge and tint so each stands apart from the panel background.
+                        // UI-R3: cards are neutral; violet edge and tint mean "selected", the attention tint with a bell
+                        // and the state word means "Needs you", so each pops out instead of everything being violet.
                         'flex min-h-11 w-full flex-col gap-1 rounded-[var(--radius)] border border-l-[3px] px-3 py-2.5 text-left transition-[background-color,border-color,box-shadow] duration-[var(--motion-fast)]',
                         d.attention
                           ? 'border-attention-line border-l-attention'
-                          : 'border-accent/35 border-l-accent',
+                          : isSel
+                            ? 'border-accent border-l-accent'
+                            : 'border-line border-l-line-strong',
                         isSel
                           ? d.attention
                             ? 'bg-attention-tint'
-                            : 'border-accent bg-accent-tint shadow-[0_6px_18px_-8px_var(--accent-glow)]'
-                          : 'bg-accent-tint/45 hover:border-accent/70 hover:bg-accent-tint',
+                            : 'bg-accent-tint shadow-[0_6px_18px_-8px_var(--accent-glow)]'
+                          : d.attention
+                            ? 'bg-attention-tint/60 hover:bg-attention-tint'
+                            : 'bg-surface-raised/40 hover:border-line-strong hover:bg-surface-raised',
                       )}
                     >
                       <span className="flex min-w-0 items-center pr-8 font-semibold">
@@ -257,7 +262,10 @@ export function SessionsList() {
                         {agentLabel(s.agentId)}
                         {s.workItemRef ? ` · ${s.workItemRef}` : s.branch && !s.inPlace ? ` · ${s.branch}` : ''}
                       </span>
-                      <span className={d.attention ? 'text-attention' : 'text-ink-muted'}>{d.text}</span>
+                      <span className={d.attention ? 'flex items-center gap-1.5 font-semibold text-attention' : 'text-ink-muted'}>
+                        {d.attention ? <BellRing className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+                        {d.text}
+                      </span>
                       {overlapOf(s.id) ? (
                         <Tooltip label={overlapOf(s.id)!.join(', ')}><span className="text-attention">
                           Overlaps another session · {overlapOf(s.id)!.length} file(s)

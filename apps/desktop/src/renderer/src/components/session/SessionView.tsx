@@ -1,4 +1,4 @@
-import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Shield, ShieldCheck, ShieldOff, Zap } from 'lucide-react';
+import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Shield, ShieldCheck, ShieldOff, Zap } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
 import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
@@ -105,7 +105,7 @@ export function SessionHeader({ session }: { session: Session }) {
         ) : null}
         {session.inPlace ? (
           <ExplainedBadge
-            tone="attention"
+            tone="danger"
             explanation="Works in your checkout; Discard restores the snapshot taken when it started"
           >
             In your checkout
@@ -153,7 +153,7 @@ export function SessionHeader({ session }: { session: Session }) {
         {/* Rule 5: what the sandbox does and does not contain is safety information, so it is reachable by keyboard and
             read out as the badge's description, not only shown on hover. */}
         <ExplainedBadge
-          tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'attention'}
+          tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'danger'}
           explanation={
             session.containment === 'none'
               ? 'Derived from the agent and this platform, never assumed'
@@ -173,7 +173,16 @@ export function SessionHeader({ session }: { session: Session }) {
         <QuotaChip session={session} />
         <AcceptanceChip session={session} />
         <ApprovedPlanChip session={session} />
-        <Badge tone={session.permissionProfile === 'autonomous' && session.sandboxState !== 'sandboxed' ? 'attention' : 'neutral'}>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
+        {/* UI-R3: a lasting risk uses the danger style with an icon and words; the attention tint is kept for what
+            needs an answer now (approvals, questions, gates). */}
+        {session.permissionProfile === 'autonomous' && session.sandboxState !== 'sandboxed' ? (
+          <Badge tone="danger">
+            <KeyRound className="size-3.5" aria-hidden="true" />
+            {profileLabel(session.permissionProfile, session.sandboxState)}
+          </Badge>
+        ) : (
+          <Badge>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
+        )}
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
       </div>
       </div>

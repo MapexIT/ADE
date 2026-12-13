@@ -101,7 +101,9 @@ A Dockview workspace with a fixed top bar:
   last the workspace name. Words
   that go stay in the tooltips and accessible names. The page tabs never scroll. The bar sits above the peek and its
   chip and below modal dialogs. `e2e/topbar.spec.ts` checks it at 960, 1024, 1280, 1440 and 1920 px.
-- Left: sessions list grouped as Needs you, Working, Ready for review, Done.
+- Left: sessions list grouped as Needs you, Working, Ready for review, Done. Cards are neutral (raised surface, `--line`
+  border); the selected card has the violet edge and tint, and a Needs-you card the attention tint with a bell and its
+  state word in semibold (UI-R3).
 - Centre: the active surface (timeline, diff, canvas, terminal, runner).
 - Right: inspector for the selection (changes, file tree, node settings, checkpoints).
 - Bottom: terminal panel, collapsible, with tabs and splits. With no terminal it shrinks to one slim bar ("Terminals · none in this worktree yet" and New terminal) and grows back when one opens.
@@ -239,6 +241,13 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.
 - Problem states are words (New, Still there, Fixed), never colour alone; New uses the attention tokens.
+- **Attention budget (UI-R3).** The attention tokens mean "act on this now": approvals, questions, gates, usage-limit
+  stops, stale reads, drift. A lasting risk that needs no answer (Not sandboxed, In your checkout, Autonomous without a
+  sandbox) uses the danger style (white, bold, `--danger-line` outline on `--danger-tint`) with its icon (`ShieldOff`,
+  `KeyRound`) and words, so real requests keep standing out and warnings that look the same everywhere do not wear out
+  (Anderson et al., CHI 2015; Vance et al., MISQ 2018). Never animate a warning to get attention. On an approval, the
+  first allow-once option is the primary; "always" options are plain secondary buttons, never highlighted (Amershi et
+  al. G10: scope services when in doubt).
 - Sensitive changes (RV-18) have two weights, always in words: "Look closely" (a shield on a filled violet square) and
   "Worth a look" (the same shield outlined). "Seen" is a neutral badge and "Changed since seen" uses the attention
   tokens. The section is a disclosure (`aria-expanded`) whose list fades in over 150 ms (none under reduced motion);
@@ -410,8 +419,8 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   right after it: "Claude Code today: 182k tokens · $1.20" (cost only from an agent that reports it).
 
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
-  Row one: the `md` session label at 14 px, the state badge and any attention badges (May be looping, to check, In your
-  checkout), then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 28 px icon buttons
+  Row one: the `md` session label at 14 px, the state badge, any attention badges (May be looping, to check) and In your
+  checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 28 px icon buttons
   (`HeaderAction.tsx`: Compare, Hand off, Rename, Background work and Asides with their count beside the icon, Open in
   the agent's UI, Markdown or Plain text, Protocol) and Auto answers at the same height. Each icon button keeps its full
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
@@ -439,6 +448,7 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   top right corner (`SessionFold.tsx`). Both start open. The folded header is one row: the session label, the state and
   attention badges, then "On and off" indicators as 24 px icons (Auto answers, Markdown replies, sandbox, Asides pane,
   Background work pane). An indicator that is on is accent-outlined on the accent tint, and one that is off is muted.
+  The two risks also show their words in the danger style: "Not sandboxed" and "Full access" (UI-R3).
   Each one says its state in words, in its tooltip and to a screen reader. The folded message area hides what runs now,
   the aside box and the composer's controls, and keeps the row with the message box, Send (or the busy-turn buttons)
   and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`

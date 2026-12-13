@@ -326,7 +326,7 @@ function PendingPlan({ item, sessionId, version, fold }: { item: PermissionItem;
           Send comments
         </Button></Tooltip>
         {item.options.map((o, i) => (
-          <Button key={o.optionId} variant={!current.length && i === firstAllow ? 'primary' : 'secondary'} className={cx(o.kind === 'allow_always' && 'border-accent text-accent')} disabled={busy} onClick={() => answer(o)}>
+          <Button key={o.optionId} variant={!current.length && i === firstAllow ? 'primary' : 'secondary'} disabled={busy} onClick={() => answer(o)}>
             {o.name}
           </Button>
         ))}
