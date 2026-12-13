@@ -232,12 +232,13 @@ export function useTerminalLayout() {
   }, [workspaceId]);
 
   // Save a few seconds after the terminals change, and every 30 seconds for the scrollback.
-  const key = mine.map((t) => t.id).join(',');
+  // SM-22: a changed Telegram switch is saved with the terminal, like a new terminal.
+  const key = mine.map((t) => `${t.id}:${t.telegram}`).join(',');
   useEffect(() => {
     if (!workspaceId || restoring.current || !mine.length) return;
     const save = () => {
       const layout: TerminalLayout = {
-        terminals: mine.slice(0, 12).map((t) => ({ kind: t.kind === 'plain' ? 'plain' : 'smart', shell: t.shell || null, cwd: t.cwd, sessionId: t.sessionId, title: t.title, scrollback: scrollback(t.id).slice(-200_000) })),
+        terminals: mine.slice(0, 12).map((t) => ({ kind: t.kind === 'plain' ? 'plain' : 'smart', shell: t.shell || null, cwd: t.cwd, sessionId: t.sessionId, title: t.title, scrollback: scrollback(t.id).slice(-200_000), ...(t.telegram !== null ? { telegram: t.telegram } : {}) })),
         activeIndex: mine.findIndex((t) => t.id === active),
         savedAt: new Date().toISOString(),
       };
@@ -260,7 +261,7 @@ export function useTerminalLayout() {
     const ids: string[] = [];
     for (const t of offer.terminals) {
       if (t.sessionId && !sessions[t.sessionId]) continue;
-      const info = await attempt(() => create({ kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, ...(t.shell ? { shell: t.shell as never } : {}), title: t.title }));
+      const info = await attempt(() => create({ kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, ...(t.shell ? { shell: t.shell as never } : {}), title: t.title, ...(t.telegram !== undefined ? { telegram: t.telegram } : {}) }));
       if (info) {
         seedScrollback(info.id, t.scrollback ? `${t.scrollback}${RESTORE_MARK}` : '');
         ids.push(info.id);
