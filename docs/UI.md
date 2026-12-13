@@ -106,6 +106,11 @@ A Dockview workspace with a fixed top bar:
   Territory), each with its icon, name and shortcut and the open page ticked; then the Peek button, Needs-you button with a count, command
   palette (Ctrl K), and the coding CLIs button ("2/4 ready") whose popover lists Codex, Claude Code, OpenCode and
   Gemini CLI in that order.
+- The page tabs fill the bar (UI-R8): the `Main` nav takes all the width between the workspace switcher and the
+  right-hand group, and every tab, More included, grows from its own width with its icon and name centred, so there is
+  no empty gap at any width. Tabs grow but never shrink below their content, so the fit below still measures their
+  natural widths; the selected pill fills the selected tab and slides with it. `e2e/topbar.spec.ts` checks that no
+  more than the 12 px gap is left after the tabs.
 - The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
   the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): the words on the right-hand
   buttons go first (their counts stay), then the page names (the More menu keeps its word longer), then space, and

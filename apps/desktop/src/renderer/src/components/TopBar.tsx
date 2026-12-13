@@ -140,7 +140,10 @@ export function TopBar() {
         </Menu.Portal>
       </Menu.Root>
 
-      <motion.nav ref={navRef} layoutScroll aria-label="Main" data-fit-tight="" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* UI-R8: the page tabs fill all the width between the workspace switcher and the right-hand group. Each tab grows
+          from its own width (`grow shrink-0`, basis auto), so the nav still overflows, and the fit still steps down, exactly
+          when the tabs' natural widths no longer fit. */}
+      <motion.nav ref={navRef} layoutScroll aria-label="Main" data-fit-tight="" className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {shownTabs.map((t) => (
           <Tooltip key={t.tab} label={t.label} description={tabDescription(t)} shortcut={shortcut(`nav.${t.tab}`).label}>
           <button
@@ -151,7 +154,7 @@ export function TopBar() {
             onClick={() => setTab(t.tab)}
             data-fit-tab=""
             className={cx(
-              'relative flex min-h-9 shrink-0 items-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
+              'relative flex min-h-9 grow shrink-0 items-center justify-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
               tab === t.tab ? 'font-semibold text-ink' : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
             )}
           >
@@ -190,7 +193,7 @@ export function TopBar() {
                 onBlur={() => (moreTipShut.current = false)}
                 aria-label={moreAttention ? `More pages, ${moreAttention}` : 'More pages'}
                 data-fit-tab=""
-                className="relative flex min-h-9 shrink-0 items-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-ink-muted hover:bg-surface-raised hover:text-ink data-[state=open]:bg-surface-raised data-[state=open]:text-ink"
+                className="relative flex min-h-9 grow shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-ink-muted hover:bg-surface-raised hover:text-ink data-[state=open]:bg-surface-raised data-[state=open]:text-ink"
               >
                 <LayoutGrid className="size-4" aria-hidden="true" />
                 <span data-fit-hide="4">More</span>
