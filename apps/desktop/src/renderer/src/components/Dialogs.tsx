@@ -378,12 +378,15 @@ export function InboxDialog() {
   );
 }
 
-/** A host client that records each call, so Settings knows when everything it shows has loaded. */
+/** The loads behind values the footer Save writes. Status checks (the sandbox probe can be slow) do not hold Save. */
+const SAVED_LOADS = new Set<string>(['settings.get', 'quota.settings.get']);
+
+/** A host client that records the loads of saved values, so Settings knows when they have all arrived. */
 function recordingHost(loads: Promise<unknown>[]): Pick<typeof host, 'call'> {
   return {
     call: ((method, input) => {
       const p = host.call(method, input);
-      loads.push(p);
+      if (SAVED_LOADS.has(method)) loads.push(p);
       return p;
     }) as typeof host.call,
   };
