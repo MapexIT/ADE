@@ -134,7 +134,9 @@ export class TerminalManager {
   /** Resolves a program so it can run without a shell (npm `.cmd` shims become `node script.js`). */
   private resolveProgram(command: string[]): { file: string; args: string[] } {
     const [head = '', ...rest] = command;
-    const found = /[\\/]/.test(head) ? head : findOnPath(head) ?? head;
+    // node-pty's own error for a missing program is a bare "File not found:" without the name.
+    const found = /[\\/]/.test(head) ? head : findOnPath(head);
+    if (!found) throw new RpcError('not_found', `${head || 'The command'} was not found on the PATH.`);
     const ext = extname(found).toLowerCase();
     if (this.platform === 'win32' && (ext === '.cmd' || ext === '.bat')) {
       const spawnable = toSpawnable(found, findOnPath('node') ?? 'node');

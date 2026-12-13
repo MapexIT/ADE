@@ -284,3 +284,11 @@ describe('TerminalManager: ending a session (TM-06)', () => {
     }
   });
 });
+
+describe('TerminalManager: an unknown program (CR-02)', () => {
+  it('says which program was not found on the PATH', () => {
+    const { manager } = setup();
+    expect(() => manager.run({ command: ['ade-no-such-program-xyz', '--flag'], cwd: process.cwd(), sessionId: null, runId: 'r1' })).toThrow('ade-no-such-program-xyz was not found on the PATH.');
+    expect(manager.list()).toEqual([]);
+  });
+});
