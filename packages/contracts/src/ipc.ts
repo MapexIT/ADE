@@ -186,6 +186,36 @@ export const TelegramStatus = z.object({
 });
 export type TelegramStatus = z.infer<typeof TelegramStatus>;
 
+/** SM-22: the agent CLIs a smart terminal can report on. */
+export const AgentCli = z.enum(['claude-code', 'codex', 'opencode', 'gemini']);
+export type AgentCli = z.infer<typeof AgentCli>;
+
+/**
+ * SM-22: an agent CLI in a smart PowerShell or bash terminal finished its turn or exited. Decided in the pty process
+ * from keystrokes and output; it never carries the output.
+ */
+export const AgentCliFinished = z.object({
+  id: z.string(),
+  cli: AgentCli,
+  outcome: z.enum(['turn', 'exit']),
+  exitCode: z.number().int().nullable(),
+  durationMs: z.number().int().min(0),
+  at: z.number(),
+});
+export type AgentCliFinished = z.infer<typeof AgentCliFinished>;
+
+/** SM-22: what the renderer hands the host to send one Telegram alert. No terminal output, ever. */
+export const TerminalAlert = z.object({
+  terminalTitle: z.string().min(1).max(200),
+  workspaceId: Id.nullable(),
+  sessionId: Id.nullable(),
+  cli: AgentCli,
+  outcome: z.enum(['turn', 'exit']),
+  exitCode: z.number().int().nullable(),
+  durationMs: z.number().int().min(0).max(30 * 24 * 3600_000),
+});
+export type TerminalAlert = z.infer<typeof TerminalAlert>;
+
 /** GN-02: one text box on the prompt board. Position and size are in board pixels. */
 export const PromptBox = z.object({
   id: z.string().min(1).max(64),
@@ -495,6 +525,8 @@ export const TerminalLayout = z.object({
         sessionId: z.string().nullable(),
         title: z.string().max(200),
         scrollback: z.string().max(200_000),
+        /** SM-22: Telegram alerts for this terminal; left out (older layouts) means on. */
+        telegram: z.boolean().optional(),
       }),
     )
     .max(12),
@@ -1068,6 +1100,8 @@ export const hostApi = defineApi({
   'telegram.setEnabled': method(z.object({ enabled: z.boolean() }), TelegramStatus),
   /** Sends a test message to every signed-in chat. */
   'telegram.test': method(z.object({}), z.object({ sent: z.number().int() })),
+  /** SM-22: an agent CLI in a smart terminal finished; sent to every signed-in chat. Nothing is sent while Telegram is off. */
+  'telegram.terminalAlert': method(TerminalAlert, z.object({ sent: z.number().int() })),
   'promptBoard.get': method(z.object({ workspaceId: Id }), PromptBoxes),
   'promptBoard.save': method(z.object({ workspaceId: Id, boxes: PromptBoxes }), Ok),
   'layout.get': method(z.object({ workspaceId: Id }), TerminalLayout.nullable()),
@@ -1475,6 +1509,8 @@ export const TerminalInfo = z.object({
   agentId: AgentId.nullable().default(null),
   /** SM-19: the watch set on this terminal's running or next command. */
   watch: WatchRule.nullable().default(null),
+  /** SM-22: Telegram alerts when an agent CLI finishes; null where they are not offered (not a smart PowerShell or bash). */
+  telegram: z.boolean().nullable().default(null),
 });
 export type TerminalInfo = z.infer<typeof TerminalInfo>;
 
@@ -1495,6 +1531,8 @@ export const ptyApi = defineApi({
       env: z.record(z.string(), z.string()).optional(),
       /** WA-12: which agent an `agent-ui` terminal runs. */
       agentId: AgentId.optional(),
+      /** SM-22: a restored terminal's remembered Telegram alert choice; left out means on. */
+      telegram: z.boolean().optional(),
     }),
     TerminalInfo,
   ),
@@ -1514,6 +1552,8 @@ export const ptyApi = defineApi({
   ),
   /** SM-19: watches the running command, or the next one; null stops watching. */
   'pty.watch': method(z.object({ id: Id, rule: WatchRule.nullable() }), Ok),
+  /** SM-22: turns Telegram alerts on or off for one terminal. */
+  'pty.setTelegram': method(z.object({ id: Id, on: z.boolean() }), Ok),
   /** SM-21: types one command into a smart shell once its prompt is ready. */
   'pty.runWhenReady': method(
     z.object({ id: Id, command: OneLineCommand }),
@@ -1529,6 +1569,7 @@ export const ptyTopics = defineTopics({
   'pty.changed': TerminalInfo,
   'pty.runFinished': z.object({ runId: z.string(), exitCode: z.number().int().nullable(), output: z.string() }),
   'pty.watchFired': WatchFired,
+  'pty.agentFinished': AgentCliFinished,
 });
 export type PtyTopics = typeof ptyTopics;
 

@@ -3,12 +3,16 @@ import { homedir } from 'node:os';
 import { extname } from 'node:path';
 import { parseDestination, parseVirtual, sshArgs, terminalCommand } from '@ade/remote';
 import { findOnPath, killTree, toSpawnable } from '@ade/acp-client';
-import { REMOTE_UNSUPPORTED, RpcError, type AgentId, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
+import { REMOTE_UNSUPPORTED, RpcError, type AgentCliFinished, type AgentId, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
 import {
+  alertEligible,
+  alertStep,
   BlockBuilder,
   detectShells,
+  initialAlert,
   initialWatch,
   isSameOrInside,
+  nextAlertWakeAt,
   nextWakeAt,
   normaliseShellPath,
   plainLaunch,
@@ -16,6 +20,8 @@ import {
   smartLaunch,
   stripAnsi,
   watchStep,
+  type AlertEvent,
+  type AlertState,
   type ShellEvent,
   type WatchEvent,
   type WatchState,
@@ -45,6 +51,8 @@ export interface TerminalEvents {
   runFinished(runId: string, exitCode: number | null, output: string): void;
   /** SM-19: a watch fired. Optional so callers that do not watch need not handle it. */
   watchFired?(fired: WatchFired): void;
+  /** SM-22: an agent CLI finished its turn or exited in a terminal with Telegram alerts on. */
+  agentFinished?(finished: AgentCliFinished): void;
 }
 
 export type RunWhenReadyResult = { started: boolean; reason?: 'not-smart' | 'timeout' | 'gone' };
@@ -67,6 +75,9 @@ interface Terminal {
   /** SM-19: the watch reducer's state and its one re-armed timer. */
   watch: WatchState;
   watchTimer: NodeJS.Timeout | null;
+  /** SM-22: the agent CLI alert reducer's state and its one re-armed timer. */
+  alert: AlertState;
+  alertTimer: NodeJS.Timeout | null;
   /** SM-21: the shell has shown its prompt and no command runs. */
   atPrompt: boolean;
   promptTimer: NodeJS.Timeout | null;
@@ -160,6 +171,7 @@ export class TerminalManager {
     runId?: string;
     env?: Record<string, string>;
     agentId?: AgentId;
+    telegram?: boolean;
   }): TerminalInfo {
     const id = randomUUID();
     let file: string;
@@ -215,6 +227,8 @@ export class TerminalManager {
       agentState: opts.kind === 'agent-ui' ? 'working' : 'none',
       agentId: opts.kind === 'agent-ui' ? (opts.agentId ?? null) : null,
       watch: null,
+      // SM-22: on by default in smart PowerShell and bash; a restored terminal keeps its remembered choice.
+      telegram: alertEligible({ kind: opts.kind, shell: shellName, smart }) ? (opts.telegram ?? true) : null,
     };
     const term: Terminal = {
       info,
@@ -227,6 +241,8 @@ export class TerminalManager {
       output: '',
       watch: initialWatch(),
       watchTimer: null,
+      alert: initialAlert(),
+      alertTimer: null,
       atPrompt: false,
       promptTimer: null,
       pending: [],
@@ -244,7 +260,8 @@ export class TerminalManager {
           term.builder = null;
           term.parser = null;
           this.clearWatch(term);
-          this.update(term, { smart: false, watch: null });
+          this.clearAlert(term);
+          this.update(term, { smart: false, watch: null, telegram: null });
           this.settlePending(term, { started: false, reason: 'not-smart' });
           this.events.data(id, '\r\n\x1b[33m[ADE] Shell integration did not start; this terminal runs as a plain terminal.\x1b[0m\r\n');
         }
@@ -320,14 +337,22 @@ export class TerminalManager {
         term.atPrompt = false;
         const running = term.builder?.running;
         // Enter on an empty line is not a command; a watch waiting for the next one keeps waiting.
-        if (running && running.command.trim()) this.stepWatch(term, { type: 'start', blockId: running.id, command: running.command, at });
+        if (running && running.command.trim()) {
+          this.stepWatch(term, { type: 'start', blockId: running.id, command: running.command, at });
+          if (term.info.telegram !== null) this.stepAlert(term, { type: 'start', blockId: running.id, command: running.command, at });
+        }
         return;
       }
       case 'text':
         if (term.watch.running) this.stepWatch(term, { type: 'output', text: e.text, at });
+        if (term.alert.cli) this.stepAlert(term, { type: 'output', at });
+        return;
+      case 'notify':
+        if (term.alert.cli) this.stepAlert(term, { type: 'notify', at });
         return;
       case 'command-end':
         if (term.watch.running) this.stepWatch(term, { type: 'end', exitCode: e.exitCode, at });
+        if (term.alert.cli) this.stepAlert(term, { type: 'end', exitCode: e.exitCode, at });
         return;
       default:
         return;
@@ -344,6 +369,32 @@ export class TerminalManager {
     term.watchTimer = null;
     const wake = nextWakeAt(state);
     if (wake !== null) term.watchTimer = setTimeout(() => this.stepWatch(term, { type: 'timer', at: Date.now() }), Math.max(0, wake - at));
+  }
+
+  /** SM-22: feeds the alert reducer; an alert leaves only while the terminal's Telegram switch is on. */
+  private stepAlert(term: Terminal, event: AlertEvent) {
+    const { state, fired } = alertStep(term.alert, event);
+    term.alert = state;
+    const at = Date.now();
+    if (term.info.telegram === true) for (const f of fired) this.events.agentFinished?.({ id: term.info.id, cli: f.cli, outcome: f.outcome, exitCode: f.exitCode, durationMs: Math.round(f.durationMs), at });
+    if (term.alertTimer) clearTimeout(term.alertTimer);
+    term.alertTimer = null;
+    const wake = nextAlertWakeAt(state);
+    if (wake !== null) term.alertTimer = setTimeout(() => this.stepAlert(term, { type: 'timer', at: Date.now() }), Math.max(0, wake - at));
+  }
+
+  private clearAlert(term: Terminal) {
+    if (term.alertTimer) clearTimeout(term.alertTimer);
+    term.alertTimer = null;
+    term.alert = initialAlert();
+  }
+
+  /** SM-22: turns Telegram alerts on or off for one terminal. Only where they are offered. */
+  setTelegram(id: string, on: boolean): void {
+    const t = this.terminals.get(id);
+    if (!t) throw new RpcError('not_found', 'This terminal has closed.');
+    if (t.info.telegram === null) throw new RpcError('not_supported', 'Telegram alerts work in smart PowerShell and bash terminals only.');
+    if (t.info.telegram !== on) this.update(t, { telegram: on });
   }
 
   private clearWatch(term: Terminal) {
@@ -406,6 +457,7 @@ export class TerminalManager {
     if (term.fallbackTimer) clearTimeout(term.fallbackTimer);
     if (term.promptTimer) clearTimeout(term.promptTimer);
     this.clearWatch(term);
+    this.clearAlert(term);
     this.settlePending(term, { started: false, reason: 'gone' });
     if (term.info.kind === 'agent-ui') this.update(term, { agentState: 'finished' });
     this.events.exit(term.info.id, exitCode);
@@ -415,7 +467,11 @@ export class TerminalManager {
   }
 
   write(id: string, data: string) {
-    this.terminals.get(id)?.pty.write(data);
+    const t = this.terminals.get(id);
+    if (!t) return;
+    t.pty.write(data);
+    // SM-22: Enter typed into an agent CLI starts its turn.
+    if (t.alert.cli) this.stepAlert(t, { type: 'input', data, at: Date.now() });
   }
 
   resize(id: string, cols: number, rows: number) {
@@ -423,6 +479,7 @@ export class TerminalManager {
     if (!t) return;
     t.pty.resize(cols, rows);
     if (t.watch.running) this.stepWatch(t, { type: 'resize', at: Date.now() });
+    if (t.alert.cli) this.stepAlert(t, { type: 'resize', at: Date.now() });
   }
 
   /** TM-06: kills the process tree, not just the shell, and waits (up to `KILL_WAIT_MS`) until the pty has exited. */

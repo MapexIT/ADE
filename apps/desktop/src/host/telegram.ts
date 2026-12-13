@@ -317,3 +317,22 @@ export class TelegramNotifier {
     return results.reduce<number>((a, b) => a + b, 0);
   }
 }
+
+/** SM-22: a duration in words: "45 s", "3 min 5 s", "1 h 12 min". Pure. */
+export function durationWords(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)} h`;
+}
+
+/**
+ * SM-22: the title and body of a Telegram alert for an agent CLI in a smart terminal. Built from names, the outcome
+ * and the duration only; terminal output never goes into it. Pure.
+ */
+export function terminalAlertText(a: { cliLabel: string; outcome: 'turn' | 'exit'; exitCode: number | null; durationMs: number; terminalTitle: string; workspace: string | null; session: string | null }): { title: string; body: string } {
+  const title = a.outcome === 'turn' ? `${a.cliLabel} finished its turn` : `${a.cliLabel} exited${a.exitCode === null ? '' : ` (code ${a.exitCode})`}`;
+  const body = [`Terminal: ${a.terminalTitle}`, a.session ? `Session: ${a.session}` : '', a.workspace ? `Workspace: ${a.workspace}` : '', `${a.outcome === 'turn' ? 'Turn took' : 'Ran for'} ${durationWords(a.durationMs)}`].filter(Boolean).join('\n');
+  return { title, body };
+}

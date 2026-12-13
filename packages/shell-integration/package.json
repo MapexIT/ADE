@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./problems": "./src/problems.ts",
     "./watch": "./src/watch.ts",
+    "./agent-alert": "./src/agent-alert.ts",
     "./paths": "./src/paths.ts"
   },
   "files": [
