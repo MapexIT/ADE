@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
-import { parseSkillMd, renderSkillMd } from '../src/host/skills.ts';
+import { isInside, parseSkillMd, renderSkillMd } from '../src/host/skills.ts';
 import { removeTemp } from './cleanup.ts';
 
 let root: string;
@@ -286,5 +286,26 @@ describe('skills (SK-01 to SK-05)', () => {
     expect(
       first?.type === 'user.message' && first.content[0]?.type === 'text' && first.content[0].text,
     ).toContain('.ade/skills/triage/SKILL.md');
+  });
+});
+
+describe('isInside (HI-15)', () => {
+  it('refuses a target on another Windows drive', () => {
+    const dir = 'C:\\Users\\me\\skills\\notes';
+    const escaped = win32.resolve(dir, 'x', 'Q:', 'escaped.txt');
+    expect(escaped.toUpperCase().startsWith('Q:')).toBe(true);
+    expect(win32.relative(dir, escaped).startsWith('..')).toBe(false);
+    expect(isInside(dir, escaped, win32)).toBe(false);
+  });
+
+  it('accepts files in the folder and refuses the folder itself and its parents', () => {
+    const dir = 'C:\\Users\\me\\skills\\notes';
+    expect(isInside(dir, win32.resolve(dir, 'templates', 'a.md'), win32)).toBe(true);
+    expect(isInside(dir, win32.resolve(dir, '..notes'), win32)).toBe(true);
+    expect(isInside(dir, dir, win32)).toBe(false);
+    expect(isInside(dir, 'C:\\Users\\me\\skills\\notes-other\\a.md', win32)).toBe(false);
+    expect(isInside(dir, 'C:\\Users\\me\\a.md', win32)).toBe(false);
+    expect(isInside('/home/me/skills/notes', '/home/me/skills/notes/a/b.md', posix)).toBe(true);
+    expect(isInside('/home/me/skills/notes', '/home/me/x.md', posix)).toBe(false);
   });
 });

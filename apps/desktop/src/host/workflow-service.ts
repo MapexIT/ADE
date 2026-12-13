@@ -13,6 +13,7 @@ import { diffPatch, git, revParse, snapshot } from '@ade/git';
 import {
   initialState,
   parseWorkflow,
+  reduce,
   Workflow,
   WorkflowError,
   WorkflowNode,
@@ -404,17 +405,25 @@ export class WorkflowService {
     this.publishRow(runId);
   }
 
-  /** Runs that were live when ADE closed come back paused, so nothing restarts without the user (WF-07). */
+  /**
+   * Runs that were live when ADE closed come back paused, so nothing restarts without the user (WF-07). A step that
+   * was running lost its executor: the engine holds it back with its input, so resuming starts it again. That
+   * includes a run a budget had already paused while a step was still running.
+   */
   recover(): void {
     for (const row of this.repos.workflowRuns.inStatuses(LIVE_STATUSES)) {
       const state = row.state as RunState | null;
-      if (state?.status === 'running') {
-        const paused: RunState = {
-          ...state,
-          status: 'paused',
-          pauseReason: 'ADE was closed while the run was running.',
-        };
-        this.repos.workflowRuns.save(row.id, 'paused', paused, row.context);
+      if (!state) continue;
+      let wf: Workflow;
+      try {
+        wf = parseWorkflow(row.yaml);
+      } catch (err) {
+        console.error(`[host] workflow run ${row.id} could not be recovered`, err);
+        continue;
+      }
+      const { state: next } = reduce(wf, state, { type: 'interrupt', reason: 'ADE was closed while the run was running.', at: Date.now() });
+      if (next.status !== state.status || next.blocked.length !== (state.blocked?.length ?? 0)) {
+        this.repos.workflowRuns.save(row.id, next.status, next, row.context);
       }
     }
   }

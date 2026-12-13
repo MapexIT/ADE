@@ -98,15 +98,17 @@ export class WorkflowRunner {
       if (this.abort.signal.aborted) return;
       if (effect.type === 'await-gate') this.hooks.onGate?.(effect.nodeId, this.state);
       else if (effect.type === 'paused') this.hooks.onPaused?.(effect.reason, this.state);
-      else if (effect.type === 'run-node') this.launch(effect.nodeId, effect.packet);
+      else if (effect.type === 'run-node') this.launch(effect.nodeId, effect.packet, effect.launch);
     }
   }
 
   /** Runs one node without blocking the others (WF-16); its result goes back through the event queue. */
-  private launch(nodeId: string, packet: HandOff) {
+  private launch(nodeId: string, packet: HandOff, launch: number) {
     const node = this.wf.nodes.find((n) => n.id === nodeId)!;
     const executor = this.executors.get(node.type);
     const work = async () => {
+      // A step that waited its turn (exclusive types) while the run was cancelled must not start.
+      if (this.abort.signal.aborted) return;
       let result: NodeResult;
       if (!executor) result = { outcome: 'fail', packet: { summary: `No executor for ${node.type} nodes.` } };
       else {
@@ -116,17 +118,17 @@ export class WorkflowRunner {
             signal: this.abort.signal,
             reportSession: (sessionId) => {
               reported = true;
-              void this.post({ type: 'node.session', nodeId: node.id, sessionId });
+              void this.post({ type: 'node.session', nodeId: node.id, sessionId, launch });
             },
           };
           result = await executor.execute(node, packet, ctx);
-          if (result.sessionId && !reported) await this.post({ type: 'node.session', nodeId: node.id, sessionId: result.sessionId });
+          if (result.sessionId && !reported) await this.post({ type: 'node.session', nodeId: node.id, sessionId: result.sessionId, launch });
         } catch (err) {
           result = { outcome: 'fail', packet: { summary: (err as Error).message } };
         }
       }
       if (this.abort.signal.aborted) return;
-      await this.post({ type: 'node.finished', nodeId: node.id, outcome: result.outcome, packet: result.packet, ...(result.turns !== undefined ? { turns: result.turns } : {}), ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}), at: Date.now() });
+      await this.post({ type: 'node.finished', nodeId: node.id, outcome: result.outcome, packet: result.packet, ...(result.turns !== undefined ? { turns: result.turns } : {}), ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}), launch, at: Date.now() });
     };
     const task = (async () => {
       await this.post({ type: 'node.started', nodeId: node.id, at: Date.now() });
