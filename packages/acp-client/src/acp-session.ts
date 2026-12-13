@@ -162,12 +162,22 @@ export class AcpAgentSession implements AgentSession {
   static async start(cmd: Command, env: Record<string, string>, opts: StartOptions): Promise<AcpAgentSession> {
     const child = startProcess(opts.wrapper, cmd, opts.cwd, env, true);
     const session = new AcpAgentSession(child, opts.cwd, env, opts);
+    let onAbort: (() => void) | undefined;
     try {
-      await session.connect();
+      // An agent that never finishes starting can still be stopped: the abort ends the wait and the process.
+      const aborted = new Promise<never>((_, reject) => {
+        onAbort = () => reject(new Error('The agent start was stopped.'));
+        if (opts.signal?.aborted) onAbort();
+        else opts.signal?.addEventListener('abort', onAbort, { once: true });
+      });
+      aborted.catch(() => undefined);
+      await Promise.race([session.connect(), aborted]);
       return session;
     } catch (err) {
       await session.close();
       throw err;
+    } finally {
+      if (onAbort) opts.signal?.removeEventListener('abort', onAbort);
     }
   }
 

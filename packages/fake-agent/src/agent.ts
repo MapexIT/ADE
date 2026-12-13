@@ -74,6 +74,8 @@ export interface FakeAgentOptions {
   /** Hostile steps: ends the process (`crash`) and writes raw bytes to the protocol stream (`garbage`). */
   exit?: (code: number) => void;
   writeRaw?: (line: string) => void;
+  /** Never answer `initialize`. */
+  hangInitialize?: boolean;
 }
 
 /** CO-16: the HTTP servers among those ACP passed, with their headers as a record. */
@@ -550,7 +552,9 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
   // AP-10: whether the client advertised form elicitation; claude-agent-acp asks AskUserQuestion only then.
   let takesForms = false;
   return agent({ name: 'ade-fake-agent' })
-    .onRequest('initialize', ({ params }) => {
+    .onRequest('initialize', async ({ params }) => {
+      // Hostile: an agent that never answers `initialize` (it hangs while starting).
+      if (options.hangInitialize) await new Promise<void>(() => undefined);
       takesSuggestions = (params.clientCapabilities as { session?: { promptSuggestions?: unknown } } | undefined)?.session?.promptSuggestions != null;
       takesForms = (params.clientCapabilities as { elicitation?: { form?: unknown } } | undefined)?.elicitation?.form != null;
       return {

@@ -111,6 +111,8 @@ export interface StartOptions {
    * set to false; Claude Code makes one extra request per turn for it.
    */
   promptSuggestions?: boolean;
+  /** Aborting while the agent is still starting (`initialize`, `session/new`) ends its process and rejects the start. */
+  signal?: AbortSignal;
 }
 
 export interface PermissionRequestInfo {

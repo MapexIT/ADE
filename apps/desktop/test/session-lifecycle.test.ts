@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SessionState } from '@ade/contracts';
@@ -152,5 +152,29 @@ describe('session lifecycle with long histories', { timeout: 60_000 }, () => {
     expect(items.find((i) => i.sessionId === session.id)?.title).toBe('The agent stopped unexpectedly');
     expect(full).toBe(0);
     expect(took).toBeLessThan(500);
+  });
+});
+
+describe('an agent that hangs while starting', { timeout: 60_000 }, () => {
+  it('Close stops it: the session leaves Starting and the agent process ends', async () => {
+    process.env.ADE_FAKE_HANG_INIT = '1';
+    try {
+      const { session } = await start('say never');
+      const pidFile = join(root, 'userData', 'fake-agent', 'hang-init.pid');
+      const pid = await waitFor(() => existsSync(pidFile) && Number(readFileSync(pidFile, 'utf8')));
+      expect(state(session.id)).toBe('starting');
+      await host.handlers['sessions.close']({ sessionId: session.id });
+      expect(['interrupted', 'discarded']).toContain(state(session.id));
+      await waitFor(() => {
+        try {
+          process.kill(pid, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      }, 10_000);
+    } finally {
+      delete process.env.ADE_FAKE_HANG_INIT;
+    }
   });
 });

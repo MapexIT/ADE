@@ -148,6 +148,8 @@ export class SessionService {
   /** GN-01: sends the first prompt through a reasoning method once the session is ready (set by the host). */
   firstReasoned: ((sessionId: string, content: PromptBlock[], settings: ReasoningSettings) => Promise<unknown>) | null = null;
   private readonly booting = new Set<string>();
+  /** Agent starts in flight, by session: stopping a session aborts its start. */
+  private readonly startingAgents = new Map<string, AbortController>();
   private disposed = false;
   /** Extra MCP servers to hand agents (connectors, M5). */
   mcpServersFor: (workspaceId: string, sessionId: string) => McpServerSpec[] | Promise<McpServerSpec[]> = () => [];
@@ -765,8 +767,12 @@ export class SessionService {
       wrapper = await this.sandbox.wrapperFor(session, isIsolatedCopy(session) ? session.worktreePath! : workspace.rootPath, [this.paths.fakeAgentState]);
     }
     const mcpServers = await this.mcpServersFor(session.workspaceId, sessionId);
+    // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
+    const abort = new AbortController();
+    this.startingAgents.set(sessionId, abort);
     const launch = (resumeSessionId: string | null) =>
       runtime.start({
+        signal: abort.signal,
         ...(wrapper ? { wrapper } : {}),
         cwd: session.worktreePath!,
         permissionProfile: session.permissionProfile,
@@ -786,14 +792,19 @@ export class SessionService {
       });
     let agent: AgentSession;
     let reloaded = false;
-    if (resume && session.agentSessionId) {
-      try {
-        agent = await launch(session.agentSessionId);
-        reloaded = agent.capabilities.loadSession;
-      } catch {
-        agent = await launch(null);
-      }
-    } else agent = await launch(null);
+    try {
+      if (resume && session.agentSessionId) {
+        try {
+          agent = await launch(session.agentSessionId);
+          reloaded = agent.capabilities.loadSession;
+        } catch (err) {
+          if (abort.signal.aborted) throw err;
+          agent = await launch(null);
+        }
+      } else agent = await launch(null);
+    } finally {
+      if (this.startingAgents.get(sessionId) === abort) this.startingAgents.delete(sessionId);
+    }
     const live: LiveSession = { agent, coalescer: new ChunkCoalescer(), turn: null, pending: new Map(), protocol, closing: false, turnTimer: null };
     this.live.set(sessionId, live);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
@@ -1409,6 +1420,12 @@ export class SessionService {
 
   /** Stops the agent process tree (used before landing or discarding, and on shutdown). */
   async stopAgent(sessionId: string): Promise<void> {
+    const starting = this.startingAgents.get(sessionId);
+    if (starting) {
+      // The aborted start ends the agent's process tree, then leaves the map.
+      starting.abort();
+      await this.untilStarted((m) => !m.has(sessionId));
+    }
     const live = this.live.get(sessionId);
     if (!live) return;
     live.closing = true;
@@ -1466,8 +1483,16 @@ export class SessionService {
     if (!this.fire(sessionId, trigger)) throw new RpcError('invalid_state', `A ${session.state} session cannot be ${trigger === 'land' ? 'landed' : 'discarded'}.`);
   }
 
+  /** Waits (at most 5 s) until aborted agent starts have ended their processes. */
+  private async untilStarted(done: (starting: ReadonlyMap<string, AbortController>) => boolean): Promise<void> {
+    const until = Date.now() + 5000;
+    while (!done(this.startingAgents) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+  }
+
   async shutdown(): Promise<void> {
     this.disposed = true;
+    for (const abort of this.startingAgents.values()) abort.abort();
+    await this.untilStarted((m) => m.size === 0);
     await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
     await Promise.all([...this.pending]);
   }
