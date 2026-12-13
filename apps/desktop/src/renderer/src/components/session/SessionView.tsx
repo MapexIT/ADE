@@ -5,7 +5,7 @@ import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session
 import { ActivityWave } from '../observe/Teams.tsx';
 import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { PendingApprovals } from './PendingApprovals.tsx';
 import { Tooltip } from '../Tooltip.tsx';
@@ -92,21 +92,24 @@ export function SessionHeader({ session }: { session: Session }) {
           {STATE_LABELS[session.state]}
         </Badge>
         {loop ? (
-          <Badge tone="attention" title={loopTitle(loop)}>
+          <ExplainedBadge tone="attention" explanation={loopTitle(loop)}>
             <Repeat2 className="size-3.5" aria-hidden="true" />
             May be looping
-          </Badge>
+          </ExplainedBadge>
         ) : null}
         {receiptOpen.length ? (
-          <Badge tone="attention" title={receiptOpen.map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`).join('\n')}>
+          <ExplainedBadge tone="attention" explanation={receiptOpen.map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`).join('\n')}>
             <ReceiptText className="size-3.5" aria-hidden="true" />
             {receiptOpen.length} to check
-          </Badge>
+          </ExplainedBadge>
         ) : null}
         {session.inPlace ? (
-          <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
+          <ExplainedBadge
+            tone="attention"
+            explanation="Works in your checkout; Discard restores the snapshot taken when it started"
+          >
             In your checkout
-          </Badge>
+          </ExplainedBadge>
         ) : null}
         {open ? (
           <>
@@ -147,9 +150,11 @@ export function SessionHeader({ session }: { session: Session }) {
           {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
         </Badge>
         {session.branch ? <Badge className="font-mono">{session.branch}</Badge> : null}
-        <Badge
+        {/* Rule 5: what the sandbox does and does not contain is safety information, so it is reachable by keyboard and
+            read out as the badge's description, not only shown on hover. */}
+        <ExplainedBadge
           tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'attention'}
-          title={
+          explanation={
             session.containment === 'none'
               ? 'Derived from the agent and this platform, never assumed'
               : `${session.containment === 'wsl' ? 'Inside WSL2 and bubblewrap' : 'Inside bubblewrap'}: writes are limited to the worktree, its Git data and the agent's own folders. Reads and the network are not limited.`
@@ -159,7 +164,7 @@ export function SessionHeader({ session }: { session: Session }) {
           {session.sandboxState === 'sandboxed' ? <ShieldCheck className="size-3.5" aria-hidden="true" /> : session.sandboxState === 'commands-sandboxed' ? <Shield className="size-3.5" aria-hidden="true" /> : <ShieldOff className="size-3.5" aria-hidden="true" />}
           {SANDBOX_LABELS[session.sandboxState]}
           {session.containment === 'wsl' ? ' in WSL' : ''}
-        </Badge>
+        </ExplainedBadge>
         <FenceChip session={session} />
         <ContextChip session={session} />
         <UsageReadout agentId={session.agentId} />
@@ -175,6 +180,24 @@ export function SessionHeader({ session }: { session: Session }) {
       {/* WA-04: always in the top right corner, open or folded. */}
       <FoldToggle area="header" controls={`session-header-facts-${session.id}`} />
     </div>
+  );
+}
+
+/**
+ * UI-R2: a header badge with an explanation: focusable, so the tooltip opens on keyboard focus as well as hover, and
+ * with the same words as its accessible description, so a screen reader hears them without the tooltip.
+ */
+function ExplainedBadge({ explanation, ...props }: ComponentProps<typeof Badge> & { explanation: string }) {
+  const id = useId();
+  return (
+    <>
+      <Tooltip label={explanation}>
+        <Badge tabIndex={0} aria-describedby={id} {...props} />
+      </Tooltip>
+      <span id={id} hidden>
+        {explanation}
+      </span>
+    </>
   );
 }
 
@@ -572,24 +595,21 @@ export function Composer({ session }: { session: Session }) {
               </Tooltip>
             </>
           ) : (
-            <Button
+            <Tooltip label={waitForReasoning
+                  ? 'Wait for reasoning to finish, or cancel it'
+                  : board
+                    ? `Send the selected boxes (${shortcut('composer.send-board').label})`
+                    : `Send (${shortcut('composer.send').label})`}><Button
               size="dense"
               variant="primary"
               onClick={() => void send('send')}
               disabled={empty || waitForReasoning}
               aria-label={`Send to ${targetName}`}
               aria-keyshortcuts={shortcut(board ? 'composer.send-board' : 'composer.send').aria}
-              title={
-                waitForReasoning
-                  ? 'Wait for reasoning to finish, or cancel it'
-                  : board
-                    ? `Send the selected boxes (${shortcut('composer.send-board').label})`
-                    : `Send (${shortcut('composer.send').label})`
-              }
               icon={<SendHorizontal className="size-4" aria-hidden="true" />}
             >
               Send
-            </Button>
+            </Button></Tooltip>
           )}
     </>
   );

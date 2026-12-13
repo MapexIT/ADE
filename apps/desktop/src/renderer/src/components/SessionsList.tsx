@@ -259,9 +259,9 @@ export function SessionsList() {
                       </span>
                       <span className={d.attention ? 'text-attention' : 'text-ink-muted'}>{d.text}</span>
                       {overlapOf(s.id) ? (
-                        <span className="text-attention" title={overlapOf(s.id)!.join(', ')}>
+                        <Tooltip label={overlapOf(s.id)!.join(', ')}><span className="text-attention">
                           Overlaps another session · {overlapOf(s.id)!.length} file(s)
-                        </span>
+                        </span></Tooltip>
                       ) : null}
                     </button>
                     {/* PL-13: every session that has not ended can be closed from its card; ended ones are deleted. */}

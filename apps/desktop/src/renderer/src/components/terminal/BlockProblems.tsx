@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { joinPath } from '../../lib/format.ts';
 import { fixNewProblems, problemKey, sendProblems, useProblems, visibleRows } from '../../lib/problems.ts';
 import { useStore } from '../../lib/store.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 const FIRST_ROWS = 50;
 const SEVERITY_ORDER: Record<Problem['severity'], number> = { error: 0, failure: 1, warning: 2 };
@@ -72,15 +73,14 @@ export function BlockProblems({ terminalId, blockId }: { terminalId: string; blo
             return (
               <li key={`${p.fingerprint}-${i}`}>
                 {p.inside && p.path ? (
-                  <button
+                  <Tooltip label={`Open ${p.path}${p.line ? ` at line ${p.line}` : ''}`}><button
                     type="button"
                     className={cx(body, 'min-h-9 hover:bg-surface-raised')}
-                    title={`Open ${p.path}${p.line ? ` at line ${p.line}` : ''}`}
                     onClick={() => openEditor(joinPath(state.root, p.path!), sessionId, p.line ?? undefined)}
                   >
                     <ProblemText problem={p} />
                     {badges}
-                  </button>
+                  </button></Tooltip>
                 ) : (
                   <div className={body}>
                     <ProblemText problem={p} />

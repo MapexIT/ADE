@@ -6,6 +6,7 @@ import { host } from '../lib/bridge.ts';
 import { CATEGORY_HINTS, CATEGORY_LABELS, askWhyPrompt, isOpen, mentionText, routeText, seenText, turnText, weightLabel, whereText } from '../lib/sensitive.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { inputClass } from './Modal.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const PAGE = 30;
 
@@ -60,10 +61,10 @@ function WeightMark({ weight }: { weight: SensitiveFinding['weight'] }) {
 export function SensitiveMark({ count }: { count: number }) {
   if (!count) return null;
   return (
-    <Badge tone="accent" title={`${count} sensitive change${count === 1 ? '' : 's'} not marked as seen`}>
+    <Tooltip label={`${count} sensitive change${count === 1 ? '' : 's'} not marked as seen`}><Badge tone="accent">
       <Shield aria-hidden="true" className="size-3.5" />
       {count === 1 ? 'Sensitive' : `${count} sensitive`}
-    </Badge>
+    </Badge></Tooltip>
   );
 }
 

@@ -4,6 +4,7 @@ import type { TerminalInfo } from '@ade/contracts';
 import { useStore, EMPTY } from '../../lib/store.ts';
 import { useTerminals } from '../../lib/terminals.ts';
 import { claudeInTerminal, useCliSubagents } from '../../lib/subagents.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 type Term = TerminalInfo & { exited: boolean };
 
@@ -49,15 +50,14 @@ function OpenButton({ terminal, source, count, running, note = null }: { termina
     } else set({ subagents: { sessionId: null, source: 'cli', cwd: terminal.cwd, selected: null } });
   };
   return (
-    <Button
+    <Tooltip label={note ?? (source === 'cli' ? 'Sub-agents and background tasks of Claude Code running in this terminal' : 'Sub-agents and background tasks of this terminal’s session')}><Button
       size="dense"
       variant="ghost"
       onClick={open}
       icon={<Layers className="size-4" aria-hidden="true" />}
-      title={note ?? (source === 'cli' ? 'Sub-agents and background tasks of Claude Code running in this terminal' : 'Sub-agents and background tasks of this terminal’s session')}
     >
       Background work{count !== null ? ` · ${count}` : ''}
       {running ? <span className="text-accent-soft">· {running} running</span> : null}
-    </Button>
+    </Button></Tooltip>
   );
 }

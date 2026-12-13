@@ -26,6 +26,7 @@ import { decidedByText, planLines, textOffset, useSessionDrafts, usePlanDrafts, 
 import { attempt, useStore } from '../../lib/store.ts';
 import { Modal } from '../Modal.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const LINE_CLASS: Record<LineKind, string> = {
   h1: 'text-[16px] font-semibold text-ink',
@@ -321,9 +322,9 @@ function PendingPlan({ item, sessionId, version, fold }: { item: PermissionItem;
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant={current.length ? 'primary' : 'secondary'} disabled={!canSend} busy={busy && current.length > 0} onClick={send} aria-keyshortcuts={shortcut('plan-review.send').aria} title={`Send comments (${shortcut('plan-review.send').label})`} icon={<Send className="size-4" aria-hidden="true" />}>
+        <Tooltip label="Send comments" shortcut={shortcut('plan-review.send').label}><Button variant={current.length ? 'primary' : 'secondary'} disabled={!canSend} busy={busy && current.length > 0} onClick={send} aria-keyshortcuts={shortcut('plan-review.send').aria} icon={<Send className="size-4" aria-hidden="true" />}>
           Send comments
-        </Button>
+        </Button></Tooltip>
         {item.options.map((o, i) => (
           <Button key={o.optionId} variant={!current.length && i === firstAllow ? 'primary' : 'secondary'} className={cx(o.kind === 'allow_always' && 'border-accent text-accent')} disabled={busy} onClick={() => answer(o)}>
             {o.name}
@@ -363,7 +364,7 @@ function DraftRow({ comment, text, version, autoFocus, onEdit, onRemove }: { com
           onChange={(e) => onEdit(e.target.value)}
           className="min-w-0 flex-1 rounded-[var(--radius)] border border-line-control bg-bg p-2 text-ink focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
         />
-        <Button size="icon" variant="ghost" aria-label={`Remove comment on ${shortQuote(comment.quote)}`} title="Remove comment" onClick={onRemove} icon={<Trash2 className="size-4" aria-hidden="true" />} />
+        <Tooltip label="Remove comment"><Button size="icon" variant="ghost" aria-label={`Remove comment on ${shortQuote(comment.quote)}`} onClick={onRemove} icon={<Trash2 className="size-4" aria-hidden="true" />} /></Tooltip>
       </div>
     </li>
   );

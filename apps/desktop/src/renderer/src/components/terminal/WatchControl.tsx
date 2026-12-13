@@ -6,6 +6,7 @@ import { useId, useState } from 'react';
 import { pty } from '../../lib/bridge.ts';
 import { attempt } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 const END_OPTIONS: { id: WatchRule['end']; label: string }[] = [
   { id: 'any', label: 'Finishes' },
@@ -33,9 +34,9 @@ export function WatchControl({ terminal, running }: { terminal: TerminalInfo & {
 
   if (!terminal.smart || terminal.exited) {
     return (
-      <Button size="dense" variant="ghost" disabled data-watch-for={id} title={terminal.exited ? 'This terminal has exited.' : 'Watching needs a smart terminal.'} icon={<Bell className="size-4" aria-hidden="true" />}>
+      <Tooltip label={terminal.exited ? 'This terminal has exited.' : 'Watching needs a smart terminal.'}><Button size="dense" variant="ghost" disabled data-watch-for={id} icon={<Bell className="size-4" aria-hidden="true" />}>
         Watch
-      </Button>
+      </Button></Tooltip>
     );
   }
 
@@ -66,20 +67,19 @@ export function WatchControl({ terminal, running }: { terminal: TerminalInfo & {
 
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <Popover.Trigger asChild>
+      <Tooltip label={watching ? 'Watching this command' : running ? 'Tell me when this command finishes' : 'Tell me when the next command finishes'} shortcut={shortcut('terminal.watch').label}><Popover.Trigger asChild>
         <Button
           size="dense"
           variant="secondary"
           data-watch-for={id}
           aria-pressed={watching}
           aria-keyshortcuts={shortcut('terminal.watch').aria}
-          title={`${watching ? 'Watching this command' : running ? 'Tell me when this command finishes' : 'Tell me when the next command finishes'} (${shortcut('terminal.watch').label})`}
           className={cx(watching && 'border-accent text-ink outline outline-1 outline-accent')}
           icon={watching ? <BellRing className="size-4 text-accent-soft" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
         >
           {watching ? 'Watching' : 'Watch'}
         </Button>
-      </Popover.Trigger>
+      </Popover.Trigger></Tooltip>
       <Popover.Portal>
         <Popover.Content
           align="end"

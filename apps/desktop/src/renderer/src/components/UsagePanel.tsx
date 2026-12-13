@@ -171,9 +171,9 @@ function LiveSessions({ usage: u }: { usage: CliUsage }) {
                   <SessionLabel sessionId={s.sessionId} fallback={s.title} />
                 </button>
               ) : (
-                <span className="min-w-0 flex-1 truncate" title="In another workspace">
+                <Tooltip label="In another workspace"><span className="min-w-0 flex-1 truncate">
                   <SessionLabel sessionId={s.sessionId} fallback={s.title} />
-                </span>
+                </span></Tooltip>
               )}
               <span className="text-ink-muted">{STATE_LABELS[s.state]}</span>
               <span className="tabular-nums text-ink-muted" data-testid={`usage-context-${s.sessionId}`}>

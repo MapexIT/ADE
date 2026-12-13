@@ -8,6 +8,7 @@ import { useStore } from '../../lib/store.ts';
 import { ownerRows, type Cell } from '../../lib/territory.ts';
 import { openPeek } from '../peek/controller.ts';
 import { SessionLabel } from '../SessionMark.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const TYPE_WORDS = { session: 'Session', 'plan-task': 'Plan task', landing: 'Landing' } as const;
 
@@ -28,9 +29,9 @@ export function CellPanel({ view, cell, contest, folder, layers }: { view: Terri
   return (
     <section aria-label="Selected cell" className="flex min-h-0 flex-col gap-3" data-testid="territory-panel">
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 truncate font-mono text-[13px] font-semibold" title={title}>
+        <Tooltip label={title}><h2 className="m-0 truncate font-mono text-[13px] font-semibold">
           {title}
-        </h2>
+        </h2></Tooltip>
         <p className="m-0 text-[12px] text-ink-muted tabular-nums">
           {bytesText(cell.bytes)} · {cell.files === 1 ? '1 tracked file' : `${cell.files} tracked files`}
         </p>
@@ -60,9 +61,9 @@ export function CellPanel({ view, cell, contest, folder, layers }: { view: Terri
                   <summary className="cursor-pointer text-ink-muted">{paths.length === 1 ? '1 path' : `${paths.length} paths`}</summary>
                   <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0 font-mono text-[12px]">
                     {paths.map((p) => (
-                      <li key={p} className="truncate" title={p}>
+                      <Tooltip key={p} label={p}><li className="truncate">
                         {p}
-                      </li>
+                      </li></Tooltip>
                     ))}
                   </ul>
                 </details>

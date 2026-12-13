@@ -29,6 +29,7 @@ import { useWorkflowRuns } from '../lib/teams.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
 import { SessionLabel } from './SessionMark.tsx';
 import { AgentOverrideFields, useAgentOverrides } from './workflows/AgentOverrides.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 /** Profiles a bulk start offers. Autonomous needs a sandbox per session, so it is started one at a time. */
 const PROFILES: PermissionProfile[] = ['ask', 'auto-edit', 'read-only'];
@@ -562,9 +563,9 @@ function BulkRunCard({ run }: { run: BulkRun }) {
                 {target && !item.runId ? (
                   <SessionLabel sessionId={target} fallback={item.title} nameClassName="font-semibold" />
                 ) : (
-                  <span className="truncate font-semibold" title={item.title}>
+                  <Tooltip label={item.title}><span className="truncate font-semibold">
                     {item.title}
-                  </span>
+                  </span></Tooltip>
                 )}
                 <span className={cx('text-[12px]', p.phase === 'failed' || p.phase === 'needs-you' ? 'text-attention' : 'text-ink-muted')}>{p.words}</span>
                 <div className="flex flex-wrap gap-1.5">

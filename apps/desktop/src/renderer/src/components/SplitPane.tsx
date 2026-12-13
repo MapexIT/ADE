@@ -1,6 +1,7 @@
 import { cx } from '@ade/ui';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { clampShare, parseShare, shareFromPointer, type SplitLimits } from '../lib/split.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 const STEP = 0.02;
 
@@ -147,7 +148,7 @@ export function SplitPane({
       </div>
       {showEnd ? (
         <>
-          <div
+          <Tooltip label="Drag to resize. Double-click to reset."><div
             role="separator"
             aria-orientation="vertical"
             aria-label={label}
@@ -156,7 +157,6 @@ export function SplitPane({
             aria-valuemin={0}
             aria-valuemax={100}
             tabIndex={0}
-            title="Drag to resize. Double-click to reset."
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -172,7 +172,7 @@ export function SplitPane({
                 dragging ? 'w-0.5 bg-accent' : 'w-px bg-line group-hover:w-0.5 group-hover:bg-accent-soft group-focus-visible:w-0.5 group-focus-visible:bg-accent',
               )}
             />
-          </div>
+          </div></Tooltip>
           <div className="min-h-0 shrink-0" style={{ width: `${shown * 100}%` }}>
             {end}
           </div>

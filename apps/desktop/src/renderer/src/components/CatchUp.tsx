@@ -155,7 +155,7 @@ export function useNewsIds(): ReadonlySet<string> {
 
 /** The violet dot before a session's title. Its text alternative says what it means. */
 export function NewsDot() {
-  return <span role="img" aria-label="New since you last looked" title="New since you last looked" className="ade-dot mr-2 inline-block size-2 shrink-0 rounded-full bg-accent align-middle" />;
+  return <Tooltip label="New since you last looked"><span role="img" aria-label="New since you last looked" className="ade-dot mr-2 inline-block size-2 shrink-0 rounded-full bg-accent align-middle" /></Tooltip>;
 }
 
 function CatchUpDialog() {

@@ -9,6 +9,7 @@ import { host, main } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { ConnectionGuide } from './ConnectionGuide.tsx';
 import { inputClass } from './Modal.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 type BoardItem = Board['columns'][number]['items'][number];
 
@@ -208,9 +209,9 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
                     <div className="flex flex-wrap gap-1">
                       {item.sessions.map((s) => (
                         <button key={s.id} type="button" onClick={() => { selectSession(s.id); set({ tab: 'sessions' }); }} className="rounded-full">
-                          <Badge tone="accent" title={s.title}>
+                          <Tooltip label={s.title}><Badge tone="accent">
                             {STATE_LABELS[s.state as keyof typeof STATE_LABELS] ?? s.state}
-                          </Badge>
+                          </Badge></Tooltip>
                         </button>
                       ))}
                     </div>

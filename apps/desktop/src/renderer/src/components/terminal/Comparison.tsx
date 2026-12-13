@@ -11,6 +11,7 @@ import { problemKey, useProblems } from '../../lib/problems.ts';
 import { currentWorkspace, useStore } from '../../lib/store.ts';
 import { useTerminals } from '../../lib/terminals.ts';
 import { Modal } from '../Modal.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** The worktrees a block could run in (empty when there is nowhere else). */
 export function useFanOutTargets(sessionId: string | null) {
@@ -187,9 +188,9 @@ export function ComparisonTable({ id }: { id: string }) {
         {summary}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="dense" title="Runs the command again in each other worktree" icon={<RotateCcw className="size-4" aria-hidden="true" />} disabled={busy.some((r) => !r.row.ranHere)} onClick={() => runAgain(c.id)}>
+        <Tooltip label="Runs the command again in each other worktree"><Button size="dense" icon={<RotateCcw className="size-4" aria-hidden="true" />} disabled={busy.some((r) => !r.row.ranHere)} onClick={() => runAgain(c.id)}>
           Run again in all
-        </Button>
+        </Button></Tooltip>
         {busy.some((r) => !r.row.ranHere) ? (
           <Button size="dense" icon={<CircleStop className="size-4" aria-hidden="true" />} onClick={() => busy.forEach((r) => !r.row.ranHere && stopRow(r.row.terminalId!))}>
             Stop all

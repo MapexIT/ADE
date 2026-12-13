@@ -66,30 +66,29 @@ export function LandingDetail({ workspaceId, view, landing, run, tickedIds }: { 
             Land again
           </Button>
         ) : (
-          <Button variant="primary" size="dense" icon={<Undo2 className="size-4" aria-hidden="true" />} disabled={!landing.canTakeBack} title={landing.canTakeBack ? undefined : (landing.readOnlyReason ?? 'Nothing left to take back')} onClick={() => setDialog('back')}>
+          <Tooltip label={landing.canTakeBack ? undefined : (landing.readOnlyReason ?? 'Nothing left to take back')}><Button variant="primary" size="dense" icon={<Undo2 className="size-4" aria-hidden="true" />} disabled={!landing.canTakeBack} onClick={() => setDialog('back')}>
             Take back
-          </Button>
+          </Button></Tooltip>
         )}
         {landing.canLandAgain && landing.canTakeBack ? (
           <Button size="dense" icon={<Redo2 className="size-4" aria-hidden="true" />} onClick={() => setDialog('again')}>
             Land again
           </Button>
         ) : null}
-        <Button
+        <Tooltip label={!view.checks.length ? 'No checks are set up; add one on the Run page' : !tryIds.length ? 'Only landings still uncommitted in your checkout can be tried without' : undefined}><Button
           size="dense"
           icon={<FlaskConical className="size-4" aria-hidden="true" />}
           disabled={!tryIds.length || !view.checks.length || run?.status === 'running'}
-          title={!view.checks.length ? 'No checks are set up; add one on the Run page' : !tryIds.length ? 'Only landings still uncommitted in your checkout can be tried without' : undefined}
           onClick={() => setTrying(true)}
         >
           {tickedIds.length > 1 ? `Try without ${tickedIds.length} landings` : 'Try without'}
-        </Button>
-        <Button size="dense" icon={<FileDiff className="size-4" aria-hidden="true" />} disabled={!landing.patchKept} title={landing.patchKept ? undefined : 'The patch of this landing is not kept'} onClick={() => setDiffOpen(true)}>
+        </Button></Tooltip>
+        <Tooltip label={landing.patchKept ? undefined : 'The patch of this landing is not kept'}><Button size="dense" icon={<FileDiff className="size-4" aria-hidden="true" />} disabled={!landing.patchKept} onClick={() => setDiffOpen(true)}>
           Open diff
-        </Button>
-        <Button size="dense" icon={<MessagesSquare className="size-4" aria-hidden="true" />} disabled={!landing.sessionExists} title={landing.sessionExists ? undefined : 'The session was deleted from history'} onClick={openSession}>
+        </Button></Tooltip>
+        <Tooltip label={landing.sessionExists ? undefined : 'The session was deleted from history'}><Button size="dense" icon={<MessagesSquare className="size-4" aria-hidden="true" />} disabled={!landing.sessionExists} onClick={openSession}>
           Open session
-        </Button>
+        </Button></Tooltip>
         <Menu.Root>
           <Tooltip label="More actions" description="Copy patch, copy summary">
             <Menu.Trigger asChild>
@@ -139,9 +138,9 @@ export function LandingDetail({ workspaceId, view, landing, run, tickedIds }: { 
         <tbody>
           {landing.files.map((f) => (
             <tr key={f.path} className="border-b border-line align-top">
-              <td className="truncate py-1.5 pl-4 font-mono text-[12px]" title={f.path}>
+              <Tooltip label={f.path}><td className="truncate py-1.5 pl-4 font-mono text-[12px]">
                 {f.path}
-              </td>
+              </td></Tooltip>
               <td className="py-1.5 text-ink-muted">
                 +{f.added} −{f.removed}
               </td>

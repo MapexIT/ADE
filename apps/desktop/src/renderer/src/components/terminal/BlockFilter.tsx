@@ -25,6 +25,7 @@ import { attachmentText } from '../../lib/format.ts';
 import { sendChecked } from '../../lib/guards.ts';
 import { useStore } from '../../lib/store.ts';
 import { Linkified } from './Linkified.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const toggleClass = (on: boolean) =>
   cx('min-h-8 rounded-[var(--radius-small)] border px-2 text-[12px]', on ? 'border-accent bg-accent-tint font-semibold text-ink' : 'border-line text-ink-muted hover:text-ink');
@@ -196,16 +197,15 @@ export function BlockFilter({ terminalId, block, blocks, cwd, sessionId }: { ter
             Errors and warnings
           </button>
           {prev ? (
-            <button
+            <Tooltip label={changedOk ? 'Only lines the previous run of this command did not print' : 'The output of this run or the previous one was cut, so ADE cannot tell what changed.'}><button
               type="button"
               aria-pressed={f.preset === 'changed'}
               disabled={!changedOk}
-              title={changedOk ? 'Only lines the previous run of this command did not print' : 'The output of this run or the previous one was cut, so ADE cannot tell what changed.'}
               className={cx(toggleClass(f.preset === 'changed'), 'disabled:opacity-45')}
               onClick={() => set({ preset: f.preset === 'changed' ? null : 'changed' })}
             >
               Changed since last run
-            </button>
+            </button></Tooltip>
           ) : null}
           <p role="status" className="m-0 ml-auto text-[12px] text-ink-muted">
             {status}

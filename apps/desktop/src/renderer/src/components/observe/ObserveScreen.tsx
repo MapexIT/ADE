@@ -401,11 +401,11 @@ function AgentCard({
 
 function Stat({ icon: Icon, value, label }: { icon: LucideIcon; value: number; label: string }) {
   return (
-    <span className="flex items-center gap-1" title={`${value} ${label}`}>
+    <Tooltip label={`${value} ${label}`}><span className="flex items-center gap-1">
       <Icon className="size-3.5" aria-hidden="true" />
       <AnimatedNumber value={value} />
       <span className="sr-only">{label}</span>
-    </span>
+    </span></Tooltip>
   );
 }
 
@@ -609,9 +609,9 @@ function Detail({ session, activity: a, now }: { session: Session; activity: Act
                 {files.map(([path, f]) => (
                   <li key={path} className="flex flex-col gap-1">
                     <span className="flex items-center justify-between gap-2 text-[12px]">
-                      <span className="min-w-0 truncate font-mono" title={path}>
+                      <Tooltip label={path}><span className="min-w-0 truncate font-mono">
                         {path.split(/[\\/]/).pop()}
-                      </span>
+                      </span></Tooltip>
                       <span className="shrink-0 text-ink-muted tabular-nums">
                         {f.edits ? `${f.edits} edit${f.edits > 1 ? 's' : ''}` : ''}
                         {f.edits && f.reads ? ' · ' : ''}

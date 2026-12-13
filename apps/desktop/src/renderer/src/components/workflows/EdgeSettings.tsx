@@ -4,6 +4,7 @@ import type { Edge } from '@ade/workflow-engine';
 import { Field, inputClass } from '../Modal.tsx';
 import { shortcut } from '../../lib/shortcuts.ts';
 import { edgeInfo, fanOf, type Draft } from '../../lib/workflow-draft.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * WF-16 / WF-17: one connection's settings: when it applies, and, when it closes a cycle, how many rounds the run
@@ -83,16 +84,15 @@ export function EdgeSettings({
         </div>
       ) : null}
       {!readOnly ? (
-        <Button
+        <Tooltip label="Delete connection" description="The key works on the canvas." shortcut={shortcut('workflow.delete-connection').label}><Button
           variant="danger"
           className="self-start"
           icon={<Trash2 className="size-4" aria-hidden="true" />}
           aria-keyshortcuts={shortcut('workflow.delete-connection').aria}
-          title={`Delete connection (${shortcut('workflow.delete-connection').label} on the canvas)`}
           onClick={onDelete}
         >
           Delete connection
-        </Button>
+        </Button></Tooltip>
       ) : null}
     </section>
   );

@@ -243,11 +243,10 @@ function TurnCardView({ session, configId, placement }: { session: Session; conf
           Fork from before it
         </Button>
         {card.canUndo ? (
-          <Button
+          <Tooltip label={busy ? 'Wait for the turn to finish first.' : undefined}><Button
             size="dense"
             icon={<Undo2 className="size-4" aria-hidden="true" />}
             disabled={busy || !session.worktreePath}
-            title={busy ? 'Wait for the turn to finish first.' : undefined}
             onClick={() =>
               ask({
                 title: `Undo to before turn ${turn}?`,
@@ -259,7 +258,7 @@ function TurnCardView({ session, configId, placement }: { session: Session; conf
             }
           >
             Undo to before it
-          </Button>
+          </Button></Tooltip>
         ) : null}
         <Button
           size="dense"

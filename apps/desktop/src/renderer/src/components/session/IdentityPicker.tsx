@@ -10,6 +10,7 @@ import { useSessionIdentities, useSessionIdentity } from '../../lib/session-iden
 import { inputClass } from '../Modal.tsx';
 import { MarkGlyph, SessionMark } from '../SessionMark.tsx';
 import { HeaderAction } from './HeaderAction.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * PL-11: Rename and Change mark, from the session header. A small popover with the name and a grid of the 24
@@ -106,13 +107,11 @@ function IdentityForm({ session, onDone }: { session: Session; onDone: () => voi
           {MARK_SHAPES.map((s) => {
             const taken = heldBy.get(`${s}/${fill}`);
             return (
-              <button
-                key={s}
+              <Tooltip key={s} label={taken ? `Also used by ${taken}` : MARK_SHAPE_LABELS[s]}><button
                 type="button"
                 role="radio"
                 aria-checked={shape === s}
                 aria-label={`${MARK_SHAPE_LABELS[s]}${taken ? `, also used by ${taken}` : ''}`}
-                title={taken ? `Also used by ${taken}` : MARK_SHAPE_LABELS[s]}
                 onClick={() => setShape(s)}
                 className={cx(
                   'flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-small)] border text-[11px] transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)]',
@@ -122,7 +121,7 @@ function IdentityForm({ session, onDone }: { session: Session; onDone: () => voi
               >
                 <MarkGlyph shape={s} fill={fill} size={16} />
                 <span>{taken ? 'In use' : MARK_SHAPE_LABELS[s]}</span>
-              </button>
+              </button></Tooltip>
             );
           })}
         </div>

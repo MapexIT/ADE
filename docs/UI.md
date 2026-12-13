@@ -77,7 +77,7 @@ and do not add other loading animations.
 ## Shared layout
 
 - `PageHeader` (`@ade/ui`): the bar at the top of a page, 56 px high with a 16 px gutter, the page title as `h1`
-  (16 px semibold, truncated with a tooltip), an optional description (truncated with a tooltip), `meta` (badges and
+  (16 px semibold, truncated), an optional description (wraps to at most two lines), `meta` (badges and
   pickers after the title) and `actions` (dense buttons on the right). Used by Skills, Workflows, Review and Pull
   requests.
 - `EmptyState` (`@ade/ui`): centred in its area, icon tile, title, one sentence and the one next action.
@@ -135,6 +135,14 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 
 - **Icon buttons.** An action shown as an icon alone uses `Button size="icon"`: a 36px square, a 16px icon, an
   `aria-label` and a `Tooltip` with the same words (and its shortcut). Never a bare `title` attribute.
+- **Tooltips, never `title` (UI-R2).** A browser `title` never opens on keyboard focus and screen readers treat it
+  unevenly, so the renderer has none: ESLint (`no-restricted-syntax` in `eslint.config.js`) rejects `title` on DOM
+  elements, `Button`, `Badge` and `ToggleButton`. Use `Tooltip` (`components/Tooltip.tsx`): it opens on hover and focus,
+  takes a `shortcut` for the keys (never written into the label) and a `description`, never opens with an empty label,
+  and sets a sentence in regular weight. Do not repeat a visible label in it, and never put essential words only in a
+  tooltip: show them, or, for a badge that explains a state (the session header's sandbox, In your checkout, May be
+  looping, to check), make the badge focusable with the words as its accessible description as well
+  (`ExplainedBadge` in `SessionView.tsx`). Internal feature IDs never appear in tooltips.
 - **Navigation.** The top bar holds the core pages as tabs with their words (Sessions, Run, Review, Git, Plan).
   Every other page is in the **More** menu with its icon, shortcut and attention marks; while one of them is open
   it shows as an extra tab. Narrow windows hide words in a fixed order (right-hand words first, tab words next,

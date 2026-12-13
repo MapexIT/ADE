@@ -39,10 +39,10 @@ function Lanes({ row, width }: { row: GraphRow; width: number }) {
 function RefChip({ r, sessionTitle }: { r: GitCommit['refs'][number]; sessionTitle?: string | undefined }) {
   if (r.kind === 'head') return <Badge tone="accent" className="font-semibold">HEAD</Badge>;
   return (
-    <Badge tone={r.kind === 'local' ? 'accent' : 'neutral'} className={cx('max-w-48 font-mono text-[11px]', r.kind === 'remote' && 'border-dashed')} title={sessionTitle ? `${r.name} · session: ${sessionTitle}` : r.name}>
+    <Tooltip label={sessionTitle ? `${r.name} · session: ${sessionTitle}` : r.name}><Badge tone={r.kind === 'local' ? 'accent' : 'neutral'} className={cx('max-w-48 font-mono text-[11px]', r.kind === 'remote' && 'border-dashed')}>
       {r.kind === 'tag' ? 'tag ' : ''}
       <span className="truncate">{r.name}</span>
-    </Badge>
+    </Badge></Tooltip>
   );
 }
 
@@ -193,9 +193,9 @@ export function BranchGraph({
                 {b.current ? <Badge tone="accent">current</Badge> : null}
                 {b.kind === 'remote' ? <Badge className="border-dashed">remote</Badge> : null}
                 {b.session ? (
-                  <Badge title={`Session: ${b.session.title}`} className="max-w-40">
+                  <Tooltip label={`Session: ${b.session.title}`}><Badge className="max-w-40">
                     <span className="truncate">{b.session.title}</span> · {STATE_LABELS[b.session.state]}
-                  </Badge>
+                  </Badge></Tooltip>
                 ) : null}
                 <span className="ml-auto shrink-0 text-ink-muted">{branchesHere(b)}</span>
               </button>

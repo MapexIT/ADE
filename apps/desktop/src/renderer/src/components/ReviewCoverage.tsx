@@ -7,6 +7,7 @@ import { host } from '../lib/bridge.ts';
 import { askForTests, progressWords, runCoverage } from '../lib/coverage.ts';
 import { duration, elapsed } from '../lib/format.ts';
 import { attempt } from '../lib/store.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 const firstLine = (ranges: readonly LineRange[]) => ranges[0]?.[0] ?? 1;
 
@@ -126,21 +127,20 @@ export function ReviewCoverage({ session, view, onView, onOpen }: { session: Ses
                 </Button>
               ) : (
                 <>
-                  <Button size="dense" variant={r && !r.outOfDate ? 'secondary' : 'primary'} icon={<Play className="size-4" aria-hidden="true" />} disabled={!view.plan} title={view.plan ? `Runs ${view.plan.name} in a temporary copy of the newest checkpoint` : (view.planNote ?? undefined)} onClick={() => void run('coverage')}>
+                  <Tooltip label={view.plan ? `Runs ${view.plan.name} in a temporary copy of the newest checkpoint` : (view.planNote ?? undefined)}><Button size="dense" variant={r && !r.outOfDate ? 'secondary' : 'primary'} icon={<Play className="size-4" aria-hidden="true" />} disabled={!view.plan} onClick={() => void run('coverage')}>
                     {r ? 'Run coverage again' : 'Run coverage'}
-                  </Button>
-                  <Button
+                  </Button></Tooltip>
+                  <Tooltip label={view.sessionTests.length ? `Runs again with the base versions of ${view.sessionTests.length} test file(s) this session added or changed` : 'This session added or changed no test file'}><Button
                     size="dense"
                     icon={<TestTubeDiagonal className="size-4" aria-hidden="true" />}
                     disabled={!view.plan || !view.sessionTests.length}
-                    title={view.sessionTests.length ? `Runs again with the base versions of ${view.sessionTests.length} test file(s) this session added or changed` : 'This session added or changed no test file'}
                     onClick={() => void run('old-tests')}
                   >
                     Check against old tests
-                  </Button>
-                  <Button size="dense" icon={<MessageSquarePlus className="size-4" aria-hidden="true" />} disabled={!canAsk} title="Puts the files and line ranges in the message box. Nothing is sent." onClick={() => void askForTests(session.id)}>
+                  </Button></Tooltip>
+                  <Tooltip label="Puts the files and line ranges in the message box. Nothing is sent."><Button size="dense" icon={<MessageSquarePlus className="size-4" aria-hidden="true" />} disabled={!canAsk} onClick={() => void askForTests(session.id)}>
                     Ask for tests
-                  </Button>
+                  </Button></Tooltip>
                 </>
               )}
             </div>

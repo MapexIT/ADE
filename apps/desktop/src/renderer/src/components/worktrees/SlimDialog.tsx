@@ -6,6 +6,7 @@ import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { sessionTerminals } from '../../lib/worktrees.ts';
 import { Modal } from '../Modal.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * CN-11 Slim: a preview of the ignored folders of one or more idle worktrees, then one confirmation. Exactly the
@@ -81,9 +82,9 @@ export function SlimDialog({ workspaceId, rows, onClose }: { workspaceId: string
                 <ul className="m-0 flex list-none flex-col gap-1 p-0">
                   {p.folders.map((f) => (
                     <li key={f.path} className="flex items-baseline justify-between gap-3 font-mono text-[12px]">
-                      <span className="min-w-0 truncate" title={f.path}>
+                      <Tooltip label={f.path}><span className="min-w-0 truncate">
                         {f.path}
-                      </span>
+                      </span></Tooltip>
                       <span className="shrink-0 text-ink-muted tabular-nums">{bytesText(f.bytes)}</span>
                     </li>
                   ))}

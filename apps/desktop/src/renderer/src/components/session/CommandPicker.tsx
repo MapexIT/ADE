@@ -187,17 +187,16 @@ export function CommandBrowser({
         <CommandLine command={c} />
       </button>
       {onSend && !c.hint ? (
-        <Button
+        <Tooltip label={`Send /${c.name} to ${agent} now`}><Button
           size="dense"
           variant="ghost"
           className="mt-1 shrink-0"
           aria-label={`Send /${c.name} now`}
-          title={`Send /${c.name} to ${agent} now`}
           onClick={() => choose(c, true)}
           icon={<SendHorizontal className="size-3.5" aria-hidden="true" />}
         >
           Send
-        </Button>
+        </Button></Tooltip>
       ) : null}
     </li>
   );

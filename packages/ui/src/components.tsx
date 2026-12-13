@@ -250,7 +250,7 @@ export function Tabs<T extends string>({
 
 /**
  * The bar at the top of a page: one height (56 px) and one rhythm on every page. The title is the page's `h1`; the
- * description truncates with the full text in a tooltip; actions sit on the right in one row of dense buttons.
+ * description wraps to at most two lines; actions sit on the right in one row of dense buttons.
  */
 export function PageHeader({
   title,
@@ -281,14 +281,9 @@ export function PageHeader({
             {icon}
           </span>
         ) : null}
-        <h1 title={typeof title === 'string' ? title : undefined} className="m-0 min-w-0 truncate text-[16px] font-semibold tracking-[-0.01em]">
-          {title}
-        </h1>
-        {description ? (
-          <span title={description} className="min-w-0 flex-1 basis-48 truncate text-ink-muted">
-            {description}
-          </span>
-        ) : null}
+        <h1 className="m-0 min-w-0 truncate text-[16px] font-semibold tracking-[-0.01em]">{title}</h1>
+        {/* UI-R2: the description wraps to a second line rather than hiding the rest in a hover-only title. */}
+        {description ? <span className="line-clamp-2 min-w-0 flex-1 basis-48 text-ink-muted">{description}</span> : null}
         {meta}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}

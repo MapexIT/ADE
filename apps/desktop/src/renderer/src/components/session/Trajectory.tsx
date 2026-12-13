@@ -3,6 +3,7 @@ import { Button, cx, Spinner } from '@ade/ui';
 import { buildTrajectory, stepsAsOf, trajectoryMoments, type ReasoningStepView, type TrajectoryNode, type TrajectoryOutcome, type TrajectoryState } from '@ade/session-core';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { liveDuration } from '../../lib/format.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** Node size and gaps of the trajectory graph, in px. Fixed, so a node never moves once it is placed. */
 const W = 150;
@@ -109,9 +110,9 @@ function GraphNode({ node, now, after }: { node: TrajectoryNode; now: number; af
       <span className="flex items-center gap-1 text-[11px] leading-4 font-semibold tracking-[0.06em] text-ink-muted uppercase" aria-hidden="true">
         {PHASE_WORDS[node.phase] ?? node.phase}
       </span>
-      <span className={cx('truncate text-[12px] leading-4 font-semibold', node.state === 'failed' ? 'text-danger' : node.state === 'pruned' ? 'text-ink-muted' : 'text-ink')} title={node.label} aria-hidden="true">
+      <Tooltip label={node.label}><span className={cx('truncate text-[12px] leading-4 font-semibold', node.state === 'failed' ? 'text-danger' : node.state === 'pruned' ? 'text-ink-muted' : 'text-ink')} aria-hidden="true">
         {node.label}
-      </span>
+      </span></Tooltip>
       <span className={cx('flex items-center gap-1 text-[11px] leading-4', node.state === 'running' || node.state === 'chosen' ? 'text-accent-soft' : 'text-ink-muted', node.state === 'failed' && 'font-semibold text-danger')} aria-hidden="true">
         <StateIcon state={node.state} evaluating={node.evaluating} />
         <span className="truncate">{words}</span>

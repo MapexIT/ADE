@@ -7,6 +7,7 @@ import { host } from '../../lib/bridge.ts';
 import { askForProof, useReceipts, type ReceiptItem as Item } from '../../lib/receipts.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { BaselineClaimLine } from '../ReviewBaseline.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** A finding's line with its paths in the monospace face: "Lead: a.ts, b.ts (detail)". */
 function FindingText({ finding }: { finding: ReceiptFinding }) {
@@ -140,15 +141,14 @@ export function ReceiptItem({ item, sessionId }: { item: Item; sessionId: string
               {running ? 'Running…' : 'Run checks'}
             </Button>
           ) : null}
-          <Button
+          <Tooltip label={`Closes the ${plural(open.length, 'item')} to check in this receipt`}><Button
             variant="ghost"
             size="dense"
             icon={<Check className="size-4" aria-hidden="true" />}
-            title={`Closes the ${plural(open.length, 'item')} to check in this receipt`}
             onClick={() => void attempt(() => host.call('sessions.acknowledgeReceipt', { sessionId, turnId: item.turnId }))}
           >
             Mark as checked
-          </Button>
+          </Button></Tooltip>
         </div>
       ) : null}
     </section>

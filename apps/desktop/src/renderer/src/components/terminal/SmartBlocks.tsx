@@ -18,6 +18,7 @@ import { WatchControl } from './WatchControl.tsx';
 import { ComparisonTable, useFanOutTargets } from './Comparison.tsx';
 import { comparisonKey, openFanOut, useComparisons } from '../../lib/comparisons.ts';
 import { filterKey, followFilters, useBlockFilters } from '../../lib/block-filters.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 export function blockAsText(b: CommandBlock) {
   return `$ ${b.command}\n${b.output.trimEnd()}\n[exit ${b.exitCode ?? 'unknown'}]`;
@@ -166,24 +167,23 @@ export function SmartBlocks({ terminalId }: { terminalId: string }) {
                   <Button icon={<Copy className="size-4" aria-hidden="true" />} size="dense" onClick={() => void copyText(blockAsText(b))}>
                     Copy output
                   </Button>
-                  <Button
+                  <Tooltip label="Filter this block's output" shortcut={shortcut('terminal.filter').label}><Button
                     icon={<ListFilter className="size-4" aria-hidden="true" />}
                     size="dense"
                     data-action="filter"
                     aria-pressed={filtered}
                     aria-keyshortcuts={shortcut('terminal.filter').aria}
-                    title={`Filter this block's output (${shortcut('terminal.filter').label})`}
                     onClick={() => {
                       if (isCollapsed) setCollapsed((c) => { const n = new Set(c); n.delete(b.id); return n; });
                       openFilter(terminalId, b);
                     }}
                   >
                     Filter
-                  </Button>
+                  </Button></Tooltip>
                   {canFanOut && b.command.trim() ? (
-                    <Button icon={<GitCompareArrows className="size-4" aria-hidden="true" />} size="dense" data-action="compare" aria-keyshortcuts={shortcut('terminal.compare').aria} title={`Run this command in other worktrees (${shortcut('terminal.compare').label})`} onClick={() => openFanOut(terminalId, b.id)}>
+                    <Tooltip label="Run this command in other worktrees" shortcut={shortcut('terminal.compare').label}><Button icon={<GitCompareArrows className="size-4" aria-hidden="true" />} size="dense" data-action="compare" aria-keyshortcuts={shortcut('terminal.compare').aria} onClick={() => openFanOut(terminalId, b.id)}>
                       Run in other worktrees…
-                    </Button>
+                    </Button></Tooltip>
                   ) : null}
                 </div>
               ) : null}

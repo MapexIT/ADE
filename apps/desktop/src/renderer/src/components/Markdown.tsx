@@ -43,10 +43,8 @@ function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
       case 'link':
         // Opened in the user's browser by the main process; the address shows on hover.
         return (
-          <a
-            key={i}
+          <Tooltip key={i} label={n.href}><a
             href={n.href}
-            title={n.href}
             className="text-accent-soft underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
             onClick={(e) => {
               e.preventDefault();
@@ -54,7 +52,7 @@ function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
             }}
           >
             <Inlines nodes={n.children} />
-          </a>
+          </a></Tooltip>
         );
     }
   });

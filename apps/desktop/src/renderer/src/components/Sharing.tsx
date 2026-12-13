@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { host, main } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { inputClass, Modal } from './Modal.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 /** HI-15: builds an export in the host and asks main where to save it. */
 export async function exportToFile(workspaceId: string, kinds: ShareKind[], only: { workflowIds?: string[]; skillIds?: string[] } = {}): Promise<boolean> {
@@ -72,9 +73,9 @@ export function ImportButton({ workspaceId, onImported, label = 'Import' }: { wo
   const taking = items.filter((i) => (choice[i.index] ?? 'skip') !== 'skip').length;
   return (
     <>
-      <Button icon={<Upload className="size-4" aria-hidden="true" />} size="dense" onClick={() => void pick()} title="Import workflows, skills and settings from a JSON file">
+      <Tooltip label="Import workflows, skills and settings from a JSON file"><Button icon={<Upload className="size-4" aria-hidden="true" />} size="dense" onClick={() => void pick()}>
         {label}
-      </Button>
+      </Button></Tooltip>
       <Modal
         open={!!file}
         onOpenChange={(o) => !o && setFile(null)}
@@ -99,9 +100,9 @@ export function ImportButton({ workspaceId, onImported, label = 'Import' }: { wo
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex flex-wrap items-center gap-2">
                     <Badge>{SINGULAR[i.kind]}</Badge>
-                    <label htmlFor={id} className="min-w-0 truncate font-semibold" title={i.name}>
+                    <Tooltip label={i.name}><label htmlFor={id} className="min-w-0 truncate font-semibold">
                       {i.name}
-                    </label>
+                    </label></Tooltip>
                   </span>
                   {i.owner ? <span className="text-[12px] text-ink-muted">Owner: {ownerLabel(i.owner)}</span> : null}
                   <span className="text-[12px] text-ink-muted">
@@ -168,7 +169,7 @@ export function ExportPickerButton({
   const capital = `${noun.charAt(0).toUpperCase()}${noun.slice(1)}`;
   return (
     <>
-      <Button
+      <Tooltip label={`Export ${noun}s to a JSON file`}><Button
         icon={<Download className="size-4" aria-hidden="true" />}
         size="dense"
         onClick={() => {
@@ -176,10 +177,9 @@ export function ExportPickerButton({
           setOpen(true);
         }}
         disabled={items.length === 0}
-        title={`Export ${noun}s to a JSON file`}
       >
         Export
-      </Button>
+      </Button></Tooltip>
       <Modal
         open={open}
         onOpenChange={setOpen}

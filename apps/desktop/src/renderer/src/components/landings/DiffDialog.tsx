@@ -6,6 +6,7 @@ import { languageOf } from '../../lib/format.ts';
 import { EDITOR_OPTIONS } from '../../lib/monaco.ts';
 import { Modal } from '../Modal.tsx';
 import { SafeDiffEditor } from '../SafeDiffEditor.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** RV-22 Open diff: each landed file as it was in the checkout before and right after it landed, read-only. */
 export function DiffDialog({ workspaceId, landing, onClose }: { workspaceId: string; landing: Landing | null; onClose: () => void }) {
@@ -38,15 +39,14 @@ export function DiffDialog({ workspaceId, landing, onClose }: { workspaceId: str
         <ul className="m-0 flex w-56 shrink-0 list-none flex-col gap-0.5 overflow-auto p-0" aria-label="Landed files">
           {landing?.files.map((f) => (
             <li key={f.path}>
-              <button
+              <Tooltip label={f.path}><button
                 type="button"
                 aria-current={f.path === current ? 'true' : undefined}
                 onClick={() => setPath(f.path)}
                 className={cx('w-full truncate rounded-[var(--radius-small)] px-2 py-1 text-left font-mono text-[12px] hover:bg-surface-raised', f.path === current && 'bg-accent-tint')}
-                title={f.path}
               >
                 {f.path}
-              </button>
+              </button></Tooltip>
             </li>
           ))}
         </ul>

@@ -9,6 +9,7 @@ import { attempt, currentWorkspace, useStore, EMPTY } from '../lib/store.ts';
 import { usePanelSession } from '../lib/panel-session.ts';
 import { FileTree } from './FileTree.tsx';
 import { liveWorktree } from '../lib/format.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 export function TurnPicker({ sessionId, value, onChange }: { sessionId: string; value: number | null; onChange: (v: number | null) => void }) {
   const turns = useStore((s) => s.turns[sessionId] ?? EMPTY);
@@ -146,14 +147,13 @@ export function Inspector() {
                     </span>
                     <span className="ml-auto flex gap-1">
                     {t.endCheckpoint ? (
-                      <Button icon={<GitFork className="size-4" aria-hidden="true" />}
+                      <Tooltip label={`A new session and worktree starting from the end of turn ${t.index + 1}`}><Button icon={<GitFork className="size-4" aria-hidden="true" />}
                         size="dense"
                         variant="ghost"
-                        title={`SR-06: a new session and worktree starting from the end of turn ${t.index + 1}`}
                         onClick={() => set({ newSession: { title: `Fork of ${session.title}`, baseRef: t.endCheckpoint! } })}
                       >
                         Fork
-                      </Button>
+                      </Button></Tooltip>
                     ) : null}
                     {t.startCheckpoint && !isLive(session.state) ? (
                       <Button icon={<Undo2 className="size-4" aria-hidden="true" />}

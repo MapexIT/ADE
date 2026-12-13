@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { inputClass } from '../Modal.tsx';
 import { shortcut } from '../../lib/shortcuts.ts';
 import { TYPE_LABELS } from './graph.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const AGENTS = [
   { id: 'claude-code', label: 'Claude Code' },
@@ -297,16 +298,15 @@ export function NodeSettings({
           </Button>
         ) : null}
         {!readOnly ? (
-          <Button
+          <Tooltip label="Delete step" description="The key works on the canvas." shortcut={shortcut('workflow.delete-step').label}><Button
             icon={<Trash2 className="size-4" aria-hidden="true" />}
             size="dense"
             variant="danger"
             aria-keyshortcuts={shortcut('workflow.delete-step').aria}
-            title={`Delete step (${shortcut('workflow.delete-step').label} on the canvas)`}
             onClick={onDelete}
           >
             Delete step
-          </Button>
+          </Button></Tooltip>
         ) : null}
       </div>
     </div>

@@ -9,6 +9,7 @@ import { useAgentQuota, useNow } from '../lib/quota.ts';
 import { useStore } from '../lib/store.ts';
 import { openUsage } from '../lib/usage.ts';
 import { followGitHubStatus, gitHubStatusText, useGitHubStatus } from '../lib/github-status.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 const COMMANDS: Partial<Record<AgentId, string>> = { 'claude-code': 'claude', codex: 'codex', opencode: 'opencode', gemini: 'gemini' };
 const MANAGER_LABEL = { winget: 'winget', pacman: 'pacman', zypper: 'zypper', npm: 'npm' } as const;
@@ -165,9 +166,9 @@ function CliRow({ agent: a }: { agent: AgentStatus }) {
               </Button>
               {plan.elevated ? <span className="text-[12px] text-ink-muted">Asks for your password</span> : null}
             </div>
-            <code className="block truncate font-mono text-[11px] text-ink-muted" title={plan.command ?? undefined}>
+            <Tooltip label={plan.command ?? undefined}><code className="block truncate font-mono text-[11px] text-ink-muted">
               {plan.command}
-            </code>
+            </code></Tooltip>
           </div>
         ) : plan?.problem ? (
           <p className="m-0 text-[12px] text-ink-muted">{plan.problem}</p>

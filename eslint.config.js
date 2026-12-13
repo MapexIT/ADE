@@ -39,6 +39,19 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
+      // UI-R2: a bare `title` never shows on keyboard focus and hides essential words behind hover. Use the Tooltip
+      // component (or visible text). Components with their own `title` prop (Modal, EmptyState, Section) are fine.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "JSXOpeningElement[name.name=/^(?!iframe$|abbr$)[a-z]/] > JSXAttribute[name.name='title']",
+          message: 'Do not use a bare title attribute (UI-R2): wrap the element in <Tooltip label> or show the words.',
+        },
+        {
+          selector: "JSXOpeningElement[name.name=/^(Button|Badge|ToggleButton)$/] > JSXAttribute[name.name='title']",
+          message: 'Do not use a bare title attribute (UI-R2): wrap the element in <Tooltip label> or show the words.',
+        },
+      ],
     },
   },
 );

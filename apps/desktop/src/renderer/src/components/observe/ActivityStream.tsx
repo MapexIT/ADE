@@ -27,6 +27,7 @@ import { openPeek } from '../peek/controller.ts';
 import { SessionMarkOf } from '../SessionMark.tsx';
 import { sessionNameNow } from '../../lib/session-identity.ts';
 import { FEED_ICONS } from './visuals.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * WA-16 Activity stream: one live list of what every agent in the workspace did, in time order across sessions,
@@ -458,18 +459,17 @@ const StreamLine = memo(function StreamLine({
       <time dateTime={e.at} className="w-[52px] shrink-0 tabular-nums text-ink-muted">
         {clockOf(e.at)}
       </time>
-      <button
+      <Tooltip label={`${title} · ${agent}`}><button
         type="button"
         {...peekTarget(e.sessionId)}
         onClick={(ev) => openPeek(e.sessionId, ev.currentTarget)}
         aria-label={`Peek at ${title}, ${agent}`}
-        title={`${title} · ${agent}`}
         className="inline-flex max-w-[112px] shrink-0 items-center gap-1 rounded-[var(--radius-small)] px-0.5 text-left text-[11px] leading-5 text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
       >
         {/* PL-11: the session's mark (shape and monogram), then its name. */}
         <SessionMarkOf sessionId={e.sessionId} />
         <span className="min-w-0 truncate">{title}</span>
-      </button>
+      </button></Tooltip>
       {group ? (
         <button
           type="button"
@@ -481,10 +481,9 @@ const StreamLine = memo(function StreamLine({
           {expanded ? <ChevronDown className="size-3.5" aria-hidden="true" /> : <ChevronRight className="size-3.5" aria-hidden="true" />}
         </button>
       ) : null}
-      <button
+      <Tooltip label={full}><button
         type="button"
         onClick={() => void openAt(e)}
-        title={full}
         className={cx(
           'flex min-w-0 flex-1 items-center gap-1.5 rounded-[var(--radius-small)] px-1 text-left leading-6 hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent',
           row.failed ? 'font-medium text-ink' : row.needsYou ? 'text-attention' : 'text-ink-muted',
@@ -492,7 +491,7 @@ const StreamLine = memo(function StreamLine({
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="truncate">{full}</span>
-      </button>
+      </button></Tooltip>
     </div>
   );
 });
@@ -504,15 +503,14 @@ const ChildLine = memo(function ChildLine({ entry }: { entry: LiveEntry }) {
       <time dateTime={entry.at} className="w-[52px] shrink-0 tabular-nums text-ink-muted">
         {clockOf(entry.at)}
       </time>
-      <button
+      <Tooltip label={entry.path ?? entry.text}><button
         type="button"
         onClick={() => void openAt(entry)}
-        title={entry.path ?? entry.text}
         className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[var(--radius-small)] px-1 text-left leading-6 text-ink-muted hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-accent"
       >
         <Icon className="size-3.5 shrink-0" aria-hidden="true" />
         <span className="truncate">{entry.text}</span>
-      </button>
+      </button></Tooltip>
     </div>
   );
 });

@@ -205,10 +205,10 @@ export function McpDialog() {
                       <Badge tone={status.tone}>{status.label}</Badge>
                       <div className="ml-auto flex items-center gap-1">
                         {e.checkable ? (
-                          <Button size="dense" variant="ghost" disabled={checking[k] || !!e.missing.length} onClick={() => void check(e)} title={e.kind === 'stdio' ? 'Starts the command on this machine, lists its tools and stops it' : 'Connects, lists its tools and disconnects'}>
+                          <Tooltip label={e.kind === 'stdio' ? 'Starts the command on this machine, lists its tools and stops it' : 'Connects, lists its tools and disconnects'}><Button size="dense" variant="ghost" disabled={checking[k] || !!e.missing.length} onClick={() => void check(e)}>
                             {checking[k] ? <Spinner /> : null}
                             {checking[k] ? 'Checking…' : 'Check'}
-                          </Button>
+                          </Button></Tooltip>
                         ) : null}
                         {e.editable ? (
                           <>
@@ -229,9 +229,9 @@ export function McpDialog() {
                     </div>
                     {isOpen ? (
                       <div className="flex flex-col gap-2 border-t border-line px-3 py-2 text-[12px]">
-                        <div className="truncate font-mono" title={e.target}>
+                        <Tooltip label={e.target}><div className="truncate font-mono">
                           {e.target}
-                        </div>
+                        </div></Tooltip>
                         {e.note ? <p className="m-0 text-ink-muted">{e.note}</p> : null}
                         {e.keys.length ? (
                           <p className="m-0 text-ink-muted">

@@ -2,6 +2,7 @@ import { CircleCheckBig, Circle } from 'lucide-react';
 import { Badge, cx } from '@ade/ui';
 import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * AP-11: Auto Answers for this session. A real checkbox, drawn as one button: lit violet with a filled check while on,
@@ -11,8 +12,7 @@ export function AutoAnswersToggle({ sessionId, disabled }: { sessionId: string; 
   const on = useStore((s) => s.views[sessionId]?.autoAnswers ?? false);
   const Icon = on ? CircleCheckBig : Circle;
   return (
-    <label
-      title={on ? 'Auto answers is on: the agent’s questions are answered with the recommended option and it keeps working.' : 'Auto answers is off: the agent’s questions wait for you.'}
+    <Tooltip label={on ? 'Auto answers is on: the agent’s questions are answered with the recommended option and it keeps working.' : 'Auto answers is off: the agent’s questions wait for you.'}><label
       className={cx(
         'relative inline-flex h-9 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-[var(--radius-small)] border px-2 text-[12px] transition-[background-color,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none',
         'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent',
@@ -36,6 +36,6 @@ export function AutoAnswersToggle({ sessionId, disabled }: { sessionId: string; 
       <Badge tone={on ? 'accent' : 'neutral'} className="px-1.5 py-0 text-[11px] leading-4 font-semibold">
         {on ? 'On' : 'Off'}
       </Badge>
-    </label>
+    </label></Tooltip>
   );
 }

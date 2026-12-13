@@ -10,6 +10,7 @@ import { attempt, useStore } from '../../lib/store.ts';
 import { scrollback, seedScrollback, useTerminals } from '../../lib/terminals.ts';
 import { inputClass, Modal } from '../Modal.tsx';
 import { preferredAgentId } from '../../lib/default-agent.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** SM-09: commands an agent proposed, waiting as pending blocks. Run (Enter on the button) or dismiss. */
 export function SuggestionsBar({ terminal }: { terminal: TerminalInfo }) {
@@ -22,9 +23,9 @@ export function SuggestionsBar({ terminal }: { terminal: TerminalInfo }) {
       {pending.map((s, i) => (
         <div key={s.id} className="flex items-center gap-2 rounded-[var(--radius-small)] border border-dashed border-accent px-2 py-1">
           <span className="text-[12px] text-ink-muted">Suggested by {s.from}</span>
-          <code className="min-w-0 flex-1 truncate font-mono text-[12.5px]" title={s.command}>
+          <Tooltip label={s.command}><code className="min-w-0 flex-1 truncate font-mono text-[12.5px]">
             {s.command}
-          </code>
+          </code></Tooltip>
           <Button icon={<Play className="size-4" aria-hidden="true" />}
             size="dense"
             variant="primary"
@@ -183,9 +184,9 @@ export function HistoryDialog({ open, onClose, terminalId }: { open: boolean; on
               className={cx('flex items-center gap-2 rounded-[var(--radius-small)] border px-2 py-1.5', i === sel ? 'border-accent bg-accent-tint' : 'border-line')}
             >
               <Badge tone={r.source === 'agent' ? 'accent' : 'neutral'}>{SOURCE_LABEL[r.source]}</Badge>
-              <code className="min-w-0 flex-1 truncate font-mono text-[12.5px]" title={r.command}>
+              <Tooltip label={r.command}><code className="min-w-0 flex-1 truncate font-mono text-[12.5px]">
                 {r.command}
-              </code>
+              </code></Tooltip>
               <span className="text-[12px] text-ink-muted">
                 {savedByShell(r) ? 'saved by the shell' : `${r.sessionId ? (sessions[r.sessionId]?.title ?? 'a session') : 'your checkout'} · ${new Date(r.at).toLocaleDateString('en-GB')}`}
               </span>

@@ -134,12 +134,12 @@ function CommitInfo({ hash, detail, file, onFile, onSelect }: { hash: string | n
               onClick={() => onFile(f)}
               className={cx('flex min-h-7 w-full items-center gap-2 rounded-[var(--radius-small)] px-1.5 text-left text-[12px] hover:bg-surface-raised', file?.path === f.path && 'bg-accent-tint')}
             >
-              <span className="w-3 shrink-0 font-mono text-accent-soft" title={f.status}>
+              <Tooltip label={f.status}><span className="w-3 shrink-0 font-mono text-accent-soft">
                 {STATUS_LETTER[f.status]}
-              </span>
-              <span className="min-w-0 flex-1 truncate font-mono" title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
+              </span></Tooltip>
+              <Tooltip label={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}><span className="min-w-0 flex-1 truncate font-mono">
                 {f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-              </span>
+              </span></Tooltip>
               <span className="shrink-0 text-ink-muted">
                 +{f.additions} −{f.deletions}
               </span>
@@ -176,9 +176,9 @@ function CommitDiff({ workspaceId, detail, file }: { workspaceId: string; detail
     <section aria-label="File diff" className="flex min-h-0 min-w-0 flex-col gap-2">
       <div className="flex items-center gap-2 text-[12px]">
         <FileDiff className="size-4 text-accent-soft" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>
+        <Tooltip label={file.path}><span className="min-w-0 flex-1 truncate font-mono">
           {file.path}
-        </span>
+        </span></Tooltip>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={inline} onChange={(e) => setInline(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
           Inline

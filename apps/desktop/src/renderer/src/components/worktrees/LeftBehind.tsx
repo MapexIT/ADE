@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { ArmedConfirm } from './ArmedConfirm.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const KIND_TEXT: Record<WorktreeLeftover['kind'], string> = {
   'folder-without-session': 'Folder without a session',
@@ -51,9 +52,9 @@ export function LeftBehind({ workspaceId, items }: { workspaceId: string; items:
                     {i.label && i.kind === 'temporary' ? `${KIND_TEXT[i.kind]} (${i.label})` : KIND_TEXT[i.kind]}
                     {i.label && (i.kind === 'session-without-folder' || i.kind === 'agent-worktree') ? ` · ${i.label}` : ''}
                   </span>
-                  <span className="block truncate font-mono text-[12px]" title={i.path}>
+                  <Tooltip label={i.path}><span className="block truncate font-mono text-[12px]">
                     {i.path}
-                  </span>
+                  </span></Tooltip>
                 </span>
                 <span className="text-[12px] text-ink-muted">
                   {[

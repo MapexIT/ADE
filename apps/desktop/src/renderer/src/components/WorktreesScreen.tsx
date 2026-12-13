@@ -16,6 +16,7 @@ import { LeftBehind } from './worktrees/LeftBehind.tsx';
 import { SlimDialog } from './worktrees/SlimDialog.tsx';
 import { WorktreeDetails } from './worktrees/WorktreeDetails.tsx';
 import { WorktreeTableRow, type RowActions } from './worktrees/WorktreeRow.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 /**
  * CN-11 Worktrees: the physical side of every session of the workspace. Sizes are measured on demand; processes
@@ -196,9 +197,9 @@ export function WorktreesScreen() {
           {picked.length ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-2" role="group" aria-label="Selected worktrees">
               <span className="text-[12px] text-ink-muted">{picked.length} selected</span>
-              <Button size="dense" icon={<Scissors className="size-4" aria-hidden="true" />} disabled={!picked.every((r) => r.canSlim)} onClick={() => setSlimming(picked)} title={picked.every((r) => r.canSlim) ? undefined : 'Some selected worktrees cannot be slimmed now'}>
+              <Tooltip label={picked.every((r) => r.canSlim) ? undefined : 'Some selected worktrees cannot be slimmed now'}><Button size="dense" icon={<Scissors className="size-4" aria-hidden="true" />} disabled={!picked.every((r) => r.canSlim)} onClick={() => setSlimming(picked)}>
                 Slim selected ({picked.length})
-              </Button>
+              </Button></Tooltip>
               <Button size="dense" icon={<Ruler className="size-4" aria-hidden="true" />} onClick={() => measure(picked.map((r) => r.path))}>
                 Measure selected ({picked.length})
               </Button>

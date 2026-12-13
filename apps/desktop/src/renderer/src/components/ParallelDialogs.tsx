@@ -8,6 +8,7 @@ import { agentLabel } from '../lib/format.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
 import { preferredAgentId } from '../lib/default-agent.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 /**
  * PL-03: the sessions of one compare run side by side: state, changed files with line counts and the last
@@ -68,9 +69,9 @@ export function CompareDialog() {
               </span>
               <ul className="m-0 flex max-h-40 list-none flex-col gap-0.5 overflow-auto p-0 font-mono text-[12px]">
                 {(files ?? []).map((f) => (
-                  <li key={f.path} className="truncate" title={f.path}>
+                  <Tooltip key={f.path} label={f.path}><li className="truncate">
                     {f.path} <span className="text-ink-muted">+{f.additions} −{f.deletions}</span>
-                  </li>
+                  </li></Tooltip>
                 ))}
               </ul>
               <p className="m-0 line-clamp-6 text-ink-muted whitespace-pre-wrap">{lastMessage[s.id] ?? 'No message yet.'}</p>

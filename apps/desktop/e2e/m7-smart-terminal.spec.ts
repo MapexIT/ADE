@@ -72,7 +72,7 @@ test('M7-T05: suggested and drafted commands run from pending blocks; guard rail
   await page.getByRole('button', { name: 'Command history' }).click();
   await page.getByLabel('Search commands').fill('git status');
   const dialog = page.getByRole('dialog', { name: 'Command history' });
-  await expect(dialog.getByTitle('git status --short', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('git status --short', { exact: true })).toBeVisible();
   // The shell's saved history, newest first; Up and Down choose, Enter pastes into the terminal.
   await page.getByLabel('Search commands').fill('ade-saved-probe');
   const rows = dialog.locator('li[data-row]');

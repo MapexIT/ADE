@@ -98,13 +98,13 @@ export function TopBar() {
         </span>
       </span>
       <Menu.Root>
-        <Menu.Trigger asChild>
-          <Button size="dense" className="max-w-56 shrink-0 font-semibold" aria-label="Switch workspace" title={workspace ? `${workspace.name} · ${workspaceLocation(workspace)}` : undefined} icon={<FolderGit2 className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}>
+        <Tooltip label={workspace ? `${workspace.name} · ${workspaceLocation(workspace)}` : undefined}><Menu.Trigger asChild>
+          <Button size="dense" className="max-w-56 shrink-0 font-semibold" aria-label="Switch workspace" icon={<FolderGit2 className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}>
             <span className="truncate" data-fit-hide="4">{workspace?.name ?? 'No workspace'}</span>
             {workspace?.remote ? <RemoteMarker workspace={workspace} className="shrink-0" /> : null}
             <ChevronDown className="size-3.5 text-ink-muted" aria-hidden="true" data-fit-hide="4" />
           </Button>
-        </Menu.Trigger>
+        </Menu.Trigger></Tooltip>
         <Menu.Portal>
           <Menu.Content sideOffset={6} className="z-50 min-w-64 rounded-[var(--radius)] ade-pop border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
             {workspaces.map((w) => (

@@ -39,9 +39,9 @@ export function EditorPanel() {
   const follow = useStore((s) => s.follow);
   const set = useStore((s) => s.set);
   const followButton = (
-    <ToggleButton icon={<Eye className="size-4" aria-hidden="true" />} pressed={follow} onClick={() => set({ follow: !follow })} title="Open the file the agent is working on">
+    <Tooltip label="Open the file the agent is working on"><ToggleButton icon={<Eye className="size-4" aria-hidden="true" />} pressed={follow} onClick={() => set({ follow: !follow })}>
       Follow agent
-    </ToggleButton>
+    </ToggleButton></Tooltip>
   );
 
   const load = useCallback(async () => {
@@ -212,23 +212,23 @@ export function EditorPanel() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-1.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-[12px]" title={editor.path}>
+        <Tooltip label={editor.path}><span className="min-w-0 flex-1 truncate font-mono text-[12px]">
           {editor.path}
-        </span>
+        </span></Tooltip>
         {editor.sessionId ? <Badge tone="accent">Session worktree</Badge> : <Badge>Your checkout</Badge>}
         {notText ? <Badge>Read-only</Badge> : null}
         {dirty ? <Badge tone="attention">Unsaved</Badge> : null}
         {lsp ? (
-          <Badge tone={lsp.server ? 'accent' : 'neutral'} title={lsp.reason ?? `Diagnostics, hover and go to definition from ${lsp.server}`}>
+          <Tooltip label={lsp.reason ?? `Diagnostics, hover and go to definition from ${lsp.server}`}><Badge tone={lsp.server ? 'accent' : 'neutral'}>
             {lsp.server ?? 'No language server'}
-          </Badge>
+          </Badge></Tooltip>
         ) : null}
         {followButton}
         {runner ? (
           <>
-            <Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" onClick={() => void runFile()} title={`Runs with ${runner.join(' ')}`}>
+            <Tooltip label={`Runs with ${runner.join(' ')}`}><Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" onClick={() => void runFile()}>
               Run file
-            </Button>
+            </Button></Tooltip>
             <Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" onClick={() => void runSelection()}>
               Run selection
             </Button>

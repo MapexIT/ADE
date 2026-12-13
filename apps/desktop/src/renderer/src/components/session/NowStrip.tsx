@@ -26,6 +26,7 @@ import {
   useStepsUi,
 } from '../../lib/steps.ts';
 import { Orb } from '../observe/visuals.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** WA-14: the orb's look for a step. */
 function phaseOf(step: Step | null, working: boolean): ActivityPhase {
@@ -152,14 +153,14 @@ function PlanAndUsage({ sessionId }: { sessionId: string }) {
   return (
     <span className="flex min-w-0 shrink items-center gap-2 text-ink-muted">
       {plan ? (
-        <span className="max-w-[320px] truncate" title={plan}>
+        <Tooltip label={plan}><span className="max-w-[320px] truncate">
           {plan}
-        </span>
+        </span></Tooltip>
       ) : null}
       {plan ? <span aria-hidden="true">·</span> : null}
-      <span className="whitespace-nowrap" title="As the agent last reported it." data-testid="now-usage">
+      <Tooltip label="As the agent last reported it."><span className="whitespace-nowrap" data-testid="now-usage">
         {usage}
-      </span>
+      </span></Tooltip>
     </span>
   );
 }
@@ -240,28 +241,26 @@ export function NowStrip({ session }: { session: Session }) {
           >
             {hide ? 'Show output' : 'Hide output'}
           </Button>
-          <Button
+          <Tooltip label="Every step of every turn, numbered and timed"><Button
             size="dense"
             variant="ghost"
             aria-pressed={paneOpen}
             className={cx(paneOpen && 'border-accent bg-accent-tint')}
             onClick={() => togglePane(session.id)}
-            title="Every step of every turn, numbered and timed"
             icon={<ListOrdered className="size-3.5" aria-hidden="true" />}
           >
             Steps
-          </Button>
-          <Button
+          </Button></Tooltip>
+          <Tooltip label="Scroll the timeline to the newest item and keep following it"><Button
             size="dense"
             variant="ghost"
             aria-pressed={following}
             className={cx(following && 'border-accent bg-accent-tint')}
             onClick={() => follow(session.id)}
-            title="Scroll the timeline to the newest item and keep following it"
             icon={<ArrowDownToLine className="size-3.5" aria-hidden="true" />}
           >
             Follow
-          </Button>
+          </Button></Tooltip>
         </span>
       </div>
       <Before sessionId={session.id} />

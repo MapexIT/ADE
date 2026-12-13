@@ -6,6 +6,7 @@ import { host } from '../../lib/bridge.ts';
 import { attempt } from '../../lib/store.ts';
 import { Modal } from '../Modal.tsx';
 import { plainOutput } from '../../lib/format.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 type Command = Extract<TimelineItem, { kind: 'command' }>;
 
@@ -49,9 +50,9 @@ export function CommandItem({ item, sessionId }: { item: Command; sessionId: str
     <section aria-label={`Agent command ${item.command}`} className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface px-3 py-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">Command</span>
-        <code className="min-w-0 flex-1 truncate font-mono text-[12px]" title={item.command}>
+        <Tooltip label={item.command}><code className="min-w-0 flex-1 truncate font-mono text-[12px]">
           {item.command}
-        </code>
+        </code></Tooltip>
         <Badge tone={status.tone}>{status.label}</Badge>
         <Button icon={<Maximize2 className="size-4" aria-hidden="true" />} size="dense" variant="ghost" onClick={() => setOpen(true)}>
           Open

@@ -370,27 +370,25 @@ export function InboxDialog() {
               ) : it.kind === 'permission' && it.requestId && it.sessionId ? (
                 // A and R answer the selected approval; these buttons answer this one. Their own keys stay theirs.
                 <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
-                  <Button
+                  <Tooltip label="Allow once" shortcut={shortcut('inbox.allow').label}><Button
                     size="dense"
                     icon={<Check className="size-4" aria-hidden="true" />}
                     aria-label={`Allow once: ${it.title}`}
                     aria-keyshortcuts={shortcut('inbox.allow').aria}
-                    title={`Allow once (${shortcut('inbox.allow').label})`}
                     onClick={() => answer(it.sessionId!, it.requestId!, 'allow')}
                   >
                     Allow once
-                  </Button>
-                  <Button
+                  </Button></Tooltip>
+                  <Tooltip label="Reject" shortcut={shortcut('inbox.reject').label}><Button
                     size="dense"
                     variant="ghost"
                     icon={<X className="size-4" aria-hidden="true" />}
                     aria-label={`Reject: ${it.title}`}
                     aria-keyshortcuts={shortcut('inbox.reject').aria}
-                    title={`Reject (${shortcut('inbox.reject').label})`}
                     onClick={() => answer(it.sessionId!, it.requestId!, 'reject')}
                   >
                     Reject
-                  </Button>
+                  </Button></Tooltip>
                 </div>
               ) : null}
             </motion.li>
@@ -979,13 +977,13 @@ export function FirstRunDialog() {
               <span className="w-40 font-semibold">{a.label}</span>
               <span className="flex-1 text-ink-muted">{a.health === 'not-installed' ? a.reason : `${a.version ?? 'version unknown'}${a.path ? ` · ${a.path}` : ' · runs through the bundled adapter'}`}</span>
               {containment?.available && containment.agents.includes(a.id) ? (
-                <Badge tone="ok" title={SANDBOX_SCOPE}>
+                <Tooltip label={SANDBOX_SCOPE}><Badge tone="ok">
                   {containment.kind === 'wsl' ? 'Can run sandboxed in WSL' : 'Runs sandboxed'}
-                </Badge>
+                </Badge></Tooltip>
               ) : (
-                <Badge tone="attention" title="Shown honestly: nothing is labelled sandboxed unless the operating system enforces it">
+                <Tooltip label="Shown honestly: nothing is labelled sandboxed unless the operating system enforces it"><Badge tone="attention">
                   Not sandboxed{info?.platform === 'win32' ? ' on Windows' : ''}
-                </Badge>
+                </Badge></Tooltip>
               )}
               <Badge tone={a.health === 'ready' ? 'ok' : 'attention'}>{a.health === 'ready' ? 'Ready' : a.health === 'needs-sign-in' ? 'Needs sign-in' : 'Not installed'}</Badge>
               {a.health === 'not-installed' ? (
