@@ -37,21 +37,23 @@ export function RunScreen() {
   // CR-02: the run's terminal says whether it still runs; Stop kills its process tree.
   const runTerminal = useTerminals((s) => (active ? s.terminals[active.terminalId] : undefined));
   const [stopping, setStopping] = useState<string | null>(null);
-  const runLive = !!runTerminal && !runTerminal.exited;
+  const runLive = !!runTerminal && !runTerminal.exited && !active?.ended;
   const stopRun = async () => {
     if (!active) return;
     setStopping(active.runId);
     if (!(await attempt(() => pty.call('pty.kill', { id: active.terminalId })))) setStopping(null);
   };
-  const runState = !active || !runTerminal
+  const runState = !active
     ? null
     : runLive
       ? stopping === active.runId
         ? 'Stopping…'
         : 'Running'
-      : stopping === active.runId
-        ? 'Stopped'
-        : `Ended · exit ${runTerminal.exitCode ?? 'unknown'}`;
+      : active.ended
+        ? stopping === active.runId
+          ? 'Stopped'
+          : `Ended · exit ${active.ended.exitCode ?? 'unknown'}`
+        : null;
   const runsVersion = useStore((s) => s.runsVersion);
   const [configs, setConfigs] = useState<RunConfig[]>([]);
   const [hiddenConfigs, setHiddenConfigs] = useState(0);

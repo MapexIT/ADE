@@ -56,8 +56,8 @@ export const useTerminals = create<TerminalState>((set, get) => ({
   },
 }));
 
-/** Takes terminals out of the list (their pty has already been killed). */
-function forget(ids: readonly string[]) {
+/** Takes terminals out of the list (their pty has already exited or been killed). */
+export function forget(ids: readonly string[]) {
   if (!ids.length) return;
   for (const id of ids) buffers.delete(id);
   useTerminals.setState((s) => {

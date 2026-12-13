@@ -2,7 +2,7 @@ import type { EnvSet } from '@ade/contracts';
 import { host, main, pty } from './bridge.ts';
 import { detectPreviewUrl, maskSecrets } from './runner.ts';
 import { attempt, useStore } from './store.ts';
-import { onRunFinished, subscribeData, useTerminals } from './terminals.ts';
+import { forget, onRunFinished, subscribeData, useTerminals } from './terminals.ts';
 
 export interface ActiveRun {
   runId: string;
@@ -14,6 +14,8 @@ export interface ActiveRun {
   configId: string | null;
   label: string;
   previewUrl: string | null;
+  /** Set when the run has ended: its exit code (null when unknown, as after Stop). */
+  ended?: { exitCode: number | null };
 }
 
 /** Ends the wait for a run that is still starting (by the token of its `startingRun`). */
@@ -120,6 +122,10 @@ export function wireRuns() {
     const p = pending.get(r.runId);
     if (!p) return;
     pending.delete(r.runId);
+    // The Run page keeps the outcome; the ended run leaves the terminal list (its output stays in the history).
+    const current = useStore.getState().activeRun;
+    if (current?.runId === r.runId) useStore.setState({ activeRun: { ...current, ended: { exitCode: r.exitCode } } });
+    forget([p.run.terminalId]);
     await attempt(() =>
       host.call('runs.record', {
         ...(p.workspaceId ? { workspaceId: p.workspaceId } : {}),
