@@ -246,6 +246,32 @@ edges:
     );
   }, 30_000);
 
+  it('resuming a run that ADE closed during a step starts that step again (WF-07)', async () => {
+    writeWorkflow(
+      'restart',
+      `name: Restart\nnodes:\n  - { id: work, type: agent, agent: fake, prompt: "say Starting.\\nhang" }\n  - { id: ok, type: gate }\nedges:\n  - { from: work, to: ok }\n`,
+    );
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:restart.yaml' });
+    const first = await waitFor(() => node(run(started.id), 'work').sessionId);
+    await waitFor(() => host.repos.sessions.require(first).state === 'working');
+    await host.dispose();
+    host = makeHost();
+    const recovered = run(started.id);
+    expect(recovered.status).toBe('paused');
+    expect(node(recovered, 'work').status).toBe('pending');
+    host.handlers['workflows.resume']({ runId: started.id });
+    const second = await waitFor(() => {
+      const id = node(run(started.id), 'work').sessionId;
+      return id && id !== first ? id : null;
+    });
+    expect(run(started.id).status).toBe('running');
+    expect(node(run(started.id), 'work').status).toBe('running');
+    await waitFor(() => host.repos.sessions.require(second).state === 'working');
+    await host.handlers['workflows.cancel']({ runId: started.id });
+    expect(run(started.id).status).toBe('cancelled');
+  }, 60_000);
+
   it('a waiting gate survives a restart; an unknown or invalid workflow is refused', async () => {
     writeWorkflow(
       'gate',
