@@ -52,7 +52,7 @@ test('PL-09: peek at a session from another page, answer it, message it, pin it'
 
   await startSession(page, 'Session A', ['say done']);
   await startSession(page, 'Session B', ['ask npm test', 'say B done.']);
-  await page.getByRole('button', { name: /^Session A/ }).first().click();
+  await page.getByRole('button', { name: /^(New since you last looked )?Session A/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Session A' })).toBeVisible();
 
   // From Observe: focus Session B's card and press the shortcut.
@@ -61,7 +61,7 @@ test('PL-09: peek at a session from another page, answer it, message it, pin it'
   await expect(nav.getByRole('button', { name: 'Observe' })).toHaveAttribute('aria-current', 'page');
   // OB-T00: Observe opens on the board; the cards are under Agents.
   await page.getByRole('tab', { name: 'Agents' }).click();
-  const card = page.getByRole('button', { name: /^Session B, Fake agent/ });
+  const card = page.getByRole('button', { name: /^(New since you last looked )?Session B, Fake agent/ });
   await expect(card).toBeVisible();
   const pressed = await card.getAttribute('aria-pressed');
   // Count clicks on the card: Space activates a focused button, and the chord must not.
@@ -131,7 +131,7 @@ test('PL-09: peek at a session from another page, answer it, message it, pin it'
   await region.getByRole('button', { name: 'Pinned' }).click();
   await page.keyboard.press('Control+1');
   await expect(region).toBeHidden();
-  await page.getByRole('button', { name: /^Session B/ }).first().click();
+  await page.getByRole('button', { name: /^(New since you last looked )?Session B/ }).first().click();
   await expect(page.getByRole('heading', { name: 'Session B' })).toBeVisible();
   await expect(region).toBeHidden();
   await app.close();
