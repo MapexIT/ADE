@@ -22,6 +22,7 @@ import { MessageOrigin, PromptBlock, ReasoningSettings, SessionEvent, SessionUsa
 import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from './lessons.ts';
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { sharingApi, sharingMainApi, SkillName, SkillOwner } from './sharing.ts';
+import { AwakeStatus, awakeMainApi } from './awake.ts'; // PL-16
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
@@ -1535,6 +1536,7 @@ export const mainApi = defineApi({
   /** HI-07: asks where to save a text file, then writes it. */
   'main.saveText': method(z.object({ title: z.string().max(200), defaultName: z.string().max(200), content: z.string() }), z.object({ path: z.string().nullable() })),
   ...sharingMainApi,
+  ...awakeMainApi, // PL-16
 });
 export type MainApi = typeof mainApi;
 
@@ -1543,5 +1545,7 @@ export const mainTopics = defineTopics({
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
   'focus.inbox': z.object({}),
+  /** PL-16: the stay-awake hold started, stopped or changed its session count. */
+  'awake.changed': AwakeStatus,
 });
 export type MainTopics = typeof mainTopics;

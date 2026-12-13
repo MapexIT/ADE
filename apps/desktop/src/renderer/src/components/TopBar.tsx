@@ -17,6 +17,7 @@ import { motion } from 'motion/react';
 import { layoutTransition } from '../lib/motion.ts';
 import { AgentPulse } from './observe/Teams.tsx';
 import { CliStatus } from './CliStatus.tsx';
+import { StayAwakeChip } from './awake/StayAwakeChip.tsx'; // PL-16
 import { PeekButton } from './peek/PeekButton.tsx';
 import { followPullRequests, usePullRequests, yoursCount } from '../lib/pull-requests.ts';
 import { useWorktreeAttention } from '../lib/worktrees.ts';
@@ -234,6 +235,7 @@ export function TopBar() {
 
       <div ref={rightRef} data-fit-tight="" data-fit-right="" className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
         <AgentPulse />
+        <StayAwakeChip /> {/* PL-16 */}
         {tab === 'sessions' ? <PanelsMenu /> : null}
         <PeekButton />
         <Tooltip label="Needs you" description="Approvals, questions and anything else waiting on you" shortcut={shortcut('inbox.open').label}>

@@ -13,6 +13,8 @@ import { FileProbe } from './system-probe.ts';
 import { TransientBatcher } from './transient-batcher.ts';
 import { UsageThrottle } from './usage-throttle.ts';
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
+import { AwakeAuditMessage, PowerEventMessage, STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
+import { SLEEP_RECORD_STATES } from '@ade/session-core'; // PL-16
 
 const parent = process.parentPort;
 const userData = process.env.ADE_USER_DATA;
@@ -71,8 +73,13 @@ host.bus.on('session.changed', (e) => {
 /** PL-05: main keeps the app running in the background while sessions are live. */
 function reportBackground() {
   const live = host.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;
-  parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true) });
+  // PL-16: main decides the stay-awake hold from the same report.
+  const states = host.repos.sessions.inStates([...SLEEP_RECORD_STATES]).map((s) => s.state);
+  const saved = StayAwakeSettings.safeParse(host.repos.settings.raw(STAY_AWAKE_SETTING) ?? {});
+  const settings = saved.success ? saved.data : StayAwakeSettings.parse({});
+  parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true), awake: { states, settings } });
 }
+host.bus.on('awake.setting', () => reportBackground());
 host.bus.on('inbox.changed', (e) => broadcast('inbox.changed', e));
 host.bus.on('github.watchStatus', (e) => broadcast('github.watchStatus', e));
 host.bus.on('workflow.run', (e) => broadcast('workflow.run', e));
@@ -147,6 +154,15 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
     });
   } else if (msg?.type === 'background-query') {
     reportBackground();
+  } else if (msg?.type === 'power') {
+    // PL-16: every live session records the suspend and the resume (validated: main is trusted, but rule 9 holds).
+    const power = PowerEventMessage.safeParse(msg);
+    if (power.success && power.data.event === 'suspend') host.sessions.systemSuspended(power.data.at);
+    else if (power.success) host.sessions.systemResumed(power.data.at, power.data.sleptMs);
+  } else if (msg?.type === 'awake-audit') {
+    // PL-16: hold start and end go to the local audit log only.
+    const audit = AwakeAuditMessage.safeParse(msg);
+    if (audit.success) host.repos.audit.append({ workspaceId: null, sessionId: null, actor: 'ade', action: audit.data.action, detail: { sessions: audit.data.sessions, reason: audit.data.reason } });
   } else if (msg?.type === 'credentials') {
     host.setCredentials((msg as { values?: Partial<Record<ConnectorSecret, string>> }).values ?? {});
   } else if (msg?.type === 'smoke') {
