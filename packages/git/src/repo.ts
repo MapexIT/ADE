@@ -167,10 +167,16 @@ export async function removeWorktree(repo: string, path: string, branch: string 
     // Already gone from disk, or Git stopped on a file it could not delete (it forgets the worktree all the same):
     // delete what is left, then prune the stale record.
     if (!(err instanceof GitError)) throw err;
-    const left = await rm(path, { recursive: true, force: true }).then(
-      () => null,
-      (e: Error) => e,
-    );
+    // A process stopped a moment ago (the session's agent) can still hold the folder on Windows: try a few times.
+    let left: Error | null = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 500 * attempt));
+      left = await rm(path, { recursive: true, force: true }).then(
+        () => null,
+        (e: Error) => e,
+      );
+      if (!left) break;
+    }
     await git(['worktree', 'prune'], { cwd: repo });
     if (left) {
       // Git no longer knows the folder, so the branch can go now and a second try only has the folder left to delete.
