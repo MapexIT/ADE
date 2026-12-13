@@ -701,3 +701,28 @@ agent of the workspace did, oldest at the top, newest at the bottom.
 - **Delivered note** in the target's timeline: above the message bubble, "Note from [mark] A, delivered by you" in
   violet, 12 px, with a share icon. The message itself says which session wrote it.
 - Only black, white and violet; every state is said in words. No motion beyond the existing list motion.
+
+## Remote connection (HI-17)
+
+- **Connection control** in the top bar, right of the workspace switcher, rendered only while the current workspace
+  is remote (a local workspace has none of it, not even disabled). A dense button with a 16 px lucide icon (plug-zap
+  connected, refresh connecting or waiting, unplug disconnected or failed, plug not connected) and the state in words:
+  "Connected · 42 ms", "Connecting", "Reconnecting in 1 min 20 s" (counts down each second), "Disconnected by you",
+  "Failed", "Not connected". Secondary style when connected, the attention (violet) style otherwise. Its tooltip and
+  accessible name carry the whole sentence.
+- **Popover** "Connection to <host>": the state sentence (`role="status"`), then a two-by-two grid of real buttons,
+  36 px high, icon and text: Connect (off while connected or connecting), Disconnect (off while disconnected), Check
+  connection, Reconnect now (off while connecting). Under them a muted line says what Disconnect means. With sessions
+  working in the workspace, Disconnect first shows a violet-outlined alert: "2 sessions are working on <host>.",
+  what ends and what stays, with "Disconnect anyway" (primary) and "Stay connected". The last check shows in a bordered
+  box: "Check passed." or "Check failed." in bold, then the result in words with the latency. The footer says
+  "Automatic reconnect is on; waits double up to 5 min." (or "is off") with a ghost "Reconnect settings" button that
+  opens Settings.
+- **Banner** under the top bar while the connection is not simply connected or idle: the state in words (with the
+  live countdown while waiting) and Reconnect now while waiting, Connect when disconnected by the user, and Try again
+  (plus "Open a terminal running ssh <host>" for a host key or sign-in) when failed.
+- **Settings, Remote workspaces**: "Reconnect automatically when the connection drops" (checkbox, on) and "Longest wait
+  between reconnect attempts (seconds)" (5 to 3600, default 300) with a hint that explains the doubling; a value out of
+  range shows an alert in words and is not saved.
+- Only black, white and violet; every state is said in words. Motion only on the connecting icon, and only without
+  `prefers-reduced-motion`.
