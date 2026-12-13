@@ -1,5 +1,5 @@
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import path, { dirname, join, relative, resolve, sep } from 'node:path';
+import path, { dirname, join, resolve, sep } from 'node:path';
 import { RpcError, SKILL_FILE_LIMITS, SkillFilePath, type AgentId, type Skill, type SkillOwner } from '@ade/contracts';
 import { git } from '@ade/git';
 import { parse, stringify } from 'yaml';
