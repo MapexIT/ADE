@@ -168,6 +168,16 @@ describe('checkpoints and diffs', () => {
     expect(changes.find((x) => x.path === 'image.bin')?.status).toBe('binary');
   });
 
+  it('counts the lines of a file whose name holds a tab', async () => {
+    const base = await revParse(repo, 'HEAD');
+    const blob = (await git(['hash-object', '-w', '--stdin'], { cwd: repo, input: 'one\ntwo\n' })).trim();
+    // Only in the index and the commit: Windows cannot hold such a name on disk, Linux can.
+    await git(['-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},a\tb.txt`], { cwd: repo });
+    await git(['-c', 'core.protectNTFS=false', 'commit', '-q', '-m', 'tab'], { cwd: repo, env: ID });
+    const changes = await changedFiles(repo, base, 'HEAD');
+    expect(changes).toEqual([expect.objectContaining({ path: 'a\tb.txt', status: 'added', additions: 2, deletions: 0 })]);
+  });
+
   it('undoes a turn, including deleting files the checkpoint lacks and keeping CRLF', async () => {
     await newWorktree();
     const turn1End = await snapshot(wt, null);

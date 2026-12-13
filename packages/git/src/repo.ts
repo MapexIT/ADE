@@ -321,7 +321,9 @@ export async function changedFiles(cwd: string, from: string, to: string): Promi
   for (let i = 0; i < numstat.length; i++) {
     const entry = numstat[i];
     if (!entry) continue;
-    const [add = '0', del = '0', path = ''] = entry.split('\t');
+    // A path may hold a tab itself, so everything after the second tab is the path.
+    const [add = '0', del = '0', ...rest] = entry.split('\t');
+    const path = rest.join('\t');
     const target = path === '' ? numstat[(i += 2)] ?? '' : path;
     counts.set(target, { add: add === '-' ? 0 : Number(add), del: del === '-' ? 0 : Number(del), binary: add === '-' });
   }
