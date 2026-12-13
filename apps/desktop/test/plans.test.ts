@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PlanFile, type PlanView } from '@ade/contracts';
+import { PLAN_LIMITS, PlanFile, PlanStartTask, type PlanView } from '@ade/contracts';
+import { buildTaskPrompt } from '@ade/session-core';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -268,6 +269,27 @@ describe('PL-08 draft helpers', () => {
     expect(text).not.toContain('brief');
     expect(text).not.toContain('paths');
     expect(parsePlan(text).plan).toEqual(plan);
+  });
+
+  it('the prompt of a task at every limit can still be started', () => {
+    const long = (n: number) => 'word '.repeat(n / 5).trim();
+    const plan = PlanFile.parse({
+      version: 1,
+      title: 'P'.repeat(PLAN_LIMITS.title),
+      goal: long(PLAN_LIMITS.goal),
+      tasks: [
+        {
+          id: 'T1',
+          title: 'T'.repeat(PLAN_LIMITS.title),
+          brief: long(PLAN_LIMITS.brief),
+          paths: Array.from({ length: 20 }, (_, i) => `src/${String(i).padStart(2, '0')}/${'p'.repeat(185)}/**`),
+          doneWhen: { checks: Array.from({ length: PLAN_LIMITS.checks }, (_, i) => `${i}${'c'.repeat(198)}`), notes: long(PLAN_LIMITS.notes) },
+        },
+      ],
+    });
+    // Before the fix the prompt was cut off at 40,000 characters, so plans.start refused the whole wave.
+    const prompt = buildTaskPrompt(plan, plan.tasks[0]!, { onTopOf: 'T0' });
+    expect(PlanStartTask.safeParse({ taskId: 'T1', agentId: 'fake', profile: 'ask', prompt }).success).toBe(true);
   });
 
   it('Mark done in file keeps CRLF line ends, a byte order mark and comments', async () => {

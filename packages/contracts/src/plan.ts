@@ -18,7 +18,8 @@ export const PLAN_LIMITS = {
   brief: 20_000,
   goal: 20_000,
   notes: 2_000,
-  prompt: 40_000,
+  /** Room for the longest prompt a valid task builds: brief, goal, notes, 20 paths and 20 checks at their limits. */
+  prompt: 60_000,
   /** Files named under "Show files" for one overlap. */
   examples: 20,
   attempts: 50,
