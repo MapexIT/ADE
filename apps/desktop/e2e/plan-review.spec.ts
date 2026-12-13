@@ -93,3 +93,35 @@ test('AP-13: a plan is reviewed with comments, revised as version 2 with a diff,
   await expect(dialog.getByRole('textbox')).toHaveCount(0);
   await app.close();
 });
+
+test('AP-13: draft comments survive closing ADE and are carried to the next proposal', async () => {
+  const repo = makeRepo();
+  const data = userDataDir();
+  let { app, page } = await launch(data);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await stubDirectoryPicker(app, repo);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+  await page.keyboard.press('Control+n');
+  await page.getByRole('radio', { name: /Fake agent/ }).check();
+  await page.getByLabel('What should the agent do?').fill('planask # Plan\\n\\n1. Add a cache to the loader.\\n2. Write tests.');
+  await page.getByLabel('Title (optional)').fill('Draft task');
+  await page.getByRole('button', { name: 'Start session' }).click();
+  const card = page.getByRole('region', { name: 'Plan to review', exact: true });
+  await expect(card).toBeVisible();
+  await select(card.getByRole('document', { name: 'Plan, version 1' }), 'Write tests');
+  await card.getByRole('button', { name: 'Comment', exact: true }).click();
+  await card.getByRole('textbox', { name: 'Comment on “Write tests”' }).fill('Cover the cache misses.');
+  await expect(page.getByRole('region', { name: 'Approvals waiting' })).toContainText('Plan to review · 1 comment');
+
+  // Closing ADE ends the turn; the draft is not sent and not lost.
+  await app.close();
+  ({ app, page } = await launch(data));
+  await expect(page.getByRole('heading', { name: 'Draft task' })).toBeVisible();
+  await page.getByLabel('Message Fake agent').fill('planask # Plan\\n\\n1. Add a cache to the loader.\\n2. Write tests.');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const next = page.getByRole('region', { name: /^Plan to review/ }).last();
+  await expect(next).toBeVisible();
+  await expect(next.getByRole('textbox', { name: 'Comment on “Write tests”' })).toHaveValue('Cover the cache misses.');
+  await app.close();
+});
