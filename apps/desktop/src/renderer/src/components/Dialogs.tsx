@@ -4,6 +4,8 @@ import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
+import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
+import { permissionItemKey } from '@ade/session-core';
 import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
@@ -224,8 +226,14 @@ export function InboxDialog() {
   const [index, setIndex] = useState(0);
   // AP-12: mute and dismiss all.
   const muted = useNotificationsMuted();
+  // AP-13: a plan to review opens in its session, named with its draft comment count; A and R never answer it.
+  const drafts = usePlanDrafts((s) => s.bySession);
+  const planOf = (sessionId: string | null, requestId: string | null) => {
+    const item = sessionId && requestId ? views[sessionId]?.items.find((i) => i.kind === 'permission' && i.requestId === requestId) : undefined;
+    return item?.kind === 'permission' && isPlanItem(item);
+  };
   const items: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote }[] = [
-    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}) })),
+    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}) })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
@@ -247,7 +255,12 @@ export function InboxDialog() {
     if (sessionId) selectSession(sessionId);
     set({ inboxOpen: false, tab: 'sessions' });
   };
+  const openPlan = (sessionId: string, requestId: string) => {
+    set({ timelineFocus: { sessionId, key: permissionItemKey(requestId), seq: Date.now() } });
+    go(sessionId);
+  };
   const answer = (sessionId: string, requestId: string, kind: 'allow' | 'reject') => {
+    if (planOf(sessionId, requestId)) return openPlan(sessionId, requestId);
     const view = views[sessionId];
     const item = view?.items.find((i) => i.kind === 'permission' && i.requestId === requestId);
     const option = item?.kind === 'permission' ? item.options.find((o) => o.kind.startsWith(kind === 'allow' ? 'allow' : 'reject')) : undefined;
@@ -336,14 +349,20 @@ export function InboxDialog() {
                 {/* HI-16: a request from a bench attempt says so. */}
                 {it.bench ? <Badge className="shrink-0">Bench</Badge> : null}
                 <Badge tone={PR_KINDS.has(it.kind) ? 'accent' : 'neutral'} className="shrink-0">
-                  {kind.label}
+                  {it.kind === 'permission' && planOf(it.sessionId, it.requestId) ? 'Plan' : kind.label}
                 </Badge>
               </button>
               {it.kind === 'reviewed' && it.url ? <ReviewedActions url={it.url} /> : null}
               {it.kind === 'review' && it.url ? <RequestActions url={it.url} title={it.title} /> : null}
               {/* CO-16: a note waits for Deliver, Edit or Drop. */}
               {it.kind === 'note' && it.note ? <NoteActions note={it.note} /> : null}
-              {it.kind === 'permission' && it.requestId && it.sessionId ? (
+              {it.kind === 'permission' && it.requestId && it.sessionId && planOf(it.sessionId, it.requestId) ? (
+                <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
+                  <Button size="dense" icon={<FileText className="size-4" aria-hidden="true" />} aria-label={`Open the plan: ${it.title}`} onClick={() => openPlan(it.sessionId!, it.requestId!)}>
+                    Open the plan
+                  </Button>
+                </div>
+              ) : it.kind === 'permission' && it.requestId && it.sessionId ? (
                 // A and R answer the selected approval; these buttons answer this one. Their own keys stay theirs.
                 <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
                   <Button
