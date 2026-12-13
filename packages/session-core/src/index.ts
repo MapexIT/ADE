@@ -47,3 +47,5 @@ export * from './coverage.ts';
 export * from './coverage-view.ts';
 // PL-15
 export * from './territory.ts';
+// AP-13
+export * from './plan-review.ts';
