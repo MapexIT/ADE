@@ -42,6 +42,7 @@ import { HelpCenter } from './components/HelpCenter.tsx';
 import { SessionsWorkspace } from './components/SessionsWorkspace.tsx';
 import { TerminalsScreen } from './components/terminal/TerminalsScreen.tsx';
 import { TopBar } from './components/TopBar.tsx';
+import { TrialBanner } from './components/TrialBanner.tsx'; // RV-26
 import { PeekRoot } from './components/peek/PeekRoot.tsx';
 import { WorkflowsScreen } from './components/workflows/WorkflowsScreen.tsx';
 import { SkillsScreen } from './components/SkillsScreen.tsx';
@@ -209,6 +210,7 @@ export function App() {
       <TopBar />
       <ReconnectBanner />
       <RemoteBanner />
+      <TrialBanner />
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}
         <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions'}>
