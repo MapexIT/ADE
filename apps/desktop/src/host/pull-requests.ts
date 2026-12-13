@@ -124,7 +124,9 @@ export class PullRequestService {
     if (!pr || !s?.worktreePath) return null;
     const view = json<{ state?: string; reviewDecision?: string | null; number?: number }>(await this.ghRun(['pr', 'view', pr.url, '--json', 'state,reviewDecision,number,url'], s.worktreePath));
     // `gh pr checks` exits non-zero while checks fail or are pending; its JSON is still on stdout.
-    const checks = json<{ name?: string; bucket?: string; link?: string; workflow?: string }[]>(await this.ghRun(['pr', 'checks', pr.url, '--json', 'name,bucket,link,workflow'], s.worktreePath, [0, 1, 8])) ?? [];
+    const rawChecks = json<unknown>(await this.ghRun(['pr', 'checks', pr.url, '--json', 'name,bucket,link,workflow'], s.worktreePath, [0, 1, 8]));
+    // A rate-limit or error object instead of the list, or null entries, read as no checks rather than a crash.
+    const checks = (Array.isArray(rawChecks) ? rawChecks : []).filter((c): c is { name?: string; bucket?: string; link?: string; workflow?: string } => !!c && typeof c === 'object');
     if (view?.state === 'MERGED' && !isTerminal(s.state)) await this.landMerged(s, pr);
     return {
       url: pr.url,
