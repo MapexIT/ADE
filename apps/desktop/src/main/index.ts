@@ -13,6 +13,10 @@ import { ProcessSupervisor, type ProcessName } from './supervisor.ts';
 // Tests and screenshots can point ADE at a throwaway profile.
 if (process.env.ADE_USER_DATA_DIR) app.setPath('userData', process.env.ADE_USER_DATA_DIR);
 const userData = app.getPath('userData');
+// One ADE per profile: a second copy would open the same database and mark running sessions as interrupted. Electron
+// keys the lock by the userData path, so it is taken after the override above (e2e runs use separate profiles).
+const singleInstance = app.requestSingleInstanceLock();
+if (!singleInstance) app.quit();
 const resources = app.isPackaged ? process.resourcesPath : join(__dirname, '../../resources');
 
 // PL-05: notifications and the tray carry the ADE icon. On Windows the toast belongs to the app's user model ID: the
@@ -442,7 +446,10 @@ function finishSmoke(report: SmokeReport) {
     });
 }
 
+app.on('second-instance', () => showWindow());
+
 void app.whenReady().then(() => {
+  if (!singleInstance) return;
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   if (smokeFile) {
     smoke = new SmokeRun({

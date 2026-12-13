@@ -1,6 +1,7 @@
+import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { launch, userDataDir } from './helpers.ts';
@@ -33,3 +34,20 @@ test('Rule 9: the window refuses to navigate to another file:// page', async () 
   await app.close();
 });
 
+
+test('A second ADE on the same profile exits and leaves the first one running', async () => {
+  const data = userDataDir();
+  const { app, page } = await launch(data);
+  await page.getByRole('button', { name: 'Done' }).click();
+
+  const electronPath = await app.evaluate(() => process.execPath);
+  const second = spawn(electronPath, [resolve(__dirname, '../out/main/index.js')], {
+    env: { ...process.env, ADE_USER_DATA_DIR: data, ADE_E2E_QUIET: '1', ADE_ENABLE_FAKE_AGENT: '1' },
+    stdio: 'ignore',
+  });
+  const code = await new Promise<number | null>((done) => second.once('exit', (c) => done(c)));
+  expect(code).toBe(0);
+  expect(app.windows()).toHaveLength(1);
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toBeVisible();
+  await app.close();
+});
