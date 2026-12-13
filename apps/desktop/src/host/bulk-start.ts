@@ -56,6 +56,18 @@ export class BulkStartService {
   ) {
     // A session that stops before its first turn (worktree, setup or agent start failed) is a failed start.
     this.offs.push(bus.on('session.changed', ({ session }) => this.onSession(session)));
+    this.recoverPending();
+  }
+
+  /**
+   * Items still pending when the host starts never will start: ADE was closed during their bulk start. They become
+   * failed starts with the reason in words, so Retry starts them.
+   */
+  private recoverPending() {
+    const all = this.stored();
+    if (!all.some((r) => r.items.some((i) => i.status === 'pending'))) return;
+    for (const run of all) for (const i of run.items) if (i.status === 'pending') Object.assign(i, { status: 'failed', error: 'ADE was closed before this item started.' });
+    this.repos.settings.set(KEY, all);
   }
 
   dispose() {
