@@ -180,3 +180,39 @@ describe('runner after a restart (WF-07)', () => {
     expect(runner.current.current).toBe('g');
   });
 });
+
+describe('runner cancel (WF-16)', () => {
+  const twoAgents = parseWorkflow(`
+name: pair
+nodes:
+  - { id: left, type: agent, agent: codex, prompt: left }
+  - { id: right, type: agent, agent: codex, prompt: right }
+`);
+
+  it('a step waiting its turn never starts, and cancel returns once the running step stops', async () => {
+    const calls: string[] = [];
+    let running: (() => void) | null = null;
+    const agent: NodeExecutor = {
+      type: 'agent',
+      execute(node, _packet, ctx) {
+        calls.push(node.id);
+        // Runs until the run is cancelled, as an agent turn does.
+        return new Promise((resolve) => {
+          const stop = () => resolve({ outcome: 'fail', packet: { summary: 'cancelled' } });
+          if (ctx.signal.aborted) stop();
+          ctx.signal.addEventListener('abort', stop);
+          running = stop;
+        });
+      },
+    };
+    const runner = new WorkflowRunner(twoAgents, 'c', new MemoryRunStore(), [agent], {}, undefined, { exclusive: ['agent'] });
+    void runner.start();
+    await expect.poll(() => running).not.toBeNull();
+    expect(calls).toHaveLength(1);
+    await runner.cancel();
+    expect(runner.current.status).toBe('cancelled');
+    // Let any queued work run: the second step must still not start.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toHaveLength(1);
+  });
+});

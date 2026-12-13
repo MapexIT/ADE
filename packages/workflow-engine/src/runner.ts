@@ -107,6 +107,8 @@ export class WorkflowRunner {
     const node = this.wf.nodes.find((n) => n.id === nodeId)!;
     const executor = this.executors.get(node.type);
     const work = async () => {
+      // A step that waited its turn (exclusive types) while the run was cancelled must not start.
+      if (this.abort.signal.aborted) return;
       let result: NodeResult;
       if (!executor) result = { outcome: 'fail', packet: { summary: `No executor for ${node.type} nodes.` } };
       else {
