@@ -748,6 +748,8 @@ export class SessionService {
     let wrapper: LaunchWrapper | null = null;
     if (workspace.remote) {
       if (!this.remote) throw new Error('Remote workspaces are not available in this build.');
+      // HI-17: a host the user disconnected (or that needs them) refuses in words before anything starts.
+      await this.remote.forWorkspace(workspace)!.ready();
       wrapper = this.remote.wrapper(workspace);
     } else if (session.containment !== 'none') {
       if (!this.sandbox) throw new Error('The host sandbox is not available; the session will not start without it.');

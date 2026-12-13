@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, posix } from 'node:path';
 import { type AgentRuntime, type ChildLike, type Command, type LaunchWrapper } from '@ade/acp-client';
-import { AGENT_LABELS, RpcError, type AgentId, type RemoteCheck, type RemoteFolder, type RemoteStatus, type RemoteTestResult, type Workspace } from '@ade/contracts';
+import { AGENT_LABELS, readRemoteReconnect, RpcError, type AgentId, type RemoteCheck, type RemoteCheckResult, type RemoteFolder, type RemoteStatus, type RemoteTestResult, type Workspace } from '@ade/contracts';
 import { isGitRepo, repoRoot } from '@ade/git';
 import {
   ACTION_WORDS,
@@ -16,6 +16,7 @@ import {
   RemoteTarget,
   sshTransport,
   unregisterRemote,
+  type ReconnectOptions,
   type RemoteProcess,
   type TransportFactory,
 } from '@ade/remote';
@@ -68,7 +69,7 @@ export class RemoteService {
     let t = this.targets.get(key);
     if (t) return t;
     const transport = this.deps.transport?.(key) ?? this.sshTransportFor(key);
-    t = new RemoteTarget({ destination: key, base: this.base, transport });
+    t = new RemoteTarget({ destination: key, base: this.base, transport, reconnect: () => this.reconnectOptions() });
     t.on('state', () => this.deps.bus.emit('remote.status', this.statusOf(t!)));
     registerRemote(t);
     this.targets.set(key, t);
@@ -84,13 +85,34 @@ export class RemoteService {
     };
   }
 
+  /** Settings: the longest wait between attempts and whether ADE retries at all, read at every step. */
+  private reconnectOptions(): ReconnectOptions {
+    const r = readRemoteReconnect(this.deps.repos.settings.raw('remote.maxBackoffSeconds'), this.deps.repos.settings.raw('remote.autoReconnect'));
+    return { maxBackoffMs: r.maxBackoffSeconds * 1000, autoReconnect: r.autoReconnect };
+  }
+
+  /** The reconnect settings changed: every host applies them now (a longer wait is shortened). */
+  settingsChanged(): void {
+    for (const t of this.targets.values()) t.settingsChanged();
+  }
+
   forWorkspace(ws: Workspace): RemoteTarget | null {
     return ws.remote ? this.target(ws.remote.host) : null;
   }
 
   statusOf(t: RemoteTarget): RemoteStatus {
     const s = t.state;
-    return { host: t.destination, kind: s.kind, words: t.words, action: s.kind === 'failed' ? s.action : null };
+    return {
+      host: t.destination,
+      kind: s.kind,
+      words: t.words,
+      action: s.kind === 'failed' ? s.action : null,
+      retryAt: t.retryAt,
+      attempt: s.kind === 'connecting' || s.kind === 'waiting' ? s.attempt : null,
+      reason: s.kind === 'waiting' ? s.reason : null,
+      wasConnected: s.kind === 'waiting' ? s.wasConnected : false,
+      latencyMs: t.latencyMs,
+    };
   }
 
   /** The connection state of every host a workspace uses. */
@@ -103,6 +125,34 @@ export class RemoteService {
     const t = this.target(host);
     await t.retry().catch(() => undefined);
     return this.statusOf(t);
+  }
+
+  /** Connect (the connection controls): connects now; also ends "disconnected by you". */
+  connect(host: string): RemoteStatus {
+    const t = this.target(host);
+    t.connect();
+    return this.statusOf(t);
+  }
+
+  /** Disconnect: ends the connection and the remote processes on it; no automatic reconnect until Connect. */
+  disconnect(host: string): RemoteStatus {
+    const t = this.target(host);
+    t.disconnect();
+    return this.statusOf(t);
+  }
+
+  /** Reconnect now: skips the wait, or drops an open connection and opens it again. */
+  reconnect(host: string): RemoteStatus {
+    const t = this.target(host);
+    t.reconnect();
+    return this.statusOf(t);
+  }
+
+  /** Check connection: a real round trip and its latency, without changing the state. */
+  async check(host: string): Promise<RemoteCheckResult> {
+    const t = this.target(host);
+    const r = await t.check();
+    return { host: t.destination, ...r, at: Date.now() };
   }
 
   /** Host names from `~/.ssh/config` (its `Host` lines only, wildcards left out). */
