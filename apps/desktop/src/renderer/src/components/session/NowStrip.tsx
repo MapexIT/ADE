@@ -1,5 +1,5 @@
 import { Eye, EyeOff, ListOrdered, ArrowDownToLine } from 'lucide-react';
-import { Button, cx } from '@ade/ui';
+import { Button, cx, ToggleButton } from '@ade/ui';
 import type { Session } from '@ade/contracts';
 import {
   currentStep,
@@ -26,6 +26,7 @@ import {
   useStepsUi,
 } from '../../lib/steps.ts';
 import { Orb } from '../observe/visuals.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** WA-14: the orb's look for a step. */
 function phaseOf(step: Step | null, working: boolean): ActivityPhase {
@@ -152,14 +153,14 @@ function PlanAndUsage({ sessionId }: { sessionId: string }) {
   return (
     <span className="flex min-w-0 shrink items-center gap-2 text-ink-muted">
       {plan ? (
-        <span className="max-w-[320px] truncate" title={plan}>
+        <Tooltip label={plan}><span className="max-w-[320px] truncate">
           {plan}
-        </span>
+        </span></Tooltip>
       ) : null}
       {plan ? <span aria-hidden="true">·</span> : null}
-      <span className="whitespace-nowrap" title="As the agent last reported it." data-testid="now-usage">
+      <Tooltip label="As the agent last reported it."><span className="whitespace-nowrap" data-testid="now-usage">
         {usage}
-      </span>
+      </span></Tooltip>
     </span>
   );
 }
@@ -225,43 +226,35 @@ export function NowStrip({ session }: { session: Session }) {
         </span>
         <PlanAndUsage sessionId={session.id} />
         {/* The strip's actions share the first line, so it takes one row when nothing ran before. */}
-        <span className="flex shrink-0 items-center gap-0.5 [&_button]:!min-h-7 [&_button]:px-2">
+        <span className="flex shrink-0 items-center gap-0.5 [&_button]:px-2">
           <Button
             size="dense"
             variant="ghost"
             onClick={() => workspaceId && setHide(workspaceId, !hide)}
             icon={
               hide ? (
-                <Eye className="size-3.5" aria-hidden="true" />
+                <Eye className="size-4" aria-hidden="true" />
               ) : (
-                <EyeOff className="size-3.5" aria-hidden="true" />
+                <EyeOff className="size-4" aria-hidden="true" />
               )
             }
           >
             {hide ? 'Show output' : 'Hide output'}
           </Button>
-          <Button
-            size="dense"
-            variant="ghost"
-            aria-pressed={paneOpen}
-            className={cx(paneOpen && 'border-accent bg-accent-tint')}
+          <Tooltip label="Every step of every turn, numbered and timed"><ToggleButton
+            pressed={paneOpen}
             onClick={() => togglePane(session.id)}
-            title="Every step of every turn, numbered and timed"
-            icon={<ListOrdered className="size-3.5" aria-hidden="true" />}
+            icon={<ListOrdered className="size-4" aria-hidden="true" />}
           >
             Steps
-          </Button>
-          <Button
-            size="dense"
-            variant="ghost"
-            aria-pressed={following}
-            className={cx(following && 'border-accent bg-accent-tint')}
+          </ToggleButton></Tooltip>
+          <Tooltip label="Scroll the timeline to the newest item and keep following it"><ToggleButton
+            pressed={following}
             onClick={() => follow(session.id)}
-            title="Scroll the timeline to the newest item and keep following it"
-            icon={<ArrowDownToLine className="size-3.5" aria-hidden="true" />}
+            icon={<ArrowDownToLine className="size-4" aria-hidden="true" />}
           >
             Follow
-          </Button>
+          </ToggleButton></Tooltip>
         </span>
       </div>
       <Before sessionId={session.id} />

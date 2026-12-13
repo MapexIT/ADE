@@ -10,6 +10,7 @@ import { displayLine, groupParts, groupSentence, headerSentence, limitNotes, mar
 import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const ROW = 60;
 
@@ -90,7 +91,7 @@ export function RepeatsSection({ view, openGroup, onOpenGroup }: { view: Repeats
                 <li
                   key={g.id}
                   aria-label={groupSentence(g)}
-                  className={cx('flex min-h-10 items-center gap-2 rounded-[var(--radius-small)] border px-2 py-1 text-[12.5px]', openGroup === g.id ? 'border-accent bg-accent-tint' : 'border-line')}
+                  className={cx('flex min-h-10 items-center gap-2 rounded-[var(--radius-small)] border px-2 py-1 text-[13px]', openGroup === g.id ? 'border-accent bg-accent-tint' : 'border-line')}
                 >
                   <Icon aria-hidden="true" className="size-4 shrink-0 text-accent-soft" />
                   <span className="min-w-0 flex-1 break-words">
@@ -201,9 +202,9 @@ function PairRows({ label, rows, onOpen }: { label: string; rows: { key: string;
                 {r.note ? <span className="block truncate font-sans text-[12px] text-accent-soft">{r.note}</span> : null}
               </div>
               {r.reviewed ? <span className="text-[12px] text-ink-muted">Reviewed</span> : null}
-              <button type="button" onClick={() => onOpen(r.path, r.line, r.side)} className="max-w-[45%] shrink-0 truncate text-right font-mono text-[12px] text-accent-soft underline-offset-2 hover:underline" title={`Open ${r.path} at line ${r.line}`}>
+              <Tooltip label={`Open ${r.path} at line ${r.line}`}><button type="button" onClick={() => onOpen(r.path, r.line, r.side)} className="max-w-[45%] shrink-0 truncate text-right font-mono text-[12px] text-accent-soft underline-offset-2 hover:underline">
                 {r.path}:{r.line}
-              </button>
+              </button></Tooltip>
             </div>
           );
         })}
@@ -278,13 +279,13 @@ export function RepeatsGroupView({
   return (
     <section ref={root} tabIndex={-1} aria-label={`Repeated change: ${sentence}`} onKeyDown={onKeyDown} className="ade-repeats-in flex min-h-0 flex-1 flex-col gap-3 overflow-auto focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="dense" variant="ghost" icon={<ArrowLeft aria-hidden="true" className="size-4" />} title="Back to the changed files (Esc)" onClick={onBack}>
+        <Tooltip label="Back to the changed files (Esc)"><Button size="dense" variant="ghost" icon={<ArrowLeft aria-hidden="true" className="size-4" />} onClick={onBack}>
           Back to files
-        </Button>
+        </Button></Tooltip>
         <h2 className="m-0 min-w-0 flex-1 text-[13px] font-semibold break-words">
           <Sentence parts={groupParts(group)} />
         </h2>
-        <span key={group.state + group.changed} role="status" className="ade-state-in text-[12.5px] text-ink-muted">
+        <span key={group.state + group.changed} role="status" className="ade-state-in text-[13px] text-ink-muted">
           {stateWord(group)}
         </span>
       </div>
@@ -326,9 +327,9 @@ export function RepeatsGroupView({
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {behind.places.map((p) => (
                   <li key={`${p.path}:${p.line}`} className="flex flex-wrap items-center gap-2 text-[12px]">
-                    <button type="button" onClick={() => onOpen(p.path, p.line, 'new')} disabled={!p.inChangedFile} title={p.inChangedFile ? `Open ${p.path} at line ${p.line}` : 'Not in this session’s diff'} className="font-mono text-accent-soft underline-offset-2 enabled:hover:underline disabled:text-ink-muted">
+                    <Tooltip label={p.inChangedFile ? `Open ${p.path} at line ${p.line}` : 'Not in this session’s diff'}><button type="button" onClick={() => onOpen(p.path, p.line, 'new')} disabled={!p.inChangedFile} className="font-mono text-accent-soft underline-offset-2 enabled:hover:underline disabled:text-ink-muted">
                       {p.path}:{p.line}
-                    </button>
+                    </button></Tooltip>
                     <span className="text-ink-muted">{p.inChangedFile ? 'In a file this session changed' : 'In a file it did not touch'}</span>
                     <code className="min-w-0 flex-1 truncate font-mono text-ink">{p.text}</code>
                   </li>
@@ -351,9 +352,9 @@ export function RepeatsGroupView({
             Unmark
           </Button>
         ) : (
-          <Button variant="primary" busy={busy} icon={<Check aria-hidden="true" className="size-4" />} aria-keyshortcuts={g.aria} title={`Marks every place of this group, and the files with nothing else, as reviewed (${g.label})`} onClick={() => void mark(true)}>
+          <Tooltip label={`Marks every place of this group, and the files with nothing else, as reviewed (${g.label})`}><Button variant="primary" busy={busy} icon={<Check aria-hidden="true" className="size-4" />} aria-keyshortcuts={g.aria} onClick={() => void mark(true)}>
             {markLabel(group)}
-          </Button>
+          </Button></Tooltip>
         )}
         {group.state === 'changed-since' ? (
           <Button size="dense" variant="ghost" busy={busy} icon={<Undo2 aria-hidden="true" className="size-4" />} onClick={() => void mark(false)}>
@@ -369,7 +370,7 @@ export function RepeatsGroupView({
 function Block({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <h3 className="m-0 text-[12.5px] font-semibold text-ink">{title}</h3>
+      <h3 className="m-0 text-[13px] font-semibold text-ink">{title}</h3>
       {children}
     </div>
   );

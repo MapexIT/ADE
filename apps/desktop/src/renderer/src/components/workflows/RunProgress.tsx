@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { liveDuration } from '../../lib/format.ts';
 import { isLiveRun, type RunProgress, type RunStep } from '../../lib/run-progress.ts';
 import { DURATION } from '../../lib/motion.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** Re-renders every second while a run is live, so the clock of the step at work ticks. */
 export function useRunClock(on: boolean): number {
@@ -98,17 +99,16 @@ export function RunStrip({
         </p>
         {progress.since !== null ? <span className="font-mono text-[12px] text-ink-muted tabular-nums">· {liveDuration(now - progress.since)}</span> : null}
         {live ? (
-          <Button
+          <Tooltip label={follow ? 'The canvas keeps the step at work in view' : 'Keep the step at work in view'}><Button
             size="dense"
             variant="ghost"
             className="ml-auto"
             aria-pressed={follow}
-            title={follow ? 'The canvas keeps the step at work in view' : 'Keep the step at work in view'}
             icon={<Crosshair className="size-3.5" aria-hidden="true" />}
             onClick={() => onFollow(!follow)}
           >
             {follow ? 'Following' : 'Follow'}
-          </Button>
+          </Button></Tooltip>
         ) : null}
       </div>
       <ol className="m-0 flex list-none gap-1.5 overflow-x-auto p-0 pb-0.5" aria-label="Steps of the run">

@@ -9,6 +9,7 @@ import { agentLabel } from '../../lib/format.ts';
 import { peekTarget } from '../../lib/peek.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { teamProgress, useRuns, useTeams } from '../../lib/teams.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 export const TEAM_ICONS: Record<TeamKind, LucideIcon> = { you: User, compare: Columns2, workflow: Workflow, reasoning: BrainCircuit };
 
@@ -64,15 +65,15 @@ function AgentLine({ a }: { a: TeamAgent }) {
       <span className="relative inline-flex h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
         <span className="h-full rounded-full bg-accent transition-[width] duration-[var(--motion-slow)] ease-[var(--ease)]" style={{ width: `${Math.round(a.intensity * 100)}%` }} />
       </span>
-      <button type="button" onClick={() => (selectSession(a.sessionId), set({ tab: 'sessions' }))} className="min-w-0 flex-1 truncate text-left hover:underline" title={a.label}>
+      <Tooltip label={a.label}><button type="button" onClick={() => (selectSession(a.sessionId), set({ tab: 'sessions' }))} className="min-w-0 flex-1 truncate text-left hover:underline">
         {/* PL-11: a session's own agent shows its mark and name; read-only reasoners keep their label. */}
         {a.kind === 'reasoner' ? a.label : <SessionLabel sessionId={a.sessionId} fallback={a.label} />}
-      </button>
+      </button></Tooltip>
       <span className="shrink-0 text-ink-muted">{a.kind === 'reasoner' ? 'read-only' : agentLabel(a.agentId as never)}</span>
       {a.quietMs ? (
-        <Badge tone="attention" title="WA-09: no events for a while; the agent may be stuck">
-          <Hourglass className="size-3" aria-hidden="true" /> quiet {minutes(a.quietMs)}
-        </Badge>
+        <Tooltip label="No events for a while; the agent may be stuck"><Badge tone="attention">
+          <Hourglass className="size-3.5" aria-hidden="true" /> quiet {minutes(a.quietMs)}
+        </Badge></Tooltip>
       ) : null}
     </li>
   );
@@ -101,9 +102,9 @@ export function AgentTeams({ teams }: { teams: Team[] }) {
               </span>
               <span className="truncate text-[12px] text-ink-muted">Started by {t.spawner}</span>
               {progress ? (
-                <span className="truncate text-[12px] text-accent-soft" title={progress} data-testid="team-progress">
+                <Tooltip label={progress}><span className="truncate text-[12px] text-accent-soft" data-testid="team-progress">
                   {progress}
-                </span>
+                </span></Tooltip>
               ) : null}
               <span className="text-[12px] text-ink-muted">
                 {t.kind === 'reasoning' && !t.agents.length
@@ -225,7 +226,7 @@ export function AgentPulse() {
   const named = [...new Set(agents.filter((a) => a.kind !== 'reasoner' && a.intensity > 0).map((a) => names.get(a.sessionId)?.name ?? a.label))];
   const title = [`${summary}.`, ...(named.length ? [`Working: ${named.join(', ')}`] : []), ...where, 'Open Observe.'].join('\n');
   return (
-    <button type="button" onClick={() => setTab('observe')} aria-label={summary} title={title} className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line px-2 hover:bg-surface-raised md:flex">
+    <Tooltip label={title}><button type="button" onClick={() => setTab('observe')} aria-label={summary} className="hidden min-h-9 items-center gap-1.5 rounded-[var(--radius)] border border-line px-2 hover:bg-surface-raised md:flex">
       <svg width={width} height={16} aria-hidden="true" className="overflow-visible">
         {dots
           .filter((d) => d.x < width)
@@ -240,7 +241,7 @@ export function AgentPulse() {
           })}
       </svg>
       <span className="text-[12px] text-ink-muted">{working}</span>
-    </button>
+    </button></Tooltip>
   );
 }
 

@@ -36,12 +36,11 @@ export function ReasoningSelect({ id, value, onChange, agent, disabled }: { id: 
       </label>
       <div className="flex items-center gap-1">
         <BrainCircuit className={cx('size-4 shrink-0', value.method === 'io' ? 'text-ink-muted' : 'text-accent-soft')} aria-hidden="true" />
-        <select
+        <Tooltip label={strategyFor(value.method).summary}><select
           id={id}
           value={value.method}
           disabled={disabled}
           onChange={(e) => choose(e.target.value as ReasoningMethod)}
-          title={strategyFor(value.method).summary}
           className={cx('min-h-9 rounded-[var(--radius)] border bg-surface px-3 text-ink', value.method === 'io' ? 'border-line' : 'border-accent')}
         >
           {METHODS.map((m) => (
@@ -49,7 +48,7 @@ export function ReasoningSelect({ id, value, onChange, agent, disabled }: { id: 
               Generation: {strategyFor(m).label}
             </option>
           ))}
-        </select>
+        </select></Tooltip>
         {PARAMS[value.method] ? (
           <Tooltip label="Adjust generation method">
             <Button size="icon" variant="ghost" aria-label="Adjust generation method" disabled={disabled} onClick={() => setPending(value)}>

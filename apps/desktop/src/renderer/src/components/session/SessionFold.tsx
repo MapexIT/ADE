@@ -51,7 +51,11 @@ export function FoldToggle({ area, controls }: { area: FoldArea; controls?: stri
   );
 }
 
-function Indicator({ on, label, icon }: { on: boolean; label: string; icon: ReactNode }) {
+/**
+ * One folded-header indicator. A preference is an icon alone. A risk (no sandbox, full access) shows its words as well,
+ * in the danger style, so the riskiest state never looks like a cosmetic setting (UI-R3, rule 5).
+ */
+function Indicator({ on, label, icon, risk }: { on: boolean; label: string; icon: ReactNode; risk?: string }) {
   return (
     <li className="flex">
       <Tooltip label={label}>
@@ -60,15 +64,19 @@ function Indicator({ on, label, icon }: { on: boolean; label: string; icon: Reac
           aria-label={label}
           tabIndex={0}
           data-state={on ? 'on' : 'off'}
+          data-risk={risk ? 'true' : undefined}
           className={cx(
-            'inline-flex h-6 min-w-6 items-center justify-center gap-0.5 rounded-[var(--radius-small)] border px-1 text-[11px] tabular-nums',
+            'inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-[var(--radius-small)] border px-1 text-[11px] tabular-nums',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-            on
-              ? 'border-accent/60 bg-accent-tint text-accent-soft'
-              : 'border-line/70 text-ink-muted opacity-70',
+            risk
+              ? 'border-danger-line bg-danger-tint px-1.5 font-semibold text-danger'
+              : on
+                ? 'border-accent/60 bg-accent-tint text-accent-soft'
+                : 'border-line/70 text-ink-muted opacity-70',
           )}
         >
           {icon}
+          {risk ? <span aria-hidden="true">{risk}</span> : null}
         </span>
       </Tooltip>
     </li>
@@ -77,7 +85,7 @@ function Indicator({ on, label, icon }: { on: boolean; label: string; icon: Reac
 
 /**
  * The folded header's row of indicators: what is on and what is off for this session, as icons. Each says it in words
- * to a screen reader and in its tooltip.
+ * to a screen reader and in its tooltip; the two risks (no sandbox, full access) also say it on screen.
  */
 export function HeaderIndicators({ session }: { session: Session }) {
   const autoAnswers = useStore((s) => s.views[session.id]?.autoAnswers ?? false);
@@ -116,11 +124,13 @@ export function HeaderIndicators({ session }: { session: Session }) {
         on={sandbox !== 'not-sandboxed'}
         label={`Sandbox: ${SANDBOX_LABELS[sandbox]}${session.containment === 'wsl' ? ' in WSL' : ''}`}
         icon={<SandboxIcon className={icon} aria-hidden="true" />}
+        risk={sandbox === 'not-sandboxed' ? SANDBOX_LABELS[sandbox] : undefined}
       />
       <Indicator
         on={fullAccess}
         label={`Full access: ${fullAccess ? 'on, nothing asks' : 'off'}`}
         icon={<KeyRound className={icon} aria-hidden="true" />}
+        risk={fullAccess ? 'Full access' : undefined}
       />
       <Indicator
         on={asidesOpen}

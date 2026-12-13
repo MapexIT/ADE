@@ -5,6 +5,7 @@ import { fenceMessage, inFence, nameList, type TimelineItem } from '@ade/session
 import { host } from '../../lib/bridge.ts';
 import { plural, useFenceView, useFences } from '../../lib/fence.ts';
 import { attempt, useStore } from '../../lib/store.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 type Item = Extract<TimelineItem, { kind: 'fence' }>;
 
@@ -88,9 +89,9 @@ export function FenceItem({ item, sessionId }: { item: Item; sessionId: string }
       {results.length ? <div className="font-semibold text-ink">{results.join(' · ')}</div> : null}
       {open.length ? (
         <div className="flex flex-wrap gap-2">
-          <Button size="dense" onClick={putBack} disabled={busy || !!putBackReason} title={putBackReason} icon={<Undo2 className="size-4" aria-hidden="true" />}>
+          <Tooltip label={putBackReason}><Button size="dense" onClick={putBack} disabled={busy || !!putBackReason} icon={<Undo2 className="size-4" aria-hidden="true" />}>
             Put back
-          </Button>
+          </Button></Tooltip>
           <Button size="dense" onClick={() => void widen()} disabled={busy} icon={<Expand className="size-4" aria-hidden="true" />}>
             Widen fence
           </Button>

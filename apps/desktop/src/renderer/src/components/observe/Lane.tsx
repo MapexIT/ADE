@@ -9,6 +9,7 @@ import { sameLane, stopAt, stopText, trackStops, type TrackStop } from '../../li
 import { peekTarget } from '../../lib/peek.ts';
 import { SessionMarkOf } from '../SessionMark.tsx';
 import { Orb, PHASE_STYLE } from './visuals.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * WA-15: one lane of the fleet board. Two rows, 56 px: the label (orb, identity mark, title, agent) and the track,
@@ -91,18 +92,18 @@ export const LaneRow = memo(function LaneRow({
         <div className="flex shrink-0 items-center gap-2" style={{ width: LABEL_WIDTH - 8 }} {...peekTarget(lane.sessionId)}>
           <LaneOrb phase={lane.phase} quiet={lane.attention === 'quiet'} />
           <LaneIdentity sessionId={lane.sessionId} />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink" title={lane.title}>
+          <Tooltip label={lane.title}><span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
             {lane.title}
-          </span>
+          </span></Tooltip>
           <Badge className="shrink-0">{agent}</Badge>
         </div>
         <LaneTrack lane={lane} from={from} windowMs={windowMs} now={now} busy={busy} onMark={() => actions.onPeek(lane.sessionId)} />
       </div>
       <div className="flex h-6 items-center gap-2 pl-5 text-[12px]">
-        <span className={cx('min-w-0 flex-1 truncate', waiting ? 'font-semibold text-ink' : 'text-ink-muted')} title={`${lane.status} · ${lane.meta}`}>
+        <Tooltip label={`${lane.status} · ${lane.meta}`}><span className={cx('min-w-0 flex-1 truncate', waiting ? 'font-semibold text-ink' : 'text-ink-muted')}>
           <span className={cx(waiting ? '' : 'text-ink')}>{lane.status}</span>
           <span> · {lane.meta}</span>
-        </span>
+        </span></Tooltip>
         <span className="flex shrink-0 items-center gap-1">
           {waiting ? (
             <LaneButton strong onClick={() => actions.onPeek(lane.sessionId)} label={`Answer ${lane.title}`}>

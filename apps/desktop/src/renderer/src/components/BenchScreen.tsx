@@ -11,6 +11,7 @@ import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
 import { BenchEvidence } from './bench/BenchEvidence.tsx';
 import { BenchMatrix, BenchTable, cellId, type CellKey } from './bench/BenchMatrix.tsx';
 import { NewBenchDialog } from './bench/NewBenchDialog.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const STATUS_WORDS: Record<BenchRun['status'], string> = { running: 'Running', done: 'Done', stopped: 'Stopped', interrupted: 'Interrupted' };
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -41,7 +42,7 @@ export function BenchScreen() {
   if (!workspaceId)
     return (
       <main aria-label="Bench" className="h-full bg-bg">
-        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to replay its landed sessions on other agents." />
+        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to replay its landed sessions on other agents." action={<OpenRepositoryButton />} />
       </main>
     );
 

@@ -9,6 +9,7 @@ import { attempt, currentWorkspace, useStore, EMPTY } from '../lib/store.ts';
 import { usePanelSession } from '../lib/panel-session.ts';
 import { FileTree } from './FileTree.tsx';
 import { liveWorktree } from '../lib/format.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 export function TurnPicker({ sessionId, value, onChange }: { sessionId: string; value: number | null; onChange: (v: number | null) => void }) {
   const turns = useStore((s) => s.turns[sessionId] ?? EMPTY);
@@ -94,7 +95,7 @@ export function Inspector() {
         )}
       </div>
     ) : (
-      <EmptyState icon={<PanelRight className="size-5" />} title="Inspector" body="Details for the selected session appear here." />
+      <EmptyState icon={<PanelRight className="size-5" />} title="Select a session" body="Its changes, files and branches appear here." />
     );
   }
 
@@ -126,7 +127,7 @@ export function Inspector() {
               <div className="flex flex-col gap-1.5">
                 {changes.length ? changes.map((c) => <ChangeRow key={c.path} c={c} />) : <span className="text-ink-muted">No changes yet.</span>}
               </div>
-              <Button variant="secondary" className="border-accent font-semibold text-accent" onClick={() => setTab('review')} disabled={!changes.length} icon={<GitCompareArrows className="size-4" aria-hidden="true" />}>
+              <Button variant="secondary" className="border-accent font-semibold text-accent-soft" onClick={() => setTab('review')} disabled={!changes.length} icon={<GitCompareArrows className="size-4" aria-hidden="true" />}>
                 Review changes
               </Button>
               {session.worktreePath && !onRemote ? (
@@ -146,14 +147,13 @@ export function Inspector() {
                     </span>
                     <span className="ml-auto flex gap-1">
                     {t.endCheckpoint ? (
-                      <Button icon={<GitFork className="size-4" aria-hidden="true" />}
+                      <Tooltip label={`A new session and worktree starting from the end of turn ${t.index + 1}`}><Button icon={<GitFork className="size-4" aria-hidden="true" />}
                         size="dense"
                         variant="ghost"
-                        title={`SR-06: a new session and worktree starting from the end of turn ${t.index + 1}`}
                         onClick={() => set({ newSession: { title: `Fork of ${session.title}`, baseRef: t.endCheckpoint! } })}
                       >
                         Fork
-                      </Button>
+                      </Button></Tooltip>
                     ) : null}
                     {t.startCheckpoint && !isLive(session.state) ? (
                       <Button icon={<Undo2 className="size-4" aria-hidden="true" />}

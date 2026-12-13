@@ -46,6 +46,17 @@ test('HI-17: remote connection controls: check, disconnect, connect, reconnect n
 
   const chip = page.getByTestId('remote-connection');
   await expect(chip).toHaveAccessibleName(/^Remote connection: Connected to devbox · \d+ ms$/);
+  // UI-R8: with the connection button in the bar, the page tabs still fill the width up to the right-hand group.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const header = document.querySelector('header')!;
+        const nav = header.querySelector<HTMLElement>('nav[aria-label="Main"]')!;
+        const gap = header.querySelector('[data-fit-right]')!.getBoundingClientRect().left - nav.getBoundingClientRect().right;
+        return gap <= 13 && nav.scrollWidth <= nav.clientWidth + 1;
+      }),
+    )
+    .toBe(true);
   await chip.click();
   const pop = page.getByRole('dialog', { name: 'Connection to devbox' });
   const state = pop.getByTestId('remote-connection-state');

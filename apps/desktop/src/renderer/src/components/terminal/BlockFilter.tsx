@@ -25,6 +25,7 @@ import { attachmentText } from '../../lib/format.ts';
 import { sendChecked } from '../../lib/guards.ts';
 import { useStore } from '../../lib/store.ts';
 import { Linkified } from './Linkified.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const toggleClass = (on: boolean) =>
   cx('min-h-8 rounded-[var(--radius-small)] border px-2 text-[12px]', on ? 'border-accent bg-accent-tint font-semibold text-ink' : 'border-line text-ink-muted hover:text-ink');
@@ -168,7 +169,7 @@ export function BlockFilter({ terminalId, block, blocks, cwd, sessionId }: { ter
                 clear(key);
               }
             }}
-            className="min-h-8 w-48 min-w-0 flex-1 rounded-[var(--radius-small)] border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
+            className="min-h-8 w-48 min-w-0 flex-1 rounded-[var(--radius-small)] border border-line-control bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
           />
           <button type="button" aria-pressed={f.matchCase} className={toggleClass(f.matchCase)} onClick={() => set({ matchCase: !f.matchCase })}>
             Match case
@@ -187,7 +188,7 @@ export function BlockFilter({ terminalId, block, blocks, cwd, sessionId }: { ter
               max={MAX_CONTEXT}
               value={f.context}
               onChange={(e) => set({ context: Math.max(0, Math.min(MAX_CONTEXT, Number(e.target.value) || 0)) })}
-              className="min-h-8 w-14 rounded-[var(--radius-small)] border border-line bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
+              className="min-h-8 w-14 rounded-[var(--radius-small)] border border-line-control bg-bg px-2 font-mono text-[12px] text-ink focus:border-accent focus:outline-none"
             />
           </label>
         </div>
@@ -196,16 +197,15 @@ export function BlockFilter({ terminalId, block, blocks, cwd, sessionId }: { ter
             Errors and warnings
           </button>
           {prev ? (
-            <button
+            <Tooltip label={changedOk ? 'Only lines the previous run of this command did not print' : 'The output of this run or the previous one was cut, so ADE cannot tell what changed.'}><button
               type="button"
               aria-pressed={f.preset === 'changed'}
               disabled={!changedOk}
-              title={changedOk ? 'Only lines the previous run of this command did not print' : 'The output of this run or the previous one was cut, so ADE cannot tell what changed.'}
               className={cx(toggleClass(f.preset === 'changed'), 'disabled:opacity-45')}
               onClick={() => set({ preset: f.preset === 'changed' ? null : 'changed' })}
             >
               Changed since last run
-            </button>
+            </button></Tooltip>
           ) : null}
           <p role="status" className="m-0 ml-auto text-[12px] text-ink-muted">
             {status}

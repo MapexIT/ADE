@@ -38,6 +38,7 @@ import { useStore } from '../../lib/store.ts';
 import { LABEL_WIDTH, LANE_HEIGHT, LaneButton, LaneRow, MARK_ICON, type LaneActions } from './Lane.tsx';
 import { PHASE_STYLE } from './visuals.tsx';
 import { PhaseGlyph } from './PhaseGlyph.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * WA-15 Fleet board: Observe's default view. One lane per agent session on one shared time axis, the state of each
@@ -208,15 +209,14 @@ export function FleetBoard() {
             {shared.slice(0, SHARED_SHOWN).map((f, i) => (
               <span key={f.path} className="flex items-center gap-1">
                 {i ? <span aria-hidden="true" className="text-ink-muted">·</span> : null}
-                <button
+                <Tooltip label={f.path}><button
                   type="button"
                   aria-expanded={openFile === f.path}
                   onClick={() => setOpenFile(openFile === f.path ? null : f.path)}
                   className={cx('rounded-[var(--radius-small)] px-1 font-mono text-[12px] hover:bg-surface-raised', openFile === f.path ? 'bg-accent-tint text-ink' : 'text-ink')}
-                  title={f.path}
                 >
                   {f.path.split('/').pop()} ({f.sessions.length})
-                </button>
+                </button></Tooltip>
               </span>
             ))}
           </div>
@@ -374,9 +374,9 @@ function LaneTable({ lanes, now, actions }: { lanes: Lane[]; now: number; action
               </th>
               <td className="px-2 py-1.5 whitespace-nowrap">{agentLabel(l.agentId as AgentId) ?? l.agentId}</td>
               <td className={cx('px-2 py-1.5 whitespace-nowrap', l.group === 'waiting' && 'font-semibold')}>{stateWords(l, stateLabel)}</td>
-              <td className="max-w-72 truncate px-2 py-1.5" title={l.doing}>
+              <Tooltip label={l.doing}><td className="max-w-72 truncate px-2 py-1.5">
                 {l.doing}
-              </td>
+              </td></Tooltip>
               <td className="px-2 py-1.5 whitespace-nowrap tabular-nums">{l.when ?? ''}</td>
               <td className="px-2 py-1.5 whitespace-nowrap">{l.turn}</td>
               <td className="px-2 py-1.5 whitespace-nowrap">{l.plan}</td>

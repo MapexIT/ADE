@@ -19,6 +19,7 @@ import { inputClass, Modal } from './Modal.tsx';
 // PL-12
 import { DriftSection } from './integrate/DriftSection.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const FIT_WORD: Record<IntegrateFit, string> = { fits: 'Fits', 'same-files': 'Same files', conflicts: 'Conflicts' };
 const FIT_CLASS: Record<IntegrateFit, string> = {
@@ -131,7 +132,7 @@ export function IntegrateScreen() {
   }, [trial?.id, conflictIndex]);
 
   if (!workspace) {
-    return <EmptyState icon={<GitMerge className="size-5" />} title="Open a repository to integrate sessions" body="Integrate shows how sessions that are ready fit together." />;
+    return <EmptyState icon={<GitMerge className="size-5" />} title="Open a repository to integrate sessions" body="Integrate shows how sessions that are ready fit together." action={<OpenRepositoryButton />} />;
   }
   if (!overview && !trial) {
     return (
@@ -254,9 +255,9 @@ export function IntegrateScreen() {
                     className="size-4 shrink-0 accent-[var(--color-accent)]"
                   />
                   <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-[13px]" title={c.title}>
+                    <Tooltip label={c.title}><span className="truncate text-[13px]">
                       {c.title}
-                    </span>
+                    </span></Tooltip>
                     <span className="text-[11px] text-ink-muted">
                       {plural(c.files.length, 'file')} · +{c.additions} −{c.deletions}
                     </span>
@@ -286,9 +287,9 @@ export function IntegrateScreen() {
             <ul aria-label="Still working" className="m-0 flex list-none flex-col gap-1.5 p-0">
               {working.map((c) => (
                 <li key={c.sessionId} {...peekTarget(c.sessionId)} className="flex items-center gap-2 rounded-[var(--radius)] border border-line/60 px-2 py-1.5 text-ink-muted opacity-70">
-                  <span className="min-w-0 flex-1 truncate text-[13px]" title={c.title}>
+                  <Tooltip label={c.title}><span className="min-w-0 flex-1 truncate text-[13px]">
                     {c.title}
-                  </span>
+                  </span></Tooltip>
                   <Badge>Still working</Badge>
                 </li>
               ))}
@@ -389,9 +390,9 @@ function FitMatrix({ overview, selection, onSelect }: { overview: IntegrateOverv
             <td />
             {cs.map((c, i) => (
               <th key={c.sessionId} scope="col" className={cx('max-w-28 px-1 text-left font-semibold', !c.ready && 'text-ink-muted')}>
-                <span className="block truncate" title={c.title}>
+                <Tooltip label={c.title}><span className="block truncate">
                   {i + 1}. {c.title}
-                </span>
+                </span></Tooltip>
               </th>
             ))}
             <th scope="col" className="px-1 text-left font-semibold">
@@ -403,9 +404,9 @@ function FitMatrix({ overview, selection, onSelect }: { overview: IntegrateOverv
           {cs.map((row, i) => (
             <tr key={row.sessionId}>
               <th scope="row" className={cx('max-w-36 pr-2 text-left font-semibold', !row.ready && 'text-ink-muted')}>
-                <span className="block truncate" title={row.title}>
+                <Tooltip label={row.title}><span className="block truncate">
                   {i + 1}. {row.title}
-                </span>
+                </span></Tooltip>
                 {!row.ready ? <span className="block text-[11px] font-normal">Still working</span> : null}
               </th>
               {cs.map((col) => {
@@ -492,9 +493,9 @@ function TrialStrip({ trial, head, branch, selection, onSelect }: { trial: Integ
                 sel && 'shadow-[0_0_0_2px_var(--color-accent)]',
               )}
             >
-              <span className="truncate font-semibold" title={s.title}>
+              <Tooltip label={s.title}><span className="truncate font-semibold">
                 {i + 1}. {s.title}
-              </span>
+              </span></Tooltip>
               {firstPending ? (
                 <Waiting>Merging…</Waiting>
               ) : (
@@ -594,9 +595,9 @@ function FileList({ files, label }: { files: string[]; label: string }) {
   return (
     <ul aria-label={label} className="m-0 flex list-none flex-col gap-0.5 p-0">
       {files.map((f) => (
-        <li key={f} className="truncate font-mono text-[12px]" title={f}>
+        <Tooltip key={f} label={f}><li className="truncate font-mono text-[12px]">
           {f}
-        </li>
+        </li></Tooltip>
       ))}
     </ul>
   );

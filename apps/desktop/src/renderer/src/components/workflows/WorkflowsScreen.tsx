@@ -36,6 +36,7 @@ import { useRunClock } from './RunProgress.tsx';
 import { isLiveRun, runLine } from '../../lib/run-progress.ts';
 import { StartRunDialog, type StartRequest } from './StartRunDialog.tsx';
 import { ExportWorkflowsButton, ImportButton } from '../Sharing.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 
 type View = { kind: 'workflow'; id: string } | { kind: 'run'; id: string } | null;
@@ -264,27 +265,25 @@ export function WorkflowsScreen() {
           </>
         ) : null}
         {summary ? (
-          <Button
+          <Tooltip label={dirty ? 'Save before running' : undefined}><Button
             icon={<ListChecks className="size-4" aria-hidden="true" />}
             size="dense"
             disabled={errors.length > 0 || dirty}
-            title={dirty ? 'Save before running' : undefined}
             onClick={() => setStore({ bulkStart: { workflowId: summary.id } })}
           >
             Run for many items…
-          </Button>
+          </Button></Tooltip>
         ) : null}
         {summary ? (
-          <Button
+          <Tooltip label={dirty ? 'Save before running' : undefined}><Button
             icon={<Play className="size-4" aria-hidden="true" />}
             size="dense"
             variant="primary"
             disabled={errors.length > 0 || dirty}
-            title={dirty ? 'Save before running' : undefined}
             onClick={() => setDialog('run')}
           >
             Run workflow
-          </Button>
+          </Button></Tooltip>
         ) : null}
           </>
         }

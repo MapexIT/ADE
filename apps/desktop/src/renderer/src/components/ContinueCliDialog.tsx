@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Modal } from './Modal.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const when = (iso: string | null) => {
   if (!iso) return null;
@@ -80,7 +81,7 @@ export function ContinueCliDialog() {
       }
     >
       {!workspaceId ? (
-        <EmptyState icon={<History className="size-5" />} title="Open a repository" body="CLI conversations are listed for the repository they were started in." />
+        <EmptyState icon={<History className="size-5" />} title="Open a repository" body="CLI conversations are listed for the repository they were started in." action={<OpenRepositoryButton />} />
       ) : error ? (
         <p role="alert" className="m-0 text-ink-muted">
           {error}

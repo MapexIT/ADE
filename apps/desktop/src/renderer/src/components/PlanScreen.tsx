@@ -13,6 +13,7 @@ import { PlanDraftDialog } from './plan/PlanDraftDialog.tsx';
 import { PlanStartDialog, type StartRequest } from './plan/PlanStartDialog.tsx';
 import { PlanTaskCard } from './plan/PlanTaskCard.tsx';
 import { PlanTaskPanel } from './plan/PlanTaskPanel.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 type Layout = 'waves' | 'list';
 const FORECAST_DELAY_MS = 250;
@@ -187,7 +188,7 @@ export function PlanScreen() {
   };
 
   if (!workspace) {
-    return <EmptyState icon={<ListChecks className="size-5" />} title="Open a repository to plan work" body="A plan splits a goal into tasks and starts each one as its own session." />;
+    return <EmptyState icon={<ListChecks className="size-5" />} title="Open a repository to plan work" body="A plan splits a goal into tasks and starts each one as its own session." action={<OpenRepositoryButton />} />;
   }
 
   const counts = view?.counts;
@@ -344,7 +345,7 @@ export function PlanScreen() {
                   Goal
                 </label>
                 <textarea id="plan-goal" value={draft.goal} placeholder="The goal of the whole plan" rows={2} onChange={(e) => edit({ ...draft, goal: e.target.value })} className={cx(inputClass, 'min-h-0 py-2')} />
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px]">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
                   <span className="font-semibold text-ink">{counts ? planHeadline(counts) : planHeadline({ total: draft.tasks.length, landed: 0, working: 0, needsYou: 0, toReview: 0, queued: 0, ready: 0, blocked: 0 })}</span>
                   {dirty ? <span className="text-attention">Unsaved changes</span> : path ? <span className="text-ink-muted">Saved in .ade/plans/{path}</span> : null}
                   {view?.forecast ? (
@@ -359,7 +360,7 @@ export function PlanScreen() {
                       <AlertTriangle className="size-4" aria-hidden="true" />
                       Fix these before saving
                     </p>
-                    <ul className="m-0 flex flex-col gap-0.5 pl-6 text-[12.5px] text-ink">
+                    <ul className="m-0 flex flex-col gap-0.5 pl-6 text-[13px] text-ink">
                       {[...issues, ...problems.map((p) => p.message)].slice(0, 12).map((m) => (
                         <li key={m}>{m}</li>
                       ))}

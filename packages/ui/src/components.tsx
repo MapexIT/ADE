@@ -9,7 +9,7 @@ type ButtonSize = Size | 'icon';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    'bg-accent-strong text-accent-ink font-semibold border border-accent shadow-[0_1px_0_rgb(255_255_255/0.12)_inset,0_6px_18px_-6px_var(--accent-glow)] hover:bg-accent hover:shadow-[0_1px_0_rgb(255_255_255/0.16)_inset,0_8px_24px_-6px_var(--accent-glow)]',
+    'bg-accent-strong text-accent-ink font-semibold border border-accent shadow-[0_1px_0_rgb(255_255_255/0.12)_inset,0_6px_18px_-6px_var(--accent-glow)] hover:bg-accent-hover hover:shadow-[0_1px_0_rgb(255_255_255/0.16)_inset,0_8px_24px_-6px_var(--accent-glow)]',
   secondary:
     'bg-surface-raised/60 text-ink border border-line hover:border-line-strong hover:bg-surface-raised',
   ghost: 'bg-transparent text-ink-muted border border-transparent hover:text-ink hover:bg-surface-raised',
@@ -167,8 +167,24 @@ export function Kbd({ children }: { children: ReactNode }) {
   );
 }
 
-/** Empty states say what the area is for and offer the one obvious next action (UI rule). */
-export function EmptyState({ title, body, action, icon }: { title: string; body: string; action?: ReactNode; icon?: ReactNode }) {
+/**
+ * Empty states say what the area is for and offer the one obvious next action (UI rule). The title is a heading (`h2`
+ * by default, `level` for another), so heading navigation finds it (UI-R7).
+ */
+export function EmptyState({
+  title,
+  body,
+  action,
+  icon,
+  level = 2,
+}: {
+  title: string;
+  body: string;
+  action?: ReactNode;
+  icon?: ReactNode;
+  level?: 2 | 3 | 4;
+}) {
+  const Heading = `h${level}` as const;
   return (
     <div className="flex h-full min-h-40 flex-col items-center justify-center gap-3 p-8 text-center">
       {icon ? (
@@ -176,7 +192,7 @@ export function EmptyState({ title, body, action, icon }: { title: string; body:
           {icon}
         </div>
       ) : null}
-      <div className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{title}</div>
+      <Heading className="m-0 text-[16px] font-semibold tracking-[-0.01em] text-ink">{title}</Heading>
       <p className="max-w-md text-ink-muted">{body}</p>
       {action}
     </div>
@@ -250,7 +266,7 @@ export function Tabs<T extends string>({
 
 /**
  * The bar at the top of a page: one height (56 px) and one rhythm on every page. The title is the page's `h1`; the
- * description truncates with the full text in a tooltip; actions sit on the right in one row of dense buttons.
+ * description wraps to at most two lines; actions sit on the right in one row of dense buttons.
  */
 export function PageHeader({
   title,
@@ -281,14 +297,9 @@ export function PageHeader({
             {icon}
           </span>
         ) : null}
-        <h1 title={typeof title === 'string' ? title : undefined} className="m-0 min-w-0 truncate text-[16px] font-semibold tracking-[-0.01em]">
-          {title}
-        </h1>
-        {description ? (
-          <span title={description} className="min-w-0 flex-1 basis-48 truncate text-ink-muted">
-            {description}
-          </span>
-        ) : null}
+        <h1 className="m-0 min-w-0 truncate text-[16px] font-semibold tracking-[-0.01em]">{title}</h1>
+        {/* UI-R2: the description wraps to a second line rather than hiding the rest in a hover-only title. */}
+        {description ? <span className="line-clamp-2 min-w-0 flex-1 basis-48 text-ink-muted">{description}</span> : null}
         {meta}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}

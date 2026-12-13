@@ -33,6 +33,7 @@ import {
 } from '../lib/scorecard.ts';
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const SHADE: Record<0 | 20 | 40 | 60 | 80, string> = {
   0: '',
@@ -167,7 +168,7 @@ export function ScorecardScreen() {
     return (
       <main aria-label="Scorecard" className="flex h-full flex-col bg-surface">
         <PageHeader title="Scorecard" icon={<Gauge className="size-5" />} description={SCORECARD_NOTE} />
-        <EmptyState icon={<Gauge className="size-5" />} title="Open a repository to see its scorecard" body="The scorecard shows how each agent has done in one repository, from your own history." />
+        <EmptyState icon={<Gauge className="size-5" />} title="Open a repository to see its scorecard" body="The scorecard shows how each agent has done in one repository, from your own history." action={<OpenRepositoryButton />} />
       </main>
     );
   }
@@ -307,9 +308,9 @@ function AgentsTable({ card, onOpen, openKey }: { card: Scorecard; onOpen: (t: E
                 Agent
               </th>
               {COLUMNS.map((c) => (
-                <th key={c.id} scope="col" title={c.definition} className="px-2 py-2 font-semibold whitespace-nowrap text-ink-muted">
+                <Tooltip key={c.id} label={c.definition}><th scope="col" className="px-2 py-2 font-semibold whitespace-nowrap text-ink-muted">
                   {c.title}
-                </th>
+                </th></Tooltip>
               ))}
             </tr>
           </thead>
@@ -319,7 +320,7 @@ function AgentsTable({ card, onOpen, openKey }: { card: Scorecard; onOpen: (t: E
                 <th scope="row" className="px-3 py-1.5 text-left align-middle font-semibold whitespace-nowrap">
                   <span className="flex items-center gap-2">
                     {scoreAgent(row.agentId)}
-                    {row.few ? <Badge title={`Fewer than ${SCORE_FEW} ended sessions: read these numbers as anecdotes.`}>Few sessions</Badge> : null}
+                    {row.few ? <Tooltip label={`Fewer than ${SCORE_FEW} ended sessions: read these numbers as anecdotes.`}><Badge>Few sessions</Badge></Tooltip> : null}
                   </span>
                 </th>
                 {COLUMNS.map((spec, c) => (
@@ -384,9 +385,9 @@ function AreaMatrix({ card, onOpen, openKey }: { card: Scorecard; onOpen: (t: Ev
                 Agent
               </th>
               {card.areas.map((a) => (
-                <th key={a} scope="col" className="max-w-40 truncate px-2 py-2 font-mono text-[12px] font-normal text-ink-muted" title={a}>
+                <Tooltip key={a} label={a}><th scope="col" className="max-w-40 truncate px-2 py-2 font-mono text-[12px] font-normal text-ink-muted">
                   {a}
-                </th>
+                </th></Tooltip>
               ))}
             </tr>
           </thead>
@@ -468,9 +469,9 @@ function Steering({ card, onOpenSession }: { card: Scorecard; onOpenSession: (id
                 {i + 1}
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate" title={s.title}>
+                <Tooltip label={s.title}><span className="truncate">
                   {s.title}
-                </span>
+                </span></Tooltip>
                 <span className="text-[12px] text-ink-muted">
                   {scoreAgent(s.agentId)} · {steeringText(s)} · {OUTCOME_WORD[s.outcome]}
                 </span>
@@ -548,9 +549,9 @@ function EvidencePanel({ evidence, onClose, onOpenSession }: { evidence: Evidenc
           {evidence.items.map(({ session, metric }) => (
             <li key={session.id} className="flex items-center gap-2 rounded-[var(--radius)] border border-line bg-surface-sunken/60 px-2.5 py-2">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-semibold" title={session.title}>
+                <Tooltip label={session.title}><span className="truncate font-semibold">
                   {session.title}
-                </span>
+                </span></Tooltip>
                 <span className="text-[12px] text-ink-muted">
                   {dateText(session.createdAt)} · {metric}
                   {metric !== OUTCOME_WORD[session.outcome] && !metric.endsWith(OUTCOME_WORD[session.outcome]) ? ` · ${OUTCOME_WORD[session.outcome]}` : ''}

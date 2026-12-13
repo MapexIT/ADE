@@ -12,6 +12,13 @@ async function expectWholeBar(page: Page, where: string) {
     const out: string[] = [];
     if (nav.scrollWidth > nav.clientWidth + 1) out.push(`page tabs scroll (${nav.scrollWidth} > ${nav.clientWidth})`);
     const navBox = nav.getBoundingClientRect();
+    // UI-R8: the page tabs fill the bar: the nav reaches the right-hand group, and its tabs reach the nav's far edge.
+    const right = header.querySelector('[data-fit-right]') as HTMLElement;
+    const gap = right.getBoundingClientRect().left - navBox.right;
+    if (gap > 13) out.push(`${Math.round(gap)} px of empty space after the page tabs`);
+    const tabs = [...nav.children].filter((c) => c.getBoundingClientRect().width > 0);
+    const lastTab = tabs[tabs.length - 1]!.getBoundingClientRect();
+    if (navBox.right - lastTab.right > 6) out.push(`the tabs leave ${Math.round(navBox.right - lastTab.right)} px empty in the nav`);
     for (const el of header.querySelectorAll<HTMLElement>('button')) {
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) continue; // not rendered (e.g. the agent pulse with no agents)

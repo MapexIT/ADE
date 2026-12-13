@@ -94,7 +94,7 @@ test('SM-18: problems in a block are compared with the previous run, open at the
 
   // A row opens the editor on that file.
   await b2.getByRole('button').click();
-  await expect(page.getByTitle(/src[\\/]b\.ts$/).first()).toBeVisible();
+  await expect(page.getByText(/src[\\/]b\.ts$/).first()).toBeVisible();
 
   // Fix new problems with agent: a turn with only the new problems attached.
   await page.keyboard.press('Control+5');

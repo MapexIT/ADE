@@ -43,7 +43,7 @@ test('the empty sessions list mirrors the empty inspector', async () => {
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();
   const list = page.getByTestId('sessions-empty').getByText('No sessions yet');
-  const inspector = page.getByText('Details for the selected session appear here.');
+  const inspector = page.getByText('Its changes, files and branches appear here.');
   const listBody = page.getByText('Start one to give an agent a task in its own worktree.');
   await expect(list).toBeVisible();
   // Compare the body texts' tops: both cards are the same shape, so equal tops mean they are level.

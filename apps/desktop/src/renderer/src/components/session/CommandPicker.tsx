@@ -187,17 +187,16 @@ export function CommandBrowser({
         <CommandLine command={c} />
       </button>
       {onSend && !c.hint ? (
-        <Button
+        <Tooltip label={`Send /${c.name} to ${agent} now`}><Button
           size="dense"
           variant="ghost"
           className="mt-1 shrink-0"
           aria-label={`Send /${c.name} now`}
-          title={`Send /${c.name} to ${agent} now`}
           onClick={() => choose(c, true)}
-          icon={<SendHorizontal className="size-3.5" aria-hidden="true" />}
+          icon={<SendHorizontal className="size-4" aria-hidden="true" />}
         >
           Send
-        </Button>
+        </Button></Tooltip>
       ) : null}
     </li>
   );
@@ -263,14 +262,14 @@ export function CommandBrowser({
                     }
                   }}
                   placeholder="Search by name or what it does"
-                  className="w-full rounded-[var(--radius)] border border-line bg-bg py-1.5 pl-8 pr-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                  className="w-full rounded-[var(--radius)] border border-line-control bg-bg py-1.5 pl-8 pr-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                 />
               </label>
               <div className="-mx-1 min-h-0 flex-1 overflow-auto">
                 {recentOnes.length ? (
                   <section aria-label="Recently used">
                     <h3 className="m-0 flex items-center gap-1 px-2 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                      <History className="size-3" aria-hidden="true" /> Recently used
+                      <History className="size-3.5" aria-hidden="true" /> Recently used
                     </h3>
                     <ul className="m-0 list-none p-0">{recentOnes.map(row)}</ul>
                   </section>

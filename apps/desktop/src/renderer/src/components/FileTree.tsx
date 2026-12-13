@@ -266,7 +266,7 @@ export function FileTree({ root, sessionId, changes = [] }: { root: string; sess
               }
             }}
             placeholder="Filter files"
-            className="min-h-8 w-full rounded-[var(--radius)] border border-line bg-bg pr-7 pl-8 text-[13px] text-ink focus:border-accent focus:outline-none"
+            className="min-h-8 w-full rounded-[var(--radius)] border border-line-control bg-bg pr-7 pl-8 text-[13px] text-ink focus:border-accent focus:outline-none"
           />
           {filter ? (
             <Tooltip label="Clear filter">
@@ -333,15 +333,13 @@ export function FileTree({ root, sessionId, changes = [] }: { root: string; sess
               const isActive = v.index === active;
               const change = row.change ? CHANGE[row.change] : null;
               return (
-                <div
-                  key={row.path}
+                <Tooltip key={row.path} label={row.path}><div
                   id={`${id}-${v.index}`}
                   role="treeitem"
                   aria-level={row.depth + 1}
                   aria-expanded={row.isDir ? row.expanded : undefined}
                   aria-selected={isOpen}
                   aria-label={`${row.label}${change ? `, ${change.label.toLowerCase()}` : ''}${row.changedBelow ? `, ${row.changedBelow} changed inside` : ''}`}
-                  title={row.path}
                   onClick={() => {
                     setActive(v.index);
                     activate(row);
@@ -377,7 +375,7 @@ export function FileTree({ root, sessionId, changes = [] }: { root: string; sess
                       <span className="size-1.5 rounded-full bg-accent" />
                     </span>
                   ) : null}
-                </div>
+                </div></Tooltip>
               );
             })}
           </div>

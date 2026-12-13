@@ -609,6 +609,11 @@ Standing notes from the user:
 
 ## Open questions
 
+- **Notifications at breakpoints (UI-R6).** Research on interruption (Iqbal and Horvitz, CHI 2007 and CSCW 2010;
+  Mark et al., CHI 2008) finds that deferring notifications to task breakpoints lowers resumption lag and frustration.
+  Should ADE send desktop notifications that do not block an agent (a finished turn, a pull request review, a fired
+  watch) only at turn ends, and send blocking ones (approvals, questions, gates) at once? Not changed yet: it needs a
+  host change to how notifications are queued.
 - **How agent CLIs end a turn in a plain terminal (SM-22).** No agent CLI marks its turn end in the byte stream for
   sure: ADE reads it from output that stops for 4 s after Enter (the CLIs animate a spinner or timer while they work)
   or from an OSC 9 / 777 notification, which Claude Code and Codex print only when the user set them up for it. Not

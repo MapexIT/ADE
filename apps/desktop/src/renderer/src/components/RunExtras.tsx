@@ -12,6 +12,7 @@ import { beginStarting, startRun } from '../lib/runs.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { parseTestSummary } from '../lib/terminal-intel.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const SAMPLES: Record<ScratchLanguage, { label: string; monaco: string; code: string }> = {
   javascript: { label: 'JavaScript', monaco: 'javascript', code: "console.log('Hello from ADE', [1, 2, 3].map((n) => n * 2));\n" },
@@ -50,7 +51,7 @@ export function ScratchpadPanel() {
         <Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" variant="primary" onClick={() => void run()}>
           Run snippet
         </Button>
-        {status ? <Badge tone={status.sandboxed ? 'ok' : 'attention'}>{status.sandboxed ? 'Sandboxed' : 'Not sandboxed'}</Badge> : null}
+        {status ? <Badge tone={status.sandboxed ? 'ok' : 'danger'}>{status.sandboxed ? 'Sandboxed' : 'Not sandboxed'}</Badge> : null}
         {status?.note ? <span className="text-[12px] text-ink-muted">{status.note}</span> : null}
       </div>
       <div className="min-h-64 flex-1 overflow-hidden rounded-[var(--radius)] border border-line">
@@ -90,7 +91,7 @@ export function TestResultsPanel({ run }: { run: Run }) {
           <summary className="cursor-pointer font-mono text-[12px]">
             {file} · {tests.length}
             {tests[0]?.file ? (
-              <button type="button" className="ml-2 text-accent underline" onClick={() => again(rerunCommand(summary.framework, run.command, { kind: 'file', file: tests[0]!.file! }), file)}>
+              <button type="button" className="ml-2 text-accent-soft underline" onClick={() => again(rerunCommand(summary.framework, run.command, { kind: 'file', file: tests[0]!.file! }), file)}>
                 run file
               </button>
             ) : null}
@@ -99,9 +100,9 @@ export function TestResultsPanel({ run }: { run: Run }) {
             {tests.map((t) => (
               <li key={t.failure} className="flex items-center gap-2 font-mono text-[12px]">
                 <span className="text-danger">✗</span>
-                <span className="min-w-0 flex-1 truncate" title={t.failure}>
+                <Tooltip label={t.failure}><span className="min-w-0 flex-1 truncate">
                   {t.name}
-                </span>
+                </span></Tooltip>
                 <Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" variant="ghost" onClick={() => again(rerunCommand(summary.framework, run.command, { kind: 'test', file: t.file, name: t.name }), t.name)}>
                   Run this test
                 </Button>

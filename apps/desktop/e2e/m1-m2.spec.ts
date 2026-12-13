@@ -86,7 +86,7 @@ test('AP-04: an approval in the Needs-you inbox has Allow once and Reject button
   const allow = inbox.getByRole('button', { name: /^Allow once: / });
   await expect(allow).toHaveAttribute('aria-keyshortcuts', 'A');
   await allow.click();
-  await expect(inbox.getByText('Nothing is waiting on you.')).toBeVisible();
+  await expect(inbox.getByText('Nothing is waiting on you')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Needs you: 0' })).toBeVisible();
   await expect(page.getByText('Inbox done.', { exact: true })).toBeVisible();

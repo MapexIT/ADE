@@ -110,4 +110,4 @@ export function Field({ label, htmlFor, hint, className, children }: { label: st
 }
 
 export const inputClass =
-  'min-h-11 rounded-[var(--radius)] border border-line bg-surface-sunken px-3 text-[13px] text-ink placeholder:text-ink-muted transition-[border-color,box-shadow] duration-[var(--motion)] ease-[var(--ease)] hover:border-line-strong focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-glow)] focus:outline-none';
+  'min-h-11 rounded-[var(--radius)] border border-line-control bg-surface-sunken px-3 text-[13px] text-ink placeholder:text-ink-muted transition-[border-color,box-shadow] duration-[var(--motion)] ease-[var(--ease)] hover:border-ink-muted focus:border-accent focus:shadow-[0_0_0_3px_var(--accent-glow)] focus:outline-none';

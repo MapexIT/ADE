@@ -5,6 +5,7 @@ import { host, main } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { followTelegram, telegramSummary, useTelegram } from '../lib/telegram.ts';
 import { inputClass } from './Modal.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 type Key = 'telegram' | 'telegram-password';
 
@@ -71,13 +72,12 @@ export function TelegramSettings({ available, stored, onStoredChange }: { availa
       <div className="flex flex-wrap items-center gap-3">
         <Send className="size-4 text-accent-soft" aria-hidden="true" />
         <span className="font-semibold">Telegram</span>
-        <button
+        <Tooltip label={!ready ? 'Save the bot token and a password first' : undefined}><button
           type="button"
           role="switch"
           aria-checked={on}
           aria-label="Telegram notifications"
           disabled={!ready && !on}
-          title={!ready ? 'Save the bot token and a password first' : undefined}
           onClick={() => void attempt(() => host.call('telegram.setEnabled', { enabled: !on })).then((s) => s && useTelegram.setState({ status: s }))}
           className={cx(
             'relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-150 disabled:opacity-45',
@@ -85,7 +85,7 @@ export function TelegramSettings({ available, stored, onStoredChange }: { availa
           )}
         >
           <span aria-hidden="true" className={cx('absolute top-0.5 size-4.5 rounded-full bg-ink transition-[left] duration-150 motion-reduce:transition-none', on ? 'left-[22px]' : 'left-0.5')} />
-        </button>
+        </button></Tooltip>
         <span className={cx('text-[13px]', on ? 'text-ink' : 'text-ink-muted')} aria-live="polite">
           {telegramSummary(status)}
         </span>
@@ -102,14 +102,13 @@ export function TelegramSettings({ available, stored, onStoredChange }: { availa
         Sign-ins are kept in memory only, so restarting ADE signs every chat out. Messages include session and workspace names and go through Telegram&apos;s servers.
       </p>
       <div>
-        <Button icon={<Send className="size-4" aria-hidden="true" />}
+        <Tooltip label={!status?.chats ? 'Sign in a chat with /auth first' : undefined}><Button icon={<Send className="size-4" aria-hidden="true" />}
           size="dense"
           disabled={!on || !status?.chats}
-          title={!status?.chats ? 'Sign in a chat with /auth first' : undefined}
           onClick={() => void attempt(() => host.call('telegram.test', {})).then((r) => r && toast(`Test message sent to ${r.sent} chat${r.sent === 1 ? '' : 's'}.`))}
         >
           Send a test message
-        </Button>
+        </Button></Tooltip>
       </div>
     </section>
   );

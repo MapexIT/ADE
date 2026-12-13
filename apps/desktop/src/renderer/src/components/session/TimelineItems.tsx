@@ -1,4 +1,4 @@
-import { Ban, Bot, Check, CheckCheck, MessageSquareX, Pencil, Save, SquareTerminal, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Ban, Bot, Brain, Check, CheckCheck, FilePen, FileText, Globe, MessageSquareX, MoveRight, Pencil, Save, Search, SquareTerminal, Trash2, Wrench, X, type LucideIcon } from 'lucide-react';
 import { QuestionCard } from './QuestionCard.tsx';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, ToolContent } from '@ade/contracts';
@@ -10,6 +10,7 @@ import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { hintFor } from '../../lib/rule-advice.ts';
 import { editedQueuedContent } from '../../lib/queued-edit.ts';
 import { ScreenshotItem } from '../HistoryTools.tsx';
+import { WaitingTime } from './WaitingTime.tsx';
 import { RuleHint } from '../RuleAdvice.tsx';
 import { LessonHintFor } from '../Lessons.tsx';
 import { CommandItem } from './CommandItem.tsx';
@@ -43,6 +44,23 @@ export const TOOL_KIND_LABELS: Record<string, string> = {
   fetch: 'Fetch',
   switch_mode: 'Switch mode',
   other: 'Tool',
+};
+
+/**
+ * UI-R5: one glyph per tool kind, always beside its word, so a long trace can be scanned by shape. The same glyphs as
+ * the Steps pane and the Activity stream.
+ */
+export const TOOL_KIND_ICONS: Record<string, LucideIcon> = {
+  read: FileText,
+  edit: FilePen,
+  delete: Trash2,
+  move: MoveRight,
+  search: Search,
+  execute: SquareTerminal,
+  think: Brain,
+  fetch: Globe,
+  switch_mode: ArrowLeftRight,
+  other: Wrench,
 };
 
 /** WA-02: an inline unified diff for edit tool calls. */
@@ -131,6 +149,8 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
   const noteId = useId();
   const pending = item.decision === null;
   const isQuestion = item.toolKind === 'think';
+  // The Needs-you inbox carries when the request arrived (its id is the request id).
+  const waitingSince = useStore((s) => (pending ? s.inbox.find((i) => i.id === item.requestId)?.createdAt : undefined));
 
   const answer = async (optionId: string | null, withNote?: string) => {
     setBusy(true);
@@ -142,7 +162,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
     const chosen = item.decision?.outcome === 'selected' ? item.options.find((o) => o.optionId === (item.decision as { optionId: string }).optionId) : null;
     const hint = item.decidedBy === 'user' && workspaceId ? hintFor(item, suggestions) : null;
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-line bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-2">
         <span className="font-semibold">{isQuestion ? 'Question' : 'Approval'}</span>
         <span className="min-w-0 truncate">{item.title}</span>
         <span className="ml-auto text-ink-muted">
@@ -156,36 +176,50 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
   }
 
   const rejectOptions = item.options.filter((o) => o.kind.startsWith('reject'));
+  // UI-R6: the one-time answers first (allow once is the primary), then the standing "always" answers after a gap, so
+  // the broadest grant is never the easiest to hit.
+  const onceOptions = item.options.filter((o) => !o.kind.endsWith('_always'));
+  const alwaysOptions = item.options.filter((o) => o.kind.endsWith('_always'));
+  const primaryId = (item.options.find((o) => o.kind === 'allow_once') ?? item.options.find((o) => o.kind.startsWith('allow')))?.optionId;
+  const optionButton = (o: PermissionOption) => (
+    <Button
+      key={o.optionId}
+      variant={o.optionId === primaryId ? 'primary' : 'secondary'}
+      disabled={busy}
+      onClick={() => void answer(o.optionId)}
+      icon={<OptionIcon kind={o.kind} />}
+    >
+      {o.name}
+    </Button>
+  );
   return (
-    <section aria-label={isQuestion ? 'Question from the agent' : 'Approval request'} className="flex flex-col gap-2.5 rounded-[var(--radius)] border-2 border-attention-line bg-attention-tint p-3">
-      {/* PL-11: which session asks, by its mark and name, so an approval is never given to the wrong one. */}
-      <SessionLabel sessionId={sessionId} fallback="Session" className="text-[12px] text-ink-muted" nameClassName="font-semibold text-ink" />
+    <section aria-label={isQuestion ? 'Question from the agent' : 'Approval request'} className="flex flex-col gap-2.5 rounded-[var(--radius-card)] border-2 border-attention-line bg-attention-tint p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {/* PL-11: which session asks, by its mark and name, so an approval is never given to the wrong one. */}
+        <SessionLabel sessionId={sessionId} fallback="Session" className="min-w-0 text-[12px] text-ink-muted" nameClassName="font-semibold text-ink" />
+        <WaitingTime since={waitingSince} className="ml-auto" />
+      </div>
+      {/* UI-R6: what exactly would run comes first, in full, so it is checked before the agent's sentence is read. */}
+      {item.detail ? <div className="whitespace-pre-wrap break-all rounded-[var(--radius-small)] bg-surface-sunken px-2.5 py-2 font-mono text-[12px] text-ink">{item.detail}</div> : null}
       <div className="font-semibold text-attention">
         {session ? agentLabel(session.agentId) : 'The agent'} {isQuestion ? 'asks' : 'asks to'}: {item.title}
       </div>
-      {item.detail ? <div className="rounded-[var(--radius-small)] bg-surface-sunken px-2.5 py-2 font-mono text-[12px] text-ink">{item.detail}</div> : null}
       {!isQuestion && session?.worktreePath ? (
         <div className="text-ink-muted">
           Runs in {session.inPlace ? 'your checkout' : 'the session worktree'}. This session is {session.sandboxState === 'not-sandboxed' ? 'not sandboxed' : session.sandboxState === 'sandboxed' ? 'sandboxed' : 'commands sandboxed'}.
         </div>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        {item.options.map((o, i) => (
-          <Button
-            key={o.optionId}
-            variant={i === 0 && o.kind.startsWith('allow') ? 'primary' : o.kind.startsWith('allow') ? 'secondary' : 'secondary'}
-            className={cx(o.kind === 'allow_always' && 'border-accent text-accent')}
-            disabled={busy}
-            onClick={() => void answer(o.optionId)}
-            icon={<OptionIcon kind={o.kind} />}
-          >
-            {o.name}
-          </Button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        {onceOptions.map(optionButton)}
         {rejectOptions[0] ? (
           <Button disabled={busy} onClick={() => setNoteFor(rejectOptions[0]!)} aria-expanded={!!noteFor} icon={<MessageSquareX className="size-4" aria-hidden="true" />}>
             Reject with a note
           </Button>
+        ) : null}
+        {alwaysOptions.length ? (
+          <div role="group" aria-label="Standing answers" className="flex flex-wrap gap-2 border-l border-line-strong pl-3 sm:ml-2">
+            {alwaysOptions.map(optionButton)}
+          </div>
         ) : null}
       </div>
       {noteFor ? (
@@ -198,7 +232,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
             rows={2}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink focus:border-accent focus:outline-none"
+            className="rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink focus:border-accent focus:outline-none"
           />
           <div className="flex gap-2">
             <Button icon={<MessageSquareX className="size-4" aria-hidden="true" />} variant="primary" disabled={busy} onClick={() => void answer(noteFor.optionId, note)}>
@@ -248,8 +282,12 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       );
     case 'tool-call':
       return (
-        <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface px-3 py-2">
+        <div className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-2">
           <div className="flex flex-wrap items-center gap-2">
+            {(() => {
+              const KindIcon = TOOL_KIND_ICONS[item.toolKind] ?? Wrench;
+              return <KindIcon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />;
+            })()}
             <span className="font-semibold">{TOOL_KIND_LABELS[item.toolKind] ?? 'Tool'}</span>
             <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{item.locations[0] ?? item.title}</span>
             <Badge tone={statusTone(item.status)}>{TOOL_STATUS_LABELS[item.status]}</Badge>

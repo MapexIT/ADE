@@ -36,6 +36,7 @@ import { useCoverage } from '../lib/coverage.ts';
 import { coverageLandWarning, fileCountLabel, fromRanges, GUTTER_LABEL, ONLY_NEW_LABEL } from '@ade/session-core';
 // RV-26
 import { TryInCheckoutButton } from './TrialBanner.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -455,15 +456,14 @@ export function ReviewScreen() {
               }}
             />
             {turnIndex === null ? <RepeatsSection view={repeats} openGroup={group?.id ?? null} onOpenGroup={setOpenGroup} /> : null}
-            <Button
+            <Tooltip label="Open the acceptance evidence" shortcut={shortcut('review.acceptance').label}><Button
               size="dense"
               icon={<ListChecks className="size-4" aria-hidden="true" />}
               aria-keyshortcuts={shortcut('review.acceptance').aria}
-              title={`Open the acceptance evidence (${shortcut('review.acceptance').label})`}
               onClick={focusAcceptance}
             >
               Acceptance
-            </Button>
+            </Button></Tooltip>
             <ReviewAcceptance
               session={session}
               view={acceptance}
@@ -560,9 +560,9 @@ export function ReviewScreen() {
                   ) : null}
                   <Badge tone={c.editedByUser ? 'accent' : 'neutral'}>{c.editedByUser ? 'You edited' : 'Agent'}</Badge>
                   {risk.get(c.path) ? (
-                    <Badge tone={RISK_TONE[risk.get(c.path)!.risk]} title={risk.get(c.path)!.reason}>
+                    <Tooltip label={risk.get(c.path)!.reason}><Badge tone={RISK_TONE[risk.get(c.path)!.risk]}>
                       {risk.get(c.path)!.risk} risk
-                    </Badge>
+                    </Badge></Tooltip>
                   ) : null}
                 </div>
                 {risk.get(c.path)?.reason ? <span className="text-[12px] text-ink-muted">{risk.get(c.path)!.reason}</span> : null}
@@ -592,16 +592,15 @@ export function ReviewScreen() {
                   <span className="font-mono font-medium">{active}</span>
                   {traceable && untestedOf.has(active) ? <UntestedMark count={untestedOf.get(active)!.untestedCount} /> : null}
                   <div className="ml-auto flex flex-wrap gap-1.5">
-                    <Button
+                    <Tooltip label="Marks the file as it is now, across all turns"><Button
                       size="dense"
                       variant={activeEntry?.state === 'reviewed' ? 'secondary' : 'primary'}
                       icon={activeEntry?.state === 'reviewed' ? <Undo2 aria-hidden="true" className="size-4" /> : <Check aria-hidden="true" className="size-4" />}
                       disabled={!activeEntry}
-                      title="Marks the file as it is now, across all turns"
                       onClick={() => void markActive(true)}
                     >
                       {activeEntry?.state === 'reviewed' ? 'Mark as not reviewed' : 'Mark as reviewed'}
-                    </Button>
+                    </Button></Tooltip>
                     <span role="group" aria-label="Diff layout" className="flex gap-1">
                       <ToggleButton icon={<Columns2 className="size-4" aria-hidden="true" />} pressed={!inline} onClick={() => setInline(false)}>
                         Side by side
@@ -611,14 +610,13 @@ export function ReviewScreen() {
                       </ToggleButton>
                     </span>
                     {activeEntry?.state === 'changed' ? (
-                      <ToggleButton
+                      <Tooltip label="Shows only what changed since you marked this file as reviewed"><ToggleButton
                         icon={<History className="size-4" aria-hidden="true" />}
                         pressed={showingSince}
-                        title="Shows only what changed since you marked this file as reviewed"
                         onClick={() => setSinceReview((v) => !v)}
                       >
                         Since my review
-                      </ToggleButton>
+                      </ToggleButton></Tooltip>
                     ) : null}
                     <Button icon={<Pencil className="size-4" aria-hidden="true" />} size="dense" onClick={() => session.worktreePath && openEditor(joinPath(session.worktreePath, active), session.id)} disabled={busy}>
                       Edit this file
@@ -632,9 +630,9 @@ export function ReviewScreen() {
                     >
                       Comment on line
                     </Button>
-                    <Button icon={<ListTree className="size-4" aria-hidden="true" />} size="dense" aria-keyshortcuts={shortcut('review.trace').aria} title={`Which turn, tool call and prompt wrote the line at the cursor (${shortcut('review.trace').label} in the diff)`} disabled={diff.binary} onClick={traceAtCursor}>
+                    <Tooltip label="Trace line" description="Which turn, tool call and prompt wrote the line at the cursor. The key works in the diff." shortcut={shortcut('review.trace').label}><Button icon={<ListTree className="size-4" aria-hidden="true" />} size="dense" aria-keyshortcuts={shortcut('review.trace').aria} disabled={diff.binary} onClick={traceAtCursor}>
                       Trace line
-                    </Button>
+                    </Button></Tooltip>
                   </div>
                 </div>
                 <div className="min-h-64 flex-1 overflow-hidden rounded-[var(--radius)] border border-line">
@@ -672,7 +670,7 @@ export function ReviewScreen() {
                     <label htmlFor="line-comment" className="font-semibold">
                       Comment on line {comment.line} for the agent
                     </label>
-                    <textarea id="line-comment" rows={2} value={comment.text} onChange={(e) => setComment({ ...comment, text: e.target.value })} autoFocus className="rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink focus:border-accent focus:outline-none" />
+                    <textarea id="line-comment" rows={2} value={comment.text} onChange={(e) => setComment({ ...comment, text: e.target.value })} autoFocus className="rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink focus:border-accent focus:outline-none" />
                     <div className="flex gap-2">
                       <Button icon={<MessageSquarePlus className="size-4" aria-hidden="true" />} variant="primary" disabled={!comment.text.trim()} onClick={addToReview}>
                         Add to review
@@ -706,10 +704,10 @@ export function ReviewScreen() {
                   <label htmlFor="commit-msg" className="sr-only">
                     Commit message
                   </label>
-                  <textarea id="commit-msg" rows={commitMessage.includes('\n') ? 4 : 1} value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} placeholder={`Commit message (default: ${session.title})`} className="min-h-11 min-w-64 flex-1 rounded-[var(--radius)] border border-line bg-bg px-3 py-2.5 text-ink focus:border-accent focus:outline-none" />
-                  <Button busy={drafting} icon={<Sparkles className="size-4" aria-hidden="true" />} size="dense" variant="ghost" disabled={busy || drafting || !changes.length} onClick={() => void draftMessage()} title="RV-13: asks this session's agent (adds a turn)">
+                  <textarea id="commit-msg" rows={commitMessage.includes('\n') ? 4 : 1} value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} placeholder={`Commit message (default: ${session.title})`} className="min-h-11 min-w-64 flex-1 rounded-[var(--radius)] border border-line-control bg-bg px-3 py-2.5 text-ink focus:border-accent focus:outline-none" />
+                  <Tooltip label="Asks this session's agent to write the message (adds a turn)"><Button busy={drafting} icon={<Sparkles className="size-4" aria-hidden="true" />} size="dense" variant="ghost" disabled={busy || drafting || !changes.length} onClick={() => void draftMessage()}>
                     {drafting ? 'Drafting…' : 'Draft with the agent'}
-                  </Button>
+                  </Button></Tooltip>
                 </>
               )}
               <div className="ml-auto flex flex-wrap gap-2">
@@ -729,6 +727,9 @@ export function ReviewScreen() {
                     {pr ? null : <PullRequestButton session={session} files={files} message={commitMessage} disabled={busy || !files.length || !!session.benchRunId} onOpened={loadPr} />}
                   </>
                 )}
+                {/* UI-R6: Discard sits apart from the landing actions, behind a gap and a divider, so it is never hit
+                    on the way to Commit (it still asks first). */}
+                <span aria-hidden="true" className="mx-2 w-px self-stretch bg-line-strong" />
                 <Button icon={<Trash2 className="size-4" aria-hidden="true" />}
                   variant="danger"
                   onClick={() =>

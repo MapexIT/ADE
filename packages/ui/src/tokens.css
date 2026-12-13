@@ -16,12 +16,16 @@
   --surface-glass: rgb(17 17 20 / 0.78);
   --line: #24242a;
   --line-strong: #3a3a42;
+  /* Borders that identify a control (inputs, text areas, selects): 3.6 to 3.9:1 against the surfaces (WCAG 1.4.11). */
+  --line-control: #6b6b76;
   --ink: #fafafa;
   --ink-muted: #a1a1aa;
 
-  /* Violet. --accent passes 4.5:1 on --bg; --accent-strong carries white text at 5.7:1. */
+  /* Violet. --accent passes 4.5:1 on --bg only: as text on a surface use --accent-soft; --accent-strong carries white text at 5.7:1. */
   --accent: #8b5cf6;
   --accent-strong: #7c3aed;
+  /* Primary hover: a step deeper, so white text keeps 7.1:1 (white on --accent is only 4.2:1). */
+  --accent-hover: #6d28d9;
   --accent-ink: #ffffff;
   --accent-tint: #1d1530;
   --accent-soft: #c4b5fd;

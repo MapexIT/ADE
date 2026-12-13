@@ -4,6 +4,7 @@ import type { PromptBox } from '@ade/contracts';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useComposer } from '../../lib/composer.ts';
 import { boardExtent, boardPrompt, boxesInRect, GRID, moveBox, newBox, readingOrder, rectFromPoints, resizeBox, selectByBand } from '../../lib/prompt-board.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 const EMPTY_BOXES: PromptBox[] = [];
 
@@ -187,21 +188,19 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                 >
                   {/* The whole header toggles the box in or out of the prompt. It is a button under the header's other
                       controls, so a click on any free part of the header lands on it, and it is one Tab stop. */}
-                  <button
+                  <Tooltip label={b.selected ? 'In the prompt. Click to leave it out' : 'Click to include in the prompt'}><button
                     type="button"
                     aria-pressed={b.selected}
                     aria-label={`Include ${name} in the prompt`}
-                    title={b.selected ? 'In the prompt. Click to leave it out' : 'Click to include in the prompt'}
                     onClick={() => patch(b.id, (x) => ({ ...x, selected: !x.selected }))}
                     className={cx(
                       'absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2',
                       b.selected ? 'focus-visible:outline-ink' : 'hover:bg-line focus-visible:outline-accent',
                     )}
-                  />
-                  <button
+                  /></Tooltip>
+                  <Tooltip label="Drag to move"><button
                     type="button"
                     aria-label={`Move ${name}. Arrow keys move it; hold Shift for bigger steps.`}
-                    title="Drag to move"
                     className={cx(
                       'relative flex min-h-7 min-w-7 cursor-grab touch-none items-center justify-center rounded-[var(--radius-small)] focus-visible:outline-2 active:cursor-grabbing',
                       b.selected ? 'hover:bg-accent-soft focus-visible:outline-ink' : 'hover:text-ink focus-visible:outline-accent',
@@ -213,11 +212,11 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                     onKeyDown={(e) => onKey(e, b, 'move')}
                   >
                     <GripVertical className="size-4" aria-hidden="true" />
-                  </button>
+                  </button></Tooltip>
                   {order.has(b.id) ? (
-                    <span className="pointer-events-none relative min-w-4 text-center text-[11px] font-semibold" title="Position in the prompt">
+                    <Tooltip label="Position in the prompt"><span className="pointer-events-none relative min-w-4 text-center text-[11px] font-semibold">
                       {order.get(b.id)}
-                    </span>
+                    </span></Tooltip>
                   ) : null}
                   {/* Sized to its text, so the rest of the header stays free to click. */}
                   <input
@@ -230,10 +229,9 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                       b.selected ? 'text-bg placeholder:text-bg' : 'text-ink placeholder:text-ink-muted',
                     )}
                   />
-                  <button
+                  <Tooltip label="Delete"><button
                     type="button"
                     aria-label={`Delete ${name}`}
-                    title="Delete"
                     onClick={() => setBoxes((all) => all.filter((x) => x.id !== b.id))}
                     className={cx(
                       'relative ml-auto flex min-h-7 min-w-7 shrink-0 items-center justify-center rounded-[var(--radius-small)] focus-visible:outline-2',
@@ -241,7 +239,7 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                     )}
                   >
                     <Trash2 className="size-3.5" aria-hidden="true" />
-                  </button>
+                  </button></Tooltip>
                 </div>
                 <textarea
                   id={`box-text-${b.id}`}
@@ -251,17 +249,16 @@ export function PromptBoard({ workspaceId }: { workspaceId: string }) {
                   aria-label={`Text of ${name}`}
                   className="min-h-0 flex-1 resize-none bg-transparent p-2 text-[13px] text-ink placeholder:text-ink-muted focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
                 />
-                <button
+                <Tooltip label="Drag to resize"><button
                   type="button"
                   aria-label={`Resize ${name}. Arrow keys change its size.`}
-                  title="Drag to resize"
                   className="absolute right-0 bottom-0 size-4 cursor-nwse-resize touch-none bg-[linear-gradient(135deg,transparent_50%,var(--color-line-strong)_50%)] focus-visible:outline-2 focus-visible:outline-accent"
                   onPointerDown={(e) => onPointerDown(e, b, 'resize')}
                   onPointerMove={onPointerMove}
                   onPointerUp={onPointerUp}
                   onPointerCancel={onPointerUp}
                   onKeyDown={(e) => onKey(e, b, 'resize')}
-                />
+                /></Tooltip>
               </section>
             );
           })}

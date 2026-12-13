@@ -17,12 +17,14 @@ Flow) read the same values from `packages/ui/src/palette.ts`.
 | `--surface-sunken` | `#050506` | Terminals, code, canvas, inputs |
 | `--line` | `#24242A` | Hairlines and borders |
 | `--line-strong` | `#3A3A42` | Hovered borders |
+| `--line-control` | `#6B6B76` | Borders that identify a control: inputs, text areas, selects (3.6 to 3.9:1, WCAG 1.4.11) |
 | `--ink` | `#FAFAFA` | Primary text |
 | `--ink-muted` | `#A1A1AA` | Secondary text |
-| `--accent` | `#8B5CF6` | Selection, focus ring, indicators |
+| `--accent` | `#8B5CF6` | Selection, focus ring, indicators, fills (not text on a surface: 3.8 to 4.5:1) |
 | `--accent-strong` | `#7C3AED` | Primary button fill (white text, 5.7:1) |
+| `--accent-hover` | `#6D28D9` | Primary button hover (white text, 7.1:1) |
 | `--accent-tint` | `#1D1530` | Selected backgrounds |
-| `--accent-soft` | `#C4B5FD` | Text on accent tint, success |
+| `--accent-soft` | `#C4B5FD` | Violet text and links on any surface or tint, success |
 | `--attention` | `#DDD6FE` | Needs you, waiting |
 | `--attention-tint` | `#261B44` | Attention backgrounds |
 | `--attention-line` | `#A78BFA` | Attention borders and rings |
@@ -31,12 +33,27 @@ Flow) read the same values from `packages/ui/src/palette.ts`.
 | `--danger-line` | `#E4E4E7` | Failure borders |
 | `--radius` | `6px` (cards 8px, small 4px) | Corners |
 
-Icons: lucide-react, 16px, next to the words of a control (never instead of them, except a labelled icon button).
+Icons: lucide-react, next to the words of a control (never instead of them, except a labelled icon button). One
+scale (UI-R4, Fluent 2: use icons at their designed sizes): 16 px (`size-4`) in every button, menu, tab and list row;
+14 px (`size-3.5`) only inside chips and badges with 11 to 12 px text; 20 px (`size-5`) only in empty-state tiles.
+lucide's default stroke (2) everywhere; the one exception is the Observe phase tile (`PhaseGlyph`, a 12 px glyph at 2.5
+in a 16 px tile). Size never carries emphasis: variant and weight do.
+
+Targets (UI-R4, WCAG 2.2 SC 2.5.8 and 2.5.5): controls are at least 36 px tall in dense toolbars and 44 px elsewhere;
+never force a button below that with `!min-h-*`. Top-bar tabs and More are 36 px. A chip that is a button may look 24 px
+tall when its hit area reaches 32 px or more (a transparent `::before`, as Material's "glyph smaller than the hit area"),
+with enough gap that hit areas never overlap.
 
 Type: Inter for UI (13px base, 16px section titles), JetBrains Mono for code and terminals (12 to 12.5px).
 Spacing in steps of 4px. Controls are at least 36px tall in dense toolbars and 44px elsewhere.
 
 Colour never carries meaning alone: every state also has a word (Waiting on you, Failed, Sandboxed).
+
+Contrast (UI-R1): text reaches 4.5:1 and control borders, state indicators and the focus ring 3:1 against what they
+sit on (WCAG 2.2 SC 1.4.3 and 1.4.11). Violet text is `--accent-soft`, never `--accent`; `--line` stays a quiet hairline
+between panels, and a border that is the only edge of a control uses `--line-control`. Code comments and line numbers
+use `palette.inkDim` (`#8A8A94`, 5.1:1 or more). `packages/ui/test/contrast.test.ts` checks every documented pair.
+APCA (the WCAG 3 candidate) is a second check for dark UI, not the pass rule.
 
 ## Motion presets
 
@@ -69,10 +86,12 @@ and do not add other loading animations.
 ## Shared layout
 
 - `PageHeader` (`@ade/ui`): the bar at the top of a page, 56 px high with a 16 px gutter, the page title as `h1`
-  (16 px semibold, truncated with a tooltip), an optional description (truncated with a tooltip), `meta` (badges and
+  (16 px semibold, truncated), an optional description (wraps to at most two lines), `meta` (badges and
   pickers after the title) and `actions` (dense buttons on the right). Used by Skills, Workflows, Review and Pull
   requests.
-- `EmptyState` (`@ade/ui`): centred in its area, icon tile, title, one sentence and the one next action.
+- `EmptyState` (`@ade/ui`): centred in its area, icon tile, title (an `h2`, or `level` 3 or 4), one sentence and the
+  one next action. Every "no repository open" state offers "Open a repository" (`OpenRepositoryButton`); the empty
+  Inspector reads "Select a session" (UI-R7).
 - `Skeleton` (`@ade/ui`): a still title bar and lines, for a pane that loads.
 - Scroll areas: rows in lists and trees (`treeitem`, `option`, `row`, `gridcell`) draw their focus ring inside
   (`outline-offset: -2px`), so a scroll area never clips it. A checkbox or radio never shrinks beside a long label.
@@ -87,13 +106,20 @@ A Dockview workspace with a fixed top bar:
   Territory), each with its icon, name and shortcut and the open page ticked; then the Peek button, Needs-you button with a count, command
   palette (Ctrl K), and the coding CLIs button ("2/4 ready") whose popover lists Codex, Claude Code, OpenCode and
   Gemini CLI in that order.
+- The page tabs fill the bar (UI-R8): the `Main` nav takes all the width between the workspace switcher and the
+  right-hand group, and every tab, More included, grows from its own width with its icon and name centred, so there is
+  no empty gap at any width. Tabs grow but never shrink below their content, so the fit below still measures their
+  natural widths; the selected pill fills the selected tab and slides with it. `e2e/topbar.spec.ts` checks that no
+  more than the 12 px gap is left after the tabs.
 - The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
   the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): the words on the right-hand
   buttons go first (their counts stay), then the page names (the More menu keeps its word longer), then space, and
   last the workspace name. Words
   that go stay in the tooltips and accessible names. The page tabs never scroll. The bar sits above the peek and its
   chip and below modal dialogs. `e2e/topbar.spec.ts` checks it at 960, 1024, 1280, 1440 and 1920 px.
-- Left: sessions list grouped as Needs you, Working, Ready for review, Done.
+- Left: sessions list grouped as Needs you, Working, Ready for review, Done. Cards are neutral (raised surface, `--line`
+  border); the selected card has the violet edge and tint, and a Needs-you card the attention tint with a bell and its
+  state word in semibold (UI-R3).
 - Centre: the active surface (timeline, diff, canvas, terminal, runner).
 - Right: inspector for the selection (changes, file tree, node settings, checkpoints).
 - Bottom: terminal panel, collapsible, with tabs and splits. With no terminal it shrinks to one slim bar ("Terminals · none in this worktree yet" and New terminal) and grows back when one opens.
@@ -127,6 +153,14 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 
 - **Icon buttons.** An action shown as an icon alone uses `Button size="icon"`: a 36px square, a 16px icon, an
   `aria-label` and a `Tooltip` with the same words (and its shortcut). Never a bare `title` attribute.
+- **Tooltips, never `title` (UI-R2).** A browser `title` never opens on keyboard focus and screen readers treat it
+  unevenly, so the renderer has none: ESLint (`no-restricted-syntax` in `eslint.config.js`) rejects `title` on DOM
+  elements, `Button`, `Badge` and `ToggleButton`. Use `Tooltip` (`components/Tooltip.tsx`): it opens on hover and focus,
+  takes a `shortcut` for the keys (never written into the label) and a `description`, never opens with an empty label,
+  and sets a sentence in regular weight. Do not repeat a visible label in it, and never put essential words only in a
+  tooltip: show them, or, for a badge that explains a state (the session header's sandbox, In your checkout, May be
+  looping, to check), make the badge focusable with the words as its accessible description as well
+  (`ExplainedBadge` in `SessionView.tsx`). Internal feature IDs never appear in tooltips.
 - **Navigation.** The top bar holds the core pages as tabs with their words (Sessions, Run, Review, Git, Plan).
   Every other page is in the **More** menu with its icon, shortcut and attention marks; while one of them is open
   it shows as an extra tab. Narrow windows hide words in a fixed order (right-hand words first, tab words next,
@@ -137,10 +171,23 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   tint and border when on); the solid violet primary fill is kept for the one action that moves work forward.
 - **Type scale.** 11px (labels, legends), 12px (secondary text, chips), 13px (body), 16px (section and page
   titles). No other sizes in the UI chrome; numbers that change (counts, durations, sizes, costs) use
-  `tabular-nums`. Corners come from the radius tokens only; colours on canvases come from `palette.ts`.
+  `tabular-nums`. Body text stays at 13 px on this dark-only display (light-on-dark costs some legibility,
+  Piepenbrock et al. 2013): density comes from layout and disclosure, never from smaller text. Mono code may use 12.5 px.
+  Cards (the `Card` component, timeline tool calls, approval cards, the plan panel) use `--radius-card`; controls use
+  `--radius`. Corners come from the radius tokens only; colours on canvases come from `palette.ts`.
 - **Status glyphs.** A state is never a shade alone: phases in Observe pair their shade with their own icon
   (starting, working, thinking, writing, tool, command, waiting), always next to the word. Command palette
   entries carry the icon of what they do (the page icon for Go to).
+- **Icons for scanning (UI-R5).** An icon goes with a word, not instead of it (NN/g; labelled icons are understood
+  far more often than unlabelled ones). Primary and destructive actions are icon plus label; icon-only is kept for
+  well-known toolbar glyphs (close, settings, help, search, copy, previous and next, fold), each with a `Tooltip` and an
+  `aria-label`. Each tool kind has one glyph, shown in a 16 px muted gutter beside its word in timeline tool calls, the
+  Steps pane and the Activity stream (`TOOL_KIND_ICONS` in `TimelineItems.tsx`: Read a file, Edit a file with a pen,
+  Delete a bin, Move an arrow, Search a magnifier, Run a terminal, Think a brain, Fetch a globe, Switch mode two arrows,
+  other tools a wrench), so a long trace can be scanned by shape (Grunde-McLaughlin et al. 2026). No icon on every line
+  of prose, on every chip or on headings; soft violet icons mark a page or feature, not decoration. The top bar's right
+  side is three groups (status; Peek, Needs you and Telegram; Help, Settings, Search and the CLIs) split by a `--line`
+  hairline that the fit removes first.
 - **Settings.** One column with a section list on the left that follows the scroll.
 - **Canvas labels.** Workflow labels are 12px and the automatic fit never zooms below 11px text; Fit view shows
   the whole graph.
@@ -228,9 +275,25 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   "Running · Attempt 2 · 1 m 12 s", travelled connections are 2 px and untravelled ones 55% opacity. A run elsewhere is
   one soft violet line (runs list, Observe team, the session preview) or a tooltip line (agent pulse). No new shortcut.
 - Empty states say what the area is for and offer the one obvious next action.
+- **Oversight flows (UI-R6).** An approval card shows, top to bottom: the session label with "Waiting 3 min" (muted,
+  tabular, updated once a minute, not a live region), the full command or path in mono (never truncated), the agent's
+  sentence, where it runs and the sandbox, then the answers: allow once (primary), reject, Reject with a note, and after
+  a divider the standing "always" answers as plain secondary buttons in a group "Standing answers". The Needs-you inbox
+  lists "Blocking an agent" (approvals, questions, gates, agent terminals waiting) before "For later", each a labelled
+  group with its count, each item with its waiting time; arrow keys move through both in that order. Empty, it shows the
+  empty state "Nothing is waiting on you". In Review's landing bar, Discard session sits behind a divider, away from
+  Commit to branch, and keeps its confirmation. No extra confirmations, no pre-selected "always", no confidence numbers
+  ADE does not have (Amershi et al. 2019; Magentic-UI 2025; Dhanorkar et al. 2026; Vasconcelos et al. 2023).
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.
 - Problem states are words (New, Still there, Fixed), never colour alone; New uses the attention tokens.
+- **Attention budget (UI-R3).** The attention tokens mean "act on this now": approvals, questions, gates, usage-limit
+  stops, stale reads, drift. A lasting risk that needs no answer (Not sandboxed, In your checkout, Autonomous without a
+  sandbox) uses the danger style (white, bold, `--danger-line` outline on `--danger-tint`) with its icon (`ShieldOff`,
+  `KeyRound`) and words, so real requests keep standing out and warnings that look the same everywhere do not wear out
+  (Anderson et al., CHI 2015; Vance et al., MISQ 2018). Never animate a warning to get attention. On an approval, the
+  first allow-once option is the primary; "always" options are plain secondary buttons, never highlighted (Amershi et
+  al. G10: scope services when in doubt).
 - Sensitive changes (RV-18) have two weights, always in words: "Look closely" (a shield on a filled violet square) and
   "Worth a look" (the same shield outlined). "Seen" is a neutral badge and "Changed since seen" uses the attention
   tokens. The section is a disclosure (`aria-expanded`) whose list fades in over 150 ms (none under reduced motion);
@@ -402,13 +465,13 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   right after it: "Claude Code today: 182k tokens · $1.20" (cost only from an agent that reports it).
 
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
-  Row one: the `md` session label at 14 px, the state badge and any attention badges (May be looping, to check, In your
-  checkout), then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 28 px icon buttons
+  Row one: the `md` session label at 14 px, the state badge, any attention badges (May be looping, to check) and In your
+  checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 36 px icon buttons
   (`HeaderAction.tsx`: Compare, Hand off, Rename, Background work and Asides with their count beside the icon, Open in
   the agent's UI, Markdown or Plain text, Protocol) and Auto answers at the same height. Each icon button keeps its full
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
   facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission
-  profile, work item) as 24 px chips at 11 px that wrap.
+  profile, work item) as 24 px chips that wrap, 8 px apart between rows; chip buttons keep a 32 px hit area.
 - New session layout: two balanced columns (3 : 2). On the left, the prompt box grows to the height of the settings
   beside it, with Title and Base branch side by side under it; on the right, the agents as 40 px rows, the sandbox (with
   "How to turn on the sandbox" folded under it when the sandbox is not available), the permission profile with the
@@ -431,6 +494,7 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   top right corner (`SessionFold.tsx`). Both start open. The folded header is one row: the session label, the state and
   attention badges, then "On and off" indicators as 24 px icons (Auto answers, Markdown replies, sandbox, Asides pane,
   Background work pane). An indicator that is on is accent-outlined on the accent tint, and one that is off is muted.
+  The two risks also show their words in the danger style: "Not sandboxed" and "Full access" (UI-R3).
   Each one says its state in words, in its tooltip and to a screen reader. The folded message area hides what runs now,
   the aside box and the composer's controls, and keeps the row with the message box, Send (or the busy-turn buttons)
   and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`

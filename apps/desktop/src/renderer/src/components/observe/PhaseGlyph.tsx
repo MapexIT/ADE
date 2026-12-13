@@ -20,9 +20,9 @@ const PHASE_ICON: Record<ActivityPhase, LucideIcon> = {
 const LIGHT_FILLS = new Set<string>([palette.accentSoft, palette.ink, palette.attention]);
 
 /**
- * A legend key for a phase: a 14 px tile in the phase's shade (the same as its bars) with the phase's own icon on
+ * A legend key for a phase: a 16 px tile in the phase's shade (the same as its bars) with the phase's own icon on
  * it. The words beside it carry the meaning; the tile is decoration for sighted readers and hidden from assistive
- * technology.
+ * technology. The glyph is 12 px, the smallest size a lucide icon stays recognisable at (UI-R4).
  */
 export function PhaseGlyph({ phase, className }: { phase: ActivityPhase; className?: string }) {
   const style = PHASE_STYLE[phase];
@@ -30,10 +30,10 @@ export function PhaseGlyph({ phase, className }: { phase: ActivityPhase; classNa
   return (
     <span
       aria-hidden="true"
-      className={cx('inline-flex size-3.5 shrink-0 items-center justify-center rounded-[var(--radius-small)] border border-line-strong/60', style.striped && 'ade-stripes', className)}
+      className={cx('inline-flex size-4 shrink-0 items-center justify-center rounded-[var(--radius-small)] border border-line-strong/60', style.striped && 'ade-stripes', className)}
       style={{ backgroundColor: style.color, color: LIGHT_FILLS.has(style.color) ? palette.bg : palette.ink }}
     >
-      <Icon className="size-2.5" strokeWidth={2.5} />
+      <Icon className="size-3" strokeWidth={2.5} />
     </span>
   );
 }

@@ -107,9 +107,9 @@ export function WorktreeTableRow({
             {row.sessionId ? (
               <SessionLabel sessionId={row.sessionId} fallback={row.title} />
             ) : (
-              <span className="min-w-0 truncate" title={row.title}>
+              <Tooltip label={row.title}><span className="min-w-0 truncate">
                 {row.title}
-              </span>
+              </span></Tooltip>
             )}
           </span>
           <span className="w-full break-words text-[12px] text-ink-muted">

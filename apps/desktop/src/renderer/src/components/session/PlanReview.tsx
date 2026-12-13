@@ -26,10 +26,11 @@ import { decidedByText, planLines, textOffset, useSessionDrafts, usePlanDrafts, 
 import { attempt, useStore } from '../../lib/store.ts';
 import { Modal } from '../Modal.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const LINE_CLASS: Record<LineKind, string> = {
   h1: 'text-[16px] font-semibold text-ink',
-  h2: 'text-[15px] font-semibold text-ink',
+  h2: 'text-[16px] font-semibold text-ink',
   h3: 'font-semibold text-ink',
   list: 'text-ink',
   quote: 'text-ink-muted',
@@ -247,7 +248,7 @@ function PendingPlan({ item, sessionId, version, fold }: { item: PermissionItem;
     >
       <SessionLabel sessionId={sessionId} fallback="Session" className="text-[12px] text-ink-muted" nameClassName="font-semibold text-ink" />
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="m-0 text-[14px] font-semibold text-attention">{heading}</h3>
+        <h3 className="m-0 text-[13px] font-semibold text-attention">{heading}</h3>
         <span className="text-ink-muted">
           {session ? agentLabel(session.agentId) : 'The agent'} asks to start work: {item.title}
         </span>
@@ -321,11 +322,11 @@ function PendingPlan({ item, sessionId, version, fold }: { item: PermissionItem;
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant={current.length ? 'primary' : 'secondary'} disabled={!canSend} busy={busy && current.length > 0} onClick={send} aria-keyshortcuts={shortcut('plan-review.send').aria} title={`Send comments (${shortcut('plan-review.send').label})`} icon={<Send className="size-4" aria-hidden="true" />}>
+        <Tooltip label="Send comments" shortcut={shortcut('plan-review.send').label}><Button variant={current.length ? 'primary' : 'secondary'} disabled={!canSend} busy={busy && current.length > 0} onClick={send} aria-keyshortcuts={shortcut('plan-review.send').aria} icon={<Send className="size-4" aria-hidden="true" />}>
           Send comments
-        </Button>
+        </Button></Tooltip>
         {item.options.map((o, i) => (
-          <Button key={o.optionId} variant={!current.length && i === firstAllow ? 'primary' : 'secondary'} className={cx(o.kind === 'allow_always' && 'border-accent text-accent')} disabled={busy} onClick={() => answer(o)}>
+          <Button key={o.optionId} variant={!current.length && i === firstAllow ? 'primary' : 'secondary'} disabled={busy} onClick={() => answer(o)}>
             {o.name}
           </Button>
         ))}
@@ -361,9 +362,9 @@ function DraftRow({ comment, text, version, autoFocus, onEdit, onRemove }: { com
           value={comment.text}
           placeholder="Your comment"
           onChange={(e) => onEdit(e.target.value)}
-          className="min-w-0 flex-1 rounded-[var(--radius)] border border-line bg-bg p-2 text-ink focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="min-w-0 flex-1 rounded-[var(--radius)] border border-line-control bg-bg p-2 text-ink focus:border-accent focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
         />
-        <Button size="icon" variant="ghost" aria-label={`Remove comment on ${shortQuote(comment.quote)}`} title="Remove comment" onClick={onRemove} icon={<Trash2 className="size-4" aria-hidden="true" />} />
+        <Tooltip label="Remove comment"><Button size="icon" variant="ghost" aria-label={`Remove comment on ${shortQuote(comment.quote)}`} onClick={onRemove} icon={<Trash2 className="size-4" aria-hidden="true" />} /></Tooltip>
       </div>
     </li>
   );
@@ -379,7 +380,7 @@ export function ApprovedPlanChip({ session }: { session: Session }) {
   const when = approved.decidedAt ? new Date(approved.decidedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : null;
   return (
     <>
-      <Button size="dense" variant="ghost" className="!min-h-6 rounded-full border-line px-2 text-[12px]" onClick={() => setOpen(true)} icon={<FileCheck2 className="size-3.5" aria-hidden="true" />}>
+      <Button size="dense" variant="ghost" className="rounded-full border-line px-2 text-[12px]" onClick={() => setOpen(true)} icon={<FileCheck2 className="size-3.5" aria-hidden="true" />}>
         Approved plan
         <span className="text-ink-muted">· version {approved.version}</span>
       </Button>

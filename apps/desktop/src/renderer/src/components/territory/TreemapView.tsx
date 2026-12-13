@@ -5,6 +5,7 @@ import { contestLabel, isContested, type Contest } from '@ade/session-core';
 import { cellSummary, linesText, type Cell } from '../../lib/territory.ts';
 import { squarify } from '../../lib/treemap.ts';
 import { SessionMarkOf } from '../SessionMark.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 export interface CellInfo {
   cell: Cell;
@@ -125,8 +126,7 @@ export function TreemapView({
         const summary = cellSummary(cell, contest, level);
         const isSelected = cell.key === selected;
         return (
-          <div
-            key={cell.key}
+          <Tooltip key={cell.key} label={summary}><div
             role="row"
             aria-level={depth + 1}
             aria-posinset={index + 1}
@@ -134,7 +134,6 @@ export function TreemapView({
             aria-expanded={cell.drillable ? false : undefined}
             aria-selected={isSelected}
             aria-label={summary}
-            title={summary}
             data-cell={cell.key}
             data-testid="territory-cell"
             tabIndex={cell.key === focusKey ? 0 : -1}
@@ -180,7 +179,7 @@ export function TreemapView({
                 </>
               )}
             </div>
-          </div>
+          </div></Tooltip>
         );
       })}
     </div>

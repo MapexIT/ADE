@@ -99,13 +99,13 @@ export function TopBar() {
         </span>
       </span>
       <Menu.Root>
-        <Menu.Trigger asChild>
-          <Button size="dense" className="max-w-56 shrink-0 font-semibold" aria-label="Switch workspace" title={workspace ? `${workspace.name} · ${workspaceLocation(workspace)}` : undefined} icon={<FolderGit2 className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}>
+        <Tooltip label={workspace ? `${workspace.name} · ${workspaceLocation(workspace)}` : undefined}><Menu.Trigger asChild>
+          <Button size="dense" className="max-w-56 shrink-0 font-semibold" aria-label="Switch workspace" icon={<FolderGit2 className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}>
             <span className="truncate" data-fit-hide="4">{workspace?.name ?? 'No workspace'}</span>
             {workspace?.remote ? <RemoteMarker workspace={workspace} className="shrink-0" /> : null}
             <ChevronDown className="size-3.5 text-ink-muted" aria-hidden="true" data-fit-hide="4" />
           </Button>
-        </Menu.Trigger>
+        </Menu.Trigger></Tooltip>
         <Menu.Portal>
           <Menu.Content sideOffset={6} className="z-50 min-w-64 rounded-[var(--radius)] ade-pop border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
             {workspaces.map((w) => (
@@ -142,7 +142,10 @@ export function TopBar() {
       </Menu.Root>
       <RemoteConnectionControl /> {/* HI-17: only while a remote workspace is the current one */}
 
-      <motion.nav ref={navRef} layoutScroll aria-label="Main" data-fit-tight="" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* UI-R8: the page tabs fill all the width between the workspace switcher and the right-hand group. Each tab grows
+          from its own width (`grow shrink-0`, basis auto), so the nav still overflows, and the fit still steps down, exactly
+          when the tabs' natural widths no longer fit. */}
+      <motion.nav ref={navRef} layoutScroll aria-label="Main" data-fit-tight="" className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {shownTabs.map((t) => (
           <Tooltip key={t.tab} label={t.label} description={tabDescription(t)} shortcut={shortcut(`nav.${t.tab}`).label}>
           <button
@@ -153,7 +156,7 @@ export function TopBar() {
             onClick={() => setTab(t.tab)}
             data-fit-tab=""
             className={cx(
-              'relative flex min-h-8 shrink-0 items-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
+              'relative flex min-h-9 grow shrink-0 items-center justify-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
               tab === t.tab ? 'font-semibold text-ink' : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
             )}
           >
@@ -192,7 +195,7 @@ export function TopBar() {
                 onBlur={() => (moreTipShut.current = false)}
                 aria-label={moreAttention ? `More pages, ${moreAttention}` : 'More pages'}
                 data-fit-tab=""
-                className="relative flex min-h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-ink-muted hover:bg-surface-raised hover:text-ink data-[state=open]:bg-surface-raised data-[state=open]:text-ink"
+                className="relative flex min-h-9 grow shrink-0 items-center justify-center gap-1.5 rounded-[var(--radius-small)] px-2.5 text-ink-muted hover:bg-surface-raised hover:text-ink data-[state=open]:bg-surface-raised data-[state=open]:text-ink"
               >
                 <LayoutGrid className="size-4" aria-hidden="true" />
                 <span data-fit-hide="4">More</span>
@@ -239,6 +242,8 @@ export function TopBar() {
         <AgentPulse />
         <StayAwakeChip /> {/* PL-16 */}
         {tab === 'sessions' ? <PanelsMenu /> : null}
+        {/* UI-R5: three groups (status, what waits on you, the app), split by a hairline that goes first when space is short. */}
+        <span aria-hidden="true" data-fit-hide="2" className="h-5 w-px shrink-0 bg-line" />
         <PeekButton />
         <Tooltip label="Needs you" description="Approvals, questions and anything else waiting on you" shortcut={shortcut('inbox.open').label}>
           <Button
@@ -269,6 +274,7 @@ export function TopBar() {
             </Button>
           </Tooltip>
         ) : null}
+        <span aria-hidden="true" data-fit-hide="2" className="h-5 w-px shrink-0 bg-line" />
         <Tooltip label="Help centre" description="Every feature, with search and shortcuts" shortcut={shortcut('app.help').label}>
           <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label="Help centre" aria-keyshortcuts={shortcut('app.help').aria} icon={<CircleHelp className="size-4" aria-hidden="true" />}>
             <span className="hidden 2xl:inline" data-fit-hide="1">Help</span>

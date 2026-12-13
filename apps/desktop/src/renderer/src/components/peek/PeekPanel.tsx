@@ -195,10 +195,9 @@ function Header({ session, pinned, canPin }: { session: Session; pinned: boolean
           Open in Review
         </Button>
         {/* SR-12: opens the session with its ask box; the agent keeps working and does not see the question. */}
-        <Button
+        <Tooltip label="Ask aside: the agent keeps working and does not see this"><Button
           size="dense"
           variant="ghost"
-          title="Ask aside: the agent keeps working and does not see this"
           onClick={() => {
             open(session.id, 'sessions');
             useAsideStore.getState().openBox(session.id);
@@ -206,7 +205,7 @@ function Header({ session, pinned, canPin }: { session: Session; pinned: boolean
           icon={<MessageCircleQuestion className="size-4" aria-hidden="true" />}
         >
           Ask aside
-        </Button>
+        </Button></Tooltip>
       </div>
     </div>
   );
@@ -415,9 +414,9 @@ function Changes({ session }: { session: Session }) {
         <ul className="m-0 flex list-none flex-col gap-0.5 p-0 font-mono text-[12px] text-ink-muted">
           {summary.top.map((f) => (
             <li key={f.path} className="flex gap-2">
-              <span className="min-w-0 flex-1 truncate" title={f.path}>
+              <Tooltip label={f.path}><span className="min-w-0 flex-1 truncate">
                 {f.path}
-              </span>
+              </span></Tooltip>
               <span className="shrink-0">{f.status === 'binary' ? 'binary' : `+${f.additions} −${f.deletions}`}</span>
             </li>
           ))}
@@ -485,7 +484,7 @@ function MessageBox({ session }: { session: Session }) {
         onChange={(e) => peek({ type: 'draft', sessionId: session.id, text: e.target.value })}
         onKeyDown={onKey}
         placeholder={busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change.'}
-        className="w-full resize-none rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+        className="w-full resize-none rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
       />
       <div className="flex justify-end gap-2">
         {busy ? (

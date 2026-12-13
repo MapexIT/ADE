@@ -1,4 +1,5 @@
 import { CornerDownLeft } from 'lucide-react';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * ST-11: the agent's suggested next prompt, under the chat box. Its text also shows in the empty box as a hint; Tab in
@@ -8,9 +9,9 @@ export function PromptSuggestionHint({ id, suggestion, onUse }: { id: string; su
   return (
     <div id={id} className="flex min-w-0 items-center gap-2 text-[12px] text-ink-muted" data-testid="prompt-suggestion">
       <span className="shrink-0">Suggested by the agent:</span>
-      <span className="min-w-0 truncate text-ink" title={suggestion}>
+      <Tooltip label={suggestion}><span className="min-w-0 truncate text-ink">
         {suggestion}
-      </span>
+      </span></Tooltip>
       <button
         type="button"
         onClick={onUse}

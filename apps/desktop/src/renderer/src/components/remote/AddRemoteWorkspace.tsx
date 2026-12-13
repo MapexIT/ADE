@@ -6,6 +6,7 @@ import { host } from '../../lib/bridge.ts';
 import { openRemoteTerminal, useRemote } from '../../lib/remote.ts';
 import { useStore } from '../../lib/store.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const CHECK_WORDS = { true: 'Passed', false: 'Failed', null: 'Not checked' } as const;
 
@@ -162,9 +163,9 @@ export function AddRemoteWorkspaceDialog() {
               <Button size="dense" variant="ghost" disabled={!browse.parent || browsing} onClick={() => void goTo(browse.parent)} icon={<ArrowUp className="size-4" aria-hidden="true" />}>
                 Up
               </Button>
-              <span className="min-w-0 flex-1 truncate font-mono text-[12px]" title={browse.path}>
+              <Tooltip label={browse.path}><span className="min-w-0 flex-1 truncate font-mono text-[12px]">
                 {browse.path}
-              </span>
+              </span></Tooltip>
               <Button size="dense" variant={browse.isRepo ? 'primary' : 'secondary'} onClick={() => { setPath(browse.path); setTest(null); setBrowse(null); }}>
                 Use this folder{browse.isRepo ? ' (Git repository)' : ''}
               </Button>

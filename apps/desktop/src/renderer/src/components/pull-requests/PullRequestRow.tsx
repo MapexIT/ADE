@@ -202,7 +202,7 @@ export const PullRequestRow = forwardRef<HTMLButtonElement, { row: PrRow; depth:
         ) : null}
         {row.note ? <span className="text-[12px] text-ink-muted">{row.note}</span> : null}
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-ink-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-muted">
         <span>
           {row.sessionTitle} · {agentLabel(row.agentId)}
         </span>

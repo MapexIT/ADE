@@ -4,6 +4,7 @@ import { isTerminal, QUOTA_KIND_WORDS, resumesText } from '@ade/session-core';
 import { host } from '../../lib/bridge.ts';
 import { useNow } from '../../lib/quota.ts';
 import { attempt, useStore } from '../../lib/store.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 /**
  * SR-11: the session header's word for a usage limit: "Resumes at 15:02" with Cancel while a resume is armed, or
@@ -19,16 +20,15 @@ export function QuotaChip({ session }: { session: Session }) {
       <Hourglass className="size-3.5" aria-hidden="true" />
       <span>{words}</span>
       {quota.armed ? (
-        <button
+        <Tooltip label="Cancel the armed resume"><button
           type="button"
           aria-label="Cancel the armed resume"
-          title="Cancel the armed resume"
           onClick={() => void attempt(() => host.call('quota.cancel', { sessionId: session.id }))}
           className="inline-flex min-h-6 items-center gap-1 rounded-[var(--radius-small)] px-1.5 font-normal text-ink transition-colors duration-[var(--motion)] ease-[var(--ease)] hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
         >
           <X className="size-3.5" aria-hidden="true" />
           Cancel
-        </button>
+        </button></Tooltip>
       ) : (
         <span className="pr-1.5" />
       )}

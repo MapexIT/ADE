@@ -6,6 +6,7 @@ import { host } from '../../lib/bridge.ts';
 import { displayName, elapsedText, useLandings } from '../../lib/landings.ts';
 import { attempt } from '../../lib/store.ts';
 import { Modal } from '../Modal.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const sideText = (s: TrySide | null) => (!s ? 'Did not run' : s.exitCode === 0 ? 'Passes' : s.exitCode === null ? 'Could not run' : `Fails${s.problems.length ? ` (${s.problems.length})` : ''}`);
 const ROW_WORDS = { gone: 'Gone without it', still: 'Still there', new: 'New without it' } as const;
@@ -66,9 +67,9 @@ export function TryWithoutPanel({ workspaceId, run, landingId, nameOf }: { works
                   <ul className="m-0 flex list-none flex-col gap-0.5 p-0 pl-3 text-[12px]">
                     {c.rows.map((r, i) => (
                       <li key={`${r.name}-${i}`} className="flex gap-2">
-                        <span className="min-w-0 truncate font-mono" title={r.name}>
+                        <Tooltip label={r.name}><span className="min-w-0 truncate font-mono">
                           {r.name}
-                        </span>
+                        </span></Tooltip>
                         <span className="shrink-0 text-ink-muted">{ROW_WORDS[r.verdict]}</span>
                       </li>
                     ))}

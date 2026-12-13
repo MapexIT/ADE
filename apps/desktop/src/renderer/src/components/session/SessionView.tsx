@@ -1,11 +1,11 @@
-import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Shield, ShieldCheck, ShieldOff, Zap } from 'lucide-react';
+import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Shield, ShieldCheck, ShieldOff, Zap } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
 import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
 import { ActivityWave } from '../observe/Teams.tsx';
 import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { PendingApprovals } from './PendingApprovals.tsx';
 import { Tooltip } from '../Tooltip.tsx';
@@ -92,21 +92,24 @@ export function SessionHeader({ session }: { session: Session }) {
           {STATE_LABELS[session.state]}
         </Badge>
         {loop ? (
-          <Badge tone="attention" title={loopTitle(loop)}>
+          <ExplainedBadge tone="attention" explanation={loopTitle(loop)}>
             <Repeat2 className="size-3.5" aria-hidden="true" />
             May be looping
-          </Badge>
+          </ExplainedBadge>
         ) : null}
         {receiptOpen.length ? (
-          <Badge tone="attention" title={receiptOpen.map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`).join('\n')}>
+          <ExplainedBadge tone="attention" explanation={receiptOpen.map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`).join('\n')}>
             <ReceiptText className="size-3.5" aria-hidden="true" />
             {receiptOpen.length} to check
-          </Badge>
+          </ExplainedBadge>
         ) : null}
         {session.inPlace ? (
-          <Badge tone="attention" title="Works in your checkout; Discard restores the snapshot taken when it started">
+          <ExplainedBadge
+            tone="danger"
+            explanation="Works in your checkout; Discard restores the snapshot taken when it started"
+          >
             In your checkout
-          </Badge>
+          </ExplainedBadge>
         ) : null}
         {open ? (
           <>
@@ -140,16 +143,19 @@ export function SessionHeader({ session }: { session: Session }) {
           </span>
         )}
       </div>
-      {/* The facts: small chips that wrap. Chip buttons are brought down to the badges' height. */}
-      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-1 [&_button]:min-h-6 [&_button]:py-0">
+      {/* The facts: small chips that wrap. Chip buttons look as tall as the badges (24 px) but keep a 32 px hit area
+          (a transparent ::before 4 px above and below, UI-R4); rows are 8 px apart so the areas never overlap. */}
+      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-x-1 gap-y-2 [&_button]:relative [&_button]:min-h-6 [&_button]:py-0 [&_button]:before:absolute [&_button]:before:inset-x-0 [&_button]:before:-inset-y-1 [&_button]:before:content-['']">
         <Badge>
           {agentLabel(session.agentId)}
           {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
         </Badge>
         {session.branch ? <Badge className="font-mono">{session.branch}</Badge> : null}
-        <Badge
-          tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'attention'}
-          title={
+        {/* Rule 5: what the sandbox does and does not contain is safety information, so it is reachable by keyboard and
+            read out as the badge's description, not only shown on hover. */}
+        <ExplainedBadge
+          tone={session.sandboxState === 'sandboxed' ? 'ok' : session.sandboxState === 'commands-sandboxed' ? 'accent' : 'danger'}
+          explanation={
             session.containment === 'none'
               ? 'Derived from the agent and this platform, never assumed'
               : `${session.containment === 'wsl' ? 'Inside WSL2 and bubblewrap' : 'Inside bubblewrap'}: writes are limited to the worktree, its Git data and the agent's own folders. Reads and the network are not limited.`
@@ -159,7 +165,7 @@ export function SessionHeader({ session }: { session: Session }) {
           {session.sandboxState === 'sandboxed' ? <ShieldCheck className="size-3.5" aria-hidden="true" /> : session.sandboxState === 'commands-sandboxed' ? <Shield className="size-3.5" aria-hidden="true" /> : <ShieldOff className="size-3.5" aria-hidden="true" />}
           {SANDBOX_LABELS[session.sandboxState]}
           {session.containment === 'wsl' ? ' in WSL' : ''}
-        </Badge>
+        </ExplainedBadge>
         <FenceChip session={session} />
         <ContextChip session={session} />
         <UsageReadout agentId={session.agentId} />
@@ -168,13 +174,40 @@ export function SessionHeader({ session }: { session: Session }) {
         <QuotaChip session={session} />
         <AcceptanceChip session={session} />
         <ApprovedPlanChip session={session} />
-        <Badge tone={session.permissionProfile === 'autonomous' && session.sandboxState !== 'sandboxed' ? 'attention' : 'neutral'}>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
+        {/* UI-R3: a lasting risk uses the danger style with an icon and words; the attention tint is kept for what
+            needs an answer now (approvals, questions, gates). */}
+        {session.permissionProfile === 'autonomous' && session.sandboxState !== 'sandboxed' ? (
+          <Badge tone="danger">
+            <KeyRound className="size-3.5" aria-hidden="true" />
+            {profileLabel(session.permissionProfile, session.sandboxState)}
+          </Badge>
+        ) : (
+          <Badge>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
+        )}
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
       </div>
       </div>
       {/* WA-04: always in the top right corner, open or folded. */}
       <FoldToggle area="header" controls={`session-header-facts-${session.id}`} />
     </div>
+  );
+}
+
+/**
+ * UI-R2: a header badge with an explanation: focusable, so the tooltip opens on keyboard focus as well as hover, and
+ * with the same words as its accessible description, so a screen reader hears them without the tooltip.
+ */
+function ExplainedBadge({ explanation, ...props }: ComponentProps<typeof Badge> & { explanation: string }) {
+  const id = useId();
+  return (
+    <>
+      <Tooltip label={explanation}>
+        <Badge tabIndex={0} aria-describedby={id} {...props} />
+      </Tooltip>
+      <span id={id} hidden>
+        {explanation}
+      </span>
+    </>
   );
 }
 
@@ -227,7 +260,7 @@ function PlanPanel({ sessionId }: { sessionId: string }) {
   const plan = useStore((s) => s.views[sessionId]?.plan ?? EMPTY);
   if (!plan.length) return null;
   return (
-    <section aria-label="Plan" className="mx-4 mt-3 flex max-h-32 shrink-0 flex-col gap-1.5 overflow-auto rounded-[var(--radius)] border border-line bg-surface p-3">
+    <section aria-label="Plan" className="mx-4 mt-3 flex max-h-32 shrink-0 flex-col gap-1.5 overflow-auto rounded-[var(--radius-card)] border border-line bg-surface p-3">
       <SectionLabel>Plan</SectionLabel>
       {plan.map((p, i) => (
         <div key={i} className={cx(p.status === 'completed' && 'text-ink-muted line-through', p.status === 'in_progress' && 'font-semibold')}>
@@ -522,7 +555,7 @@ export function Composer({ session }: { session: Session }) {
           {...menu.inputProps}
           aria-describedby={[suggestion ? `suggestion-${session.id}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}` : ''].filter(Boolean).join(' ') || undefined}
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
-          className="block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none"
+          className="block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line-control bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none"
         />
         <SlashMenu menu={menu} agent={agentName} />
       </div>
@@ -572,24 +605,21 @@ export function Composer({ session }: { session: Session }) {
               </Tooltip>
             </>
           ) : (
-            <Button
+            <Tooltip label={waitForReasoning
+                  ? 'Wait for reasoning to finish, or cancel it'
+                  : board
+                    ? `Send the selected boxes (${shortcut('composer.send-board').label})`
+                    : `Send (${shortcut('composer.send').label})`}><Button
               size="dense"
               variant="primary"
               onClick={() => void send('send')}
               disabled={empty || waitForReasoning}
               aria-label={`Send to ${targetName}`}
               aria-keyshortcuts={shortcut(board ? 'composer.send-board' : 'composer.send').aria}
-              title={
-                waitForReasoning
-                  ? 'Wait for reasoning to finish, or cancel it'
-                  : board
-                    ? `Send the selected boxes (${shortcut('composer.send-board').label})`
-                    : `Send (${shortcut('composer.send').label})`
-              }
               icon={<SendHorizontal className="size-4" aria-hidden="true" />}
             >
               Send
-            </Button>
+            </Button></Tooltip>
           )}
     </>
   );

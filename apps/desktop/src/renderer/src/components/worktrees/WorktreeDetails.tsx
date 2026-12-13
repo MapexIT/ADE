@@ -8,6 +8,7 @@ import { fillComposer } from '../../lib/baseline.ts';
 import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { REASON_TEXT, sessionTerminals } from '../../lib/worktrees.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -62,12 +63,12 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto">
       <div className="border-b border-line px-4 py-3">
-        <h2 className="m-0 flex min-w-0 text-[16px] font-semibold" title={row.title}>
+        <Tooltip label={row.title}><h2 className="m-0 flex min-w-0 text-[16px] font-semibold">
           {row.sessionId ? <SessionLabel sessionId={row.sessionId} fallback={row.title} size="md" /> : <span className="truncate">{row.title}</span>}
-        </h2>
-        <p className="m-0 truncate font-mono text-[12px] text-ink-muted" title={row.path}>
+        </h2></Tooltip>
+        <Tooltip label={row.path}><p className="m-0 truncate font-mono text-[12px] text-ink-muted">
           {row.path}
-        </p>
+        </p></Tooltip>
       </div>
 
       <Section title="What would be lost">
@@ -79,9 +80,9 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
             {row.verdict.files.length ? (
               <ul className="m-0 flex list-none flex-col gap-0.5 p-0 font-mono text-[12px]">
                 {row.verdict.files.map((f) => (
-                  <li key={f} className="truncate" title={f}>
+                  <Tooltip key={f} label={f}><li className="truncate">
                     {f}
-                  </li>
+                  </li></Tooltip>
                 ))}
               </ul>
             ) : null}
@@ -101,9 +102,9 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {row.size.folders.map((f) => (
                   <li key={f.path} className="flex items-baseline justify-between gap-3 text-[12px]">
-                    <span className="min-w-0 truncate font-mono" title={f.path}>
+                    <Tooltip label={f.path}><span className="min-w-0 truncate font-mono">
                       {f.path}
-                    </span>
+                    </span></Tooltip>
                     <span className="shrink-0 text-ink-muted">
                       {bytesText(f.bytes)} · can be rebuilt
                     </span>
@@ -124,9 +125,9 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
 
       <Section title="Processes">
         {!view.processesAvailable ? (
-          <p className="m-0 text-ink-muted" title={view.processesReason ?? undefined}>
+          <Tooltip label={view.processesReason ?? undefined}><p className="m-0 text-ink-muted">
             Not available{view.processesReason ? `: ${view.processesReason}` : ''}
-          </p>
+          </p></Tooltip>
         ) : row.processes.length ? (
           <>
             {stoppable.length > 1 ? (
@@ -158,9 +159,9 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
                     </span>
                   </div>
                   {p.commandLine ? (
-                    <code className="block truncate font-mono text-[11px] text-ink-muted" title={p.commandLine}>
+                    <Tooltip label={p.commandLine}><code className="block truncate font-mono text-[11px] text-ink-muted">
                       {p.commandLine}
-                    </code>
+                    </code></Tooltip>
                   ) : null}
                 </li>
               ))}
@@ -173,9 +174,9 @@ export function WorktreeDetails({ view, row, now }: { view: WorktreesView; row: 
 
       <Section title="Ports">
         {!view.portsAvailable ? (
-          <p className="m-0 text-ink-muted" title={view.portsReason ?? undefined}>
+          <Tooltip label={view.portsReason ?? undefined}><p className="m-0 text-ink-muted">
             Not available{view.portsReason ? `: ${view.portsReason}` : ''}
-          </p>
+          </p></Tooltip>
         ) : (
           <>
             {held.length ? (

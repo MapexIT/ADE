@@ -13,6 +13,7 @@ import { Field, inputClass } from './Modal.tsx';
 import { CompareRunsDialog, EnvSetsDialog, ScratchpadPanel, TestResultsPanel } from './RunExtras.tsx';
 import { TerminalView } from './terminal/TerminalView.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const runAsText = (r: Run) => `$ ${r.command.join(' ')}\n${r.output.trimEnd().slice(-20_000)}\n[exit ${r.exitCode ?? 'unknown'}]`;
 
@@ -128,7 +129,7 @@ export function RunScreen() {
     if (starting) setView('output');
   }, [starting]);
 
-  if (!workspace) return <EmptyState icon={<Play className="size-5" />} title="Run" body="Open a repository to detect its run, test and build commands." />;
+  if (!workspace) return <EmptyState icon={<Play className="size-5" />} title="No repository open" body="Open a repository to detect its run, test and build commands." action={<OpenRepositoryButton />} />;
 
   const worktrees = Object.values(sessions).filter((s) => s.worktreePath && s.state !== 'landed' && s.state !== 'discarded');
   const config = configs.find((c) => c.id === configId);
@@ -185,9 +186,9 @@ export function RunScreen() {
           Run
         </Button>
         {config ? (
-          <code title={config.command.join(' ')} className="flex min-h-11 max-w-80 min-w-0 items-center text-[12px] text-ink-muted">
+          <Tooltip label={config.command.join(' ')}><code className="flex min-h-11 max-w-80 min-w-0 items-center text-[12px] text-ink-muted">
             <span className="truncate">{config.command.join(' ')}</span>
-          </code>
+          </code></Tooltip>
         ) : null}
         {active && runState ? (
           <span className="flex min-h-11 items-center gap-2">
@@ -299,9 +300,9 @@ export function RunScreen() {
                     <span className="truncate">{c.name}</span>
                     <Badge>{c.source === 'user' ? 'Yours' : 'Detected'}</Badge>
                   </span>
-                  <code className="truncate font-mono text-[12px] text-ink-muted" title={c.command.join(' ')}>
+                  <Tooltip label={c.command.join(' ')}><code className="truncate font-mono text-[12px] text-ink-muted">
                     {c.command.join(' ')}
-                  </code>
+                  </code></Tooltip>
                 </div>
                 <DeleteEntryButton label={c.source === 'user' ? `Delete configuration ${c.name}` : `Hide detected configuration ${c.name}`} onDelete={() => void deleteConfig(c)} />
               </li>

@@ -11,6 +11,7 @@ import { Ledger } from './landings/Ledger.tsx';
 import { inputClass } from './Modal.tsx';
 import { SplitPane } from './SplitPane.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 /**
  * RV-22 Landings: everything that landed in the checkout from a session, what became of it, and a way to take one
@@ -54,7 +55,7 @@ export function LandingsScreen() {
   if (!workspaceId)
     return (
       <main aria-label="Landings" className="h-full bg-bg">
-        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to see what landed in it." />
+        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to see what landed in it." action={<OpenRepositoryButton />} />
       </main>
     );
 

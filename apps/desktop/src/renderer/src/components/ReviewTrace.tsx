@@ -15,7 +15,7 @@ function Prompt({ text }: { text: string }) {
   const short = excerpt(text);
   return (
     <div className="flex flex-col gap-1">
-      <p className="m-0 rounded-[var(--radius-small)] bg-surface-sunken p-2 text-[12.5px] break-words whitespace-pre-wrap">{open ? text : short.text}</p>
+      <p className="m-0 rounded-[var(--radius-small)] bg-surface-sunken p-2 text-[13px] break-words whitespace-pre-wrap">{open ? text : short.text}</p>
       {short.more ? (
         <button type="button" className="self-start text-[12px] text-accent-soft underline-offset-2 hover:underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? 'Show less' : 'Show the whole prompt'}
@@ -115,7 +115,7 @@ export function TraceCard({
       {origin?.kind === 'unreported' ? (
         <div className="rounded-[var(--radius)] border border-attention-line bg-attention-tint p-2.5 text-attention">
           <p className="m-0 font-semibold">Not reported as an edit</p>
-          <p className="m-0 mt-1 text-[12.5px]">This turn changed the line, but none of its reported edits explains it. A command it ran may have written it.</p>
+          <p className="m-0 mt-1 text-[13px]">This turn changed the line, but none of its reported edits explains it. A command it ran may have written it.</p>
         </div>
       ) : null}
 
@@ -158,7 +158,7 @@ export function TraceCard({
           {detail.preceding ? (
             <section aria-label="Before it" className="flex flex-col gap-1">
               <SectionLabel>{detail.preceding.kind === 'thought' ? 'The agent was thinking' : 'The agent said'}</SectionLabel>
-              <p className="m-0 max-h-40 overflow-auto text-[12.5px] whitespace-pre-wrap text-ink-muted">{detail.preceding.text}</p>
+              <p className="m-0 max-h-40 overflow-auto text-[13px] whitespace-pre-wrap text-ink-muted">{detail.preceding.text}</p>
             </section>
           ) : null}
           {detail.permissions.length ? (
@@ -166,7 +166,7 @@ export function TraceCard({
               <SectionLabel>{detail.permissions[0]!.forToolCall ? 'Approval' : 'Approvals earlier in this turn'}</SectionLabel>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {detail.permissions.map((p, i) => (
-                  <li key={i} className="text-[12.5px]">
+                  <li key={i} className="text-[13px]">
                     <span className="font-mono text-[12px]">{p.title}</span>: {p.decision}, decided by {p.decidedBy}
                   </li>
                 ))}

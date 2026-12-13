@@ -8,7 +8,7 @@ import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.t
 import { permissionItemKey } from '@ade/session-core';
 import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
-import { Badge, Button, cx, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
+import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
 import { ANSWER_KINDS, ContextSettings, DEFAULT_LIMITS, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
@@ -17,7 +17,8 @@ import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
 import { useQuota } from '../lib/quota.ts';
 import { Command } from 'cmdk';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { WaitingTime } from './session/WaitingTime.tsx';
 import { buildCommands, pickAndOpenWorkspace } from '../lib/commands.ts';
 import { host, main, platform, pty } from '../lib/bridge.ts';
 import { shortcut } from '../lib/shortcuts.ts';
@@ -236,8 +237,8 @@ export function InboxDialog() {
     const item = sessionId && requestId ? views[sessionId]?.items.find((i) => i.kind === 'permission' && i.requestId === requestId) : undefined;
     return item?.kind === 'permission' && isPlanItem(item);
   };
-  const items: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote }[] = [
-    ...inbox.map((i) => ({ key: i.id, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}) })),
+  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string }[] = [
+    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}) })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
@@ -248,6 +249,13 @@ export function InboxDialog() {
       return [{ key: `watch-${id}`, sessionId: t.sessionId, title: `${a.command} ${what} in ${where}`, sub: a.text, kind: 'watch', runId: null, url: null, requestId: null, terminalId: id }];
     }),
   ];
+  // AP-12: everything but what waits for an answer can be dismissed at once.
+  const answerKinds = new Set<string>([...ANSWER_KINDS, 'terminal']);
+  // UI-R6: what blocks an agent comes first, then what can wait; arrow keys move through both in this order.
+  const blocking = all.filter((i) => answerKinds.has(i.kind));
+  const later = all.filter((i) => !answerKinds.has(i.kind));
+  const items = [...blocking, ...later];
+  const groupsId = useId();
   // The list shrinks as items are answered: the selection stays on the last item instead of falling off the end.
   const selected = Math.min(index, Math.max(0, items.length - 1));
   const go = (sessionId: string | null, runId: string | null = null, url: string | null = null, terminalId?: string) => {
@@ -273,8 +281,6 @@ export function InboxDialog() {
     if (!option) return go(sessionId);
     void attempt(() => host.call('sessions.answerPermission', { sessionId, requestId, optionId: option.optionId }));
   };
-  // AP-12: everything but what waits for an answer can be dismissed at once.
-  const answerKinds = new Set<string>([...ANSWER_KINDS, 'terminal']);
   const dismissable = items.filter((i) => !answerKinds.has(i.kind)).length;
   const waiting = items.length - dismissable;
   const dismissAll = async () => {
@@ -313,12 +319,12 @@ export function InboxDialog() {
         </div>
       }
     >
-      <ul
+      <div
         role="listbox"
         aria-label="Needs you"
         tabIndex={0}
         autoFocus
-        className="m-0 flex list-none flex-col gap-2 rounded-[var(--radius)] p-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
+        className="flex flex-col gap-4 rounded-[var(--radius)] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
           const cur = items[selected];
           if (e.key === 'ArrowDown') setIndex(Math.min(items.length - 1, selected + 1));
@@ -330,13 +336,19 @@ export function InboxDialog() {
           e.preventDefault();
         }}
       >
-        {items.length === 0 ? <li className="p-2 text-ink-muted">Nothing is waiting on you.</li> : null}
+        {([['blocking', 'Blocking an agent', blocking], ['later', 'For later', later]] as const).map(([group, heading, list], g) =>
+          list.length ? (
+        <div key={group} role="group" aria-labelledby={`${groupsId}-${group}`} className="flex flex-col gap-2">
+        <SectionLabel id={`${groupsId}-${group}`} role="presentation">
+          {heading} <span className="tabular-nums">({list.length})</span>
+        </SectionLabel>
         <AnimatePresence initial={false}>
-        {items.map((it, i) => {
+        {list.map((it, j) => {
+          const i = g === 0 ? j : blocking.length + j;
           const kind = KINDS[it.kind] ?? { label: it.kind, icon: Info };
           const Icon = kind.icon;
           return (
-            <motion.li key={it.key} role="option" aria-selected={i === selected} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
+            <motion.div key={it.key} role="option" aria-selected={i === selected} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
               <button
                 type="button"
                 aria-keyshortcuts={shortcut('inbox.go').aria}
@@ -352,6 +364,7 @@ export function InboxDialog() {
                   ) : (
                     <span className="truncate text-ink-muted">{it.sub}</span>
                   )}
+                  <WaitingTime since={it.since} />
                 </span>
                 {/* HI-16: a request from a bench attempt says so. */}
                 {it.bench ? <Badge className="shrink-0">Bench</Badge> : null}
@@ -372,34 +385,38 @@ export function InboxDialog() {
               ) : it.kind === 'permission' && it.requestId && it.sessionId ? (
                 // A and R answer the selected approval; these buttons answer this one. Their own keys stay theirs.
                 <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
-                  <Button
+                  <Tooltip label="Allow once" shortcut={shortcut('inbox.allow').label}><Button
                     size="dense"
                     icon={<Check className="size-4" aria-hidden="true" />}
                     aria-label={`Allow once: ${it.title}`}
                     aria-keyshortcuts={shortcut('inbox.allow').aria}
-                    title={`Allow once (${shortcut('inbox.allow').label})`}
                     onClick={() => answer(it.sessionId!, it.requestId!, 'allow')}
                   >
                     Allow once
-                  </Button>
-                  <Button
+                  </Button></Tooltip>
+                  <Tooltip label="Reject" shortcut={shortcut('inbox.reject').label}><Button
                     size="dense"
                     variant="ghost"
                     icon={<X className="size-4" aria-hidden="true" />}
                     aria-label={`Reject: ${it.title}`}
                     aria-keyshortcuts={shortcut('inbox.reject').aria}
-                    title={`Reject (${shortcut('inbox.reject').label})`}
                     onClick={() => answer(it.sessionId!, it.requestId!, 'reject')}
                   >
                     Reject
-                  </Button>
+                  </Button></Tooltip>
                 </div>
               ) : null}
-            </motion.li>
+            </motion.div>
           );
         })}
         </AnimatePresence>
-      </ul>
+        </div>
+          ) : null,
+        )}
+      </div>
+      {items.length === 0 ? (
+        <EmptyState icon={<CheckCheck className="size-5" />} title="Nothing is waiting on you" body="Approvals and questions from every session appear here." />
+      ) : null}
     </Modal>
   );
 }
@@ -999,13 +1016,13 @@ export function FirstRunDialog() {
               <span className="w-40 font-semibold">{a.label}</span>
               <span className="flex-1 text-ink-muted">{a.health === 'not-installed' ? a.reason : `${a.version ?? 'version unknown'}${a.path ? ` · ${a.path}` : ' · runs through the bundled adapter'}`}</span>
               {containment?.available && containment.agents.includes(a.id) ? (
-                <Badge tone="ok" title={SANDBOX_SCOPE}>
+                <Tooltip label={SANDBOX_SCOPE}><Badge tone="ok">
                   {containment.kind === 'wsl' ? 'Can run sandboxed in WSL' : 'Runs sandboxed'}
-                </Badge>
+                </Badge></Tooltip>
               ) : (
-                <Badge tone="attention" title="Shown honestly: nothing is labelled sandboxed unless the operating system enforces it">
+                <Tooltip label="Shown honestly: nothing is labelled sandboxed unless the operating system enforces it"><Badge tone="danger">
                   Not sandboxed{info?.platform === 'win32' ? ' on Windows' : ''}
-                </Badge>
+                </Badge></Tooltip>
               )}
               <Badge tone={a.health === 'ready' ? 'ok' : 'attention'}>{a.health === 'ready' ? 'Ready' : a.health === 'needs-sign-in' ? 'Needs sign-in' : 'Not installed'}</Badge>
               {a.health === 'not-installed' ? (

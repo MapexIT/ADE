@@ -43,10 +43,8 @@ function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
       case 'link':
         // Opened in the user's browser by the main process; the address shows on hover.
         return (
-          <a
-            key={i}
+          <Tooltip key={i} label={n.href}><a
             href={n.href}
-            title={n.href}
             className="text-accent-soft underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
             onClick={(e) => {
               e.preventDefault();
@@ -54,7 +52,7 @@ function Inlines({ nodes }: { nodes: Inline[] }): ReactNode {
             }}
           >
             <Inlines nodes={n.children} />
-          </a>
+          </a></Tooltip>
         );
     }
   });
@@ -136,7 +134,7 @@ function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
       case 'table':
         return (
           <div key={i} className="max-w-full overflow-x-auto">
-            <table className="border-collapse text-[12.5px]">
+            <table className="border-collapse text-[13px]">
               <thead>
                 <tr>
                   {b.head.map((cell, c) => (

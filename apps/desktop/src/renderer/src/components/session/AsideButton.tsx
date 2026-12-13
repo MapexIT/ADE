@@ -4,6 +4,7 @@ import type { Session } from '@ade/contracts';
 import { useEffect } from 'react';
 import { useAsideStore } from '../../lib/aside.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
+import { Tooltip } from '../Tooltip.tsx';
 
 /** True for Ctrl Shift A (Cmd Shift A on macOS later), outside a terminal and outside Monaco. */
 export function isAsideChord(e: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'key'> & { target?: EventTarget | null }): boolean {
@@ -31,18 +32,17 @@ export function AsideButton({ session }: { session: Session }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [session.id]);
   return (
-    <Button
+    <Tooltip label="Ask aside" description="The agent keeps working and does not see this." shortcut={keys.label}><Button
       size="dense"
       variant="ghost"
       aria-expanded={open}
       aria-controls={`aside-box-${session.id}`}
       aria-keyshortcuts={keys.aria}
-      title={`Ask aside: the agent keeps working and does not see this (${keys.label})`}
       onClick={() => openBox(session.id)}
       icon={<MessageCircleQuestion className="size-4" aria-hidden="true" />}
       data-testid="ask-aside"
     >
       Ask aside
-    </Button>
+    </Button></Tooltip>
   );
 }

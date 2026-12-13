@@ -9,6 +9,7 @@ import { copyText } from '../../lib/clipboard.ts';
 import { useAsides, useAsideStore } from '../../lib/aside.ts';
 import { useStore } from '../../lib/store.ts';
 import { HeaderAction } from './HeaderAction.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 
 const ended = (s: Session) => s.state === 'landed' || s.state === 'discarded';
 
@@ -96,7 +97,7 @@ export function AsideBox({ session }: { session: Session }) {
           }
         }}
         placeholder="What is it doing, and why?"
-        className="w-full resize-y rounded-[var(--radius)] border border-line bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+        className="w-full resize-y rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
       />
       {error ? (
         <p role="alert" className="m-0 text-[13px] font-semibold text-ink">
@@ -193,25 +194,24 @@ function AsideCard({ aside: a, session }: { aside: AsideView; session: Session }
         ) : null}
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <Button size="dense" variant="ghost" disabled={running} title={running ? 'Wait for the answer' : undefined} onClick={() => openBox(session.id, a.id)} icon={<MessageCircleQuestion className="size-4" aria-hidden="true" />}>
+        <Tooltip label={running ? 'Wait for the answer' : undefined}><Button size="dense" variant="ghost" disabled={running} onClick={() => openBox(session.id, a.id)} icon={<MessageCircleQuestion className="size-4" aria-hidden="true" />}>
           Ask a follow-up
-        </Button>
+        </Button></Tooltip>
         <Button size="dense" variant="ghost" disabled={!a.answer} onClick={() => void copyText(`${a.question}\n\n${a.answer}`, 'Aside copied.').then((ok) => ok && setCopied(true))} icon={copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}>
           {copied ? 'Copied' : 'Copy'}
         </Button>
         <Button size="dense" variant="ghost" aria-pressed={a.pinned} onClick={() => call(host.call('aside.pin', { sessionId: session.id, asideId: a.id, on: !a.pinned }))} icon={a.pinned ? <PinOff className="size-4" aria-hidden="true" /> : <Pin className="size-4" aria-hidden="true" />}>
           {a.pinned ? 'Unpin' : 'Pin'}
         </Button>
-        <Button
+        <Tooltip label={sendBlocked ?? 'Fills the message box with the question and answer to edit. Sends nothing.'}><Button
           size="dense"
           variant="ghost"
           disabled={!!sendBlocked}
-          title={sendBlocked ?? 'Fills the message box with the question and answer to edit. Sends nothing.'}
           onClick={() => useStore.getState().set({ composerDraft: { sessionId: session.id, text: sendToAgentText(a) } })}
           icon={<SendHorizontal className="size-4" aria-hidden="true" />}
         >
           Send to the agent
-        </Button>
+        </Button></Tooltip>
         {running ? (
           <Button size="dense" variant="ghost" onClick={() => call(host.call('aside.cancel', { sessionId: session.id, asideId: a.id }))} icon={<CircleStop className="size-4" aria-hidden="true" />}>
             Cancel
