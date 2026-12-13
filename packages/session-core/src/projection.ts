@@ -1,4 +1,5 @@
 import { TRANSIENT_EVENTS } from '@ade/contracts';
+import { sleptText } from './awake.ts'; // PL-16
 import type {
   AgentQuestion,
   QuestionAnswers,
@@ -28,6 +29,7 @@ import { applySubagentEvent, emptySubagents, type SubagentState } from './subage
 import { applyBackgroundEvent, emptyBackground, type BackgroundState } from './background.ts';
 import { applyContextEvent, emptyContextFold, nearlyFullText, percentOf, type ContextFold } from './context.ts';
 import { applyQuotaEvent, emptyQuota } from './quota.ts';
+import { applyPlanReviewEvent, emptyPlanReviews, type PlanReviewFold } from './plan-review.ts'; // AP-13
 
 export type TimelineItem =
   /** CO-16: `noteFrom` is set on a note another session's agent left, which the user delivered. */
@@ -202,6 +204,8 @@ export interface SessionView {
   context: ContextFold;
   /** SR-11: the usage limit the session stopped on and the resume armed for it. */
   quota: QuotaSessionView;
+  /** AP-13: every plan the agent proposed for review, as versions. */
+  planReviews: PlanReviewFold;
   lastSeq: number;
   /** RV-24: the seq of the last event that can change acceptance evidence (criteria, evidence, ticks, turn ends, runs, landing). */
   acceptanceSeq: number;
@@ -225,6 +229,7 @@ export const emptyView = (): SessionView => ({
   background: emptyBackground(),
   context: emptyContextFold(),
   quota: emptyQuota(),
+  planReviews: emptyPlanReviews(),
   lastSeq: -1,
   acceptanceSeq: -1,
 });
@@ -297,8 +302,9 @@ export function applyEvent(view: SessionView, event: SessionEvent): SessionView 
   const background = applyBackgroundEvent(view.background, event);
   const context = applyContextEvent(view.context, event);
   const quota = applyQuotaEvent(view.quota, event);
-  if (subagents === next.subagents && background === next.background && context === next.context && quota === next.quota) return next;
-  return { ...next, subagents, background, context, quota };
+  const planReviews = applyPlanReviewEvent(view.planReviews, event);
+  if (subagents === next.subagents && background === next.background && context === next.context && quota === next.quota && planReviews === next.planReviews) return next;
+  return { ...next, subagents, background, context, quota, planReviews };
 }
 
 function applyCore(view: SessionView, event: SessionEvent): SessionView {
@@ -497,6 +503,12 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     case 'notice':
       v.items = [...v.items, { kind: 'notice', key: `notice:${event.seq}`, level: event.level, text: event.text }];
+      return v;
+    // PL-16: a plain line where the computer slept, so a long gap is not read as a silent agent.
+    case 'system.suspended':
+      return v;
+    case 'system.resumed':
+      v.items = [...v.items, { kind: 'notice', key: `slept:${event.seq}`, level: 'info', text: sleptText(event.sleptMs) }];
       return v;
     case 'preview.screenshot':
       v.items = [...v.items, { kind: 'screenshot', key: `shot:${event.seq}`, url: event.url, file: event.file }];
@@ -745,6 +757,9 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     case 'crosstalk.note_resolved':
       v.items = v.items.map((i) => (i.kind === 'crosstalk-note' && i.noteId === event.noteId ? { ...i, outcome: event.outcome, deliveredText: event.text, edited: event.edited } : i));
+      return v;
+    // AP-13: folded into `planReviews` by `applyEvent`; the permission item stays the timeline entry.
+    case 'plan_review.commented':
       return v;
   }
 }

@@ -7,10 +7,34 @@ import editorWorker from 'monaco-editor/editor/editor.worker?worker';
 self.MonacoEnvironment = { getWorker: () => new editorWorker() };
 loader.config({ monaco });
 
+/** A palette colour as Monaco token rules want it: hex without the `#`. */
+const hex = (colour: string) => colour.replace('#', '');
+
+/**
+ * Syntax in three colours: whites and greys for text and punctuation, violet tones for keywords, types and
+ * literals; font style tells comments and keys apart. Every scope vs-dark colours is listed, so none of its blue,
+ * orange, green or teal shows through the inherited rules.
+ */
+const tokens = (style: { foreground: string; fontStyle?: string }, ...scopes: string[]) => scopes.map((token) => ({ token, foreground: hex(style.foreground), ...(style.fontStyle ? { fontStyle: style.fontStyle } : {}) }));
+const TOKEN_RULES: monaco.editor.ITokenThemeRule[] = [
+  ...tokens({ foreground: palette.ink }, '', 'identifier', 'variable', 'variable.parameter'),
+  ...tokens({ foreground: palette.ink, fontStyle: 'italic' }, 'emphasis'),
+  ...tokens({ foreground: palette.ink, fontStyle: 'bold' }, 'strong'),
+  ...tokens({ foreground: palette.white, fontStyle: 'underline' }, 'invalid'),
+  ...tokens({ foreground: palette.inkFaint, fontStyle: 'italic' }, 'comment', 'comment.doc'),
+  ...tokens({ foreground: palette.inkMuted }, 'delimiter', 'delimiter.html', 'delimiter.xml', 'operator', 'operator.scss', 'operator.sql', 'operator.swift', 'meta.scss', 'meta.tag'),
+  ...tokens({ foreground: palette.accentSoft, fontStyle: 'bold' }, 'keyword', 'keyword.flow', 'keyword.json', 'keyword.flow.scss', 'predefined.sql', 'storage'),
+  ...tokens({ foreground: palette.accentSoft }, 'variable.predefined', 'annotation', 'metatag', 'metatag.content.html', 'metatag.html', 'metatag.xml', 'metatag.php'),
+  ...tokens({ foreground: palette.accent }, 'type', 'type.identifier', 'tag', 'tag.id.pug', 'tag.class.pug', 'namespace'),
+  ...tokens({ foreground: palette.attention }, 'string', 'string.sql', 'string.value.json', 'string.escape', 'attribute.value', 'regexp'),
+  ...tokens({ foreground: palette.attentionLine }, 'number', 'number.hex', 'number.float', 'constant', 'attribute.value.number.css', 'attribute.value.unit.css', 'attribute.value.hex.css'),
+  ...tokens({ foreground: palette.inkSoft, fontStyle: 'italic' }, 'key', 'string.key.json', 'attribute.name'),
+];
+
 monaco.editor.defineTheme('ade-dark', {
   base: 'vs-dark',
   inherit: true,
-  rules: [],
+  rules: TOKEN_RULES,
   colors: {
     'editor.background': palette.surfaceSunken,
     'editor.foreground': palette.ink,

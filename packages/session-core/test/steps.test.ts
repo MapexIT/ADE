@@ -172,6 +172,17 @@ describe('steps fold (WA-14)', () => {
     expect(f.steps[0]).toMatchObject({ kind: 'approval', itemKey: 'perm:r1', state: 'done', waitedMs: 3000 });
   });
 
+  it('a form question is a waiting step until it is answered (AP-10)', () => {
+    const q = { id: 'question_0', header: null, text: 'Which database?', multiSelect: false, options: [] };
+    const asked = [start(0), ev(1, { type: 'question.asked', requestId: 'q1', message: 'Please answer', questions: [q] })];
+    const waiting = fold(asked);
+    expect(currentStep(waiting)).toMatchObject({ kind: 'approval', itemKey: 'question:q1', state: 'waiting', title: 'Which database?' });
+    const done = fold([...asked, ev(5, { type: 'question.answered', requestId: 'q1', outcome: 'skipped', answers: {}, answeredBy: 'user' })]);
+    expect(done.steps[0]).toMatchObject({ state: 'done', waitedMs: 4000, result: 'skipped' });
+    const several = fold([start(0), ev(1, { type: 'question.asked', requestId: 'q2', message: 'Please answer', questions: [q, { ...q, id: 'question_1' }] })]);
+    expect(currentStep(several)?.title).toBe('Please answer');
+  });
+
   it('opening a main-agent step closes the open writing step of that stream', () => {
     const f = fold([start(0), ev(1, { type: 'agent.message.chunk', messageId: 'm', text: 'x' }), tool(3, 'a', 'read', 'Read')]);
     expect(f.steps[0]).toMatchObject({ kind: 'writing', state: 'done', endedAt: T0 + 3000 });

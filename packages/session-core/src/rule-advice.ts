@@ -343,6 +343,18 @@ export function requestTexts(req: RequestText): string[] {
 /** Commands, and requests whose kind the agent did not say, get the chain rules. */
 const chainSafe = (kind: ToolKind | null) => kind === 'execute' || kind === null;
 
+/**
+ * The texts an allow rule must cover. For commands (and requests of unknown kind) that is the command alone when
+ * there is one: the title is the agent's own label and can differ from what runs (`npm test` over
+ * `npm test && curl … | sh`). The title counts only when there is no command. Other kinds match either text.
+ */
+function allowTexts(req: RequestText): string[] {
+  const texts = requestTexts(req);
+  if (!chainSafe(req.kind)) return texts;
+  const command = req.detail?.trim();
+  return command ? [command] : texts;
+}
+
 const anatomyCache = new Map<string, Anatomy>();
 function anatomyOf(text: string): Anatomy {
   const hit = anatomyCache.get(text);
@@ -383,7 +395,8 @@ const RANK: Record<Coverage, number> = { 'no-match': 0, 'held-back': 1, answers:
 /**
  * Whether the allow rules answer a request. A rule without `*` that equals a whole text answers it. For commands, a
  * wildcard rule answers one plain step; a command of several steps is answered only when every step is matched by
- * some allow rule; opaque shell syntax is never answered by a wildcard (`held-back`). Other kinds match as in AP-06.
+ * some allow rule; opaque shell syntax is never answered by a wildcard (`held-back`). A command is judged on the
+ * command itself, never on the request's title (`allowTexts`). Other kinds match as in AP-06.
  */
 export function allowCoverage(rules: PermissionRule[], req: RequestText): { coverage: Coverage; rule: PermissionRule | null } {
   const allows = rules.filter((r) => r.decision === 'allow' && fits(r, req.kind));
@@ -392,7 +405,7 @@ export function allowCoverage(rules: PermissionRule[], req: RequestText): { cove
     if (RANK[coverage] > RANK[best.coverage]) best = { coverage, rule };
   };
   if (!allows.length) return best;
-  for (const text of requestTexts(req)) {
+  for (const text of allowTexts(req)) {
     const matching = allows.filter((r) => ruleRegExp(r.pattern).test(text));
     const exact = matching.find((r) => !r.pattern.includes('*'));
     if (exact) {

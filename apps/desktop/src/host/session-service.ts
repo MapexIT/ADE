@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError } from '@ade/acp-client';
-import type { Workspace } from '@ade/contracts';
+import { readLimits, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
@@ -33,6 +33,10 @@ import {
 } from '@ade/contracts';
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
 import { assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
+import { limitRemainingMs, SLEEP_RECORD_STATES, type SleepSpan } from '@ade/session-core'; // PL-16
+// AP-13
+import { foldPlanReviews, formatPlanNote, inDocumentOrder, isPlanRequest, planVersionOf, rejectOptionOf } from '@ade/session-core';
+import { NO_PLAN_COMMENTS, type PlanComment } from '@ade/contracts';
 import type { EventBus } from './bus.ts';
 import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';
@@ -115,11 +119,8 @@ interface LiveSession {
   protocol: ProtocolMessage[];
   closing: boolean;
   turnTimer: NodeJS.Timeout | null;
-}
-
-export interface Limits {
-  maxTurns: number;
-  maxTurnMinutes: number;
+  /** HI-04 with PL-16: when the running turn started, its limit, and the stretches the computer slept since. */
+  turnClock?: { startedAt: number; minutes: number; sleeps: SleepSpan[] } | null;
 }
 
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
@@ -238,7 +239,8 @@ export class SessionService {
   }
 
   limits(): Limits {
-    return this.repos.settings.get<Limits>('limits', { maxTurns: 50, maxTurnMinutes: 60 });
+    // HI-04: a stored value that is not a valid limit (0, empty, too large) falls back to the defaults.
+    return readLimits(this.repos.settings.raw('limits'));
   }
 
   concurrencyCap(): number {
@@ -314,7 +316,8 @@ export class SessionService {
           sessionId,
           sessionTitle: sessionName(this.repos, session),
           kind: p.info.kind === 'think' ? 'question' : 'permission',
-          title: p.info.title,
+          // AP-13: the renderer adds the draft comment count.
+          title: isPlanRequest(p.info) ? 'Plan to review' : p.info.title,
           createdAt: new Date().toISOString(),
           ...(session.benchRunId ? { bench: true } : {}),
         });
@@ -358,10 +361,29 @@ export class SessionService {
   recover(): void {
     for (const s of this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user'])) {
       this.repos.turns.closeDangling(s.id, 'interrupted');
+      this.cancelDanglingRequests(s.id);
       this.repos.permissions.cancelDangling(s.id);
       this.setState(s, 'interrupted', 'ADE was closed while the session was running');
     }
     setImmediate(() => this.maybeDequeue());
+  }
+
+  /**
+   * AP-02: approvals and questions left unanswered when ADE closed are cancelled with an event, as a crash does, so the
+   * timeline and the pinned bar stop showing them as waiting.
+   */
+  private cancelDanglingRequests(sessionId: string): void {
+    const events = this.repos.events.listOfTypes(sessionId, ['permission.requested', 'permission.decided', 'question.asked', 'question.answered']);
+    const permissions = new Set<string>();
+    const questions = new Set<string>();
+    for (const e of events) {
+      if (e.type === 'permission.requested') permissions.add(e.requestId);
+      else if (e.type === 'permission.decided') permissions.delete(e.requestId);
+      else if (e.type === 'question.asked') questions.add(e.requestId);
+      else if (e.type === 'question.answered') questions.delete(e.requestId);
+    }
+    for (const requestId of permissions) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
+    for (const requestId of questions) this.append(sessionId, { type: 'question.answered', requestId, outcome: 'cancelled', answers: {}, answeredBy: 'system' });
   }
 
   /**
@@ -851,7 +873,8 @@ export class SessionService {
     this.append(sessionId, { type: 'permission.requested', requestId: info.requestId, toolCallId: info.toolCallId, title: info.title, kind: info.kind, detail: info.detail, options: info.options }, live.turn?.id ?? null);
 
     // AP-06: workspace rules answer first; then the permission profile. Every automatic answer is logged.
-    const byRule = ruleAnswer(this.rules(session.workspaceId), info);
+    // AP-13: never a plan review: no rule answers one (and no profile does, see permission-policy.ts).
+    const byRule = isPlanRequest(info) ? null : ruleAnswer(this.rules(session.workspaceId), info);
     const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info);
     if (auto) {
       this.recordDecision(sessionId, info.requestId, auto.decision, auto.decidedBy, byRule ? `Workspace rule: ${byRule.rule.decision} "${byRule.rule.pattern}"` : null);
@@ -877,7 +900,7 @@ export class SessionService {
       signal.addEventListener('abort', () => this.decide(sessionId, info.requestId, { outcome: 'cancelled' }, 'system', null), { once: true });
       if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
       else this.refreshInbox();
-      this.notify(sessionId, info.kind === 'think' ? 'The agent has a question' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
+      this.notify(sessionId, info.kind === 'think' ? 'The agent has a question' : isPlanRequest(info) ? 'The agent has a plan for you to review' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
     });
   }
 
@@ -897,6 +920,50 @@ export class SessionService {
     this.settleWaiting(sessionId);
     pending.resolve(decision);
     return true;
+  }
+
+  /**
+   * HI-04: cancels the turn once it has run its maximum minutes of awake time (PL-16: time the computer slept does
+   * not count). A timer that comes due checks again two seconds later, so a wake-up whose resume has not arrived yet
+   * does not cancel a turn early.
+   */
+  private scheduleTurnLimit(sessionId: string, live: LiveSession, confirm = false) {
+    if (live.turnTimer) clearTimeout(live.turnTimer);
+    live.turnTimer = null;
+    const clock = live.turnClock;
+    if (!clock) return;
+    const remaining = limitRemainingMs(clock.minutes * 60_000, clock.startedAt, Date.now(), clock.sleeps);
+    if (remaining > 0 || !confirm) {
+      live.turnTimer = setTimeout(() => this.scheduleTurnLimit(sessionId, live, remaining <= 0), remaining > 0 ? remaining : 2000);
+      return;
+    }
+    live.turnClock = null;
+    this.append(sessionId, { type: 'notice', level: 'warning', text: `The turn hit the ${clock.minutes} minute limit and was cancelled.` });
+    void this.cancel(sessionId);
+  }
+
+  /** PL-16: the computer is about to sleep. Every live session records it; turn limits pause. */
+  systemSuspended(at: string): number {
+    const sessions = this.repos.sessions.inStates([...SLEEP_RECORD_STATES]);
+    for (const s of sessions) this.append(s.id, { type: 'system.suspended', at }, this.live.get(s.id)?.turn?.id ?? null);
+    for (const live of this.live.values()) {
+      if (live.turnTimer) clearTimeout(live.turnTimer);
+      live.turnTimer = null;
+    }
+    return sessions.length;
+  }
+
+  /** PL-16: the computer woke after `sleptMs`. Every live session records it; turn limits leave the slept time out. */
+  systemResumed(at: string, sleptMs: number): number {
+    const sessions = this.repos.sessions.inStates([...SLEEP_RECORD_STATES]);
+    for (const s of sessions) this.append(s.id, { type: 'system.resumed', at, sleptMs }, this.live.get(s.id)?.turn?.id ?? null);
+    const to = Date.parse(at);
+    for (const [sessionId, live] of this.live) {
+      if (!live.turnClock) continue;
+      if (sleptMs > 0 && Number.isFinite(to)) live.turnClock.sleeps.push({ from: to - sleptMs, to });
+      this.scheduleTurnLimit(sessionId, live);
+    }
+    return sessions.length;
   }
 
   private onCrash(sessionId: string, live: LiveSession, error: string) {
@@ -951,7 +1018,7 @@ export class SessionService {
   private async runTurn(sessionId: string, content: PromptBlock[], onStarted?: () => void, origin?: MessageOrigin, noteFrom?: NoteFrom): Promise<void> {
     let session = this.repos.sessions.require(sessionId);
     const limits = this.limits();
-    if (this.repos.turns.list(sessionId).length >= limits.maxTurns) {
+    if (limits.maxTurns !== null && this.repos.turns.list(sessionId).length >= limits.maxTurns) {
       this.append(sessionId, { type: 'notice', level: 'warning', text: `This session reached its limit of ${limits.maxTurns} turns.` });
       return;
     }
@@ -971,10 +1038,9 @@ export class SessionService {
     if (session.state === 'interrupted') this.fire(sessionId, 'prompt', 'Reopened');
     else this.fire(sessionId, 'prompt');
 
-    live.turnTimer = setTimeout(() => {
-      this.append(sessionId, { type: 'notice', level: 'warning', text: `The turn hit the ${limits.maxTurnMinutes} minute limit and was cancelled.` });
-      void this.cancel(sessionId);
-    }, limits.maxTurnMinutes * 60_000);
+    // HI-04: no turn clock when there is no minute limit; PL-16 keeps slept time out of it.
+    live.turnClock = limits.maxTurnMinutes === null ? null : { startedAt: Date.now(), minutes: limits.maxTurnMinutes, sleeps: [] };
+    this.scheduleTurnLimit(sessionId, live);
 
     let stopReason: string;
     try {
@@ -986,6 +1052,7 @@ export class SessionService {
     }
     if (live.turnTimer) clearTimeout(live.turnTimer);
     live.turnTimer = null;
+    live.turnClock = null;
     if (this.live.get(sessionId) !== live) return; // crashed meanwhile; onCrash handled it
 
     this.flush(sessionId, live);
@@ -1069,10 +1136,28 @@ export class SessionService {
 
   answerPermission(sessionId: string, requestId: string, optionId: string | null, note?: string): void {
     const decision: PermissionDecision = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
-    if (note?.trim()) this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text: note.trim() }]), 'reject-note');
     if (!this.decide(sessionId, requestId, decision, 'user', note?.trim() || null)) {
       throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
     }
+    // Queued only once the request was really answered, so a repeated press does not send the note twice.
+    if (note?.trim()) this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text: note.trim() }]), 'reject-note');
+  }
+
+  /**
+   * AP-13: declines a plan with the agent's reject option and one note listing every comment in document order,
+   * through the reject-with-a-note path (AP-03). The comments are recorded first, so the next version can say which
+   * text changed.
+   */
+  sendPlanComments(sessionId: string, requestId: string, comments: PlanComment[]): void {
+    const pending = this.live.get(sessionId)?.pending.get(requestId);
+    if (!pending) throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
+    if (!isPlanRequest(pending.info)) throw new RpcError('not_a_plan', 'That request is not a plan.');
+    const reject = rejectOptionOf(pending.info.options);
+    if (!reject) throw new RpcError('no_reject_option', `${NO_PLAN_COMMENTS}.`);
+    const version = planVersionOf(foldPlanReviews(this.repos.events.list(sessionId)), requestId)?.version ?? 1;
+    const ordered = inDocumentOrder(comments);
+    this.append(sessionId, { type: 'plan_review.commented', requestId, version, comments: ordered });
+    this.answerPermission(sessionId, requestId, reject.optionId, formatPlanNote(version, ordered));
   }
 
   async setMode(sessionId: string, modeId: string): Promise<void> {

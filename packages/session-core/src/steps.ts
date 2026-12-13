@@ -539,6 +539,25 @@ function foldInto(d: Draft, e: SessionEvent): void {
       } else if (s.endedAt === null) s.state = 'running';
       return;
     }
+    // AP-10: a question asked in a form waits for the user like an approval: "Waiting for you: <question>".
+    case 'question.asked': {
+      const title = e.questions.length === 1 ? e.questions[0]!.text : e.message;
+      const s = open(d, { kind: 'approval', title: title || 'The agent asks', startedAt: ts, itemKey: `question:${e.requestId}` }, `question:${e.requestId}`);
+      if (!s) return;
+      s.state = 'waiting';
+      s.waitingSince = ts;
+      d.map('requestStep')[e.requestId] = s.id;
+      return;
+    }
+    case 'question.answered': {
+      const id = d.f.requestStep[e.requestId];
+      const s = id ? d.edit(id) : null;
+      if (!s) return;
+      delete d.map('requestStep')[e.requestId];
+      s.result = e.outcome === 'answered' ? null : e.outcome;
+      close(d, s.id, 'done', ts);
+      return;
+    }
     default:
       return;
   }

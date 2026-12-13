@@ -21,7 +21,7 @@ const KINDS: { id: PermissionRule['kind']; label: string }[] = [
  * AP-06: allow and deny rules for this repository. A matching request is answered without asking; deny wins
  * over allow, and every automatic answer appears in the timeline and the audit log.
  */
-export function WorkspaceRules({ workspaceId }: { workspaceId: string }) {
+export function WorkspaceRules({ workspaceId, onPending }: { workspaceId: string; onPending?: (save: (() => Promise<boolean>) | null) => void }) {
   const toast = useStore((s) => s.toast);
   const [rules, setRules] = useState<PermissionRule[]>([]);
   const [dirty, setDirty] = useState(false);
@@ -55,15 +55,26 @@ export function WorkspaceRules({ workspaceId }: { workspaceId: string }) {
     setDirty(true);
   };
   const patch = (id: string, change: Partial<PermissionRule>) => update(rules.map((r) => (r.id === id ? { ...r, ...change } : r)));
-  const save = async () => {
+  /** Saves the rules; `quiet` when Settings' own Save does it and says so. */
+  const save = async (quiet = false): Promise<boolean> => {
     const valid = rules.filter((r) => r.pattern.trim());
-    if (await attempt(() => host.call('rules.save', { workspaceId, rules: valid }))) {
-      setRules(valid);
-      setDirty(false);
-      toast('Workspace rules saved.');
-      refreshAdvice(workspaceId);
-    }
+    if (!(await attempt(() => host.call('rules.save', { workspaceId, rules: valid })))) return false;
+    setRules(valid);
+    setDirty(false);
+    if (!quiet) toast('Workspace rules saved.');
+    refreshAdvice(workspaceId);
+    return true;
   };
+
+  // Settings' footer Save saves unsaved rule changes too, and closing warns about them.
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const pendingRef = useRef(onPending);
+  pendingRef.current = onPending;
+  useEffect(() => {
+    pendingRef.current?.(dirty ? () => saveRef.current(true) : null);
+  }, [dirty]);
+  useEffect(() => () => pendingRef.current?.(null), []);
 
   return (
     <section className="flex flex-col gap-2" aria-label="Workspace rules">

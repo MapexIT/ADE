@@ -2,7 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { parseSetting, RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { migrate, openDatabase } from './db.ts';
 import { Repositories } from './repositories.ts';
@@ -52,7 +53,7 @@ import { ComposerState, LoopSettings, PromptBoxes, ReceiptSettings, TerminalLayo
 import { changedFiles, diffPatch, git, ignoredPaths } from '@ade/git';
 import { RECEIPT_EVENTS, ReceiptService } from './receipts.ts';
 import { ReviewRequestWatch } from './review-requests.ts';
-import { readTail, ShellHistory } from './shell-history.ts';
+import { readTail, ShellHistory, type ShellHistoryDeps } from './shell-history.ts';
 import { WorkItemService } from './work-items.ts';
 import { commandResolver } from './executors.ts';
 import { WorkflowService } from './workflow-service.ts';
@@ -109,6 +110,8 @@ export interface HostConfig {
   databasePath?: string;
   /** Home folder for the agents' user skills folders (SK-05); tests point it at a temporary folder. */
   homeDir?: string;
+  /** SM-11: overrides where the shells' saved history is read from (tests only, so they never read the user's own). */
+  shellHistory?: Partial<ShellHistoryDeps>;
   /** RV-12: overrides the GitHub CLI and how it is run (tests only). */
   github?: { gh: string | null; run: Runner };
   /** AP-07: poll GitHub for pull requests waiting on the user's review. The app turns it on; tests leave it off. */
@@ -421,6 +424,7 @@ export function createHost(config: HostConfig) {
     powershells: () => [findOnPath('pwsh'), findOnPath('powershell')].filter((p): p is string => !!p),
     env: process.env,
     platform: process.platform,
+    ...config.shellHistory,
   });
   const reviewRequests = new ReviewRequestWatch({
     workspaces: () => repos.workspaces.list(),
@@ -835,7 +839,19 @@ export function createHost(config: HostConfig) {
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
       if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings|bench)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
-      repos.settings.set(key, value);
+      // PL-16: the stay-awake setting is checked like every IPC payload; main re-decides the hold at once.
+      if (key === STAY_AWAKE_SETTING) {
+        const parsed = StayAwakeSettings.safeParse(value);
+        if (!parsed.success) throw new RpcError('invalid', 'The stay-awake setting is not valid.');
+        repos.settings.set(key, parsed.data);
+        bus.emit('awake.setting', parsed.data);
+        return { ok: true };
+      }
+      // HI-05: settings the host reads and trusts are checked against their schema (limits, toggles, ...).
+      const checked = parseSetting(key, value);
+      if (!checked.ok) throw new RpcError('invalid_payload', `The setting ${key} was not saved: ${checked.message}`);
+      repos.settings.set(key, checked.value);
+      bus.emit('settings.changed', { key });
       if (key.startsWith('sandbox.')) void containment.status(true);
       return { ok: true };
     },
@@ -996,6 +1012,10 @@ export function createHost(config: HostConfig) {
     },
     'sessions.answerPermission': ({ sessionId, requestId, optionId, note }) => {
       sessions.answerPermission(sessionId, requestId, optionId, note);
+      return { ok: true };
+    },
+    'sessions.sendPlanComments': ({ sessionId, requestId, comments }) => {
+      sessions.sendPlanComments(sessionId, requestId, comments);
       return { ok: true };
     },
     'sessions.setMode': async ({ sessionId, modeId }) => {

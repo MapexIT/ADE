@@ -1,17 +1,26 @@
 import { spawn } from 'node:child_process';
 import { readFile, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray, type NativeImage } from 'electron';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, Tray, type NativeImage } from 'electron';
 import { backgroundMessage, hideOnClose, type BackgroundState } from './background.ts';
 import { isLocalPreviewUrl } from './preview.ts';
 import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
 import { EXPORT_MAX_BYTES, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
 import { CredentialStore } from './credentials.ts';
 import { ProcessSupervisor, type ProcessName } from './supervisor.ts';
+// PL-16
+import { AwakeInput } from '@ade/contracts';
+import { awakeChipText } from '@ade/session-core';
+import { StayAwake, TestPowerSource, type Blocker, type PowerSource } from './awake.ts';
 
 // Tests and screenshots can point ADE at a throwaway profile.
 if (process.env.ADE_USER_DATA_DIR) app.setPath('userData', process.env.ADE_USER_DATA_DIR);
 const userData = app.getPath('userData');
+// One ADE per profile: a second copy would open the same database and mark running sessions as interrupted. Electron
+// keys the lock by the userData path, so it is taken after the override above (e2e runs use separate profiles).
+const singleInstance = app.requestSingleInstanceLock();
+if (!singleInstance) app.quit();
 const resources = app.isPackaged ? process.resourcesPath : join(__dirname, '../../resources');
 
 // PL-05: notifications and the tray carry the ADE icon. On Windows the toast belongs to the app's user model ID: the
@@ -46,7 +55,7 @@ const smokeChecks = (m: unknown): SmokeCheck[] | null => {
   return msg?.type === 'smoke-result' && Array.isArray(msg.checks) ? msg.checks : null;
 };
 
-const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox', payload: unknown) => {
+const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'awake.changed', payload: unknown) => {
   window?.webContents.send('ade:main-event', { topic, payload });
 };
 
@@ -82,6 +91,8 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
       else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true);
       if (m.type === 'background') {
         background = { live: m.live ?? 0, keepRunning: m.keepRunning !== false };
+        const awakeInput = AwakeInput.safeParse((msg as { awake?: unknown }).awake);
+        if (awakeInput.success) stayAwake.update(awakeInput.data);
         updateTray();
       }
     },
@@ -150,9 +161,11 @@ function updateTray() {
     tray.on('click', showWindow);
   }
   tray.setToolTip(`ADE · ${background.live} running`);
+  const awakeLine = stayAwake ? awakeChipText(stayAwake.status) : null; // PL-16
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: `${background.live} session(s) running`, enabled: false },
+      ...(awakeLine ? [{ label: awakeLine, enabled: false }] : []),
       { label: 'Open ADE', click: showWindow },
       { label: 'Quit ADE', click: () => app.quit() },
     ]),
@@ -169,6 +182,57 @@ function notify(title: string, body: string, sessionId?: string, inbox = false) 
     else if (inbox) publish('focus.inbox', {});
   });
   n.show();
+}
+
+/**
+ * PL-16: keep the computer from sleeping while agents work, with Electron's 'prevent-app-suspension' blocker. The
+ * power source is Electron's powerMonitor; `on-battery` is macOS-only and `on-ac` macOS and Windows only, so the
+ * battery state is also polled. End-to-end runs (`ADE_POWER_TEST=1`, fake agent only) drive a stand-in instead.
+ */
+const powerTest = process.env.ADE_POWER_TEST === '1' && process.env.ADE_ENABLE_FAKE_AGENT === '1' ? new TestPowerSource() : null;
+const realBlocker: Blocker = {
+  start: () => powerSaveBlocker.start('prevent-app-suspension'),
+  stop: (id) => void powerSaveBlocker.stop(id),
+  isStarted: (id) => powerSaveBlocker.isStarted(id),
+};
+function electronPower(): PowerSource {
+  const battery: (() => void)[] = [];
+  let last: boolean | null = null;
+  const check = () => {
+    const now = powerMonitor.isOnBatteryPower();
+    if (now === last) return;
+    last = now;
+    for (const l of battery) l();
+  };
+  return {
+    onBattery: () => powerMonitor.isOnBatteryPower(),
+    on: (event: 'suspend' | 'resume' | 'battery', listener: (sleptMs?: number) => void) => {
+      if (event === 'battery') {
+        if (!battery.length) {
+          powerMonitor.on('on-ac', check);
+          powerMonitor.on('on-battery', check);
+          setInterval(check, 30_000).unref();
+        }
+        battery.push(listener);
+      } else if (event === 'suspend') powerMonitor.on('suspend', () => listener());
+      else powerMonitor.on('resume', () => listener());
+    },
+  } as PowerSource;
+}
+let stayAwake: StayAwake;
+function startStayAwake() {
+  stayAwake = new StayAwake({
+    blocker: powerTest ? powerTest.wrap(realBlocker) : realBlocker,
+    power: powerTest ?? electronPower(),
+    onStatus: (status) => {
+      publish('awake.changed', status);
+      updateTray();
+    },
+    onAudit: (message) => supervisors.host.post(message),
+    onPower: (message) => supervisors.host.post(message),
+    notify: (body) => notify('ADE no longer keeps this computer awake', body),
+  });
+  if (powerTest) (globalThis as { __adePowerTest?: unknown }).__adePowerTest = { source: powerTest, status: () => stayAwake.status };
 }
 
 const handlers: Handlers<MainApi> = {
@@ -247,6 +311,7 @@ const handlers: Handlers<MainApi> = {
     if ((await stat(path)).size > EXPORT_MAX_BYTES) throw new RpcError('too_large', `This file is larger than ${EXPORT_MAX_BYTES / 1024 / 1024} MB.`);
     return { path, content: await readFile(path, 'utf8') };
   },
+  'main.awake.status': () => stayAwake.status,
   'main.openPreview': ({ url }) => {
     if (!isLocalPreviewUrl(url)) throw new RpcError('not_local', 'Only local web apps (localhost) open in the preview.');
     openPreview(url);
@@ -270,8 +335,23 @@ ipcMain.handle('ade:main', async (event, raw: unknown) => {
 });
 
 const devUrl = process.env.ELECTRON_RENDERER_URL;
+const appIndex = resolve(__dirname, '../renderer/index.html');
+const samePath = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+/**
+ * Rule 9: only the app page itself gets the bridge and the ports. In development that is the dev server's origin;
+ * in a build it is exactly the bundled index.html, never another file:// page.
+ */
 function isAppUrl(url: string) {
-  return devUrl ? url.startsWith(devUrl) : url.startsWith('file://');
+  try {
+    const u = new URL(url);
+    if (devUrl) return u.origin === new URL(devUrl).origin;
+    if (u.protocol !== 'file:') return false;
+    u.hash = '';
+    u.search = '';
+    return samePath(resolve(fileURLToPath(u)), appIndex);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -384,14 +464,21 @@ function createWindow() {
   wc.on('will-navigate', (e, url) => {
     if (!isAppUrl(url)) e.preventDefault();
   });
+  wc.on('will-frame-navigate', (e) => {
+    if (!isAppUrl(e.url)) e.preventDefault();
+  });
+  wc.on('will-redirect', (e, url) => {
+    if (!isAppUrl(url)) e.preventDefault();
+  });
   window.once('ready-to-show', () => window && (quiet ? window.showInactive() : window.show()));
   wc.on('did-finish-load', () => {
+    if (!isAppUrl(wc.getURL())) return;
     supervisors.host.attach(wc);
     supervisors.pty.attach(wc);
     if (smoke) void checkWindow(wc).then((check) => smoke?.add('window', [check]));
   });
   if (devUrl) void window.loadURL(devUrl);
-  else void window.loadFile(join(__dirname, '../renderer/index.html'));
+  else void window.loadFile(appIndex);
   // PL-05: with sessions running, closing the window hides it; sessions go on and notifications still arrive.
   window.on('close', (e) => {
     if (!hideOnClose(background, quitting)) return;
@@ -429,7 +516,10 @@ function finishSmoke(report: SmokeReport) {
     });
 }
 
+app.on('second-instance', () => showWindow());
+
 void app.whenReady().then(() => {
+  if (!singleInstance) return;
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   if (smokeFile) {
     smoke = new SmokeRun({
@@ -444,6 +534,7 @@ void app.whenReady().then(() => {
     });
     smoke.markReady('window');
   }
+  startStayAwake(); // PL-16: powerMonitor may only be used once the app is ready
   supervisors.host.start();
   supervisors.pty.start();
   createWindow();
@@ -454,6 +545,7 @@ app.on('before-quit', (e) => {
   if (quitting) return;
   quitting = true;
   e.preventDefault();
+  stayAwake?.dispose(); // PL-16
   void Promise.all([supervisors.host.stop(), supervisors.pty.stop()]).finally(() => app.quit());
 });
 

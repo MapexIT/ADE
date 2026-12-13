@@ -23,7 +23,7 @@ import {
 import type { AgentCapabilities as UnstableAgentCapabilities, ClientCapabilities as UnstableClientCapabilities, ForkSessionRequest, ForkSessionResponse } from '@agentclientprotocol/sdk/unstable';
 import { redactSecrets } from './env.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
-import { formQuestions, mapSessionUpdate, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
+import { formQuestions, mapSessionUpdate, permissionDetail, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
 import type { AgentEvent, AgentSession, ChildLike, LaunchWrapper, McpServerSpec, PermissionHandler, QuestionHandler, StartOptions, StopReason } from './types.ts';
 
@@ -224,8 +224,8 @@ export class AcpAgentSession implements AgentSession {
         signal.addEventListener('abort', () => controller.abort());
         this.pendingPermissions.set(requestId, controller);
         try {
-          const raw = params.toolCall.rawInput as { command?: unknown } | undefined;
-          const detail = raw && typeof raw.command === 'string' ? raw.command : Array.isArray(raw?.command) ? raw.command.join(' ') : null;
+          // The command of a shell call, or (AP-13) the plan of a call that leaves plan mode.
+          const detail = permissionDetail(params.toolCall);
           const handler = this.permissionHandler;
           const decision: PermissionDecision = handler
             ? await handler(

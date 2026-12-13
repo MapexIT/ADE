@@ -1,7 +1,11 @@
+import { parseDestination } from './ssh.ts';
+
 /**
  * HI-17: the host aliases in the user's `~/.ssh/config`, offered in the Add remote workspace dialog. Only `Host`
  * lines are read: never a key, an identity file or any other value. Patterns (`*`, `?`, `!negated`) are left out,
- * because they are not a host one can connect to by name. `Include` files are not followed (docs/DECISIONS.md).
+ * because they are not a host one can connect to by name, and so is any name `parseDestination` refuses (a space
+ * or a shell character), so the dialog never offers a host it then turns down. `Include` files are not followed
+ * (docs/DECISIONS.md).
  * Keywords are case-insensitive and may be followed by spaces or `=` (ssh_config(5)). Pure.
  */
 export function parseSshConfigHosts(text: string): string[] {
@@ -13,7 +17,7 @@ export function parseSshConfigHosts(text: string): string[] {
     const m = /^host(?:\s*=\s*|\s+)(.*)$/i.exec(line);
     if (!m) continue;
     for (const name of splitArgs(m[1]!.replace(/\s+#.*$/, ''))) {
-      if (!name || /[*?!]/.test(name) || name.startsWith('-')) continue;
+      if (!name || /[*?!]/.test(name) || name.startsWith('-') || parseDestination(name) === null) continue;
       if (seen.has(name)) continue;
       seen.add(name);
       out.push(name);

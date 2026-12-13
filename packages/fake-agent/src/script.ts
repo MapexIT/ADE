@@ -13,6 +13,10 @@
  *   touch <path> <content>          write a file in cwd and report nothing (like a command that writes files)
  *   ghost <path> <content>          report an edit with a diff but write nothing (an edit that never reached disk)
  *   ask <command>                   permission request for an execute tool call
+ *   planask <markdown>              ask to leave plan mode as claude-agent-acp sends ExitPlanMode (AP-13): a
+ *                                   `switch_mode` tool call with `rawInput.plan` and the plan as text content, and its
+ *                                   options; `\n` in the text is a line break. "No, keep planning" stops the turn, and
+ *                                   the next prompt is taken as plan feedback and echoed ("Plan feedback received:")
  *   question <text> | <a> | <b>     a question, answered by picking an option
  *   plan <a>; <b>; <c>              plan with the first entry in progress
  *   fail <message>                  the prompt fails with a JSON-RPC error
@@ -80,6 +84,8 @@ type StepBody =
   /** RV-16: reports an edit without writing it. */
   | { op: 'ghost'; path: string; content: string }
   | { op: 'ask'; command: string }
+  /** AP-13: a plan to approve before leaving plan mode. */
+  | { op: 'planask'; plan: string }
   | { op: 'question'; text: string; answers: string[] }
   | { op: 'form'; questions: { text: string; answers: string[] }[] }
   | { op: 'plan'; entries: string[] }
@@ -213,6 +219,9 @@ export function parseScript(text: string): Step[] {
         break;
       case 'ask':
         steps.push({ op: 'ask', command: arg });
+        break;
+      case 'planask':
+        steps.push({ op: 'planask', plan: arg.replace(/\\n/g, '\n') });
         break;
       case 'question': {
         const [q = '', ...answers] = arg.split('|').map((s) => s.trim());

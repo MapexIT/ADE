@@ -85,7 +85,10 @@ test('AP-09: a repeated approval becomes a rehearsed rule that answers the next 
   await expect(second).toContainText('1 more matched, but had extra steps or shell syntax, so ADE would still ask.');
   await rules.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await shot(page, 'rule-settings');
-  await settings.getByRole('button', { name: 'Close' }).first().click();
+  // The draft is not saved: closing warns once, then closes without saving it.
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(settings.getByText('Your rule changes are not saved.')).toBeVisible();
+  await settings.getByRole('button', { name: 'Close without saving' }).click();
   await expect(settings).toBeHidden();
   await app.close();
 

@@ -1,6 +1,7 @@
 import type { Session, WorkflowRunView } from '@ade/contracts';
 import { isBusy, type Activity, type ActivityPhase } from './observe.ts';
 import type { SessionView } from './projection.ts';
+import { awakeBetween } from './awake.ts'; // PL-16
 
 /**
  * WA-08 / WA-09: who is working, in which team, and how hard. Pure: derived from session state, the activity model
@@ -71,7 +72,8 @@ export function quietFor(session: Pick<Session, 'state'>, activity: Activity, no
   if (!isBusy(activity.phase)) return null;
   const since = activity.lastEventAt ?? activity.startedAt;
   if (since === null) return null;
-  const silent = now - since;
+  // PL-16: time the computer slept is not silence.
+  const silent = awakeBetween(activity.sleeps ?? [], since, now);
   return silent >= (QUIET_AFTER_MS[activity.phase] ?? 3 * 60_000) ? silent : null;
 }
 
