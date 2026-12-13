@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LIMITS, Limits, MAX_TURN_MINUTES, MAX_TURNS, parseSetting, readLimits } from '../src/settings.ts';
+import { readRemoteReconnect, remoteWaitWords } from '../src/remote.ts';
 
 describe('Limits', () => {
   it('accepts positive whole numbers up to the maximum, and null for no limit', () => {
@@ -50,5 +51,28 @@ describe('parseSetting', () => {
   it('leaves other keys free-form', () => {
     expect(parseSetting('lastWorkspaceId', 'abc')).toEqual({ ok: true, value: 'abc' });
     expect(parseSetting('toString', 1)).toEqual({ ok: true, value: 1 });
+  });
+});
+
+describe('remote reconnect settings (HI-17)', () => {
+  it('takes a maximum wait from 5 s to 1 h in whole seconds, and a reconnect toggle', () => {
+    expect(parseSetting('remote.maxBackoffSeconds', 300)).toEqual({ ok: true, value: 300 });
+    expect(parseSetting('remote.maxBackoffSeconds', 5)).toEqual({ ok: true, value: 5 });
+    expect(parseSetting('remote.maxBackoffSeconds', 3600)).toEqual({ ok: true, value: 3600 });
+    for (const bad of [4, 3601, 1.5, '300', null, Number.NaN]) expect(parseSetting('remote.maxBackoffSeconds', bad).ok).toBe(false);
+    expect(parseSetting('remote.autoReconnect', false)).toEqual({ ok: true, value: false });
+    expect(parseSetting('remote.autoReconnect', 'no').ok).toBe(false);
+  });
+
+  it('reads stored values with the defaults for anything that does not fit', () => {
+    expect(readRemoteReconnect(undefined, undefined)).toEqual({ maxBackoffSeconds: 300, autoReconnect: true });
+    expect(readRemoteReconnect(60, false)).toEqual({ maxBackoffSeconds: 60, autoReconnect: false });
+    expect(readRemoteReconnect(1, 'x')).toEqual({ maxBackoffSeconds: 300, autoReconnect: true });
+  });
+
+  it('says a wait in words', () => {
+    expect([0, 400, 1000, 1100, 45_000, 60_000, 80_000, 300_000, 3_600_000, 3_661_000].map(remoteWaitWords)).toEqual([
+      '0 s', '1 s', '1 s', '1 s', '45 s', '1 min', '1 min 20 s', '5 min', '1 h', '1 h 1 min 1 s',
+    ]);
   });
 });

@@ -52,7 +52,7 @@ import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from '
 import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
 // PL-15
 import { TerritoryChanged, TerritoryInputs, TerritoryView } from './territory.ts';
-import { remoteRequests, RemoteFolder, RemoteStatus, RemoteTestResult } from './remote.ts'; // HI-17
+import { remoteRequests, RemoteCheckResult, RemoteFolder, RemoteStatus, RemoteTestResult } from './remote.ts'; // HI-17
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
 // RV-25
@@ -1362,6 +1362,10 @@ export const hostApi = defineApi({
   'remote.open': method(remoteRequests.open, Workspace),
   'remote.status': method(remoteRequests.status, z.array(RemoteStatus)),
   'remote.retry': method(remoteRequests.retry, RemoteStatus),
+  'remote.connect': method(remoteRequests.connect, RemoteStatus),
+  'remote.disconnect': method(remoteRequests.disconnect, RemoteStatus),
+  'remote.reconnect': method(remoteRequests.reconnect, RemoteStatus),
+  'remote.check': method(remoteRequests.check, RemoteCheckResult),
   'remote.terminalFolder': method(remoteRequests.terminalFolder, z.object({ cwd: z.string() })),
   // RV-23
   /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */

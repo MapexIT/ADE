@@ -5,7 +5,18 @@ import nodePath from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { HELPER_LOADER, HELPER_SOURCE, HELPER_VERSION, MIN_NODE_MAJOR, nodeMajor } from './helper.ts';
 import { fromVirtual, hostRoot, toVirtual } from './paths.ts';
-import { classifySshFailure, connectionStep, connectionWords, type ConnectionEvent, type ConnectionState, type FailureAction } from './reconnect.ts';
+import {
+  ACTION_WORDS,
+  classifySshFailure,
+  connectionStep,
+  connectionWords,
+  DEFAULT_RECONNECT,
+  type ConnectionEvent,
+  type ConnectionState,
+  type FailureAction,
+  type ReconnectOptions,
+  type StopWhy,
+} from './reconnect.ts';
 import { encodeMessage, LineDecoder } from './rpc.ts';
 import { bootstrapLine, HELPER_REMOTE_COMMAND, sshArgs, type SshDestination } from './ssh.ts';
 
@@ -29,6 +40,8 @@ export interface TransportSpec {
   env?: Record<string, string>;
   /** Sent before anything else (the `sh` bootstrap for `ssh`). */
   firstLine?: string;
+  /** Check connection when not connected: a short run that only proves the machine answers (exit code 0). */
+  probe?: { command: string; args: string[]; cwd?: string; env?: Record<string, string> };
 }
 export type TransportFactory = () => TransportSpec;
 
@@ -38,6 +51,8 @@ export function sshTransport(ssh: string, destination: SshDestination): Transpor
     command: ssh,
     args: sshArgs({ destination, batch: true, tty: false, command: HELPER_REMOTE_COMMAND }),
     firstLine: bootstrapLine(HELPER_VERSION, HELPER_LOADER),
+    // `exit 0` reads the same in every login shell (sh, bash, zsh, fish, csh).
+    probe: { command: ssh, args: sshArgs({ destination, batch: true, tty: false, command: 'exit 0' }) },
   });
 }
 
@@ -49,12 +64,8 @@ export function localNodeTransport(opts: { node: string; nodeEnv?: Record<string
   return () => {
     const cwd = nodePath.join(opts.home, '.ade-remote', HELPER_VERSION);
     mkdirSync(cwd, { recursive: true });
-    return {
-      command: opts.node,
-      args: ['-e', HELPER_LOADER, HELPER_VERSION],
-      cwd,
-      env: { ...(process.env as Record<string, string>), ...opts.nodeEnv, ADE_REMOTE_HOME: opts.home },
-    };
+    const env = { ...(process.env as Record<string, string>), ...opts.nodeEnv, ADE_REMOTE_HOME: opts.home };
+    return { command: opts.node, args: ['-e', HELPER_LOADER, HELPER_VERSION], cwd, env, probe: { command: opts.node, args: ['-e', '0'], cwd, env } };
   };
 }
 
@@ -195,6 +206,16 @@ export interface RemoteFs {
 }
 
 const CONNECT_TIMEOUT_MS = 45_000;
+/** Check connection gives up after this long. */
+const CHECK_TIMEOUT_MS = 20_000;
+
+/** The result of Check connection; the connection state is never changed by it. */
+export interface CheckResult {
+  ok: boolean;
+  via: 'helper' | 'ssh';
+  latencyMs: number | null;
+  words: string;
+}
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
@@ -219,12 +240,18 @@ export class RemoteTarget extends EventEmitter {
   private remoteInfo: RemoteInfo | null = null;
   /** Bumped per connection, so events from an old one are ignored. */
   private generation = 0;
+  private readonly reconnectOptions: () => ReconnectOptions;
+  /** When the armed retry fires (ms since the epoch), or null. */
+  private retryAtMs: number | null = null;
+  /** The last round trip to the helper, in ms (when the connection opened, or the last check). */
+  private latency: number | null = null;
 
-  constructor(opts: { destination: string; base: string; transport: TransportFactory }) {
+  constructor(opts: { destination: string; base: string; transport: TransportFactory; reconnect?: () => ReconnectOptions }) {
     super();
     this.destination = opts.destination;
     this.root = hostRoot(opts.base, opts.destination);
     this.transport = opts.transport;
+    this.reconnectOptions = opts.reconnect ?? (() => DEFAULT_RECONNECT);
   }
 
   get state(): ConnectionState {
@@ -237,6 +264,16 @@ export class RemoteTarget extends EventEmitter {
 
   get info(): RemoteInfo | null {
     return this.remoteInfo;
+  }
+
+  /** When the next automatic attempt starts (ms since the epoch), while waiting. */
+  get retryAt(): number | null {
+    return this.connState.kind === 'waiting' ? this.retryAtMs : null;
+  }
+
+  /** The last measured round trip to the helper on the open connection, in ms. */
+  get latencyMs(): number | null {
+    return this.connState.kind === 'connected' ? this.latency : null;
   }
 
   /** True when `path` is one of this host's stand-in paths. */
@@ -264,26 +301,35 @@ export class RemoteTarget extends EventEmitter {
   // ------------------------------------------------------------------------------------------- connection
 
   private dispatch(event: ConnectionEvent) {
-    const { state, effects } = connectionStep(this.connState, event);
+    const { state, effects } = connectionStep(this.connState, event, { ...this.reconnectOptions(), random: Math.random });
     const changed = state !== this.connState;
     this.connState = state;
     for (const effect of effects) {
       if (effect.type === 'start') this.startConnection();
       else if (effect.type === 'schedule') {
         if (this.timer) clearTimeout(this.timer);
+        this.retryAtMs = Date.now() + effect.delayMs;
         this.timer = setTimeout(() => {
           this.timer = null;
+          this.retryAtMs = null;
           this.dispatch({ type: 'timer' });
         }, effect.delayMs);
         this.timer.unref?.();
       } else if (effect.type === 'cancel-timer') {
         if (this.timer) clearTimeout(this.timer);
         this.timer = null;
-      } else if (effect.type === 'stop') this.stopConnection('ADE closed the connection.');
+        this.retryAtMs = null;
+      } else if (effect.type === 'stop') this.stopConnection(this.stopReason(effect.why));
     }
     if (state.kind === 'connected') this.settleWaiters(null);
-    else if (state.kind === 'failed' || state.kind === 'idle') this.settleWaiters(new RemoteError(connectionWords(state, this.destination), 'ENOTCONN'));
+    else if (state.kind === 'failed' || state.kind === 'idle' || state.kind === 'disconnected') this.settleWaiters(new RemoteError(connectionWords(state, this.destination), 'ENOTCONN'));
     if (changed) this.emit('state', state);
+  }
+
+  private stopReason(why: StopWhy): string {
+    if (why === 'disconnect') return `You disconnected from ${this.destination}.`;
+    if (why === 'reconnect') return `ADE reconnected to ${this.destination} as you asked.`;
+    return 'ADE closed the connection.';
   }
 
   private settleWaiters(err: Error | null) {
@@ -298,7 +344,7 @@ export class RemoteTarget extends EventEmitter {
   /** Resolves once connected. Starts the connection when nobody has yet; waits through reconnects. */
   ready(): Promise<void> {
     if (this.connState.kind === 'connected') return Promise.resolve();
-    if (this.connState.kind === 'failed') return Promise.reject(new RemoteError(this.words, 'ENOTCONN'));
+    if (this.connState.kind === 'failed' || this.connState.kind === 'disconnected') return Promise.reject(new RemoteError(this.words, 'ENOTCONN'));
     const p = new Promise<void>((resolve, reject) => this.waiters.push({ resolve, reject }));
     if (this.connState.kind === 'idle') this.dispatch({ type: 'want' });
     return p;
@@ -308,8 +354,69 @@ export class RemoteTarget extends EventEmitter {
   retry(): Promise<void> {
     const p = new Promise<void>((resolve, reject) => this.waiters.push({ resolve, reject }));
     if (this.connState.kind === 'connected') this.settleWaiters(null);
-    else this.dispatch({ type: this.connState.kind === 'idle' ? 'want' : 'retry' });
+    else this.dispatch({ type: 'connect' });
     return p;
+  }
+
+  /** Connect (the user's button): connects now unless already connected; also ends "disconnected by you". */
+  connect(): void {
+    this.dispatch({ type: 'connect' });
+  }
+
+  /** Reconnect now: skips the wait, or drops an open connection and opens it again. */
+  reconnect(): void {
+    this.dispatch({ type: 'reconnect' });
+  }
+
+  /**
+   * Disconnect (the user's button): ends the connection and every remote process ADE started through it, and stays
+   * disconnected (no automatic reconnect, requests refused in words) until Connect or Reconnect now.
+   */
+  disconnect(): void {
+    this.dispatch({ type: 'disconnect' });
+  }
+
+  /** The reconnect settings changed: a wait longer than the new maximum is shortened, or stopped when retrying is off. */
+  settingsChanged(): void {
+    this.dispatch({ type: 'settings' });
+  }
+
+  /**
+   * Check connection: a real round trip without changing the state. Connected: a request to the helper on the open
+   * connection. Otherwise: a short separate `ssh` run (`exit 0`), so the user learns whether the machine answers.
+   */
+  async check(): Promise<CheckResult> {
+    if (this.connState.kind === 'connected' && this.child) {
+      const started = performance.now();
+      try {
+        await withTimeout(this.call('hello', {}, true), CHECK_TIMEOUT_MS, `${this.destination} did not answer in ${CHECK_TIMEOUT_MS / 1000} s.`);
+        const ms = Math.round(performance.now() - started);
+        this.latency = ms;
+        this.emit('state', this.connState);
+        return { ok: true, via: 'helper', latencyMs: ms, words: `Connected to ${this.destination} · ${ms} ms round trip to ADE's helper.` };
+      } catch (err) {
+        return { ok: false, via: 'helper', latencyMs: null, words: `${this.destination} did not answer ADE's helper: ${(err as Error).message} ADE reconnects if ssh reports the connection lost.` };
+      }
+    }
+    const after =
+      this.connState.kind === 'disconnected'
+        ? 'ADE stays disconnected until you press Connect.'
+        : this.connState.kind === 'waiting'
+          ? 'The next attempt starts as planned; Reconnect now starts it at once.'
+          : this.connState.kind === 'connecting'
+            ? 'ADE is connecting.'
+            : 'Press Connect to open the connection.';
+    let probe: TransportSpec['probe'];
+    try {
+      probe = this.transport().probe;
+    } catch (err) {
+      return { ok: false, via: 'ssh', latencyMs: null, words: (err as Error).message };
+    }
+    if (!probe) return { ok: false, via: 'ssh', latencyMs: null, words: `Check connection cannot reach ${this.destination} while ADE is not connected.` };
+    const r = await runProbe(probe, CHECK_TIMEOUT_MS);
+    if (r.ok) return { ok: true, via: 'ssh', latencyMs: r.ms, words: `ssh reached ${this.destination} in ${r.ms} ms. ${after}` };
+    const why = r.timedOut ? { reason: `The machine did not answer in ${CHECK_TIMEOUT_MS / 1000} s.`, fatal: null } : classifySshFailure(r.stderr);
+    return { ok: false, via: 'ssh', latencyMs: null, words: `ssh could not reach ${this.destination}. ${why.reason}${why.fatal ? ` ${ACTION_WORDS[why.fatal]}` : ''}` };
   }
 
   /** Ends the connection; every remote process ADE started through it ends with it. */
@@ -381,11 +488,13 @@ export class RemoteTarget extends EventEmitter {
         if (phase === 'helper') {
           if (msg.ev !== 'ready') return;
           phase = 'open';
+          const helloStarted = performance.now();
           this.call<RemoteInfo>('hello', {}, true).then(
             (info) => {
               if (gen !== this.generation) return;
               this.clearConnectTimer();
               this.remoteInfo = info;
+              this.latency = Math.round(performance.now() - helloStarted);
               this.dispatch({ type: 'opened' });
             },
             (err: Error) => fail(err.message, null),
@@ -606,6 +715,48 @@ export class RemoteTarget extends EventEmitter {
       mkdtemp: async (prefix) => this.toHost(await this.call<string>('fs.mkdtemp', { prefix: p(prefix) })),
     };
   }
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let t: NodeJS.Timeout | undefined;
+  return Promise.race([p, new Promise<never>((_, reject) => (t = setTimeout(() => reject(new RemoteError(message, 'ETIMEDOUT')), ms)))]).finally(() => clearTimeout(t));
+}
+
+/** Runs Check connection's probe (argument array, no shell, no window) and times it. */
+function runProbe(probe: NonNullable<TransportSpec['probe']>, timeoutMs: number): Promise<{ ok: boolean; ms: number; stderr: string; timedOut: boolean }> {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    let stderr = '';
+    let timedOut = false;
+    let child: ChildProcess;
+    try {
+      child = spawn(probe.command, probe.args, {
+        ...(probe.cwd ? { cwd: probe.cwd } : {}),
+        env: probe.env ?? (process.env as Record<string, string>),
+        stdio: ['ignore', 'ignore', 'pipe'],
+        windowsHide: true,
+        shell: false,
+      });
+    } catch (err) {
+      resolve({ ok: false, ms: 0, stderr: `Could not start ssh: ${(err as Error).message}`, timedOut: false });
+      return;
+    }
+    const t = setTimeout(() => {
+      timedOut = true;
+      killLocal(child);
+    }, timeoutMs);
+    child.stderr!.on('data', (d: Buffer) => {
+      stderr = (stderr + d.toString('utf8')).slice(-4000);
+    });
+    child.on('error', (err) => {
+      clearTimeout(t);
+      resolve({ ok: false, ms: 0, stderr: `Could not start ssh: ${err.message}`, timedOut: false });
+    });
+    child.on('close', (code) => {
+      clearTimeout(t);
+      resolve({ ok: code === 0 && !timedOut, ms: Math.round(performance.now() - started), stderr, timedOut });
+    });
+  });
 }
 
 /** Stops a local transport process and its children. */

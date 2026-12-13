@@ -835,6 +835,10 @@ export function createHost(config: HostConfig) {
     'remote.open': ({ host, path }) => remote.open(host, path),
     'remote.status': () => remote.status(),
     'remote.retry': ({ host }) => remote.retry(host),
+    'remote.connect': ({ host }) => remote.connect(host),
+    'remote.disconnect': ({ host }) => remote.disconnect(host),
+    'remote.reconnect': ({ host }) => remote.reconnect(host),
+    'remote.check': ({ host }) => remote.check(host),
     'remote.terminalFolder': ({ host }) => remote.terminalFolder(host),
     'workspace.list': () => workspaces.list(),
     'workspace.open': ({ path }) => workspaces.open(path),
@@ -859,6 +863,7 @@ export function createHost(config: HostConfig) {
       repos.settings.set(key, checked.value);
       bus.emit('settings.changed', { key });
       if (key.startsWith('sandbox.')) void containment.status(true);
+      if (key.startsWith('remote.')) remote.settingsChanged(); // HI-17: a shorter maximum wait applies now
       return { ok: true };
     },
     'agents.status': ({ refresh }) => agents.status(refresh),

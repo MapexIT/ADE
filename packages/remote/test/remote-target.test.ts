@@ -121,6 +121,86 @@ describe('RemoteTarget over the real helper (HI-17)', () => {
     expect(states).toEqual(['waiting', 'connecting', 'connected']);
   });
 
+  it('Disconnect ends remote processes and stays disconnected; Connect opens it again', async () => {
+    await target.ready();
+    const proc = target.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: v(root) });
+    await new Promise((r) => proc.once('spawn', r));
+    let err = '';
+    proc.stderr.on('data', (d: Buffer) => (err += d.toString()));
+    const exited = new Promise((r) => proc.once('exit', r));
+    target.disconnect();
+    await exited;
+    expect(err).toContain('You disconnected from me@devbox.');
+    expect(target.state).toEqual({ kind: 'disconnected' });
+    expect(target.words).toBe('Disconnected from me@devbox by you. ADE does not reconnect until you press Connect.');
+    // Nothing reconnects on its own: requests are refused in words.
+    await expect(target.ready()).rejects.toThrow(/Disconnected from me@devbox by you/);
+    await expect(target.which(['node'])).rejects.toMatchObject({ code: 'ENOTCONN' });
+    expect(target.state.kind).toBe('disconnected');
+    target.connect();
+    await target.ready();
+    expect(target.state.kind).toBe('connected');
+  });
+
+  it('Reconnect now drops an open connection and opens it again', async () => {
+    await target.ready();
+    const states: string[] = [];
+    target.on('state', (s: { kind: string }) => states.push(s.kind));
+    target.reconnect();
+    expect(target.state).toEqual({ kind: 'connecting', attempt: 1 });
+    await target.ready();
+    expect(states).toEqual(['connecting', 'connected']);
+  });
+
+  it('Check connection: a round trip to the helper when connected, a probe when not, never changing the state', async () => {
+    const idle = await target.check();
+    expect(idle).toMatchObject({ ok: true, via: 'ssh' });
+    expect(idle.words).toMatch(/^ssh reached me@devbox in \d+ ms\. Press Connect to open the connection\.$/);
+    expect(target.state.kind).toBe('idle');
+    await target.ready();
+    expect(target.latencyMs).not.toBeNull();
+    const live = await target.check();
+    expect(live).toMatchObject({ ok: true, via: 'helper' });
+    expect(live.words).toMatch(/^Connected to me@devbox · \d+ ms round trip to ADE's helper\.$/);
+    expect(target.latencyMs).toBe(live.latencyMs);
+    target.disconnect();
+    const off = await target.check();
+    expect(off.words).toMatch(/ADE stays disconnected until you press Connect\.$/);
+    expect(target.state.kind).toBe('disconnected');
+  });
+
+  it('Check connection reports a probe that fails, in words', async () => {
+    await target.close();
+    target = makeTarget(() => ({ command: process.execPath, args: ['-e', '0'], probe: { command: process.execPath, args: ['-e', 'console.error("ssh: connect to host devbox port 22: Connection refused"); process.exit(255)'] } }));
+    const r = await target.check();
+    expect(r).toMatchObject({ ok: false, via: 'ssh', latencyMs: null });
+    expect(r.words).toBe('ssh could not reach me@devbox. ssh: connect to host devbox port 22: Connection refused');
+    expect(target.state.kind).toBe('idle');
+  });
+
+  it('waits up to the configured maximum and arms the retry with a time for the countdown', async () => {
+    await target.close();
+    let maxBackoffMs = 60_000;
+    target = new RemoteTarget({
+      destination: 'me@devbox',
+      base,
+      transport: () => ({ command: process.execPath, args: ['-e', 'process.exit(1)'] }),
+      reconnect: () => ({ maxBackoffMs, autoReconnect: true }),
+    });
+    const waiting = new Promise<void>((r) => target.on('state', (s: { kind: string }) => s.kind === 'waiting' && r()));
+    void target.ready().catch(() => undefined);
+    await waiting;
+    expect(target.state).toMatchObject({ kind: 'waiting', attempt: 2 });
+    const at = target.retryAt!;
+    expect(at).toBeGreaterThan(Date.now());
+    expect(at - Date.now()).toBeLessThanOrEqual(1100);
+    maxBackoffMs = 5_000;
+    target.settingsChanged();
+    expect(target.state.kind).toBe('waiting');
+    target.disconnect();
+    expect(target.retryAt).toBeNull();
+  });
+
   it('reports a missing Node.js clearly and does not retry', async () => {
     await target.close();
     target = makeTarget(() => ({ command: process.execPath, args: ['-e', 'console.log(JSON.stringify({t:"no-node"}))'] }));

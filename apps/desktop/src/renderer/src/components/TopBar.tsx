@@ -6,6 +6,7 @@ import { pickAndOpenWorkspace } from '../lib/commands.ts';
 import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
 import { RemoteMarker } from './remote/RemoteMarker.tsx';
+import { RemoteConnectionControl } from './remote/RemoteConnection.tsx'; // HI-17
 import { useRemote, workspaceLocation } from '../lib/remote.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { PAGES } from '../lib/pages.ts';
@@ -139,6 +140,7 @@ export function TopBar() {
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>
+      <RemoteConnectionControl /> {/* HI-17: only while a remote workspace is the current one */}
 
       <motion.nav ref={navRef} layoutScroll aria-label="Main" data-fit-tight="" className="flex min-w-0 shrink gap-1 overflow-x-auto rounded-[var(--radius)] border border-line bg-surface-sunken/70 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {shownTabs.map((t) => (

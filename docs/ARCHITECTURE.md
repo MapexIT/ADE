@@ -873,7 +873,7 @@ the confirmation. The session's worktree is never touched.
 
 ## 30. Remote workspaces over SSH (HI-17)
 
-**Package.** `packages/remote` (no dependencies) holds the pure parts and the connection: `quote.ts` (POSIX
+**Package.** `packages/remote` (depends only on `@ade/contracts`) holds the pure parts and the connection: `quote.ts` (POSIX
 `shQuote`/`shJoin`), `ssh.ts` (`parseDestination`, `formatDestination`, `sshArgs`, `bootstrapLine`, `terminalCommand`,
 `findSsh`), `ssh-config.ts` (`Host` entries), `rpc.ts` (NDJSON framing), `reconnect.ts` (the connection state machine,
 pure, exhaustively tested), `paths.ts` (stand-in paths), `remote-target.ts` (`RemoteTarget`, `RemoteProcess`,
@@ -895,9 +895,31 @@ answers requests `{id, m, p}` with `{id, ok|err}` and streams process output as 
 `spawn`/`write`/`end`/`kill`, and `fs.*`. Spawned processes are detached into their own process group; `kill` ends the
 group (SIGTERM, SIGKILL after 1.5 s), and the helper ends every process when its stdin closes, so closing the
 connection ends the whole remote tree. A drop rejects pending calls, ends every remote process with a line saying so,
-and the state machine reconnects after 1, 2, 4, 8, 15 and 30 s; host key, authentication, missing Node.js and unknown
-host failures stop with an action instead (`classifySshFailure`). `RemoteService` (`apps/desktop/src/host/remote.ts`)
-owns the targets, publishes `remote.status`, answers `remote.hosts/test/browse/open/status/retry/terminalFolder`, and
+and the state machine reconnects with exponential back-off; host key, authentication, missing Node.js and unknown
+host failures stop with an action instead (`classifySshFailure`).
+
+**Reconnect state machine.** `connectionStep(state, event, options)` is pure. States: `idle`, `connecting{attempt}`,
+`connected`, `waiting{attempt, delayMs, reason, wasConnected}`, `failed{reason, action}` and `disconnected` (by the
+user). Events: `want` (something needs the connection), `opened`, `failed{fatal}`, `dropped`, `timer`, `connect` (the
+Connect and Try again buttons), `reconnect` (Reconnect now), `disconnect`, `settings` and `close` (ADE shutting down).
+Effects: `start`, `schedule{delayMs}`, `cancel-timer` and `stop{why: close | disconnect | reconnect}`.
+`backoffMs(attempt, maxMs, rand)` is 1 s doubling per attempt, capped at `maxMs`, moved up to 10% either way by the
+injected `rand` (0.5 means none; the target passes `Math.random`), never under 1 s or over the cap; there is no
+attempt limit, so retries go on at the cap. Options come from the settings `remote.maxBackoffSeconds` (5 to 3600,
+default 300) and `remote.autoReconnect` (default true), read at every step; with retrying off a non-fatal failure or
+drop goes to `failed{action: retry}`. `settings` shortens a wait longer than the new cap (or ends it when retrying is
+off). `disconnected` ignores `want`, `timer`, `dropped`, `failed` and `settings`; `ready()` and every request reject
+with its words (`ENOTCONN`) and a session start refuses before launching anything, until `connect` or `reconnect`.
+`reconnect` while connected stops and starts at once; while waiting it skips the wait and keeps the attempt count.
+`RemoteTarget.check()` is a round trip that never changes the state: a `hello` request to the helper when connected
+(its latency is kept and shown), otherwise the transport's `probe` (`ssh -o BatchMode=yes ... <host> exit 0`, or
+`node -e 0` for the local test transport), timed, with failures read by `classifySshFailure`.
+
+**Service.** `RemoteService` (`apps/desktop/src/host/remote.ts`)
+owns the targets, publishes `remote.status` (with `retryAt`, `attempt`, `reason`, `wasConnected` and `latencyMs`,
+broadcast to the renderer for the live countdown), answers
+`remote.hosts/test/browse/open/status/retry/connect/disconnect/reconnect/check/terminalFolder` (every payload checked by
+its zod schema in `packages/contracts/src/remote.ts`), applies a change to a `remote.*` setting at once, and
 supplies `SshWrapper`, a launch wrapper (CN-07) whose `spawn` and `killTree` start and end the agent on the remote
 computer. Only `ADE_*`, `CLAUDE_CODE_*`, `CODEX_*`, `OPENCODE_*`, `GEMINI_*` and a few display variables are passed,
 and never one whose name says key, token, secret, password, credential or auth.
@@ -911,7 +933,8 @@ with the program) as plain terminals. Gated host methods (`REMOTE_GATES` in `hos
 `remote_unsupported` in words; the renderer shows a page notice for the gated pages.
 
 **Tests.** `localNodeTransport` runs the same helper and loader with local Node instead of ssh. The host integration
-test (`apps/desktop/test/remote-workspace.test.ts`) and the end-to-end test (`e2e/remote-ssh.spec.ts`, through
+test (`apps/desktop/test/remote-workspace.test.ts`) and the end-to-end tests (`e2e/remote-ssh.spec.ts` and
+`e2e/remote-connection.spec.ts`, through
 `ADE_REMOTE_TEST_HOME`, honoured only with the fake agent) run whole sessions through it.
 
 ## 31. Plan review (AP-13)
