@@ -233,3 +233,13 @@ describe('TerminalManager: robustness', () => {
     expect(manager.list().map((t) => t.id)).toEqual([info.id]);
   });
 });
+
+describe('TerminalManager: working folder on Windows (SM-13)', () => {
+  it.each(['file://localhost/C:/Users/dev/repo', 'file://box/c/Users/dev/repo'])('reports %s as C:\\Users\\dev\\repo', (url) => {
+    const changed: TerminalInfo[] = [];
+    const manager = new TerminalManager((file, args) => new FakePty(file, args), { data: () => undefined, block: () => undefined, exit: () => undefined, changed: (i) => changed.push(i), runFinished: () => undefined }, undefined, 'win32');
+    manager.create({ kind: 'agent-ui', cwd: 'C:\\x', cols: 80, rows: 24, sessionId: null, command: ['node'] });
+    FakePty.last.emit(OSC(`7;${url}`));
+    expect(changed.some((c) => c.cwd === 'C:\\Users\\dev\\repo')).toBe(true);
+  });
+});

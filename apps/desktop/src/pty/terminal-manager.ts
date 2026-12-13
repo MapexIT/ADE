@@ -9,6 +9,7 @@ import {
   detectShells,
   initialWatch,
   nextWakeAt,
+  normaliseShellPath,
   plainLaunch,
   ShellIntegrationParser,
   smartLaunch,
@@ -259,7 +260,9 @@ export class TerminalManager {
     if (term.parser) {
       // One terminal's odd output must never crash the pty process (and with it every other terminal).
       try {
-        for (const e of term.parser.feed(data)) {
+        for (const raw of term.parser.feed(data)) {
+          // SM-13: OSC 7 gives `C:/x` (PowerShell) or `/c/x` (Git Bash) on Windows; ADE uses the native form.
+          const e: ShellEvent = raw.type === 'cwd' ? { ...raw, path: normaliseShellPath(raw.path, this.platform) } : raw;
           term.builder?.push(e);
           if (term.builder) this.onShellEvent(term, e);
           if (e.type === 'cwd' && e.path !== term.info.cwd) this.update(term, { cwd: e.path });
