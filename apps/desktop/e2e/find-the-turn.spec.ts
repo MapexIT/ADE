@@ -27,7 +27,7 @@ test('RV-21: Find the turn names the turn that broke a check, drafts a message a
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
-  await page.keyboard.press('Control+6');
+  await page.keyboard.press('Control+8');
   await page.getByLabel('Name', { exact: true }).fill('check');
   await page.getByLabel('Command').fill('node check.js');
   await page.getByRole('button', { name: 'Save configuration' }).click();

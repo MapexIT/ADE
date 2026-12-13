@@ -28,7 +28,7 @@ test('WA-07: Observe follows an agent live, through tools and an approval, to it
   await page.getByRole('button', { name: 'Start session' }).click();
   await expect(page.getByRole('heading', { name: 'Observed task' })).toBeVisible();
 
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('button', { name: 'Observe' })).toHaveAttribute('aria-current', 'page');
   // OB-T00: Observe opens on the board; the cards and the detail are under Agents.
@@ -56,7 +56,7 @@ test('WA-07: Observe follows an agent live, through tools and an approval, to it
   await page.keyboard.press('Control+1');
   await page.getByRole('button', { name: 'Allow once' }).click();
   await expect(page.getByText('Turn 1 · finished')).toBeVisible();
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   const result = detail.getByLabel('Result');
   await expect(result).toContainText('Turn finished');
   await expect(result).toContainText('All done.');
