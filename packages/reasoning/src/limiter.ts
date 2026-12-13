@@ -16,8 +16,11 @@ interface Waiter {
 export class AgentLimiter {
   private active = 0;
   private readonly waiting: Waiter[] = [];
+  private readonly limit: () => number;
 
-  constructor(private readonly limit: () => number) {}
+  constructor(limit: () => number) {
+    this.limit = limit;
+  }
 
   /** Helper agents holding a slot now. */
   get running(): number {

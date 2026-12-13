@@ -145,7 +145,11 @@ describe('GN-01 reasoning methods', () => {
 describe('GN-01 background agent limit', () => {
   const running = (id: string) => {
     const open = new Set<string>();
-    for (const e of events(id)) if (e.type === 'reasoning.step') (e.status === 'running' ? open.add(e.stepId) : open.delete(e.stepId));
+    for (const e of events(id)) {
+      if (e.type !== 'reasoning.step') continue;
+      if (e.status === 'running') open.add(e.stepId);
+      else open.delete(e.stepId);
+    }
     return open.size;
   };
 
