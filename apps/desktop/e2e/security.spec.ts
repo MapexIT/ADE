@@ -44,6 +44,7 @@ test('A second ADE on the same profile exits and leaves the first one running', 
   const second = spawn(electronPath, [resolve(__dirname, '../out/main/index.js')], {
     env: { ...process.env, ADE_USER_DATA_DIR: data, ADE_E2E_QUIET: '1', ADE_ENABLE_FAKE_AGENT: '1' },
     stdio: 'ignore',
+    windowsHide: true,
   });
   const code = await new Promise<number | null>((done) => second.once('exit', (c) => done(c)));
   expect(code).toBe(0);
