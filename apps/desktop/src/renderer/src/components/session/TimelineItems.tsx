@@ -27,6 +27,9 @@ import { SessionLabel } from '../SessionMark.tsx';
 import { FinalAnswer } from './FinalAnswer.tsx';
 import { ReplyText } from './ReplyText.tsx';
 import type { FinalAnswerMark } from '../../lib/final-answer.ts';
+// AP-13
+import { PlanReviewCard } from './PlanReview.tsx';
+import { isPlanItem } from '../../lib/plan-review.ts';
 
 export const TOOL_KIND_LABELS: Record<string, string> = {
   read: 'Read',
@@ -252,7 +255,8 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
         </div>
       );
     case 'permission':
-      return <ApprovalCard item={item} sessionId={sessionId} />;
+      // AP-13: a plan the agent asks to start work on is a review document; any other request is an approval card.
+      return isPlanItem(item) ? <PlanReviewCard item={item} sessionId={sessionId} /> : <ApprovalCard item={item} sessionId={sessionId} />;
     case 'question':
       return <QuestionCard item={item} sessionId={sessionId} />;
     case 'turn':
