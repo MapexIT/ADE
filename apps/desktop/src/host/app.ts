@@ -471,7 +471,7 @@ export function createHost(config: HostConfig) {
   mkdirSync(join(config.userData, 'review-tmp'), { recursive: true });
   const assistant = new ReviewAssistant(repos, runtimes, join(config.userData, 'review-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   const reasoning = new ReasoningService(repos, sessions, runtimes, join(config.userData, 'reasoning-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
-  reasoning.recover();
+  void reasoning.recover();
   // SR-12: side questions to a session's own agent, read-only, in temporary worktrees outside every repository.
   const asides = new AsideService({
     repos,
