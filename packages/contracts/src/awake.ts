@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SessionState } from './entities.ts';
 import { defineApi, method } from './rpc.ts';
 
 /**
@@ -41,6 +42,28 @@ export const AwakeEventFields = {
   suspended: { at: z.string().max(40) },
   resumed: { at: z.string().max(40), sleptMs: z.number().int().nonnegative() },
 } as const;
+
+/** Host to main, with the PL-05 background report: the states of sessions not at rest and the saved setting. */
+export const AwakeInput = z.object({ states: z.array(SessionState).max(10_000), settings: StayAwakeSettings });
+export type AwakeInput = z.infer<typeof AwakeInput>;
+
+/** Main to host: the computer is suspending, or woke after `sleptMs`. */
+export const PowerEventMessage = z.object({
+  type: z.literal('power'),
+  event: z.enum(['suspend', 'resume']),
+  at: z.string().max(40),
+  sleptMs: z.number().int().nonnegative().default(0),
+});
+export type PowerEventMessage = z.infer<typeof PowerEventMessage>;
+
+/** Main to host: the hold started or ended; the host writes it to the local audit log. */
+export const AwakeAuditMessage = z.object({
+  type: z.literal('awake-audit'),
+  action: z.enum(['awake.hold_started', 'awake.hold_ended']),
+  sessions: z.number().int().nonnegative(),
+  reason: AwakeReason,
+});
+export type AwakeAuditMessage = z.infer<typeof AwakeAuditMessage>;
 
 /** Main request for PL-16; spread into `mainApi`. */
 export const awakeMainApi = defineApi({

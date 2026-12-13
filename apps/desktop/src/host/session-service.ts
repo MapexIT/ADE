@@ -33,6 +33,7 @@ import {
 } from '@ade/contracts';
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
 import { assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
+import { limitRemainingMs, SLEEP_RECORD_STATES, type SleepSpan } from '@ade/session-core'; // PL-16
 import type { EventBus } from './bus.ts';
 import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';
@@ -115,6 +116,8 @@ interface LiveSession {
   protocol: ProtocolMessage[];
   closing: boolean;
   turnTimer: NodeJS.Timeout | null;
+  /** HI-04 with PL-16: when the running turn started, its limit, and the stretches the computer slept since. */
+  turnClock?: { startedAt: number; minutes: number; sleeps: SleepSpan[] } | null;
 }
 
 export interface Limits {
@@ -887,6 +890,50 @@ export class SessionService {
     return true;
   }
 
+  /**
+   * HI-04: cancels the turn once it has run its maximum minutes of awake time (PL-16: time the computer slept does
+   * not count). A timer that comes due checks again two seconds later, so a wake-up whose resume has not arrived yet
+   * does not cancel a turn early.
+   */
+  private scheduleTurnLimit(sessionId: string, live: LiveSession, confirm = false) {
+    if (live.turnTimer) clearTimeout(live.turnTimer);
+    live.turnTimer = null;
+    const clock = live.turnClock;
+    if (!clock) return;
+    const remaining = limitRemainingMs(clock.minutes * 60_000, clock.startedAt, Date.now(), clock.sleeps);
+    if (remaining > 0 || !confirm) {
+      live.turnTimer = setTimeout(() => this.scheduleTurnLimit(sessionId, live, remaining <= 0), remaining > 0 ? remaining : 2000);
+      return;
+    }
+    live.turnClock = null;
+    this.append(sessionId, { type: 'notice', level: 'warning', text: `The turn hit the ${clock.minutes} minute limit and was cancelled.` });
+    void this.cancel(sessionId);
+  }
+
+  /** PL-16: the computer is about to sleep. Every live session records it; turn limits pause. */
+  systemSuspended(at: string): number {
+    const sessions = this.repos.sessions.inStates([...SLEEP_RECORD_STATES]);
+    for (const s of sessions) this.append(s.id, { type: 'system.suspended', at }, this.live.get(s.id)?.turn?.id ?? null);
+    for (const live of this.live.values()) {
+      if (live.turnTimer) clearTimeout(live.turnTimer);
+      live.turnTimer = null;
+    }
+    return sessions.length;
+  }
+
+  /** PL-16: the computer woke after `sleptMs`. Every live session records it; turn limits leave the slept time out. */
+  systemResumed(at: string, sleptMs: number): number {
+    const sessions = this.repos.sessions.inStates([...SLEEP_RECORD_STATES]);
+    for (const s of sessions) this.append(s.id, { type: 'system.resumed', at, sleptMs }, this.live.get(s.id)?.turn?.id ?? null);
+    const to = Date.parse(at);
+    for (const [sessionId, live] of this.live) {
+      if (!live.turnClock) continue;
+      if (sleptMs > 0 && Number.isFinite(to)) live.turnClock.sleeps.push({ from: to - sleptMs, to });
+      this.scheduleTurnLimit(sessionId, live);
+    }
+    return sessions.length;
+  }
+
   private onCrash(sessionId: string, live: LiveSession, error: string) {
     this.live.delete(sessionId);
     if (live.turnTimer) clearTimeout(live.turnTimer);
@@ -959,10 +1006,8 @@ export class SessionService {
     if (session.state === 'interrupted') this.fire(sessionId, 'prompt', 'Reopened');
     else this.fire(sessionId, 'prompt');
 
-    live.turnTimer = setTimeout(() => {
-      this.append(sessionId, { type: 'notice', level: 'warning', text: `The turn hit the ${limits.maxTurnMinutes} minute limit and was cancelled.` });
-      void this.cancel(sessionId);
-    }, limits.maxTurnMinutes * 60_000);
+    live.turnClock = { startedAt: Date.now(), minutes: limits.maxTurnMinutes, sleeps: [] };
+    this.scheduleTurnLimit(sessionId, live);
 
     let stopReason: string;
     try {
@@ -974,6 +1019,7 @@ export class SessionService {
     }
     if (live.turnTimer) clearTimeout(live.turnTimer);
     live.turnTimer = null;
+    live.turnClock = null;
     if (this.live.get(sessionId) !== live) return; // crashed meanwhile; onCrash handled it
 
     this.flush(sessionId, live);
