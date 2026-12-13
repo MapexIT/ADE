@@ -905,3 +905,41 @@ with the program) as plain terminals. Gated host methods (`REMOTE_GATES` in `hos
 **Tests.** `localNodeTransport` runs the same helper and loader with local Node instead of ssh. The host integration
 test (`apps/desktop/test/remote-workspace.test.ts`) and the end-to-end test (`e2e/remote-ssh.spec.ts`, through
 `ADE_REMOTE_TEST_HOME`, honoured only with the fake agent) run whole sessions through it.
+
+## 31. Plan review (AP-13)
+
+**Trigger.** A `permission.requested` whose `kind` is `switch_mode` and whose `detail` holds text is a plan review
+(`isPlanRequest` in `packages/session-core/src/plan-review.ts`); anything else stays an approval card. `acp-client`'s
+`permissionDetail` (`mapping.ts`) fills `detail` with the command of a shell call as before, or for a `switch_mode` call
+with `rawInput.plan`, else its text content (at most 200,000 characters). EnterPlanMode carries no plan, so it stays an
+approval card.
+
+**Events.** No new request or decision events: the review reuses `permission.requested` and `permission.decided`. One
+new event, `plan_review.commented {requestId, version, comments: [{quote, start, end, text}]}`, records the comments sent
+on a version just before the request is declined. Offsets are character offsets into that version's plan text; a
+comment on the plan as a whole has an empty quote. Approval needs no event of its own: the version comes from the fold
+and the option and who decided from `permission.decided`.
+
+**Fold.** `applyPlanReviewEvent` folds those three events into `SessionView.planReviews` (one `PlanVersion` per
+proposal: version, chain, text, options, state `waiting`, `approved`, `commented`, `declined` or `withdrawn`, the option,
+who decided and the comments sent). Proposals after the last approved one form a chain and are numbered 1, 2, 3; an
+approved plan ends its chain. The same module has the word-level diff (`wordDiff`: words, whitespace runs and single
+other characters, longest common subsequence after trimming the common prefix and suffix, a whole replacement above 4
+million cells), `commentStatus` ("Text changed" when a removal overlaps the quoted range or an addition falls inside it),
+`carryComment` (moves a draft to a newer version through the diff, else to the nearest copy of the quote, else leaves it
+unanchored) and `formatPlanNote`. No model call anywhere.
+
+**Host.** `sessions.sendPlanComments` checks that the request waits and is a plan, picks `reject_once` (else
+`reject_always`), appends `plan_review.commented`, then calls `answerPermission` with that option and the formatted note,
+which queues the note as the next prompt (AP-03). `profilePolicy.autoAnswer` returns null for a plan review, and the
+session service skips workspace rules for it, so only the user answers it (Auto Answers answers questions only). The
+Needs-you item is titled "Plan to review" and the notification says the agent has a plan to review. Verified in the
+installed claude-agent-acp 0.109: "No, keep planning" interrupts the turn (`deny` with `interrupt: true`), so the note
+starts the next turn, as with any reject-with-a-note.
+
+**Renderer.** `components/session/PlanReview.tsx`: the card renders the Markdown source as written, each line styled by
+kind (`planLines` in `lib/plan-review.ts`), so a selection maps straight to offsets (`textOffset`). Draft comments live
+in a small Zustand store per session (`usePlanDrafts`), not in events: they survive scrolling, the pinned bar and a
+cancelled turn, and are carried to the next version. The pinned bar (`PendingApprovals.tsx`) and Needs you
+(`Dialogs.tsx`) name a plan "Plan to review" with the draft count; Needs you opens it instead of answering it with A or
+R. `ApprovedPlanChip` in the session header opens the last approved plan read-only.
