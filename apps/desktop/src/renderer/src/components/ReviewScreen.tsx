@@ -727,6 +727,9 @@ export function ReviewScreen() {
                     {pr ? null : <PullRequestButton session={session} files={files} message={commitMessage} disabled={busy || !files.length || !!session.benchRunId} onOpened={loadPr} />}
                   </>
                 )}
+                {/* UI-R6: Discard sits apart from the landing actions, behind a gap and a divider, so it is never hit
+                    on the way to Commit (it still asks first). */}
+                <span aria-hidden="true" className="mx-2 w-px self-stretch bg-line-strong" />
                 <Button icon={<Trash2 className="size-4" aria-hidden="true" />}
                   variant="danger"
                   onClick={() =>

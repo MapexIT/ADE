@@ -257,6 +257,15 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   "Running · Attempt 2 · 1 m 12 s", travelled connections are 2 px and untravelled ones 55% opacity. A run elsewhere is
   one soft violet line (runs list, Observe team, the session preview) or a tooltip line (agent pulse). No new shortcut.
 - Empty states say what the area is for and offer the one obvious next action.
+- **Oversight flows (UI-R6).** An approval card shows, top to bottom: the session label with "Waiting 3 min" (muted,
+  tabular, updated once a minute, not a live region), the full command or path in mono (never truncated), the agent's
+  sentence, where it runs and the sandbox, then the answers: allow once (primary), reject, Reject with a note, and after
+  a divider the standing "always" answers as plain secondary buttons in a group "Standing answers". The Needs-you inbox
+  lists "Blocking an agent" (approvals, questions, gates, agent terminals waiting) before "For later", each a labelled
+  group with its count, each item with its waiting time; arrow keys move through both in that order. Empty, it shows the
+  empty state "Nothing is waiting on you". In Review's landing bar, Discard session sits behind a divider, away from
+  Commit to branch, and keeps its confirmation. No extra confirmations, no pre-selected "always", no confidence numbers
+  ADE does not have (Amershi et al. 2019; Magentic-UI 2025; Dhanorkar et al. 2026; Vasconcelos et al. 2023).
 - A rule suggestion (AP-09) never uses the attention tint and never appears on a pending approval. Settings
   shows suggested rules above the workspace rules and a rehearsal line under each rule.
 - Problem states are words (New, Still there, Fixed), never colour alone; New uses the attention tokens.

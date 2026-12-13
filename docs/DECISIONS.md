@@ -609,6 +609,11 @@ Standing notes from the user:
 
 ## Open questions
 
+- **Notifications at breakpoints (UI-R6).** Research on interruption (Iqbal and Horvitz, CHI 2007 and CSCW 2010;
+  Mark et al., CHI 2008) finds that deferring notifications to task breakpoints lowers resumption lag and frustration.
+  Should ADE send desktop notifications that do not block an agent (a finished turn, a pull request review, a fired
+  watch) only at turn ends, and send blocking ones (approvals, questions, gates) at once? Not changed yet: it needs a
+  host change to how notifications are queued.
 - **Territory: contest at parent folders (PL-15).** A folder is contested when two owners change, fence or plan anywhere
   under it, so `src` reads contested when one session works in `src/a` and another in `src/b`. Should a parent count
   only owners that meet in the same child? Default: anywhere under it; drilling down shows where they really meet.
