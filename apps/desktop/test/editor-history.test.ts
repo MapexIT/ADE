@@ -109,6 +109,18 @@ describe('HI-06 search and HI-07 export', () => {
     expect(snippet('a'.repeat(300) + ' needle ' + 'b'.repeat(300), 'needle', 40)).toMatch(/^…a+ needle b+…$/);
   }, 30_000);
 
+  it('finds text with quotes and backslashes, which events store JSON-escaped', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const session = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'say Fixed "login" in C:\\src\\app.ts at 100%_done' }], permissionProfile: 'ask' });
+    await waitFor(() => host.repos.sessions.require(session.id).state === 'ready');
+    // Before the fix these found nothing: the stored JSON has \" and \\ where the text has " and \.
+    for (const query of ['"login"', 'C:\\src\\app.ts', '100%_done']) {
+      const found = await host.handlers['history.sessions']({ workspaceId: ws.id, query });
+      expect(found.map((f) => f.sessionId), query).toEqual([session.id]);
+    }
+    expect(await host.handlers['history.sessions']({ workspaceId: ws.id, query: '100%_gone' })).toEqual([]);
+  }, 30_000);
+
   it('redacts local paths and secrets in the export', () => {
     const json = exportAudit(
       [{ id: '1', ts: 't', workspaceId: 'w', sessionId: null, actor: 'user', action: 'x', detail: { path: 'C:\\Users\\me\\repo\\src\\a.ts', wt: '/data/worktrees/s1/file', note: `token ghp_${'a'.repeat(36)}`, home: 'C:\\Users\\me\\notes.txt' } }],
