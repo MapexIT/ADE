@@ -29,6 +29,8 @@ export function slugify(text: string, max = 40): string {
   const slug = text
     .toLowerCase()
     .normalize('NFKD')
+    // Drop the accents NFKD split off, so `Título` becomes `titulo`, not `ti-tulo`.
+    .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, max)
