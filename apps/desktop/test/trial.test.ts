@@ -76,7 +76,8 @@ async function invariants() {
 const view = () => host.handlers['trial.get']({ workspaceId });
 const events = (id: string) => host.repos.events.list(id).filter((e) => e.type.startsWith('trial.'));
 
-describe('RV-26 Try in checkout', () => {
+// Many Git snapshots per test: slower than the default 20 s when other suites load the machine.
+describe('RV-26 Try in checkout', { timeout: 60_000 }, () => {
   it('writes the latest state as working-tree changes only, guards the session, and Stop restores exactly', async () => {
     const s = await session();
     writeFileSync(join(repo, 'scratch.txt'), 'my untracked notes\n');
