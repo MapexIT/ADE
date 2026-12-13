@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { readFile, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, screen, session, shell, Tray, type NativeImage } from 'electron';
 import { backgroundMessage, hideOnClose, type BackgroundState } from './background.ts';
 import { isLocalPreviewUrl } from './preview.ts';
@@ -264,8 +265,23 @@ ipcMain.handle('ade:main', async (event, raw: unknown) => {
 });
 
 const devUrl = process.env.ELECTRON_RENDERER_URL;
+const appIndex = resolve(__dirname, '../renderer/index.html');
+const samePath = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+/**
+ * Rule 9: only the app page itself gets the bridge and the ports. In development that is the dev server's origin;
+ * in a build it is exactly the bundled index.html, never another file:// page.
+ */
 function isAppUrl(url: string) {
-  return devUrl ? url.startsWith(devUrl) : url.startsWith('file://');
+  try {
+    const u = new URL(url);
+    if (devUrl) return u.origin === new URL(devUrl).origin;
+    if (u.protocol !== 'file:') return false;
+    u.hash = '';
+    u.search = '';
+    return samePath(resolve(fileURLToPath(u)), appIndex);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -374,14 +390,21 @@ function createWindow() {
   wc.on('will-navigate', (e, url) => {
     if (!isAppUrl(url)) e.preventDefault();
   });
+  wc.on('will-frame-navigate', (e) => {
+    if (!isAppUrl(e.url)) e.preventDefault();
+  });
+  wc.on('will-redirect', (e, url) => {
+    if (!isAppUrl(url)) e.preventDefault();
+  });
   window.once('ready-to-show', () => window && (quiet ? window.showInactive() : window.show()));
   wc.on('did-finish-load', () => {
+    if (!isAppUrl(wc.getURL())) return;
     supervisors.host.attach(wc);
     supervisors.pty.attach(wc);
     if (smoke) void checkWindow(wc).then((check) => smoke?.add('window', [check]));
   });
   if (devUrl) void window.loadURL(devUrl);
-  else void window.loadFile(join(__dirname, '../renderer/index.html'));
+  else void window.loadFile(appIndex);
   // PL-05: with sessions running, closing the window hides it; sessions go on and notifications still arrive.
   window.on('close', (e) => {
     if (!hideOnClose(background, quitting)) return;

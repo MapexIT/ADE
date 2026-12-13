@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import './lib/bridge.ts';
+import './lib/drop-guard.ts';
 import './lib/monaco.ts';
 import './styles.css';
 
