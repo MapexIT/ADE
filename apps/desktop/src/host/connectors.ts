@@ -88,7 +88,7 @@ export class GitHubCliProvider implements WorkItemProvider {
     const search = async (filter: string, group?: string): Promise<WorkItem[]> => {
       const res = await this.run(gh, ['search', 'issues', filter, '--state=open', '--limit', '100', '--json', 'number,title,body,state,url,repository,labels'], env);
       if (res.code !== 0) throw new Error(res.stderr.trim() || 'gh could not list your issues. Sign in with `gh auth login`.');
-      return (JSON.parse(res.stdout || '[]') as GhIssue[]).map((i) => ({
+      return readIssues(res.stdout).map((i) => ({
         ref: `${i.repository.nameWithOwner}#${i.number}`,
         source: 'github',
         title: i.title,
@@ -105,6 +105,21 @@ export class GitHubCliProvider implements WorkItemProvider {
     const lists = await Promise.all(parseGhTeams(res.stdout).map((t) => search(`--team-mentions=${t.org}/${t.slug}`, `${t.name} · ${t.org}`)));
     return lists.flat();
   }
+}
+
+/** Issues from `gh search issues --json`: only entries with a number, title, URL and repository. Throws a readable error unless it is a JSON list. Pure. */
+export function readIssues(stdout: string): GhIssue[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(stdout || '[]');
+  } catch {
+    data = null;
+  }
+  if (!Array.isArray(data)) throw new Error('gh answered with something ADE could not read. Update the GitHub CLI and try again.');
+  return data.filter(
+    (i): i is GhIssue =>
+      !!i && typeof i === 'object' && typeof (i as GhIssue).number === 'number' && typeof (i as GhIssue).title === 'string' && typeof (i as GhIssue).url === 'string' && typeof (i as GhIssue).repository?.nameWithOwner === 'string',
+  );
 }
 
 /** Teams from `gh api user/teams --jq '... | @tsv'`: one `org<TAB>slug<TAB>name` line each. Pure. */

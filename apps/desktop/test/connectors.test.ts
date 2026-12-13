@@ -25,6 +25,19 @@ describe('GitHubCliProvider', () => {
     const run: Runner = async () => ({ code: 1, stdout: '', stderr: 'not logged in' });
     await expect(new GitHubCliProvider(new CredentialCache(), run, 'gh').list()).rejects.toThrow('not logged in');
   });
+
+  it('says gh answered with something unreadable instead of a raw parser error, and skips malformed issues', async () => {
+    const odd: Runner = async () => ({ code: 0, stdout: 'A new release of gh is available\n', stderr: '' });
+    await expect(new GitHubCliProvider(new CredentialCache(), odd, 'gh').list()).rejects.toThrow(/gh answered with something ADE could not read/);
+    const object: Runner = async () => ({ code: 0, stdout: '{"message":"API rate limit exceeded"}', stderr: '' });
+    await expect(new GitHubCliProvider(new CredentialCache(), object, 'gh').list()).rejects.toThrow(/gh answered with something ADE could not read/);
+    const partial: Runner = async () => ({
+      code: 0,
+      stderr: '',
+      stdout: JSON.stringify([null, { number: 1, title: 'No repository', state: 'open', url: 'u' }, { number: 2, title: 'Fine', state: 'open', url: 'https://github.com/o/r/issues/2', repository: { nameWithOwner: 'o/r' } }]),
+    });
+    expect((await new GitHubCliProvider(new CredentialCache(), partial, 'gh').list()).map((i) => i.ref)).toEqual(['o/r#2']);
+  });
 });
 
 describe('Shortcut MCP helpers', () => {
