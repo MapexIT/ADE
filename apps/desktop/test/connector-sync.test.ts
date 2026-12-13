@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { runFile, type Runner } from '../src/host/connectors.ts';
 import { resultList, type ShortcutActions } from '../src/host/shortcut-actions.ts';
-import { githubIssue, parseProjectItems, parseRepoProjects, shortcutId } from '../src/host/work-item-sync.ts';
+import { githubIssue, jsonList, parseProjectItems, parseRepoProjects, shortcutId } from '../src/host/work-item-sync.ts';
 import { removeTemp } from './cleanup.ts';
 
 let root: string;
@@ -112,6 +112,15 @@ describe('parsing helpers', () => {
       { ref: 'o/r#3', title: 'Fix', url: 'https://x', status: 'Todo' },
       { ref: 'Draft', title: 'Draft', url: null, status: 'No status' },
     ]);
+  });
+
+  it('reads odd gh output without throwing: null, an error object, entries that are not objects', () => {
+    expect(parseProjectItems('null')).toEqual([]);
+    expect(parseProjectItems('{"items":{"message":"rate limited"}}')).toEqual([]);
+    expect(parseProjectItems('{"items":[null,7,{"title":"Kept"}]}')).toEqual([{ ref: 'Kept', title: 'Kept', url: null, status: 'No status' }]);
+    expect(jsonList('{"message":"API rate limit exceeded"}')).toEqual([]);
+    expect(jsonList('[null,{"number":1},"x"]')).toEqual([{ number: 1 }]);
+    expect(jsonList('not json')).toEqual([]);
   });
 });
 

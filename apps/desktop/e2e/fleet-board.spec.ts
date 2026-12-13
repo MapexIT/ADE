@@ -23,7 +23,7 @@ test('WA-15: the board shows every agent on one time axis and who waits for you'
   await start(page, 'Worker', 'read README.md\nedit notes.txt x\nhang');
   await start(page, 'Finisher', 'read README.md\nsay Finished.');
 
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   await expect(page.getByRole('tablist', { name: 'Observe view' }).getByRole('tab', { name: 'Board' })).toHaveAttribute('aria-selected', 'true');
   const board = page.getByRole('region', { name: 'Fleet board' });
   const lanes = board.getByRole('list', { name: 'Agents' }).getByRole('region');
@@ -81,7 +81,7 @@ test('WA-15: the board shows every agent on one time axis and who waits for you'
 
   // The window choice is kept for the workspace.
   await page.reload();
-  await page.keyboard.press('Control+8');
+  await page.keyboard.press('Control+6');
   await expect(page.getByRole('region', { name: 'Fleet board' }).getByRole('button', { name: 'Last hour' })).toHaveAttribute('aria-pressed', 'true');
   await app.close();
 });

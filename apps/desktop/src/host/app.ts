@@ -1785,6 +1785,8 @@ export function createHost(config: HostConfig) {
       credentials.set(values);
       void shortcut.reset();
       telegram.configure();
+      // AP-07, AP-08: a round under way may have used the old GitHub token; check again with the new one.
+      reviewRequests.credentialsChanged();
     },
     /** HI-08: main hands over the preview driver once its window code is ready. */
     setPreviewDriver(driver: PreviewDriver | null) {

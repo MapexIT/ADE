@@ -188,13 +188,8 @@ export class WorkItemSync {
     const fields = ['--state', 'open', '--limit', '100', '--json', 'number,title,url'];
     const [issues, prs] = await Promise.all([this.ghOut(['issue', 'list', '-R', repo, ...fields]), this.ghOut(['pr', 'list', '-R', repo, ...fields])]);
     if (issues.code !== 0) throw new Error(issues.stderr.trim() || `gh could not read ${repo}.`);
-    const parse = (out: string) => {
-      try {
-        return JSON.parse(out || '[]') as { number: number; title: string; url: string }[];
-      } catch {
-        return [];
-      }
-    };
+    const parse = (out: string) =>
+      jsonList(out).filter((i): i is { number: number; title: string; url: string } => typeof i.number === 'number' && typeof i.title === 'string' && typeof i.url === 'string');
     columns.set('Open issues', []);
     columns.set('Open pull requests', []);
     for (const i of parse(issues.stdout)) add('Open issues', { ref: `${repo}#${i.number}`, title: i.title, url: i.url });
@@ -218,8 +213,9 @@ export class WorkItemSync {
         return null;
       }
     };
-    const current = here.code === 0 ? ((read(here.stdout) as { nameWithOwner?: string } | null)?.nameWithOwner ?? null) : null;
-    const list = mine.code === 0 ? ((read(mine.stdout) as { nameWithOwner?: string }[] | null) ?? []).map((r) => r.nameWithOwner).filter((r): r is string => !!r) : [];
+    const name = here.code === 0 ? (read(here.stdout) as { nameWithOwner?: unknown } | null)?.nameWithOwner : null;
+    const current = typeof name === 'string' && name ? name : null;
+    const list = mine.code === 0 ? (jsonList(mine.stdout) as { nameWithOwner?: unknown }[]).map((r) => r.nameWithOwner).filter((r): r is string => typeof r === 'string' && !!r) : [];
     return { current, repos: [...new Set([...(current ? [current] : []), ...list])] };
   }
 
@@ -238,6 +234,17 @@ export class WorkItemSync {
     }
     return { projects: parseRepoProjects(res.stdout), problem: null };
   }
+}
+
+/** The objects in a JSON list printed by gh; anything else (not JSON, an error object) is an empty list. Pure. */
+export function jsonList(stdout: string): Record<string, unknown>[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(stdout || '[]');
+  } catch {
+    return [];
+  }
+  return Array.isArray(data) ? (data.filter((i) => !!i && typeof i === 'object' && !Array.isArray(i)) as Record<string, unknown>[]) : [];
 }
 
 /** Reads a key whatever its case: gh prints some nested fields with the capitalised Go names. Pure. */
@@ -280,8 +287,9 @@ export function parseProjectItems(stdout: string): { ref: string; title: string;
   } catch {
     return [];
   }
-  const items = (data as { items?: unknown[] }).items ?? [];
-  return (items as Record<string, unknown>[]).map((i) => {
+  const items = (data as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return [];
+  return (items.filter((i) => !!i && typeof i === 'object') as Record<string, unknown>[]).map((i) => {
     const content = (i.content ?? {}) as { number?: number; repository?: string; url?: string; title?: string };
     const ref = content.repository && content.number ? `${content.repository}#${content.number}` : String(i.id ?? i.title ?? '');
     return { ref, title: String(i.title ?? content.title ?? ref), url: content.url ?? null, status: typeof i.status === 'string' && i.status ? i.status : 'No status' };
