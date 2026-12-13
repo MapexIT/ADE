@@ -20,8 +20,12 @@ const ESC = '\x1b';
 const BEL = '\x07';
 const MAX_OSC = 64 * 1024;
 
+/**
+ * Decodes an OSC 633;E command line in one pass: `\\` is a backslash and `\xHH` a character. The scripts escape `\`
+ * first, so a literal `\x41` typed by the user arrives as `\\x41` and decodes back to `\x41`, not `\A`.
+ */
 export function decodeCommandLine(value: string): string {
-  return value.replace(/\\x([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/\\\\/g, '\\');
+  return value.replace(/\\(\\|x([0-9a-fA-F]{2}))/g, (_, _a: string, h: string | undefined) => (h ? String.fromCharCode(parseInt(h, 16)) : '\\'));
 }
 
 export function fileUrlToPath(url: string): string | null {

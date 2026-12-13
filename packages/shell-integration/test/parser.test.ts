@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CommandBlock } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
-import { BlockBuilder, DEFAULT_SCRIPTS_DIR, fileUrlToPath, ShellIntegrationParser, shellKindOf, smartLaunch, stripAnsi, type ShellEvent } from '../src/index.ts';
+import { BlockBuilder, decodeCommandLine, DEFAULT_SCRIPTS_DIR, fileUrlToPath, ShellIntegrationParser, shellKindOf, smartLaunch, stripAnsi, type ShellEvent } from '../src/index.ts';
 
 const OSC = (body: string, st: 'bel' | 'st' = 'bel') => `\x1b]${body}${st === 'bel' ? '\x07' : '\x1b\\'}`;
 
@@ -149,5 +150,30 @@ describe('working folder (OSC 7)', () => {
     expect(scripts[join('zsh', '.zshrc')]).toContain('"$(__ade_urlencode "$PWD")"');
     expect(scripts['ade.fish']).toContain('string escape --style=url -- $PWD');
     expect(scripts['ade.ps1']).toContain('[Uri]::EscapeDataString');
+  });
+});
+
+describe('command line (OSC 633;E)', () => {
+  it('decodes \\xHH and \\\\ in one pass', () => {
+    expect(decodeCommandLine('echo a\\x3b b')).toBe('echo a; b');
+    expect(decodeCommandLine('printf "\\\\x41"')).toBe('printf "\\x41"');
+    expect(decodeCommandLine('dir C:\\\\x\\\\y')).toBe('dir C:\\x\\y');
+    expect(decodeCommandLine('a\\\\\\x3bb')).toBe('a\\;b');
+    expect(decodeCommandLine('one\\x0atwo')).toBe('one\ntwo');
+  });
+
+  // The scripts' encoder: backslash first, then ; and newline (ade.bash, zsh/.zshrc, ade.fish, ade.ps1).
+  const encode = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\x3b').replace(/\n/g, '\\x0a');
+  it.each(['printf "\\x41\\n"', 'echo \\\\x3b; ls', 'C:\\Users\\x3b', 'a\nb;c\\'])('round-trips %j through the scripts\' encoding', (cmd) => {
+    expect(decodeCommandLine(encode(cmd))).toBe(cmd);
+  });
+
+  const bash = ['/bin/bash', '/usr/bin/bash', 'C:\\Program Files\\Git\\bin\\bash.exe'].find((p) => existsSync(p));
+  it.skipIf(!bash)('round-trips through the real bash encoder', () => {
+    const cmd = 'printf "\\x41"; echo \\\\ done\nnext';
+    const script = `${readFileSync(join(DEFAULT_SCRIPTS_DIR, 'ade.bash'), 'utf8').match(/__ade_escape\(\) \{[\s\S]*?\n\}/)![0]}\n__ade_escape "$ADE_TEST_CMD"`;
+    // Script on stdin, command in the environment: Windows command-line quoting would change backslashes and quotes.
+    const out = execFileSync(bash!, ['--norc', '--noprofile', '-s'], { input: script, encoding: 'utf8', windowsHide: true, env: { ...process.env, ADE_TEST_CMD: cmd } });
+    expect(decodeCommandLine(out)).toBe(cmd);
   });
 });
