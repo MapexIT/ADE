@@ -1,4 +1,4 @@
-import { copyFile, mkdir, outputPath, readFile, rename, rm, rmdir, stat, tempDir, unlink, utimes, writeFile } from './fs.ts';
+import { copyDir, copyFile, mkdir, outputPath, readFile, rename, rm, rmdir, stat, tempDir, unlink, utimes, writeFile } from './fs.ts';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { FileChange } from '@ade/contracts';
 import { CHECKPOINT_IDENTITY, git, GitError } from './runner.ts';
@@ -472,14 +472,14 @@ export async function discardWorktree(opts: {
   onTrashed?: (moved: string) => void;
 }): Promise<string | null> {
   let saved: string | null = null;
-  try {
-    const head = await snapshot(opts.worktree, null, 'ADE final');
-    const patch = await diffPatch(opts.worktree, opts.baseCommit, head);
-    await mkdir(dirname(opts.patchPath), { recursive: true });
-    await writeFile(opts.patchPath, patch);
+  // Only a worktree folder that is really gone has nothing to keep. Any other failure to keep the patch stops
+  // the discard before anything is removed: a worktree is never deleted without its patch.
+  if (await stat(opts.worktree).then(() => true, () => false)) {
+    await keepFinalPatch(opts.worktree, opts.baseCommit, opts.patchPath).catch((err: Error) => {
+      if (!(err instanceof GitError)) throw err;
+      throw new Error(`ADE could not save the final patch, so it kept the worktree and removed nothing. ${(err.stderr.trim() || err.message).split('\n').pop()}`);
+    });
     saved = opts.patchPath;
-  } catch {
-    // worktree already gone; nothing to keep
   }
   const [moved] = await Promise.all([
     removeWorktree(opts.repo, opts.worktree, opts.branch, opts.trashDir),
@@ -487,6 +487,50 @@ export async function discardWorktree(opts: {
   ]);
   if (moved) opts.onTrashed?.(moved);
   return saved;
+}
+
+/**
+ * RV-08: writes the worktree's final patch (tracked and untracked files, minus ignored ones) to `patchPath`, or
+ * throws a plain-words error with nothing removed. Git cannot put a separate repository inside the worktree (an
+ * untracked folder with its own `.git`) into a patch, and one with no commit even stops `git add`; such folders
+ * are left out of the patch, copied whole next to it (`<patch>-repos/`) and named at the top of the patch, where
+ * `git apply` ignores the text.
+ */
+async function keepFinalPatch(worktree: string, baseCommit: string, patchPath: string): Promise<void> {
+  const nested = (await untrackedFiles(worktree)).filter((p) => p.endsWith('/')).map((p) => p.replace(/\/+$/, ''));
+  const dir = await tempDir(worktree, 'ade-index-');
+  let patch: Buffer;
+  try {
+    const realIndex = outputPath(worktree, (await git(['rev-parse', '--git-path', 'index'], { cwd: worktree })).trim());
+    await copyIndex(realIndex, join(dir, 'index'));
+    const env = { GIT_INDEX_FILE: join(dir, 'index') };
+    try {
+      await git(['add', '-A', '--', '.', ...nested.map((p) => `:(exclude,literal)${p}`)], { cwd: worktree, env });
+    } catch (err) {
+      const stderr = err instanceof GitError ? err.stderr : '';
+      const unreadable = [...new Set([...stderr.matchAll(/unable to index file '([^']+)'/g)].map((m) => m[1]!))];
+      if (unreadable.length) {
+        throw new Error(`ADE could not read ${unreadable.join(', ')}, so it kept the worktree and removed nothing. Close the program that has ${unreadable.length === 1 ? 'the file' : 'the files'} open, then try again.`);
+      }
+      throw err;
+    }
+    const tree = (await git(['write-tree'], { cwd: worktree, env })).trim();
+    patch = await diffPatch(worktree, baseCommit, tree);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  await mkdir(dirname(patchPath), { recursive: true });
+  if (nested.length) {
+    const copies = `${patchPath.replace(/\.patch$/, '')}-repos`;
+    try {
+      for (const p of nested) await copyDir(join(worktree, p), join(copies, p));
+    } catch (err) {
+      throw new Error(`ADE could not copy the separate Git ${nested.length === 1 ? 'repository' : 'repositories'} ${nested.join(', ')} out of the worktree, so it kept the worktree and removed nothing. ${(err as Error).message}`);
+    }
+    const note = [`ADE: these folders are separate Git repositories, so they are not in this patch. A full copy of each is in ${copies}`, ...nested.map((p) => `  ${p}`), '', ''].join('\n');
+    patch = Buffer.concat([Buffer.from(note, 'utf8'), patch]);
+  }
+  await writeFile(patchPath, patch);
 }
 
 // ------------------------------------------------------------------------------------------------ RV-22 Landings

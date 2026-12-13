@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -304,6 +305,63 @@ describe('landing', () => {
     expect((await git(['branch', '--list', 'agent/session-1'], { cwd: repo })).trim()).toBe('');
     expect((await git(['for-each-ref', 'refs/ade/'], { cwd: repo })).trim()).toBe('');
   });
+
+  it('RV-08: a separate repository with no commit is copied beside the patch, and the rest is in the patch', async () => {
+    const base = await newWorktree();
+    writeFileSync(join(wt, 'work.txt'), 'my work\n');
+    mkdirSync(join(wt, 'vendor', 'lib'), { recursive: true });
+    await git(['init', '-q'], { cwd: join(wt, 'vendor', 'lib') });
+    writeFileSync(join(wt, 'vendor', 'lib', 'untracked.txt'), 'nested\n');
+    const patchPath = join(root, 'patches', 's1.patch');
+    const saved = await discardWorktree({ repo, worktree: wt, branch: 'agent/session-1', baseCommit: base, sessionId: 's1', patchPath });
+    expect(saved).toBe(patchPath);
+    const patch = readFileSync(patchPath, 'utf8');
+    expect(patch).toContain('work.txt');
+    expect(patch).toContain('separate Git repositories');
+    expect(patch).toContain('  vendor/lib');
+    expect(patch).not.toContain('untracked.txt');
+    expect(readFileSync(join(root, 'patches', 's1-repos', 'vendor', 'lib', 'untracked.txt'), 'utf8')).toBe('nested\n');
+    expect(existsSync(join(root, 'patches', 's1-repos', 'vendor', 'lib', '.git'))).toBe(true);
+    expect(existsSync(wt)).toBe(false);
+    // The note at the top does not stop the patch from applying.
+    await git(['apply', '--check', patchPath], { cwd: repo });
+  });
+
+  it('RV-08: discarding a worktree that is already gone removes the rest without a patch', async () => {
+    const base = await newWorktree();
+    rmSync(wt, { recursive: true, force: true });
+    const saved = await discardWorktree({ repo, worktree: wt, branch: 'agent/session-1', baseCommit: base, sessionId: 's1', patchPath: join(root, 'patches', 's1.patch') });
+    expect(saved).toBeNull();
+    expect((await git(['branch', '--list', 'agent/session-1'], { cwd: repo })).trim()).toBe('');
+  });
+
+  it.skipIf(process.platform !== 'win32')('RV-08: a locked file stops the discard before anything is removed', async () => {
+    const base = await newWorktree();
+    writeFileSync(join(wt, 'work.txt'), 'my work\n');
+    const locked = join(wt, 'locked.txt');
+    writeFileSync(locked, 'locked\n');
+    const holder = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', `$f = [IO.File]::Open($env:ADE_LOCKED, 'Open', 'Read', 'None'); Write-Output locked; Start-Sleep -Seconds 60; $f.Close()`],
+      { env: { ...process.env, ADE_LOCKED: locked }, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    try {
+      await new Promise<void>((done, fail) => {
+        holder.stdout.on('data', () => done());
+        holder.on('exit', () => fail(new Error('the lock holder exited')));
+      });
+      const patchPath = join(root, 'patches', 's1.patch');
+      const trash = join(root, 'trash');
+      await expect(discardWorktree({ repo, worktree: wt, branch: 'agent/session-1', baseCommit: base, sessionId: 's1', patchPath, trashDir: trash })).rejects.toThrow(/could not read locked\.txt/);
+      expect(readFileSync(join(wt, 'work.txt'), 'utf8')).toBe('my work\n');
+      expect(existsSync(locked)).toBe(true);
+      expect(existsSync(trash)).toBe(false);
+      expect((await git(['branch', '--list', 'agent/session-1'], { cwd: repo })).trim()).not.toBe('');
+    } finally {
+      holder.kill();
+      await new Promise((done) => (holder.exitCode !== null ? done(null) : holder.on('exit', done)));
+    }
+  }, 30_000);
 
   it('PL-13: with a trash folder, moves the worktree aside and Git forgets it', async () => {
     const base = await newWorktree();
