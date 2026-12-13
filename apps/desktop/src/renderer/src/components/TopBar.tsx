@@ -237,6 +237,8 @@ export function TopBar() {
         <AgentPulse />
         <StayAwakeChip /> {/* PL-16 */}
         {tab === 'sessions' ? <PanelsMenu /> : null}
+        {/* UI-R5: three groups (status, what waits on you, the app), split by a hairline that goes first when space is short. */}
+        <span aria-hidden="true" data-fit-hide="2" className="h-5 w-px shrink-0 bg-line" />
         <PeekButton />
         <Tooltip label="Needs you" description="Approvals, questions and anything else waiting on you" shortcut={shortcut('inbox.open').label}>
           <Button
@@ -267,6 +269,7 @@ export function TopBar() {
             </Button>
           </Tooltip>
         ) : null}
+        <span aria-hidden="true" data-fit-hide="2" className="h-5 w-px shrink-0 bg-line" />
         <Tooltip label="Help centre" description="Every feature, with search and shortcuts" shortcut={shortcut('app.help').label}>
           <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label="Help centre" aria-keyshortcuts={shortcut('app.help').aria} icon={<CircleHelp className="size-4" aria-hidden="true" />}>
             <span className="hidden 2xl:inline" data-fit-hide="1">Help</span>

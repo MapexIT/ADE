@@ -1,4 +1,4 @@
-import { Ban, Bot, Check, CheckCheck, MessageSquareX, Pencil, Save, SquareTerminal, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Ban, Bot, Brain, Check, CheckCheck, FilePen, FileText, Globe, MessageSquareX, MoveRight, Pencil, Save, Search, SquareTerminal, Trash2, Wrench, X, type LucideIcon } from 'lucide-react';
 import { QuestionCard } from './QuestionCard.tsx';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, ToolContent } from '@ade/contracts';
@@ -43,6 +43,23 @@ export const TOOL_KIND_LABELS: Record<string, string> = {
   fetch: 'Fetch',
   switch_mode: 'Switch mode',
   other: 'Tool',
+};
+
+/**
+ * UI-R5: one glyph per tool kind, always beside its word, so a long trace can be scanned by shape. The same glyphs as
+ * the Steps pane and the Activity stream.
+ */
+export const TOOL_KIND_ICONS: Record<string, LucideIcon> = {
+  read: FileText,
+  edit: FilePen,
+  delete: Trash2,
+  move: MoveRight,
+  search: Search,
+  execute: SquareTerminal,
+  think: Brain,
+  fetch: Globe,
+  switch_mode: ArrowLeftRight,
+  other: Wrench,
 };
 
 /** WA-02: an inline unified diff for edit tool calls. */
@@ -249,6 +266,10 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       return (
         <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface px-3 py-2">
           <div className="flex flex-wrap items-center gap-2">
+            {(() => {
+              const KindIcon = TOOL_KIND_ICONS[item.toolKind] ?? Wrench;
+              return <KindIcon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />;
+            })()}
             <span className="font-semibold">{TOOL_KIND_LABELS[item.toolKind] ?? 'Tool'}</span>
             <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{item.locations[0] ?? item.title}</span>
             <Badge tone={statusTone(item.status)}>{TOOL_STATUS_LABELS[item.status]}</Badge>

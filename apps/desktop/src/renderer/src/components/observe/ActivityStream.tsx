@@ -2,7 +2,7 @@ import { Button, cx, EmptyState } from '@ade/ui';
 import { AGENT_LABELS, type StreamKind } from '@ade/contracts';
 import { collapse, matches, STREAM_CHIPS, type StreamChip, type StreamFilter, type StreamRow } from '@ade/session-core';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Check, ChevronDown, ChevronRight, CircleAlert, Copy, Eye, FileClock, FilePen, Gauge, Network, ScrollText, Search, ShieldAlert, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, CircleAlert, Copy, FileClock, FilePen, FileText, Gauge, Network, ScrollText, Search, ShieldAlert, type LucideIcon } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -46,7 +46,7 @@ const KIND_ICONS: Record<StreamKind, LucideIcon> = {
   prompt: FEED_ICONS.you,
   message: FEED_ICONS.message,
   edit: FilePen,
-  read: Eye,
+  read: FileText,
   search: Search,
   tool: FEED_ICONS.tool,
   'tool-failed': FEED_ICONS['tool-failed'],

@@ -168,6 +168,16 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - **Status glyphs.** A state is never a shade alone: phases in Observe pair their shade with their own icon
   (starting, working, thinking, writing, tool, command, waiting), always next to the word. Command palette
   entries carry the icon of what they do (the page icon for Go to).
+- **Icons for scanning (UI-R5).** An icon goes with a word, not instead of it (NN/g; labelled icons are understood
+  far more often than unlabelled ones). Primary and destructive actions are icon plus label; icon-only is kept for
+  well-known toolbar glyphs (close, settings, help, search, copy, previous and next, fold), each with a `Tooltip` and an
+  `aria-label`. Each tool kind has one glyph, shown in a 16 px muted gutter beside its word in timeline tool calls, the
+  Steps pane and the Activity stream (`TOOL_KIND_ICONS` in `TimelineItems.tsx`: Read a file, Edit a file with a pen,
+  Delete a bin, Move an arrow, Search a magnifier, Run a terminal, Think a brain, Fetch a globe, Switch mode two arrows,
+  other tools a wrench), so a long trace can be scanned by shape (Grunde-McLaughlin et al. 2026). No icon on every line
+  of prose, on every chip or on headings; soft violet icons mark a page or feature, not decoration. The top bar's right
+  side is three groups (status; Peek, Needs you and Telegram; Help, Settings, Search and the CLIs) split by a `--line`
+  hairline that the fit removes first.
 - **Settings.** One column with a section list on the left that follows the scroll.
 - **Canvas labels.** Workflow labels are 12px and the automatic fit never zooms below 11px text; Fit view shows
   the whole graph.
