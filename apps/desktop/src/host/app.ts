@@ -1071,6 +1071,8 @@ export function createHost(config: HostConfig) {
     'sessions.close': async ({ sessionId }) => {
       const s = repos.sessions.require(sessionId);
       if (s.state === 'landed' || s.state === 'discarded') throw new RpcError('invalid_state', 'The session has already ended.');
+      // RV-26: refused before anything stops, so a tried session keeps its agent and queued messages.
+      trial.guardSession(sessionId);
       if (await sessions.stopForClose(sessionId)) return { patchPath: null };
       return { patchPath: await review.discard(sessionId) };
     },
