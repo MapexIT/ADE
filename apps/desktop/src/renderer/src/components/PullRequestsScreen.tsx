@@ -11,6 +11,7 @@ import { BringInDialog } from './pull-requests/BringInDialog.tsx';
 import { MergeDialog } from './pull-requests/MergeDialog.tsx';
 import { PullRequestRow, type RowActions } from './pull-requests/PullRequestRow.tsx';
 import { SendDialog, type SendRequest } from './pull-requests/SendDialog.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 /**
  * RV-19 Pull requests: every pull request opened from a session in this workspace, each with its one next step in
@@ -81,7 +82,7 @@ export function PullRequestsScreen() {
   if (!workspace)
     return (
       <main aria-label="Pull requests" className="h-full bg-bg">
-        <EmptyState title="No workspace open" body="Open a repository to see the pull requests from its sessions." icon={<GitPullRequest className="size-5" />} />
+        <EmptyState title="No workspace open" body="Open a repository to see the pull requests from its sessions." icon={<GitPullRequest className="size-5" />} action={<OpenRepositoryButton />} />
       </main>
     );
 
@@ -167,7 +168,7 @@ export function PullRequestsScreen() {
                 {requested.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-line bg-surface p-3">
                     <span className="font-semibold">{i.title}</span>
-                    <span className="text-[12.5px] text-ink-muted">{i.sessionTitle}</span>
+                    <span className="text-[13px] text-ink-muted">{i.sessionTitle}</span>
                     <Button size="dense" variant="ghost" className="ml-auto" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url: i.url! }))}>
                       Open on GitHub
                     </Button>
@@ -183,7 +184,7 @@ export function PullRequestsScreen() {
                 {reviewed.map((i) => (
                   <li key={i.id} className="flex flex-col rounded-[var(--radius-card)] border border-line bg-surface p-3">
                     <span className="font-semibold">{i.title}</span>
-                    <span className="text-[12.5px] text-ink-muted">{i.sessionTitle}</span>
+                    <span className="text-[13px] text-ink-muted">{i.sessionTitle}</span>
                     <ReviewedActions url={i.url!} />
                   </li>
                 ))}

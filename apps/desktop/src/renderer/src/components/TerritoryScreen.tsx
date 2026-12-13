@@ -25,6 +25,7 @@ import { ForecastBox } from './territory/ForecastBox.tsx';
 import { TerritoryTable } from './territory/TerritoryTable.tsx';
 import { TreemapView, type CellInfo } from './territory/TreemapView.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 /**
  * PL-15 Territory: a live map of who works where in the checkout, and a forecast of what a new session would run
@@ -103,7 +104,7 @@ export function TerritoryScreen() {
   if (!workspaceId)
     return (
       <main aria-label="Territory" className="h-full bg-bg">
-        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to see where its agents work." />
+        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to see where its agents work." action={<OpenRepositoryButton />} />
       </main>
     );
 

@@ -10,6 +10,7 @@ import { ConnectionGuide } from './ConnectionGuide.tsx';
 import { isTerminal } from '@ade/session-core';
 import { clickItem, columnState, emptySelection, keepListed, toggleColumn, type Selection } from '../lib/bulk-select.ts';
 import { ItemTick, SelectionBar } from './BulkStart.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 type Column = { items: WorkItem[] | null; error: string | null };
 const ROLES: { role: WorkItemRole; title: string; empty: string }[] = [
@@ -163,7 +164,7 @@ export function WorkItemsScreen() {
           workspaceId ? (
             <BoardView workspaceId={workspaceId} />
           ) : (
-            <EmptyState icon={<FolderGit2 className="size-5" />} title="Open a repository" body="The board shows which items have sessions in this repository." />
+            <EmptyState icon={<FolderGit2 className="size-5" />} title="Open a repository" body="The board shows which items have sessions in this repository." action={<OpenRepositoryButton />} />
           )
         ) : checked && !sourceConnected ? (
           <ConnectionGuide key={source} source={source} onChecked={refresh} />

@@ -17,6 +17,7 @@ import { SlimDialog } from './worktrees/SlimDialog.tsx';
 import { WorktreeDetails } from './worktrees/WorktreeDetails.tsx';
 import { WorktreeTableRow, type RowActions } from './worktrees/WorktreeRow.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 /**
  * CN-11 Worktrees: the physical side of every session of the workspace. Sizes are measured on demand; processes
@@ -85,7 +86,7 @@ export function WorktreesScreen() {
   if (!workspaceId)
     return (
       <main aria-label="Worktrees" className="h-full bg-bg">
-        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to see its worktrees." />
+        <EmptyState icon={<FolderTree className="size-5" aria-hidden="true" />} title="No repository open" body="Open a repository to see its worktrees." action={<OpenRepositoryButton />} />
       </main>
     );
 

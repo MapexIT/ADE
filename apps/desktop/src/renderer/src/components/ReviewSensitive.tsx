@@ -99,7 +99,7 @@ function RegistryLookup({ session, name }: { session: Session; name: string }) {
         <span className="text-[12px] text-ink-muted">Off. Switch on &quot;Look up in the registry&quot; in Settings to run it.</span>
       )}
       {result ? (
-        <p role="status" className="m-0 text-[12.5px]">
+        <p role="status" className="m-0 text-[13px]">
           {result.error
             ? result.error
             : `First published ${result.created ? new Date(result.created).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : 'on an unknown date'}; ${result.versions ?? 'an unknown number of'} version${result.versions === 1 ? '' : 's'}.`}

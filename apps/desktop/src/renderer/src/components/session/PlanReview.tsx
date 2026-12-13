@@ -30,7 +30,7 @@ import { Tooltip } from '../Tooltip.tsx';
 
 const LINE_CLASS: Record<LineKind, string> = {
   h1: 'text-[16px] font-semibold text-ink',
-  h2: 'text-[15px] font-semibold text-ink',
+  h2: 'text-[16px] font-semibold text-ink',
   h3: 'font-semibold text-ink',
   list: 'text-ink',
   quote: 'text-ink-muted',
@@ -248,7 +248,7 @@ function PendingPlan({ item, sessionId, version, fold }: { item: PermissionItem;
     >
       <SessionLabel sessionId={sessionId} fallback="Session" className="text-[12px] text-ink-muted" nameClassName="font-semibold text-ink" />
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="m-0 text-[14px] font-semibold text-attention">{heading}</h3>
+        <h3 className="m-0 text-[13px] font-semibold text-attention">{heading}</h3>
         <span className="text-ink-muted">
           {session ? agentLabel(session.agentId) : 'The agent'} asks to start work: {item.title}
         </span>

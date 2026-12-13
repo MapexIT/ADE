@@ -33,6 +33,7 @@ import {
 } from '../lib/scorecard.ts';
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const SHADE: Record<0 | 20 | 40 | 60 | 80, string> = {
   0: '',
@@ -167,7 +168,7 @@ export function ScorecardScreen() {
     return (
       <main aria-label="Scorecard" className="flex h-full flex-col bg-surface">
         <PageHeader title="Scorecard" icon={<Gauge className="size-5" />} description={SCORECARD_NOTE} />
-        <EmptyState icon={<Gauge className="size-5" />} title="Open a repository to see its scorecard" body="The scorecard shows how each agent has done in one repository, from your own history." />
+        <EmptyState icon={<Gauge className="size-5" />} title="Open a repository to see its scorecard" body="The scorecard shows how each agent has done in one repository, from your own history." action={<OpenRepositoryButton />} />
       </main>
     );
   }

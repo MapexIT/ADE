@@ -11,6 +11,7 @@ import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
 import { BranchGraph } from './BranchGraph.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const STATUS_LETTER: Record<FileChange['status'], string> = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', binary: 'B' };
 
@@ -51,7 +52,7 @@ export function GitScreen() {
   useEffect(() => setFile(detail?.files[0] ?? null), [detail]);
 
   if (!workspace) {
-    return <EmptyState icon={<GitFork className="size-5" />} title="Open a repository to see its branches" body="Every branch and commit, with the sessions that own them." />;
+    return <EmptyState icon={<GitFork className="size-5" />} title="Open a repository to see its branches" body="Every branch and commit, with the sessions that own them." action={<OpenRepositoryButton />} />;
   }
   return (
     <main aria-label="Git" className="grid h-full min-h-0 grid-cols-1 gap-3 bg-surface p-3 lg:grid-cols-[minmax(240px,24%)_minmax(380px,1fr)_minmax(300px,34%)]">

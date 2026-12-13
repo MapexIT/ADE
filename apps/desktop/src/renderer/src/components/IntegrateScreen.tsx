@@ -19,6 +19,7 @@ import { inputClass, Modal } from './Modal.tsx';
 // PL-12
 import { DriftSection } from './integrate/DriftSection.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const FIT_WORD: Record<IntegrateFit, string> = { fits: 'Fits', 'same-files': 'Same files', conflicts: 'Conflicts' };
 const FIT_CLASS: Record<IntegrateFit, string> = {
@@ -131,7 +132,7 @@ export function IntegrateScreen() {
   }, [trial?.id, conflictIndex]);
 
   if (!workspace) {
-    return <EmptyState icon={<GitMerge className="size-5" />} title="Open a repository to integrate sessions" body="Integrate shows how sessions that are ready fit together." />;
+    return <EmptyState icon={<GitMerge className="size-5" />} title="Open a repository to integrate sessions" body="Integrate shows how sessions that are ready fit together." action={<OpenRepositoryButton />} />;
   }
   if (!overview && !trial) {
     return (

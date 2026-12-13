@@ -167,8 +167,24 @@ export function Kbd({ children }: { children: ReactNode }) {
   );
 }
 
-/** Empty states say what the area is for and offer the one obvious next action (UI rule). */
-export function EmptyState({ title, body, action, icon }: { title: string; body: string; action?: ReactNode; icon?: ReactNode }) {
+/**
+ * Empty states say what the area is for and offer the one obvious next action (UI rule). The title is a heading (`h2`
+ * by default, `level` for another), so heading navigation finds it (UI-R7).
+ */
+export function EmptyState({
+  title,
+  body,
+  action,
+  icon,
+  level = 2,
+}: {
+  title: string;
+  body: string;
+  action?: ReactNode;
+  icon?: ReactNode;
+  level?: 2 | 3 | 4;
+}) {
+  const Heading = `h${level}` as const;
   return (
     <div className="flex h-full min-h-40 flex-col items-center justify-center gap-3 p-8 text-center">
       {icon ? (
@@ -176,7 +192,7 @@ export function EmptyState({ title, body, action, icon }: { title: string; body:
           {icon}
         </div>
       ) : null}
-      <div className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{title}</div>
+      <Heading className="m-0 text-[16px] font-semibold tracking-[-0.01em] text-ink">{title}</Heading>
       <p className="max-w-md text-ink-muted">{body}</p>
       {action}
     </div>

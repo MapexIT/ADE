@@ -1,5 +1,5 @@
 import { Eye, EyeOff, ListOrdered, ArrowDownToLine } from 'lucide-react';
-import { Button, cx } from '@ade/ui';
+import { Button, cx, ToggleButton } from '@ade/ui';
 import type { Session } from '@ade/contracts';
 import {
   currentStep,
@@ -241,26 +241,20 @@ export function NowStrip({ session }: { session: Session }) {
           >
             {hide ? 'Show output' : 'Hide output'}
           </Button>
-          <Tooltip label="Every step of every turn, numbered and timed"><Button
-            size="dense"
-            variant="ghost"
-            aria-pressed={paneOpen}
-            className={cx(paneOpen && 'border-accent bg-accent-tint')}
+          <Tooltip label="Every step of every turn, numbered and timed"><ToggleButton
+            pressed={paneOpen}
             onClick={() => togglePane(session.id)}
             icon={<ListOrdered className="size-4" aria-hidden="true" />}
           >
             Steps
-          </Button></Tooltip>
-          <Tooltip label="Scroll the timeline to the newest item and keep following it"><Button
-            size="dense"
-            variant="ghost"
-            aria-pressed={following}
-            className={cx(following && 'border-accent bg-accent-tint')}
+          </ToggleButton></Tooltip>
+          <Tooltip label="Scroll the timeline to the newest item and keep following it"><ToggleButton
+            pressed={following}
             onClick={() => follow(session.id)}
             icon={<ArrowDownToLine className="size-4" aria-hidden="true" />}
           >
             Follow
-          </Button></Tooltip>
+          </ToggleButton></Tooltip>
         </span>
       </div>
       <Before sessionId={session.id} />

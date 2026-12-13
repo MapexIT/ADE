@@ -260,7 +260,7 @@ function PlanPanel({ sessionId }: { sessionId: string }) {
   const plan = useStore((s) => s.views[sessionId]?.plan ?? EMPTY);
   if (!plan.length) return null;
   return (
-    <section aria-label="Plan" className="mx-4 mt-3 flex max-h-32 shrink-0 flex-col gap-1.5 overflow-auto rounded-[var(--radius)] border border-line bg-surface p-3">
+    <section aria-label="Plan" className="mx-4 mt-3 flex max-h-32 shrink-0 flex-col gap-1.5 overflow-auto rounded-[var(--radius-card)] border border-line bg-surface p-3">
       <SectionLabel>Plan</SectionLabel>
       {plan.map((p, i) => (
         <div key={i} className={cx(p.status === 'completed' && 'text-ink-muted line-through', p.status === 'in_progress' && 'font-semibold')}>

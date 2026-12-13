@@ -23,7 +23,7 @@ export function AcceptanceEditor({ session, view, onView, onDone }: { session: S
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[12.5px] font-semibold">
+      <label htmlFor={id} className="text-[13px] font-semibold">
         Acceptance criteria, one per line (at most 30)
       </label>
       <textarea
@@ -31,7 +31,7 @@ export function AcceptanceEditor({ session, view, onView, onDone }: { session: S
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={5}
-        className="min-h-24 rounded-[var(--radius-small)] border border-line bg-surface-sunken p-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-accent"
+        className="min-h-24 rounded-[var(--radius-small)] border border-line bg-surface-sunken p-2 text-[13px] text-ink focus-visible:outline-2 focus-visible:outline-accent"
       />
       <div className="flex gap-1.5">
         <Button size="dense" variant="primary" busy={busy} onClick={() => void save()}>
@@ -61,7 +61,7 @@ function CriterionRow({ session, c, onView, onOpen, coverage }: { session: Sessi
   const noteId = `acceptance-note-${session.id}-${c.number}`;
   const word = acceptanceStatusWord(c.status);
   return (
-    <li aria-label={`Criterion ${c.number}: ${word}`} className={cx('flex flex-col gap-1 rounded-[var(--radius-small)] border p-2 text-[12.5px]', isShown(c) ? 'border-accent/60' : 'border-line')}>
+    <li aria-label={`Criterion ${c.number}: ${word}`} className={cx('flex flex-col gap-1 rounded-[var(--radius-small)] border p-2 text-[13px]', isShown(c) ? 'border-accent/60' : 'border-line')}>
       <div className="flex items-start gap-2">
         <span className="font-mono text-ink-muted">{c.number}.</span>
         <span className="min-w-0 flex-1 break-words text-ink">{c.text}</span>
@@ -102,7 +102,7 @@ function CriterionRow({ session, c, onView, onOpen, coverage }: { session: Sessi
             value={note}
             maxLength={500}
             onChange={(e) => setNote(e.target.value)}
-            className="min-h-8 rounded-[var(--radius-small)] border border-line bg-surface-sunken px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            className="min-h-8 rounded-[var(--radius-small)] border border-line bg-surface-sunken px-2 text-[13px] text-ink focus-visible:outline-2 focus-visible:outline-accent"
           />
           <div className="flex gap-1.5">
             <Button size="dense" variant="primary" onClick={() => void tick(true)}>
@@ -138,9 +138,9 @@ export function AcceptanceBody({ session, view, onView, onOpen, coverage }: { se
   return (
     <div className="flex flex-col gap-2">
       <p className="m-0 text-[12px] text-ink-muted">{ACCEPTANCE_WORDS.honest}</p>
-      {!criteria.length ? <p className="m-0 text-[12.5px]">No criteria yet. Type them, or start a session from a work item whose description has an &quot;Acceptance criteria&quot; section.</p> : null}
+      {!criteria.length ? <p className="m-0 text-[13px]">No criteria yet. Type them, or start a session from a work item whose description has an &quot;Acceptance criteria&quot; section.</p> : null}
       {view?.evidence === 'missing' ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-small)] border border-accent/60 p-2 text-[12.5px]">
+        <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-small)] border border-accent/60 p-2 text-[13px]">
           <span className="font-semibold">{ACCEPTANCE_WORDS.noBlock}</span>
           <span className="text-ink-muted">in the agent&apos;s last reply.</span>
           {live ? (

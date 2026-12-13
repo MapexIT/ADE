@@ -134,7 +134,7 @@ function Blocks({ blocks }: { blocks: Block[] }): ReactNode {
       case 'table':
         return (
           <div key={i} className="max-w-full overflow-x-auto">
-            <table className="border-collapse text-[12.5px]">
+            <table className="border-collapse text-[13px]">
               <thead>
                 <tr>
                   {b.head.map((cell, c) => (

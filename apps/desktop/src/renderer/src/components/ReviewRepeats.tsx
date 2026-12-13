@@ -91,7 +91,7 @@ export function RepeatsSection({ view, openGroup, onOpenGroup }: { view: Repeats
                 <li
                   key={g.id}
                   aria-label={groupSentence(g)}
-                  className={cx('flex min-h-10 items-center gap-2 rounded-[var(--radius-small)] border px-2 py-1 text-[12.5px]', openGroup === g.id ? 'border-accent bg-accent-tint' : 'border-line')}
+                  className={cx('flex min-h-10 items-center gap-2 rounded-[var(--radius-small)] border px-2 py-1 text-[13px]', openGroup === g.id ? 'border-accent bg-accent-tint' : 'border-line')}
                 >
                   <Icon aria-hidden="true" className="size-4 shrink-0 text-accent-soft" />
                   <span className="min-w-0 flex-1 break-words">
@@ -285,7 +285,7 @@ export function RepeatsGroupView({
         <h2 className="m-0 min-w-0 flex-1 text-[13px] font-semibold break-words">
           <Sentence parts={groupParts(group)} />
         </h2>
-        <span key={group.state + group.changed} role="status" className="ade-state-in text-[12.5px] text-ink-muted">
+        <span key={group.state + group.changed} role="status" className="ade-state-in text-[13px] text-ink-muted">
           {stateWord(group)}
         </span>
       </div>
@@ -370,7 +370,7 @@ export function RepeatsGroupView({
 function Block({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <h3 className="m-0 text-[12.5px] font-semibold text-ink">{title}</h3>
+      <h3 className="m-0 text-[13px] font-semibold text-ink">{title}</h3>
       {children}
     </div>
   );

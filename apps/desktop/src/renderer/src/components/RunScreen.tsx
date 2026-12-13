@@ -13,6 +13,7 @@ import { Field, inputClass } from './Modal.tsx';
 import { CompareRunsDialog, EnvSetsDialog, ScratchpadPanel, TestResultsPanel } from './RunExtras.tsx';
 import { TerminalView } from './terminal/TerminalView.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 
 const runAsText = (r: Run) => `$ ${r.command.join(' ')}\n${r.output.trimEnd().slice(-20_000)}\n[exit ${r.exitCode ?? 'unknown'}]`;
 
@@ -128,7 +129,7 @@ export function RunScreen() {
     if (starting) setView('output');
   }, [starting]);
 
-  if (!workspace) return <EmptyState icon={<Play className="size-5" />} title="Run" body="Open a repository to detect its run, test and build commands." />;
+  if (!workspace) return <EmptyState icon={<Play className="size-5" />} title="No repository open" body="Open a repository to detect its run, test and build commands." action={<OpenRepositoryButton />} />;
 
   const worktrees = Object.values(sessions).filter((s) => s.worktreePath && s.state !== 'landed' && s.state !== 'discarded');
   const config = configs.find((c) => c.id === configId);

@@ -95,7 +95,7 @@ export function Inspector() {
         )}
       </div>
     ) : (
-      <EmptyState icon={<PanelRight className="size-5" />} title="Inspector" body="Details for the selected session appear here." />
+      <EmptyState icon={<PanelRight className="size-5" />} title="Select a session" body="Its changes, files and branches appear here." />
     );
   }
 

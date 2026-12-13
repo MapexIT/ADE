@@ -28,6 +28,7 @@ import { SessionMarkOf } from '../SessionMark.tsx';
 import { sessionNameNow } from '../../lib/session-identity.ts';
 import { FEED_ICONS } from './visuals.tsx';
 import { Tooltip } from '../Tooltip.tsx';
+import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 
 /**
  * WA-16 Activity stream: one live list of what every agent in the workspace did, in time order across sessions,
@@ -93,7 +94,7 @@ function useDebounced<T>(value: T, ms: number): T {
 export function ActivityStream() {
   const workspaceId = useStore((s) => s.workspaceId);
   if (!workspaceId) {
-    return <EmptyState icon={<ScrollText className="size-5" />} title="No workspace open" body="Open a repository to see what its agents do." />;
+    return <EmptyState icon={<ScrollText className="size-5" />} title="No workspace open" body="Open a repository to see what its agents do." action={<OpenRepositoryButton />} />;
   }
   return <StreamColumn key={workspaceId} workspaceId={workspaceId} />;
 }

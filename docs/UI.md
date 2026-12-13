@@ -89,7 +89,9 @@ and do not add other loading animations.
   (16 px semibold, truncated), an optional description (wraps to at most two lines), `meta` (badges and
   pickers after the title) and `actions` (dense buttons on the right). Used by Skills, Workflows, Review and Pull
   requests.
-- `EmptyState` (`@ade/ui`): centred in its area, icon tile, title, one sentence and the one next action.
+- `EmptyState` (`@ade/ui`): centred in its area, icon tile, title (an `h2`, or `level` 3 or 4), one sentence and the
+  one next action. Every "no repository open" state offers "Open a repository" (`OpenRepositoryButton`); the empty
+  Inspector reads "Select a session" (UI-R7).
 - `Skeleton` (`@ade/ui`): a still title bar and lines, for a pane that loads.
 - Scroll areas: rows in lists and trees (`treeitem`, `option`, `row`, `gridcell`) draw their focus ring inside
   (`outline-offset: -2px`), so a scroll area never clips it. A checkbox or radio never shrinks beside a long label.
@@ -164,7 +166,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   tint and border when on); the solid violet primary fill is kept for the one action that moves work forward.
 - **Type scale.** 11px (labels, legends), 12px (secondary text, chips), 13px (body), 16px (section and page
   titles). No other sizes in the UI chrome; numbers that change (counts, durations, sizes, costs) use
-  `tabular-nums`. Corners come from the radius tokens only; colours on canvases come from `palette.ts`.
+  `tabular-nums`. Body text stays at 13 px on this dark-only display (light-on-dark costs some legibility,
+  Piepenbrock et al. 2013): density comes from layout and disclosure, never from smaller text. Mono code may use 12.5 px.
+  Cards (the `Card` component, timeline tool calls, approval cards, the plan panel) use `--radius-card`; controls use
+  `--radius`. Corners come from the radius tokens only; colours on canvases come from `palette.ts`.
 - **Status glyphs.** A state is never a shade alone: phases in Observe pair their shade with their own icon
   (starting, working, thinking, writing, tool, command, waiting), always next to the word. Command palette
   entries carry the icon of what they do (the page icon for Go to).

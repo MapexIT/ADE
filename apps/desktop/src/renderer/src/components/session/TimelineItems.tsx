@@ -162,7 +162,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
     const chosen = item.decision?.outcome === 'selected' ? item.options.find((o) => o.optionId === (item.decision as { optionId: string }).optionId) : null;
     const hint = item.decidedBy === 'user' && workspaceId ? hintFor(item, suggestions) : null;
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-line bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-2">
         <span className="font-semibold">{isQuestion ? 'Question' : 'Approval'}</span>
         <span className="min-w-0 truncate">{item.title}</span>
         <span className="ml-auto text-ink-muted">
@@ -282,7 +282,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       );
     case 'tool-call':
       return (
-        <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface px-3 py-2">
+        <div className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-2">
           <div className="flex flex-wrap items-center gap-2">
             {(() => {
               const KindIcon = TOOL_KIND_ICONS[item.toolKind] ?? Wrench;

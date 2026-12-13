@@ -14,7 +14,7 @@ const firstLine = (ranges: readonly LineRange[]) => ranges[0]?.[0] ?? 1;
 /** A file row: its path as a link button that opens the diff at the first line, and a count in words. */
 function FileRow({ path, count, label, line, onOpen }: { path: string; count: number; label: string; line: number; onOpen: (path: string, line: number) => void }) {
   return (
-    <li className="flex min-h-8 flex-wrap items-center gap-2 text-[12.5px]">
+    <li className="flex min-h-8 flex-wrap items-center gap-2 text-[13px]">
       <button type="button" onClick={() => onOpen(path, line)} className="min-w-0 flex-1 text-left font-mono text-[12px] break-all hover:underline focus-visible:outline-2 focus-visible:outline-accent">
         {path}
       </button>
@@ -67,7 +67,7 @@ export function ReviewCoverage({ session, view, onView, onOpen }: { session: Ses
       </button>
       {open ? (
         <div id="coverage-body" className="ade-repeats-in flex flex-col gap-2">
-          <p role="status" aria-live="polite" className="m-0 text-[12.5px] font-semibold break-words text-ink" data-testid="coverage-summary">
+          <p role="status" aria-live="polite" className="m-0 text-[13px] font-semibold break-words text-ink" data-testid="coverage-summary">
             {headline}
           </p>
           {r && !busy ? (
@@ -85,7 +85,7 @@ export function ReviewCoverage({ session, view, onView, onOpen }: { session: Ses
           {r?.status === 'not-found' && r.reason ? <p className="m-0 text-[12px] text-ink-muted">{r.reason}.</p> : null}
           {view?.planNote && !view.plan ? <p className="m-0 text-[12px] break-words text-ink-muted">{view.planNote}</p> : null}
           {r?.status === 'measured' && r.turns.length ? (
-            <ul aria-label="Never ran, by turn" className="m-0 flex list-none flex-col gap-0.5 p-0 text-[12.5px]">
+            <ul aria-label="Never ran, by turn" className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px]">
               {r.turns.map((t) => (
                 <li key={`${t.kind}-${t.turnIndex ?? ''}`}>{turnSentence(t)}</li>
               ))}
@@ -105,7 +105,7 @@ export function ReviewCoverage({ session, view, onView, onOpen }: { session: Ses
           ) : null}
           {old ? (
             <div className="flex flex-col gap-1 border-t border-line pt-2">
-              <p className="m-0 text-[12.5px] font-semibold break-words text-ink" data-testid="coverage-old-tests">
+              <p className="m-0 text-[13px] font-semibold break-words text-ink" data-testid="coverage-old-tests">
                 {oldTestsSentence(old)}
                 {old.outOfDate ? ' (out of date)' : ''}
               </p>
