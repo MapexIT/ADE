@@ -309,6 +309,7 @@ export function createHost(config: HostConfig) {
   sessions.releaseProcesses = async (s) => {
     // The checkout of a session in place is the user's own: its terminals there are not the session's to end.
     const worktree = s.worktreePath && !s.inPlace ? s.worktreePath : null;
+    checks.cancel(s.id); // RV-10: a running check's process tree is killed
     await terminalKiller?.(s.id, worktree).catch(() => undefined);
   };
   review.receiptWarnings = (sessionId) => receipts.open(sessionId).map((i) => `Turn ${i.turnIndex + 1}: ${i.text}`);
@@ -1771,6 +1772,7 @@ export function createHost(config: HostConfig) {
       await baseline.dispose();
       await coverage.dispose(); // RV-25
       worktrees.dispose();
+      checks.dispose();
       await turnSearch.dispose();
       await landings.dispose(); // RV-22
       await bench.dispose(); // HI-16
