@@ -240,10 +240,10 @@ async function copyIndex(from: string, to: string): Promise<void> {
 }
 
 /** Turns off line-ending conversion, so a snapshot holds the exact bytes on disk (CN-08). */
-const RAW_CONFIG = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-c', 'core.safecrlf=false'];
+export const RAW_CONFIG = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-c', 'core.safecrlf=false'];
 
 /** Reads attributes from the empty tree, so `.gitattributes` text and eol rules do not convert either. */
-async function rawEnv(cwd: string): Promise<Record<string, string>> {
+export async function rawEnv(cwd: string): Promise<Record<string, string>> {
   const emptyTree = (await git(['hash-object', '-t', 'tree', '--stdin'], { cwd, input: Buffer.alloc(0) })).trim();
   return { GIT_ATTR_SOURCE: emptyTree };
 }
