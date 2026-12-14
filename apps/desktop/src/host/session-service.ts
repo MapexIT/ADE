@@ -1585,6 +1585,14 @@ export class SessionService {
     if (!live) return;
     live.closing = true;
     if (live.turnTimer) clearTimeout(live.turnTimer);
+    // AP-02: an approval still waiting is withdrawn with an event, or the timeline and the pinned bar would show it
+    // as waiting after the agent is gone.
+    const cancelled: PermissionDecision = { outcome: 'cancelled' };
+    for (const [requestId, p] of live.pending) {
+      this.recordDecision(sessionId, requestId, cancelled, 'system', null);
+      p.resolve(cancelled);
+    }
+    live.pending.clear();
     this.live.delete(sessionId);
     this.questions.dropSession(sessionId);
     await live.agent.close();

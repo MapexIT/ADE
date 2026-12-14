@@ -87,6 +87,16 @@ describe('AP-02 requests left waiting', () => {
     expect(events(s.id).length).toBe(count);
   }, 60_000);
 
+  it('stopping the agent while an approval waits cancels it with an event', async () => {
+    const s = await start('ask npm test\nsay done');
+    const req = await waitFor(() => pending(s.id));
+    await host.sessions.stopAgent(s.id);
+    const decided = events(s.id).find((e) => e.type === 'permission.decided' && e.requestId === req.requestId);
+    expect(decided).toMatchObject({ decision: { outcome: 'cancelled' }, decidedBy: 'system' });
+    expect(projectSession(events(s.id)).pendingPermissions).toEqual([]);
+    expect(host.sessions.inbox().some((i) => i.id === req.requestId)).toBe(false);
+  }, 60_000);
+
   it('a reject note is queued once, however often the button is pressed', async () => {
     const s = await start('ask npm install\nsay done');
     const req = await waitFor(() => pending(s.id));
