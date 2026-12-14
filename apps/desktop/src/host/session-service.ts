@@ -1359,6 +1359,17 @@ export class SessionService {
     await live.agent.cancel();
   }
 
+  /**
+   * WF-02: a cancelled run's agent step does nothing more. A step still waiting for a slot (PL-02) is discarded before
+   * it starts; one still starting gets its messages dropped, so nothing is sent once the agent is up; a running turn is
+   * cancelled. `cancel` alone did nothing for the first two, so the agent ran later for a run that had ended.
+   */
+  async cancelStep(sessionId: string): Promise<void> {
+    if (this.cancelQueued(sessionId)) return;
+    if (!this.hasActiveTurn(sessionId)) for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
+    await this.cancel(sessionId);
+  }
+
   /** SR-03: cancel the turn and send `content` as soon as it has ended. */
   async interrupt(sessionId: string, content: PromptBlock[]): Promise<void> {
     this.origins.set(this.repos.queue.push(sessionId, content, true), 'interrupt');

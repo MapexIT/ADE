@@ -82,3 +82,37 @@ describe('the bulk start cap line (CO-15, PL-02)', { timeout: 60_000 }, () => {
     await Promise.resolve(host.handlers['sessions.cancel']({ sessionId: busy.id })).catch(() => undefined);
   });
 });
+
+describe('workflow agent steps under the cap (WF-02, PL-02)', { timeout: 90_000 }, () => {
+  it('cancelling a run whose agent step waits as Queued discards it, so it never starts later', async () => {
+    mkdirSync(join(repo, '.ade', 'workflows'), { recursive: true });
+    writeFileSync(join(repo, '.ade', 'workflows', 'one.yaml'), `name: One\nnodes:\n  - { id: work, type: agent, agent: fake, prompt: "say Step ran." }\n`);
+    host.repos.settings.set('concurrencyCap', 1);
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const busy = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('hang'), permissionProfile: 'ask', bringChanges: false });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:one.yaml' });
+    const stepId = await waitFor(() => host.workflows.get(started.id)!.nodes.find((n) => n.id === 'work')!.sessionId);
+    await waitFor(() => host.repos.sessions.get(stepId)?.state === 'queued');
+    await host.handlers['workflows.cancel']({ runId: started.id });
+    await waitFor(() => host.repos.sessions.get(stepId)?.state === 'discarded');
+    await waitFor(() => host.repos.sessions.get(busy.id)?.state === 'working');
+    await Promise.resolve(host.handlers['sessions.cancel']({ sessionId: busy.id }));
+    await waitFor(() => host.repos.sessions.get(busy.id)?.state === 'ready');
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(host.repos.sessions.get(stepId)?.state).toBe('discarded');
+    expect(host.repos.events.list(stepId).some((e) => e.type === 'agent.message')).toBe(false);
+  });
+});
+
+function waitFor<T>(check: () => T | undefined | null | false, timeoutMs = 20_000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const started = Date.now();
+    const tick = () => {
+      const v = check();
+      if (v) return resolve(v);
+      if (Date.now() - started > timeoutMs) return reject(new Error('timed out waiting'));
+      setTimeout(tick, 25);
+    };
+    tick();
+  });
+}
