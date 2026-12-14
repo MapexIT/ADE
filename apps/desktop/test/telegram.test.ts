@@ -222,7 +222,8 @@ describe('CO-12 token change while a poll batch is handled', () => {
 
 describe('SM-22 terminal alert text', () => {
   it('says the duration in words', () => {
-    expect(durationWords(400)).toBe('0 s');
+    expect(durationWords(400)).toBe('under 1 s');
+    expect(durationWords(600)).toBe('1 s');
     expect(durationWords(45_000)).toBe('45 s');
     expect(durationWords(185_000)).toBe('3 min 5 s');
     expect(durationWords(120_000)).toBe('2 min');

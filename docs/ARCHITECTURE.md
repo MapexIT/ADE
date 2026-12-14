@@ -317,7 +317,9 @@ GitHub and GitHub Projects use the official GitHub MCP server with the `issues`,
 and `projects` toolsets, plus the `gh` CLI where it is simpler. The same server definitions are passed to
 agents in `session/new`, with read scope unless the user opted into write. Tokens are encrypted with
 `safeStorage`. On Linux, `VERIFY` `safeStorage.getSelectedStorageBackend()` and refuse to store tokens when
-the backend is plain text; tell the user to install a keyring instead.
+the backend is plain text; tell the user to install a keyring instead. `main.credentials.set` validates with
+`CredentialSetInput`: a token (`shortcut`, `github`, `telegram`) goes through `SecretToken`, which trims spaces and line
+breaks around it before it is stored; the Telegram sign-in password goes through `SecretPassword`, kept exactly as typed.
 
 ## 11. Packaging
 
@@ -1046,7 +1048,10 @@ working tree only; one file at a time, so the first failure names its file and t
 index with line-ending conversion off, byte for byte. With edits, `trial.stop { choice: null }` lists them and changes
 nothing; `keep-in-session` runs `keepEditsIn` (a worktree file still as `after-norm` had it takes the checkout's blob
 through the worktree's filters; any other refuses the whole choice) and records `user.edit` audit rows, `keep-in-checkout`
-restores everything else, `throw-away` restores everything. Update restores the snapshot, preflights and writes the
+restores everything else, `throw-away` restores everything. The listing reply carries `seen`, every edit with its
+content then (`<mode>:<blob id>` from `trialChangesWithHash`, or `deleted`); `throw-away` must send that list back
+(the zod schema refuses it without one) and is refused, changing nothing, when any edit now is missing from it or has
+other content (`unseenEdits`); the reply is then the fresh list with `refused` saying which files changed, in words. Update restores the snapshot, preflights and writes the
 newer turn, and on any failure writes the turn it showed before; it is refused while the checkout holds edits made
 during the trial. Guards: `ReviewService.trialGuard` (Land, commit, Discard and Undo turn of the tried session; any apply
 landing into a checkout that shows a trial), `LandingsDeps.trialGuard` (Take back, Land again) and

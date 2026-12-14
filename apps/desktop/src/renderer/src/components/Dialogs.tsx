@@ -920,7 +920,7 @@ export function SettingsDialog() {
                 </label>
                 <input id={`tok-${k}`} type="password" autoComplete="off" value={token[k]} onChange={(e) => setToken({ ...token, [k]: e.target.value })} placeholder="Read-only token" className={`${inputClass} flex-1`} disabled={!creds?.available} />
                 <Button icon={<Save className="size-4" aria-hidden="true" />}
-                  disabled={!token[k] || !creds?.available}
+                  disabled={!token[k].trim() || !creds?.available}
                   onClick={() =>
                     void attempt(() => main('main.credentials.set', { key: k, secret: token[k] })).then(async () => {
                       setToken({ ...token, [k]: '' });

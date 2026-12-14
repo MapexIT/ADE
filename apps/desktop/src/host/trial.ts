@@ -13,12 +13,13 @@ import {
   type TrialOffer,
   type TrialOutcome,
   type TrialPreflight,
+  type TrialSeenEdit,
   type TrialState,
   type TrialStopChoice,
   type TrialStopResult,
   type TrialView,
 } from '@ade/contracts';
-import { deleteRefs, git, keepEditsIn, operationInProgress, snapshot, trialChanges, trialPreflight, trialRestore, trialWrite, TrialWriteError, type TrialPlan } from '@ade/git';
+import { deleteRefs, git, keepEditsIn, operationInProgress, snapshot, trialChanges, trialChangesWithHash, trialPreflight, trialRestore, trialWrite, TrialWriteError, type TrialPlan } from '@ade/git';
 import { isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import type { Repositories } from './repositories.ts';
@@ -303,13 +304,13 @@ export class TrialService {
     return res.failed.map((f) => f.path);
   }
 
-  /** Files changed in the checkout since the trial wrote (by the user, an editor or a tool). */
-  private async edited(root: string, rec: TrialRecord): Promise<TrialFile[]> {
+  /** Files changed in the checkout since the trial wrote (by the user, an editor or a tool), with their content now. */
+  private async edited(root: string, rec: TrialRecord): Promise<(TrialFile & { hash: string })[]> {
     const now = await snapshot(root, null, 'ADE checkout now', true);
-    if (rec.after) return trialChanges(root, rec.after, now);
+    if (rec.after) return trialChangesWithHash(root, rec.after, now);
     // Left while writing: what the trial meant to write is not an edit; everything else that changed is.
     const tried = new Set(rec.files.map((f) => f.path));
-    return (await trialChanges(root, rec.snapshot, now)).filter((f) => !tried.has(f.path));
+    return (await trialChangesWithHash(root, rec.snapshot, now)).filter((f) => !tried.has(f.path));
   }
 
   /** "Update to turn M": always a press. Refused while the checkout holds edits made during the trial. */
@@ -362,16 +363,33 @@ export class TrialService {
   /**
    * "Stop trying". Without edits made during the trial the checkout goes back to the snapshot exactly. With edits,
    * a call without `choice` lists them and changes nothing; the user then keeps them in the session, keeps them in
-   * the checkout, or throws them away (the renderer arms that choice first).
+   * the checkout, or throws them away (the renderer arms that choice first). Throw away takes the list the user saw
+   * (`seen`) and discards exactly those edits: if a file not on it changed, or one on it changed again since, it
+   * refuses, changes nothing and answers with the fresh list to confirm again.
    */
-  stop(workspaceId: string, choice: TrialStopChoice | null): Promise<TrialStopResult> {
+  stop(workspaceId: string, choice: TrialStopChoice | null, seen?: readonly TrialSeenEdit[]): Promise<TrialStopResult> {
     return this.serial(workspaceId, async () => {
       const rec = this.record(workspaceId);
       if (!rec) throw new RpcError('not_found', 'No trial is active in this workspace.');
       const root = this.root(workspaceId);
       const edits = await this.edited(root, rec);
       const max = TRIAL_LIMITS.listed;
-      if (edits.length && !choice) return { stopped: false, outcome: null, edited: edits.slice(0, max), moreEdited: Math.max(0, edits.length - max) };
+      const listing = (refused: string | null): TrialStopResult => ({
+        stopped: false,
+        outcome: null,
+        edited: edits.slice(0, max).map(({ path, change }) => ({ path, change })),
+        moreEdited: Math.max(0, edits.length - max),
+        seen: edits.slice(0, TRIAL_LIMITS.files).map(({ path, hash }) => ({ path, hash })),
+        refused,
+      });
+      if (edits.length && !choice) return listing(null);
+      if (choice === 'throw-away') {
+        const unseen = unseenEdits(edits, seen ?? []);
+        if (unseen.length) {
+          const what = unseen.length === 1 ? `${unseen[0]} changed` : `${unseen.length} files changed (${listOf(unseen)})`;
+          return listing(`${what} after the list was made, so nothing was thrown away. Check the list again and confirm.`);
+        }
+      }
       const paths = edits.map((e) => e.path);
       let outcome: TrialOutcome = 'restored';
       let kept: string[] = [];
@@ -401,11 +419,21 @@ export class TrialService {
       }
       this.deps.repos.audit.append({ workspaceId, sessionId: rec.sessionId, actor: 'user', action: 'trial.stopped', detail: { trialId: rec.id, outcome, keptFiles: kept, edited: paths } });
       this.changed(workspaceId);
-      return { stopped: true, outcome, edited: edits.slice(0, max), moreEdited: Math.max(0, edits.length - max) };
+      return { stopped: true, outcome, edited: edits.slice(0, max).map(({ path, change }) => ({ path, change })), moreEdited: Math.max(0, edits.length - max), seen: [], refused: null };
     });
   }
 
   private changed(workspaceId: string) {
     this.deps.bus.emit('trial.changed', { workspaceId });
   }
+}
+
+/**
+ * RV-26 Throw away: the edits the user did not see as they are now, by path. An edit is seen when the list had its
+ * path with the same content. An edit is never thrown away unseen; a listed file that is no longer an edit loses
+ * nothing of the user's, so it does not count. Pure.
+ */
+export function unseenEdits(edits: readonly { path: string; hash: string }[], seen: readonly TrialSeenEdit[]): string[] {
+  const shown = new Map(seen.map((e) => [e.path, e.hash]));
+  return edits.filter((e) => shown.get(e.path) !== e.hash).map((e) => e.path);
 }

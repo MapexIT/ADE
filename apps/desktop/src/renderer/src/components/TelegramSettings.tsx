@@ -53,7 +53,7 @@ export function TelegramSettings({ available, stored, onStoredChange }: { availa
           className={`${inputClass} flex-1`}
           disabled={!available}
         />
-        <Button icon={<Save className="size-4" aria-hidden="true" />} disabled={!available || (key === 'telegram-password' ? values[key].length < 8 : !values[key])} onClick={() => save(key)}>
+        <Button icon={<Save className="size-4" aria-hidden="true" />} disabled={!available || (key === 'telegram-password' ? values[key].length < 8 : !values[key].trim())} onClick={() => save(key)}>
           Save {label.toLowerCase()}
         </Button>
         {stored.includes(key) ? (
