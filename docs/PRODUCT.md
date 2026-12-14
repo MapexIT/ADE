@@ -62,6 +62,7 @@ Ready    -> Landed | Discarded   (terminal)
 Working  -> Interrupted      (agent crashed or app closed)
 Interrupted -> Working       (agent session reloaded)
 Interrupted -> Ready         (reopened at the last checkpoint)
+Interrupted -> Starting      (Try again, or the next message: a start that never finished runs again)
 ```
 
 Review is not a state: the user can read the diff whenever the session is Ready. Cancelling a turn answers
