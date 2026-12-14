@@ -204,6 +204,12 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - Streaming text never re-renders the whole timeline; append to the last item.
 - Every destructive action (discard session, undo turn, remove worktree) asks for confirmation and says
   what will be lost.
+- Unsaved work (PL-05, PL-08): closing or quitting ADE with unsaved editor text or an unsaved plan, and leaving the
+  Plan page or switching workspace with an unsaved plan, opens the ADE confirmation "Discard unsaved changes?" with
+  "You have unsaved changes in README.md and the plan "Checkout"." and, left to right, Cancel, Discard (danger) and
+  Save all (primary, only when everything can be saved). Never a native dialog. A plan file changed on disk opens
+  "This plan changed on disk since you opened it." with Cancel, Reload (danger; a second confirmation when it drops
+  edits) and Overwrite (primary).
 - Keyboard: every action is reachable from the command palette; the Needs-you inbox is fully keyboard-driven.
 - Every shortcut has a visible control; the shortcut is an accelerator, never the only way in.
 - Motion: 120 to 200 ms ease-out for panels, cards and rings (see Motion presets); none for streaming text. Respect
