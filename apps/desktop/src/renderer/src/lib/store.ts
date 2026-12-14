@@ -294,6 +294,9 @@ export function flushEvents(): void {
   for (const { e } of batch) afterEvent(e);
 }
 
+/** The settings key that remembers which session the user last had open in a workspace (restored after a restart). */
+export const lastSessionKey = (workspaceId: string) => `lastSessionId:${workspaceId}`;
+
 export const useStore = create<State & Actions>((set, get) => ({
   workspaces: [],
   workspaceId: null,
@@ -373,13 +376,17 @@ export const useStore = create<State & Actions>((set, get) => ({
   async selectWorkspace(id) {
     // Only the latest request wins: a slow answer for the workspace before must not replace the current one.
     const request = ++workspaceRequest;
-    const list = await host.call('sessions.list', { workspaceId: id });
+    const [list, last] = await Promise.all([
+      host.call('sessions.list', { workspaceId: id }),
+      Promise.resolve(host.call('settings.get', { key: lastSessionKey(id) })).catch(() => ({ value: null as unknown })),
+    ]);
     if (request !== workspaceRequest) return;
     void host.call('settings.set', { key: 'lastWorkspaceId', value: id });
-    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: list[0]?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {} });
+    // Reopen the session the user last had open in this workspace; the newest only when that one is gone.
+    const first = list.find((s) => s.id === last?.value) ?? list[0];
+    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: first?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {} });
     get().refreshRuleAdvice(id);
     get().refreshLessonAdvice(id);
-    const first = list[0];
     if (first) await get().loadSession(first.id);
   },
 
@@ -389,6 +396,8 @@ export const useStore = create<State & Actions>((set, get) => ({
 
   selectSession(id) {
     set({ selectedSessionId: id });
+    const workspaceId = get().workspaceId;
+    if (id && workspaceId) void Promise.resolve(host.call('settings.set', { key: lastSessionKey(workspaceId), value: id })).catch(() => undefined);
     if (id && !get().views[id]) void get().loadSession(id);
   },
 
@@ -481,7 +490,15 @@ export const useStore = create<State & Actions>((set, get) => ({
   },
 
   openEditor(path, sessionId, line) {
-    set({ editor: { path, sessionId, ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions' });
+    const go = () => set({ editor: { path, sessionId, ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions' });
+    const { editor, editorDirty } = get();
+    // Opening another file replaces the editor's text: unsaved changes are never dropped without asking.
+    if (editorDirty && editor && editor.path !== path) {
+      const name = editor.path.split(/[\\/]/).pop() || editor.path;
+      get().ask({ title: 'Discard unsaved changes?', body: `Your changes to ${name} have not been saved and will be lost.`, confirmLabel: 'Discard changes', danger: true, onConfirm: go });
+      return;
+    }
+    go();
   },
 
   set(patch) {

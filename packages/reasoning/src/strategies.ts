@@ -32,16 +32,23 @@ class Trace {
   /** Asks the agent once as a step of the graph. Returns null when that call failed (the step is marked failed). */
   async ask(phase: StepReport['phase'], label: string, parents: string[], prompt: string): Promise<{ id: string; reply: string } | null> {
     throwIfAborted(this.ctx.signal);
-    const id = this.report({ phase, label, parents, status: 'running', score: null, detail: null });
-    this.calls++;
+    // A free background agent first (shared by all runs); the slot is given back however the call ends.
+    const release = this.ctx.slot ? await this.ctx.slot(this.ctx.signal) : null;
     try {
-      const reply = await this.ctx.thinker.think(prompt, this.ctx.signal);
       throwIfAborted(this.ctx.signal);
-      return { id, reply };
-    } catch (err) {
-      if (err instanceof ReasoningCancelled || this.ctx.signal.aborted) throw new ReasoningCancelled();
-      this.report({ stepId: id, phase, label, parents, status: 'failed', score: null, detail: (err as Error).message });
-      return null;
+      const id = this.report({ phase, label, parents, status: 'running', score: null, detail: null });
+      this.calls++;
+      try {
+        const reply = await this.ctx.thinker.think(prompt, this.ctx.signal);
+        throwIfAborted(this.ctx.signal);
+        return { id, reply };
+      } catch (err) {
+        if (err instanceof ReasoningCancelled || this.ctx.signal.aborted) throw new ReasoningCancelled();
+        this.report({ stepId: id, phase, label, parents, status: 'failed', score: null, detail: (err as Error).message });
+        return null;
+      }
+    } finally {
+      release?.();
     }
   }
 

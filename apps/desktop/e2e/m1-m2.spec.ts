@@ -23,6 +23,17 @@ test('M1 gate: open a repository, edit and save a file, restart, workspace and l
   await expect(page.getByText('Saved README.md.')).toBeVisible();
   await expect.poll(() => readFileSync(join(repo, 'README.md'), 'utf8')).toContain('Edited in ADE');
 
+  // The editor's keys stay with the editor. The Sessions page stays mounted under other pages: on the Plan page,
+  // Ctrl Shift P must not open Go to file and Ctrl S must not save the editor's unsaved text.
+  await page.keyboard.type(' again');
+  await expect(page.getByText('Unsaved')).toBeVisible();
+  await page.keyboard.press('Control+Shift+P');
+  await expect(page.getByRole('main', { name: 'Plan' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Go to file' })).toHaveCount(0);
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(800);
+  expect(readFileSync(join(repo, 'README.md'), 'utf8')).not.toContain('again');
+
   await app.close();
   ({ app, page } = await launch(data));
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');

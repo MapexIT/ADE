@@ -167,6 +167,16 @@ export const serialiseStreamFilter = (f: Omit<StreamFilter, 'text'>): string => 
 export const readStreamFilter = (workspaceId: string) => parseStreamFilter(observeStorage.read(streamFilterKey(workspaceId)));
 export const writeStreamFilter = (workspaceId: string, f: Omit<StreamFilter, 'text'>) => observeStorage.write(streamFilterKey(workspaceId), serialiseStreamFilter(f));
 
+/**
+ * The filter the list applies: picked sessions that no longer exist (deleted, or from another machine's storage) are
+ * left out, as the session menu leaves them out of its label. Otherwise a stored pick of a deleted session showed
+ * "Sessions: all" over an empty stream.
+ */
+export function liveFilter<F extends Pick<StreamFilter, 'sessions'>>(filter: F, known: (sessionId: string) => boolean): F {
+  const sessions = filter.sessions.filter(known);
+  return sessions.length === filter.sessions.length ? filter : { ...filter, sessions };
+}
+
 export const CHIP_LABELS: Record<StreamChip, string> = {
   all: 'All',
   edits: 'Edits',

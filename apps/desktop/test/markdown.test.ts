@@ -39,6 +39,26 @@ describe('WA-18: Markdown in agent replies', () => {
     expect(parseInline('<b>bold</b>')).toEqual([t('<b>bold</b>')]);
   });
 
+  it('keeps mail links as text, because the main process opens only web links', () => {
+    expect(safeHref('mailto:a@example.invalid')).toBeNull();
+    expect(parseInline('[mail](mailto:a@example.invalid)')).toEqual([t('mail')]);
+    expect(parseInline('<mailto:a@example.invalid>')).toEqual([t('<mailto:a@example.invalid>')]);
+  });
+
+  it('survives hostile nesting and long lines of unmatched emphasis', () => {
+    // Thousands of nested quotes or list markers used to overflow the stack.
+    expect(() => parseMarkdown('> '.repeat(5000) + 'x')).not.toThrow();
+    expect(() => parseMarkdown(Array.from({ length: 1000 }, (_, i) => `${' '.repeat(i * 2)}- x`).join('\n'))).not.toThrow();
+    expect(() => parseInline('*_'.repeat(5000) + 'x' + '_*'.repeat(5000))).not.toThrow();
+    // 60 KB of unmatched openers used to take seconds (quadratic); now it is linear.
+    const started = Date.now();
+    parseInline('*a '.repeat(20_000));
+    parseInline('**a '.repeat(20_000));
+    expect(Date.now() - started).toBeLessThan(1500);
+    // Unmatched openers stay text and a later pair still reads as emphasis.
+    expect(parseInline('_a _a and **b**')).toEqual([t('_a _a and '), { type: 'strong', children: [t('b')] }]);
+  });
+
   it('reads headings, paragraphs, rules and quotes', () => {
     expect(parseMarkdown('# Title\n\nOne line\nnext line\n\n---\n\n> quoted\n> more')).toEqual([
       { type: 'heading', level: 1, children: [t('Title')] },

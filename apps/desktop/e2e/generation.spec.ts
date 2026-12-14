@@ -49,6 +49,8 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   // The board: two boxes, only the selected one is sent.
   await page.getByRole('radio', { name: 'Board' }).click();
   await page.getByRole('button', { name: 'Add text box' }).click();
+  // Adding a box moves focus to its text on the next frame; wait for that, or the title typed next can land in the text.
+  await expect(page.getByLabel('Text of Untitled box')).toBeFocused();
   await page.getByLabel('Title of Untitled box').fill('Goal');
   await page.getByLabel('Text of Goal').fill('say from the goal box');
   await page.getByRole('button', { name: 'Add text box' }).click();

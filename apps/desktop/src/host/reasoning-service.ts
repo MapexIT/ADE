@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { AgentRuntime } from '@ade/acp-client';
-import { RpcError, type AgentId, type PromptBlock, type ReasoningSettings } from '@ade/contracts';
+import { DEFAULT_REASONING_AGENTS, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, RpcError, type AgentId, type PromptBlock, type ReasoningSettings } from '@ade/contracts';
 import { git, snapshot } from '@ade/git';
-import { buildPrompt, ReasoningCancelled, strategyFor, type Thinker } from '@ade/reasoning';
+import { AgentLimiter, buildPrompt, ReasoningCancelled, strategyFor, type Thinker } from '@ade/reasoning';
 import { isTerminal } from '@ade/session-core';
 import { askOnce } from './one-shot.ts';
 import type { Repositories } from './repositories.ts';
@@ -12,7 +12,6 @@ import { clearTempWorktrees } from './temp-worktrees.ts';
 
 const CALL_TIMEOUT_MS = 10 * 60_000;
 const MAX_CONTEXT = 60_000;
-const CONCURRENCY = 3;
 
 /** The user's words: every text block joined. */
 export function promptText(content: PromptBlock[]): string {
@@ -44,9 +43,15 @@ interface Lane {
  * GN-01: runs a reasoning method before a turn. Every extra agent call goes to the session's own agent, read-only,
  * in temporary detached worktrees of the session's current state (one per call running at the same time), with every permission request refused, so
  * reasoning cannot change anything. Progress is stored as `reasoning.*` events; the result is sent like any prompt.
+ *
+ * Helper agents are limited across all runs at once by the setting `reasoning.maxConcurrentAgents` (one shared
+ * `AgentLimiter`, read each time a helper starts). They are not sessions, so they do not count towards the PL-02
+ * session cap, and sessions do not count towards this limit.
  */
 export class ReasoningService {
   private readonly running = new Map<string, AbortController>();
+  /** GN-01: background helper agents of every run share this limit. */
+  readonly limiter = new AgentLimiter(() => this.maxAgents());
 
   constructor(
     private readonly repos: Repositories,
@@ -78,6 +83,16 @@ export class ReasoningService {
       }
     }
     await clearTempWorktrees(this.tmpRoot, this.repos.workspaces.list().map((w) => w.rootPath));
+  }
+
+  /** The stored limit on background helper agents, or the default when what is stored does not fit. */
+  maxAgents(): number {
+    return readAgentLimit(this.repos.settings.raw(REASONING_AGENTS_SETTING), MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS);
+  }
+
+  /** The limit setting changed: a raised limit starts waiting steps now; a lowered one stops nothing that runs. */
+  limitChanged(): void {
+    this.limiter.wake();
   }
 
   isReasoning(sessionId: string) {
@@ -163,7 +178,9 @@ export class ReasoningService {
         thinker,
         signal: ac.signal,
         random: Math.random,
-        concurrency: CONCURRENCY,
+        // The shared limiter is the real limit; a run may use every slot when no other run needs one.
+        concurrency: MAX_REASONING_AGENTS,
+        slot: (signal) => this.limiter.acquire(signal),
         report: (step) => {
           if (step.status === 'running') calls++;
           this.sessions.record(sessionId, { type: 'reasoning.step', runId, ...step });

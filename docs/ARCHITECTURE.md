@@ -265,6 +265,16 @@ into the thought they rate; columns follow parents), the state of every node (No
 Stopped), the flowing connections and the progress line. Replay is the same derivation over `stepsAsOf(steps, t)` at
 each recorded moment, so a reopened session replays exactly what the events say. No new events.
 
+### Background agent limit (GN-01)
+
+Reasoning helpers are `askOnce` calls, not sessions, so the PL-02 cap (`SessionService.concurrencyCap()`, setting
+`concurrencyCap`) never sees them. `ReasoningService` owns one `AgentLimiter` (`packages/reasoning/src/limiter.ts`)
+shared by every run: a FIFO semaphore whose limit is read from the setting `reasoning.maxConcurrentAgents` (1 to 20,
+default 3) each time a slot could be handed out. Strategies get it as `StrategyContext.slot`; `Trace.ask` takes a slot
+before it reports a step running and gives it back in `finally`, so failures, timeouts and cancels always release it,
+and an aborted wait is dropped from the queue. Each run's own pool is sized to the maximum, so the shared limit is
+the only one. A raised limit wakes waiting steps through `settings.changed`; a lowered one only stops new grants.
+
 ## 8. Workflow engine (v1, `packages/workflow-engine`)
 
 - A workflow is a YAML file in `.ade/workflows/`. Nodes: `agent`, `command`, `gate`, `loop`, `branch`,
