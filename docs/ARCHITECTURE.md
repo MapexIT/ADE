@@ -1035,7 +1035,10 @@ working tree only; one file at a time, so the first failure names its file and t
 index with line-ending conversion off, byte for byte. With edits, `trial.stop { choice: null }` lists them and changes
 nothing; `keep-in-session` runs `keepEditsIn` (a worktree file still as `after-norm` had it takes the checkout's blob
 through the worktree's filters; any other refuses the whole choice) and records `user.edit` audit rows, `keep-in-checkout`
-restores everything else, `throw-away` restores everything. Update restores the snapshot, preflights and writes the
+restores everything else, `throw-away` restores everything. The listing reply carries `seen`, every edit with its
+content then (`<mode>:<blob id>` from `trialChangesWithHash`, or `deleted`); `throw-away` must send that list back
+(the zod schema refuses it without one) and is refused, changing nothing, when any edit now is missing from it or has
+other content (`unseenEdits`); the reply is then the fresh list with `refused` saying which files changed, in words. Update restores the snapshot, preflights and writes the
 newer turn, and on any failure writes the turn it showed before; it is refused while the checkout holds edits made
 during the trial. Guards: `ReviewService.trialGuard` (Land, commit, Discard and Undo turn of the tried session; any apply
 landing into a checkout that shows a trial), `LandingsDeps.trialGuard` (Take back, Land again) and

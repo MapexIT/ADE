@@ -1553,7 +1553,7 @@ export function createHost(config: HostConfig) {
     'trial.preflight': ({ sessionId, turnIndex }) => trial.preflight(sessionId, turnIndex),
     'trial.start': ({ sessionId, turnIndex }) => trial.start(sessionId, turnIndex),
     'trial.update': ({ workspaceId }) => trial.update(workspaceId),
-    'trial.stop': ({ workspaceId, choice }) => trial.stop(workspaceId, choice),
+    'trial.stop': ({ workspaceId, choice, seen }) => trial.stop(workspaceId, choice, seen),
     'bench.choices': ({ workspaceId }) => bench.choices(workspaceId),
     'bench.list': ({ workspaceId }) => bench.list(workspaceId),
     'bench.start': (input) => bench.start(input),

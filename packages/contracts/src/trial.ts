@@ -78,12 +78,23 @@ export type TrialOutcome = z.infer<typeof TrialOutcome>;
 export const TrialStopChoice = z.enum(['keep-in-session', 'keep-in-checkout', 'throw-away']);
 export type TrialStopChoice = z.infer<typeof TrialStopChoice>;
 
+/**
+ * A file changed in the checkout during the trial, as Stop listed it: its path and the content it had then
+ * (`<mode>:<blob id>`, or `deleted`). Throw away sends back the list the user saw and discards exactly those.
+ */
+export const TrialSeenEdit = z.object({ path: Path, hash: z.string().min(1).max(100) });
+export type TrialSeenEdit = z.infer<typeof TrialSeenEdit>;
+
 /** Stop's reply: `stopped` false with `edited` set means the user must choose what happens to those files. */
 export const TrialStopResult = z.object({
   stopped: z.boolean(),
   outcome: TrialOutcome.nullable(),
   edited: z.array(TrialFile).max(TRIAL_LIMITS.listed),
   moreEdited: z.number().int().nonnegative(),
+  /** Every edit listed (the shown ones and the counted rest), each with its content as listed: what Throw away sends. */
+  seen: z.array(TrialSeenEdit).max(TRIAL_LIMITS.files),
+  /** Why Throw away was refused, in words (a file changed since the list was made); `edited` is then the fresh list. */
+  refused: z.string().max(500).nullable(),
 });
 export type TrialStopResult = z.infer<typeof TrialStopResult>;
 
@@ -96,7 +107,10 @@ export const TrialInputs = {
   preflight: z.object(Target),
   start: z.object(Target),
   update: z.object({ workspaceId: Id }),
-  stop: z.object({ workspaceId: Id, choice: TrialStopChoice.nullable() }),
+  /** `seen` is the list Stop showed (`TrialStopResult.seen`); Throw away requires it and discards only those edits. */
+  stop: z
+    .object({ workspaceId: Id, choice: TrialStopChoice.nullable(), seen: z.array(TrialSeenEdit).max(TRIAL_LIMITS.files).optional() })
+    .refine((v) => v.choice !== 'throw-away' || v.seen !== undefined, { message: 'Throw away needs the list of edits that was shown', path: ['seen'] }),
 };
 
 /** The session events of a trial (their `sessionId` is the tried session). */

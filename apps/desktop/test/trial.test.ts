@@ -170,10 +170,48 @@ describe('RV-26 Try in checkout', { timeout: 60_000 }, () => {
 
     await host.handlers['trial.start']({ sessionId: s.id, turnIndex: null });
     writeFileSync(join(repo, 'app.txt'), 'app v2 from the session\nand my line\n');
-    const thrown = await host.handlers['trial.stop']({ workspaceId, choice: 'throw-away' });
+    const listed = await host.handlers['trial.stop']({ workspaceId, choice: null });
+    const thrown = await host.handlers['trial.stop']({ workspaceId, choice: 'throw-away', seen: listed.seen });
     expect(thrown).toMatchObject({ stopped: true, outcome: 'thrown-away', edited: [{ path: 'app.txt', change: 'modified' }] });
     expect(read(repo, 'app.txt')).toBe('app v1\n');
     expect(read(repo, 'mine.txt')).toBe('a new file made during the trial\n');
+  });
+
+  it('throws away only the edits the user saw, and refuses when a file changed after the list was made', async () => {
+    const s = await session();
+    await host.handlers['trial.start']({ sessionId: s.id, turnIndex: null });
+    writeFileSync(join(repo, 'other.txt'), 'other, edited during the trial\n');
+    const listed = await host.handlers['trial.stop']({ workspaceId, choice: null });
+    expect(listed).toMatchObject({ stopped: false, edited: [{ path: 'other.txt', change: 'modified' }], refused: null });
+    expect(listed.seen).toEqual([{ path: 'other.txt', hash: expect.stringMatching(/^100644:[0-9a-f]{40,64}$/) }]);
+
+    // After the list: a new file, and the listed file edited again. Neither was shown, so nothing is thrown away.
+    writeFileSync(join(repo, 'late.txt'), 'made after the list\n');
+    writeFileSync(join(repo, 'other.txt'), 'other, edited again after the list\n');
+    const refused = await host.handlers['trial.stop']({ workspaceId, choice: 'throw-away', seen: listed.seen });
+    expect(refused).toMatchObject({ stopped: false, outcome: null, edited: [{ path: 'late.txt', change: 'added' }, { path: 'other.txt', change: 'modified' }] });
+    expect(refused.refused).toMatch(/^2 files changed \(late\.txt, other\.txt\) after the list was made, so nothing was thrown away/);
+    expect(read(repo, 'late.txt')).toBe('made after the list\n');
+    expect(read(repo, 'other.txt')).toBe('other, edited again after the list\n');
+    expect(read(repo, 'app.txt')).toBe('app v2 from the session');
+    expect((await view()).trial).not.toBeNull();
+    expect(events(s.id).map((e) => e.type)).toEqual(['trial.started']);
+
+    // Confirmed again with the fresh list: thrown away.
+    const thrown = await host.handlers['trial.stop']({ workspaceId, choice: 'throw-away', seen: refused.seen });
+    expect(thrown).toMatchObject({ stopped: true, outcome: 'thrown-away' });
+    expect(read(repo, 'late.txt')).toBeNull();
+    expect(read(repo, 'other.txt')).toBe('other\n');
+    expect(read(repo, 'app.txt')).toBe('app v1\n');
+    expect((await view()).trial).toBeNull();
+  });
+
+  it('accepts Throw away only with the list that was shown (zod)', async () => {
+    const { TrialInputs } = await import('@ade/contracts');
+    expect(TrialInputs.stop.safeParse({ workspaceId, choice: 'throw-away' }).success).toBe(false);
+    expect(TrialInputs.stop.safeParse({ workspaceId, choice: 'throw-away', seen: [{ path: 'a.txt', hash: '' }] }).success).toBe(false);
+    expect(TrialInputs.stop.safeParse({ workspaceId, choice: 'throw-away', seen: [{ path: 'a.txt', hash: '100644:abc' }] }).success).toBe(true);
+    expect(TrialInputs.stop.safeParse({ workspaceId, choice: null }).success).toBe(true);
   });
 
   it('shows a trial left by an earlier run, and Stop puts the checkout back', async () => {

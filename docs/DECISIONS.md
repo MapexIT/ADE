@@ -946,6 +946,7 @@ Standing notes from the user:
   scripts uploaded and sourced on the remote computer. Default: later, with SM-16.
 - **Feature count (HI-17).** Built in parallel with other features; this branch sets 217 and the merger fixes it.
 - **Feature count (RV-26).** Built in parallel with AP-13 and PL-16; all three merged give 220.
+- **Throw away a listed file that is no longer an edit (RV-26).** Throw away sends the list the dialog showed (paths with their content as listed) and the host refuses when any edit now is not on it with the same content. A listed file the user has since put back to the trial's version is no longer an edit, so it loses nothing of the user's and does not cause a refusal. Only Throw away checks the list: the two Keep choices lose nothing. Default: keep.
 - **Ignored files in a trial (RV-26).** A file the session adds at a path the checkout ignores is written and removed again on Stop, but an edit to it during the trial is not listed (snapshots leave ignored files out). Simplest reading: such paths are rare and Stop restores them as tried.
 
 - **Plan comments are drafts, not events (AP-13).** Unsent comments live in renderer state and are lost if ADE closes

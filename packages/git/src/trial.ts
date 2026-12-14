@@ -75,6 +75,14 @@ export async function trialChanges(cwd: string, from: string, to: string): Promi
   return (await rawDiff(cwd, from, to)).map(({ path, change }) => ({ path, change }));
 }
 
+/**
+ * The files changed between two commits with the content each has at `to`: `<mode>:<blob id>`, or `deleted`. Two
+ * listings of the same file agree exactly when its bytes and mode did not change in between (RV-26 Throw away).
+ */
+export async function trialChangesWithHash(cwd: string, from: string, to: string): Promise<(TrialPlanFile & { hash: string })[]> {
+  return (await rawDiff(cwd, from, to)).map(({ path, change, toMode, toBlob }) => ({ path, change, hash: toBlob ? `${toMode}:${toBlob}` : 'deleted' }));
+}
+
 async function filePatch(cwd: string, from: string, to: string, path: string): Promise<Buffer> {
   // `--literal-pathspecs`: a file named `[ab].txt` must not also pull in the patches of `a.txt` and `b.txt`.
   return git(['--literal-pathspecs', 'diff', '--binary', '--no-renames', '--full-index', from, to, '--', path], { cwd, binary: true });
