@@ -60,11 +60,17 @@ describe('CN-10 fence patterns', () => {
     const reference = (g: string, ci: boolean) => {
       let re = '';
       for (let i = 0; i < g.length; ) {
-        if (g.startsWith('**/', i)) (re += '(?:.*/)?'), (i += 3);
-        else if (g.startsWith('**', i)) (re += '.*'), (i += 2);
-        else if (g[i] === '*') (re += '[^/]*'), (i += 1);
-        else if (g[i] === '?') (re += '[^/]'), (i += 1);
-        else (re += g[i]!.replace(/[.+^${}()|[\]\\]/g, '\\$&')), (i += 1);
+        const [part, used] = g.startsWith('**/', i)
+          ? ['(?:.*/)?', 3]
+          : g.startsWith('**', i)
+            ? ['.*', 2]
+            : g[i] === '*'
+              ? ['[^/]*', 1]
+              : g[i] === '?'
+                ? ['[^/]', 1]
+                : [g[i]!.replace(/[.+^${}()|[\]\\]/g, '\\$&'), 1];
+        re += part;
+        i += used;
       }
       return new RegExp(`^${re}(?:/.*)?$`, ci ? 'is' : 's');
     };
