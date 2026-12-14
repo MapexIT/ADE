@@ -34,7 +34,11 @@ test('M1 gate: open a repository, edit and save a file, restart, workspace and l
   await page.waitForTimeout(800);
   expect(readFileSync(join(repo, 'README.md'), 'utf8')).not.toContain('again');
 
-  await app.close();
+  // PL-05: quitting with that unsaved text asks first; Discard quits without saving it.
+  const closing = app.close();
+  await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Discard' }).click();
+  await closing;
+  expect(readFileSync(join(repo, 'README.md'), 'utf8')).not.toContain('again');
   ({ app, page } = await launch(data));
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
   await expect(page.locator('.dv-tab', { hasText: 'Editor' })).toBeVisible();
