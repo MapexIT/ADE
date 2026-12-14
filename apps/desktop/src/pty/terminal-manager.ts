@@ -99,6 +99,27 @@ const PROMPT_SETTLE_MS = 200;
 export const KILL_WAIT_MS = 5000;
 
 /**
+ * CR-11: the variables a pty starts with, later layers winning. Windows names are not case sensitive, so there a later
+ * `PATH` replaces an inherited `Path` instead of sitting beside it (Windows would read only one of the two).
+ */
+export function mergeEnv(platform: NodeJS.Platform, ...layers: Record<string, string>[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const names = new Map<string, string>();
+  for (const layer of layers) {
+    for (const [name, value] of Object.entries(layer)) {
+      if (value === undefined) continue;
+      if (platform === 'win32') {
+        const known = names.get(name.toUpperCase());
+        if (known !== undefined && known !== name) delete out[known];
+        names.set(name.toUpperCase(), name);
+      }
+      out[name] = value;
+    }
+  }
+  return out;
+}
+
+/**
  * Owns every pty: tabs, smart blocks, agent awareness and runs (TM-01, SM-01 to SM-05, CR-02/03).
  * One instance lives in the pty utility process.
  */
@@ -207,7 +228,7 @@ export class TerminalManager {
       smart = launch.integrated;
     }
 
-    const env = { ...(process.env as Record<string, string>), ...extraEnv, ...(opts.env ?? {}), TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' };
+    const env = mergeEnv(this.platform, process.env as Record<string, string>, extraEnv, opts.env ?? {}, { TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' });
     const pty = this.spawnPty(file, args, { cwd: remote && !this.remote!.local ? spawnCwd : remote ? remote.remotePath : opts.cwd, env, cols: opts.cols, rows: opts.rows, name: 'xterm-256color' });
     const info: TerminalInfo = {
       id,

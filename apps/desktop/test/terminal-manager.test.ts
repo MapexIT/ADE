@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { TerminalManager, type PtyLike } from '../src/pty/terminal-manager.ts';
+import { mergeEnv, TerminalManager, type PtyLike } from '../src/pty/terminal-manager.ts';
 
 class FakePty implements PtyLike {
   static last: FakePty;
@@ -377,5 +377,18 @@ describe('TerminalManager: Telegram alerts for agent CLIs (SM-22)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('TerminalManager: variables on Windows (CR-11)', () => {
+  it('gives a run one PATH, the environment set\'s, however the inherited name is cased', () => {
+    // Started from Explorer, Windows hands ADE `Path`; an environment set names it `PATH`. Windows reads the first.
+    const env = mergeEnv('win32', { Path: 'C:\\inherited', windir: 'C:\\Windows' }, { PATH: 'C:\\mine', Foo: 'bar' }, { TERM_PROGRAM: 'ADE' });
+    expect(Object.keys(env).filter((k) => k.toLowerCase() === 'path').map((k) => env[k])).toEqual(['C:\\mine']);
+    expect(env).toMatchObject({ windir: 'C:\\Windows', Foo: 'bar', TERM_PROGRAM: 'ADE' });
+  });
+
+  it('keeps names that differ only in case apart on Linux', () => {
+    expect(mergeEnv('linux', { Path: 'a' }, { PATH: 'b' })).toEqual({ Path: 'a', PATH: 'b' });
   });
 });
