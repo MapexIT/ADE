@@ -1176,7 +1176,9 @@ export function ProtocolDialog() {
           Search messages
         </label>
         <input id="proto-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className={inputClass} />
-        {shown.length === 0 ? <p className="m-0 text-ink-muted">No messages. The log covers the agent process started in this run of ADE.</p> : null}
+        {shown.length === 0 ? (
+          <p className="m-0 text-ink-muted">{messages.length ? 'No messages match the search.' : 'No messages. The log covers the agent process started in this run of ADE.'}</p>
+        ) : null}
         <div className="flex max-h-[60vh] flex-col gap-1 overflow-auto font-mono text-[12px]">
           {shown.map((m, i) => (
             <div key={i} className="rounded-[var(--radius-small)] border border-line p-1.5">
