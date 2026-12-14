@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMITS, Limits, MAX_TURN_MINUTES, MAX_TURNS, parseSetting, readAgentLimit, readLimits } from '../src/settings.ts';
+import { DEFAULT_LIMITS, DEFAULT_START_TIMEOUT_SECONDS, Limits, MAX_TURN_MINUTES, MAX_TURNS, parseSetting, readAgentLimit, readLimits, readStartTimeout, START_TIMEOUT_SETTING } from '../src/settings.ts';
 import { readRemoteReconnect, remoteWaitWords } from '../src/remote.ts';
 
 describe('Limits', () => {
@@ -94,5 +94,23 @@ describe('remote reconnect settings (HI-17)', () => {
     expect([0, 400, 1000, 1100, 45_000, 60_000, 80_000, 300_000, 3_600_000, 3_661_000].map(remoteWaitWords)).toEqual([
       '0 s', '1 s', '1 s', '1 s', '45 s', '1 min', '1 min 20 s', '5 min', '1 h', '1 h 1 min 1 s',
     ]);
+  });
+});
+
+describe('agent start timeout', () => {
+  it('takes 0 (off) or whole seconds from 30 to 1800, under sessions.startTimeoutSeconds', () => {
+    expect(START_TIMEOUT_SETTING).toBe('sessions.startTimeoutSeconds');
+    for (const ok of [0, 30, 180, 1800]) expect(parseSetting(START_TIMEOUT_SETTING, ok)).toEqual({ ok: true, value: ok });
+    for (const bad of [1, 29, 1801, 60.5, -30, '180', null, Number.NaN]) expect(parseSetting(START_TIMEOUT_SETTING, bad).ok).toBe(false);
+    const refused = parseSetting(START_TIMEOUT_SETTING, 10);
+    expect(refused.ok ? '' : refused.message).toMatch(/0 for no limit, or from 30 to 1800 seconds/);
+  });
+
+  it('reads 3 minutes by default, and for anything stored that does not fit', () => {
+    expect(DEFAULT_START_TIMEOUT_SECONDS).toBe(180);
+    expect(readStartTimeout(undefined)).toBe(180);
+    expect(readStartTimeout(5)).toBe(180);
+    expect(readStartTimeout(0)).toBe(0);
+    expect(readStartTimeout(45)).toBe(45);
   });
 });

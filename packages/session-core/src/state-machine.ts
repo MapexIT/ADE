@@ -13,6 +13,7 @@ export type SessionTrigger =
   | 'turn-ended' // working -> ready (turn ended or cancelled; checkpoint taken)
   | 'crashed' // starting | working | waiting-on-user -> interrupted
   | 'reopen' // interrupted -> ready (reopened at the last checkpoint)
+  | 'retry' // interrupted -> starting (Try again: a start that never finished runs again)
   | 'land' // ready -> landed
   | 'discard'; // ready | queued -> discarded
 
@@ -25,6 +26,7 @@ export const SESSION_TRIGGERS: readonly SessionTrigger[] = [
   'turn-ended',
   'crashed',
   'reopen',
+  'retry',
   'land',
   'discard',
 ];
@@ -36,7 +38,7 @@ const TABLE: Record<SessionState, Partial<Record<SessionTrigger, SessionState>>>
   working: { 'needs-user': 'waiting-on-user', 'turn-ended': 'ready', crashed: 'interrupted' },
   'waiting-on-user': { 'user-answered': 'working', crashed: 'interrupted' },
   ready: { prompt: 'working', land: 'landed', discard: 'discarded' },
-  interrupted: { prompt: 'working', reopen: 'ready' },
+  interrupted: { prompt: 'working', reopen: 'ready', retry: 'starting' },
   landed: {},
   discarded: {},
 };

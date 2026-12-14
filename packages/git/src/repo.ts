@@ -57,6 +57,23 @@ export async function createWorktree(spec: WorktreeSpec): Promise<void> {
   await git(['worktree', 'add', ...relative, '-b', spec.branch, spec.path, spec.baseCommit], { cwd: spec.repo });
 }
 
+/**
+ * CN-11: adds the worktree again after a start that was cut off (ADE closed before or during `worktree add`). Stale
+ * worktree records are pruned first; a branch the first try already made is checked out as it is, otherwise the
+ * branch is made from `baseCommit` as `createWorktree` does.
+ */
+export async function restoreWorktree(spec: WorktreeSpec): Promise<void> {
+  await git(['worktree', 'prune'], { cwd: spec.repo }).catch(() => undefined);
+  const exists = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`], { cwd: spec.repo }).then(
+    () => true,
+    () => false,
+  );
+  if (!exists) return createWorktree(spec);
+  await mkdir(dirname(spec.path), { recursive: true });
+  const relative = spec.relativePaths ? ['--relative-paths'] : [];
+  await git(['worktree', 'add', ...relative, spec.path, spec.branch], { cwd: spec.repo });
+}
+
 /** The repository's shared Git folder (objects and refs), as an absolute path. Worktree commits write here. */
 export async function gitCommonDir(cwd: string): Promise<string> {
   return outputPath(cwd, (await git(['rev-parse', '--git-common-dir'], { cwd })).trim());

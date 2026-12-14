@@ -194,6 +194,13 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   once (normal method)" (1 to 20, default 3; hint: each session is one agent, more wait as Queued) and "Background
   agents for reasoning methods" (1 to 20, default 3; hint: shared by every reasoning run, steps wait their turn, and
   these helpers do not count towards the sessions limit). Save rounds a typed value and keeps it in range.
+  A third input, "Agent start timeout (seconds)" (0 for no limit, or 30 to 1800, default 180), keeps what was typed;
+  its hint says a stopped agent's session waits in Needs you with Try again and its messages queued, and that the
+  first run of an agent can be slow because its adapter installs. A value out of range is not saved and the toast
+  says why ("Use 0 for no limit, or from 30 to 1800 seconds.").
+- **Needs you, Try again.** An Interrupted or Setup failed item whose session never finished starting (setup cut
+  off or failed, no worktree, the agent did not start or timed out) shows a "Try again" button under it. It starts
+  the session again; its queued messages are sent once the agent is ready.
 - **Canvas labels.** Workflow labels are 12px and the automatic fit never zooms below 11px text; Fit view shows
   the whole graph.
 

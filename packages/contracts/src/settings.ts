@@ -39,6 +39,27 @@ export function readAgentLimit(raw: unknown, max: number, fallback: number): num
 }
 
 /**
+ * How long an agent may take to answer ACP `initialize` and `session/new` before ADE stops it (whole seconds), or 0
+ * for no limit. First runs of an agent can be slow because its adapter installs, so the range starts at 30 seconds.
+ */
+export const START_TIMEOUT_SETTING = 'sessions.startTimeoutSeconds';
+export const MIN_START_TIMEOUT_SECONDS = 30;
+export const MAX_START_TIMEOUT_SECONDS = 1800;
+export const DEFAULT_START_TIMEOUT_SECONDS = 180;
+export const StartTimeoutSeconds = z
+  .number({ message: 'Type a whole number of seconds.' })
+  .int('Type a whole number of seconds.')
+  .refine((n) => n === 0 || (n >= MIN_START_TIMEOUT_SECONDS && n <= MAX_START_TIMEOUT_SECONDS), {
+    message: `Use 0 for no limit, or from ${MIN_START_TIMEOUT_SECONDS} to ${MAX_START_TIMEOUT_SECONDS} seconds.`,
+  });
+
+/** The stored start timeout in seconds (0 = off), or the default when what is stored does not fit. */
+export function readStartTimeout(raw: unknown): number {
+  const parsed = StartTimeoutSeconds.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_START_TIMEOUT_SECONDS;
+}
+
+/**
  * The settings the host reads and trusts, with the shape each must have. `settings.set` checks a value against its
  * key's schema; keys not listed here are free-form renderer state.
  */
@@ -54,6 +75,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'app.keepRunningInBackground': z.boolean(),
   'sandbox.byDefault': z.boolean(),
   'sessions.runInPlace': z.boolean(),
+  [START_TIMEOUT_SETTING]: StartTimeoutSeconds,
   'agents.claudeNoConsoleWindows': z.boolean(),
   'connectors.shareWithAgents': z.boolean(),
   'workflows.autoTriggers': z.boolean(),

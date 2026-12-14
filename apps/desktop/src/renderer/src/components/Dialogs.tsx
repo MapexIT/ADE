@@ -11,7 +11,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
-import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
+import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_START_TIMEOUT_SECONDS, MAX_START_TIMEOUT_SECONDS, MIN_START_TIMEOUT_SECONDS, readStartTimeout, START_TIMEOUT_SETTING, StartTimeoutSeconds, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
@@ -252,8 +252,8 @@ export function InboxDialog() {
     const item = sessionId && requestId ? views[sessionId]?.items.find((i) => i.kind === 'permission' && i.requestId === requestId) : undefined;
     return item?.kind === 'permission' && isPlanItem(item);
   };
-  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string }[] = [
-    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}) })),
+  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string; retry?: boolean }[] = [
+    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
@@ -399,6 +399,14 @@ export function InboxDialog() {
               {it.kind === 'review' && it.url ? <RequestActions url={it.url} title={it.title} /> : null}
               {/* CO-16: a note waits for Deliver, Edit or Drop. */}
               {it.kind === 'note' && it.note ? <NoteActions note={it.note} /> : null}
+              {/* A start that never finished (setup, worktree, agent start or its timeout) can run again; queued messages wait for it. */}
+              {it.retry && it.sessionId ? (
+                <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
+                  <Button size="dense" icon={<RotateCcw className="size-4" aria-hidden="true" />} aria-label={`Try again: ${it.sub}`} onClick={() => void attempt(() => host.call('sessions.retryStart', { sessionId: it.sessionId! }))}>
+                    Try again
+                  </Button>
+                </div>
+              ) : null}
               {it.kind === 'permission' && it.requestId && it.sessionId && planOf(it.sessionId, it.requestId) ? (
                 <div className="mt-1 flex gap-2 pl-10" onKeyDown={(e) => e.stopPropagation()}>
                   <Button size="dense" icon={<FileText className="size-4" aria-hidden="true" />} aria-label={`Open the plan: ${it.title}`} onClick={() => openPlan(it.sessionId!, it.requestId!)}>
@@ -480,7 +488,9 @@ export function SettingsDialog() {
   const [cap, setCap] = useState(DEFAULT_CONCURRENCY_CAP);
   const [reasoningAgents, setReasoningAgents] = useState(DEFAULT_REASONING_AGENTS);
   // The stored limits load after the dialog opens; a value the user already typed is never replaced by that load.
-  const limitTyped = useRef({ cap: false, reasoning: false });
+  const limitTyped = useRef({ cap: false, reasoning: false, startTimeout: false });
+  // How long an agent may take to start, in seconds (0 = no limit). Kept as typed text until Save checks it.
+  const [startTimeout, setStartTimeout] = useState(String(DEFAULT_START_TIMEOUT_SECONDS));
   const [limits, setLimits] = useState<Limits>(DEFAULT_LIMITS);
   const [setupFile, setSetupFile] = useState<{ exists: boolean; content: string } | null>(null);
   const [creds, setCreds] = useState<{ available: boolean; backend: string; stored: string[] } | null>(null);
@@ -550,6 +560,9 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: REASONING_AGENTS_SETTING }).then((v) => {
       if (!limitTyped.current.reasoning) setReasoningAgents(readAgentLimit(v.value, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS));
     });
+    void host.call('settings.get', { key: START_TIMEOUT_SETTING }).then((v) => {
+      if (!limitTyped.current.startTimeout) setStartTimeout(String(readStartTimeout(v.value)));
+    });
     void host.call('settings.get', { key: 'limits' }).then((v) => setLimits(readLimits(v.value)));
     void host.call('settings.get', { key: 'loops' }).then((v) => {
       const parsed = LoopSettings.safeParse(v.value ?? {});
@@ -606,7 +619,15 @@ export function SettingsDialog() {
     // Show what was stored (25 becomes 20), and let later loads apply again.
     setCap(savedCap);
     setReasoningAgents(savedReasoning);
-    limitTyped.current = { cap: false, reasoning: false };
+    // A start timeout out of range is not saved, and says why.
+    const timeout = StartTimeoutSeconds.safeParse(startTimeout.trim() === '' ? Number.NaN : Number(startTimeout));
+    if (timeout.success) {
+      if (await attempt(() => host.call('settings.set', { key: START_TIMEOUT_SETTING, value: timeout.data }))) setStartTimeout(String(timeout.data));
+    } else {
+      failed++;
+      toast(`The agent start timeout was not saved: ${timeout.error.issues[0]?.message ?? 'check the value.'}`, 'danger');
+    }
+    limitTyped.current = { cap: false, reasoning: false, startTimeout: false };
     await attempt(() => host.call('settings.set', { key: 'limits', value: limits }));
     await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
     const context = ContextSettings.parse({ ...contextSettings, warnAt: Math.max(60, Math.min(95, Math.round(contextSettings.warnAt) || 80)) });
@@ -721,6 +742,25 @@ export function SettingsDialog() {
                 onChange={(e) => {
                   limitTyped.current.reasoning = true;
                   setReasoningAgents(Number(e.target.value));
+                }}
+                className={inputClass}
+              />
+            </Field>
+            <Field
+              label="Agent start timeout (seconds)"
+              htmlFor="set-start-timeout"
+              hint={`0 for no limit, or from ${MIN_START_TIMEOUT_SECONDS} to ${MAX_START_TIMEOUT_SECONDS}. An agent that has not started by then is stopped and the session waits in Needs you with Try again; its messages stay queued. The first run of an agent can be slow because its adapter installs, and time while ADE installs the agent does not count.`}
+            >
+              <input
+                id="set-start-timeout"
+                type="number"
+                min={0}
+                max={MAX_START_TIMEOUT_SECONDS}
+                step={1}
+                value={startTimeout}
+                onChange={(e) => {
+                  limitTyped.current.startTimeout = true;
+                  setStartTimeout(e.target.value);
                 }}
                 className={inputClass}
               />
