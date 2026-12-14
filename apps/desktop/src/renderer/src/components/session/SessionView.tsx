@@ -10,7 +10,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type 
 import { host } from '../../lib/bridge.ts';
 import { PendingApprovals } from './PendingApprovals.tsx';
 import { Tooltip } from '../Tooltip.tsx';
-import { agentLabel, attachmentText, elapsed, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
+import { agentLabel, attachmentText, elapsed, fileUri, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
 import { agentUiCommand } from '../../lib/agent-ui.ts';
@@ -763,8 +763,10 @@ export function Composer({ session }: { session: Session }) {
           root={session.worktreePath}
           onClose={() => setPicker(false)}
           onPick={async (rel) => {
-            const file = await attempt(() => host.call('files.read', { path: joinPath(session.worktreePath!, rel) }));
-            if (file) attach(session.id, attachmentText(rel, file.content, `file:///${rel}`));
+            const path = joinPath(session.worktreePath!, rel);
+            const file = await attempt(() => host.call('files.read', { path }));
+            // The file's real place in the worktree, not `file:///<relative path>` (which named a file at the root).
+            if (file) attach(session.id, attachmentText(rel, file.content, fileUri(path)));
             setPicker(false);
           }}
         />
