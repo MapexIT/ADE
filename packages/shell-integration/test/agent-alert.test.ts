@@ -87,6 +87,17 @@ describe('alertStep (SM-22)', () => {
     expect(state.phase).toBe('waiting');
   });
 
+  it('sends nothing when a slow-starting CLI paints its prompt after a few seconds of loading', () => {
+    // Node and MCP servers load in silence, a banner appears, then the prompt: output ends after the 5 s minimum.
+    const { fired } = run([start(), { type: 'output', at: 2000 }, { type: 'output', at: 3500 }, ...spin(4000, 5400), { type: 'timer', at: 5400 + ALERT_QUIET_MS }]);
+    expect(fired).toEqual([]);
+  });
+
+  it('still reports the start as a turn when the CLI works on a prompt it was given', () => {
+    const { fired } = run([start('claude "fix the tests"'), ...spin(1400, 30_000), { type: 'timer', at: 30_000 + ALERT_QUIET_MS }]);
+    expect(fired).toEqual([{ cli: 'claude-code', outcome: 'turn', exitCode: null, durationMs: 30_000, blockId: 'b1' }]);
+  });
+
   it('reports one finished turn: Enter starts it, output keeps it going, quiet ends it', () => {
     const typed: AlertEvent[] = [...'fix it'].map((c, i) => ({ type: 'input', data: c, at: 10_000 + i }));
     const { state, fired } = run([
