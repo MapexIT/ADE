@@ -234,9 +234,10 @@ describe('GN-01 outcomes and recovery', () => {
     const ask = async () => 'FINAL APPROACH: patch the parser';
     let service: ReasoningService | null = null;
     // The user presses Cancel reasoning the moment the choice is recorded: the card still offers it then.
-    sessions.record = (id, event) => {
-      host.sessions.record(id, event);
+    sessions.record = (id, event, turnId) => {
+      const stored = host.sessions.record(id, event, turnId);
       if (event.type === 'reasoning.step' && event.phase === 'select') expect(service!.cancel(id)).toBe(true);
+      return stored;
     };
     service = new ReasoningService(host.repos, sessions, new Map([['fake', {} as AgentRuntime]]), join(root, 'lanes'), () => null, () => ({}), ask as never);
     await service.prompt(s.id, text('say go'), { ...DEFAULT_SETTINGS, method: 'cot-sc', samples: 2 });
