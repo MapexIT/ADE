@@ -306,7 +306,9 @@ GitHub and GitHub Projects use the official GitHub MCP server with the `issues`,
 and `projects` toolsets, plus the `gh` CLI where it is simpler. The same server definitions are passed to
 agents in `session/new`, with read scope unless the user opted into write. Tokens are encrypted with
 `safeStorage`. On Linux, `VERIFY` `safeStorage.getSelectedStorageBackend()` and refuse to store tokens when
-the backend is plain text; tell the user to install a keyring instead.
+the backend is plain text; tell the user to install a keyring instead. `main.credentials.set` validates with
+`CredentialSetInput`: a token (`shortcut`, `github`, `telegram`) goes through `SecretToken`, which trims spaces and line
+breaks around it before it is stored; the Telegram sign-in password goes through `SecretPassword`, kept exactly as typed.
 
 ## 11. Packaging
 
