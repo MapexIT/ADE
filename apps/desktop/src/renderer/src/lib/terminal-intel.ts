@@ -29,10 +29,11 @@ export function draftedCommand(reply: string): string | null {
 
 const DESTRUCTIVE: [RegExp, string][] = [
   [/\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)+/, 'deletes files recursively or by force'],
+  [/\brm\s+(?:-\S+\s+)*--(?:recursive|force)\b/, 'deletes files recursively or by force'],
   [/\bgit\s+push\b.*(--force\b|-f\b|--force-with-lease)/, 'rewrites the remote branch'],
   [/\bgit\s+reset\s+--hard\b/, 'throws away uncommitted changes'],
   [/\bgit\s+clean\s+-[a-zA-Z]*[fdx]/, 'deletes untracked files'],
-  [/\bgit\s+checkout\s+(--\s+)?\.\s*$/, 'throws away uncommitted changes'],
+  [/\bgit\s+(?:checkout|restore)\s+(--\s+)?\.\s*$/, 'throws away uncommitted changes'],
   [/\bRemove-Item\b.*-Recurse\b/i, 'deletes files recursively'],
   [/\b(rd|rmdir)\s+\/s\b/i, 'deletes folders recursively'],
   [/\bdel\s+\/[sq]\b/i, 'deletes files without asking'],
@@ -51,7 +52,8 @@ export function destructiveReason(command: string): string | null {
 
 /** SM-14: a paste that would run more than one command. */
 export function isMultiLinePaste(text: string): boolean {
-  return text.replace(/\r?\n$/, '').includes('\n');
+  // A lone carriage return ends a line too (a terminal sends Enter as one).
+  return /[\r\n]/.test(text.replace(/(?:\r\n|\r|\n)$/, ''));
 }
 
 /** SM-14: kinds of secret found in text about to go to an agent (patterns shared with the audit export). */
@@ -95,9 +97,10 @@ export function parseTestSummary(raw: string): TestSummary | null {
       failures: [...new Set([...out.matchAll(/^\s*●\s+(.+)$/gm)].map((m) => m[1]!.trim()))],
     };
   }
-  const pytest = /^=+ (.*\b(?:passed|failed)\b.*) in [\d.]+s/m.exec(out);
+  // With a rule of `=` around it, or bare as `pytest -q` prints it.
+  const pytest = /^(?:=+ (.*\b(?:passed|failed)\b.*)|(\d+ \w+.*\b(?:passed|failed)\b.*)) in [\d.]+s/m.exec(out);
   if (pytest) {
-    const line = pytest[1]!;
+    const line = pytest[1] ?? pytest[2]!;
     return {
       framework: 'pytest',
       passed: num(/(\d+) passed/.exec(line)?.[1]),
@@ -106,13 +109,15 @@ export function parseTestSummary(raw: string): TestSummary | null {
       failures: [...out.matchAll(/^(?:FAILED|ERROR) (\S+)/gm)].map((m) => m[1]!),
     };
   }
-  const dotnet = /(Passed|Failed)!\s+-\s+Failed:\s+(\d+),\s+Passed:\s+(\d+),\s+Skipped:\s+(\d+)/.exec(out);
-  if (dotnet) {
+  // One summary per test project: a solution prints several, and they add up.
+  const dotnet = [...out.matchAll(/(Passed|Failed)!\s+-\s+Failed:\s+(\d+),\s+Passed:\s+(\d+),\s+Skipped:\s+(\d+)/g)];
+  if (dotnet.length) {
+    const sum = (i: number) => dotnet.reduce((n, m) => n + num(m[i]), 0);
     return {
       framework: 'dotnet',
-      passed: num(dotnet[3]),
-      failed: num(dotnet[2]),
-      skipped: num(dotnet[4]),
+      passed: sum(3),
+      failed: sum(2),
+      skipped: sum(4),
       failures: [...out.matchAll(/^\s*Failed (\S+) \[/gm)].map((m) => m[1]!),
     };
   }
