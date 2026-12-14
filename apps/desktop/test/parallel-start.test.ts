@@ -1,0 +1,67 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
+import { git } from '@ade/git';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createHost, type Host } from '../src/host/app.ts';
+import { removeTemp } from './cleanup.ts';
+
+/** Parallel (PL) and session start (ST) bug hunt: the new-session dialog's host side and compare runs. */
+
+let root: string;
+let repo: string;
+let host: Host;
+
+const ID = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+const text = (t: string) => [{ type: 'text' as const, text: t }];
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'ade-pl-'));
+  repo = join(root, 'repo');
+  mkdirSync(repo);
+  await git(['init', '-q', '-b', 'main'], { cwd: repo });
+  writeFileSync(join(repo, 'README.md'), '# Demo\n');
+  await git(['add', '-A'], { cwd: repo });
+  await git(['commit', '-q', '-m', 'init'], { cwd: repo, env: ID });
+  host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+});
+
+afterEach(async () => {
+  await host.dispose();
+  removeTemp(root);
+});
+
+describe('the base branch of a new session', { timeout: 60_000 }, () => {
+  it('a base that does not exist says so, instead of asking for a first commit', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const create = (baseRef: string) => host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('say hi'), permissionProfile: 'ask', bringChanges: false, baseRef });
+    await expect(create('no-such-branch')).rejects.toThrow('"no-such-branch" is not a branch or commit in this repository.');
+    await expect(create('--output=x')).rejects.toThrow('is not a branch or commit');
+    expect(host.repos.sessions.list(ws.id)).toHaveLength(0);
+  });
+
+  it('a repository without commits still asks for a first commit', async () => {
+    const empty = join(root, 'empty');
+    mkdirSync(empty);
+    await git(['init', '-q', '-b', 'main'], { cwd: empty });
+    const ws = await host.handlers['workspace.open']({ path: empty });
+    await expect(
+      host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('say hi'), permissionProfile: 'ask', bringChanges: false }),
+    ).rejects.toThrow('needs at least one commit');
+  });
+});
+
+describe('compare runs (PL-03)', { timeout: 60_000 }, () => {
+  it('an agent that cannot start refuses the whole run before any session is created', async () => {
+    const runtimes = (host.sessions as unknown as { runtimes: Map<string, object> }).runtimes;
+    const fake = runtimes.get('fake')!;
+    // A stand-in for an agent that is not installed here; nothing real is looked up or run.
+    runtimes.set('codex', Object.create(fake, { launchable: { value: async () => ({ ok: false, reason: 'Codex is not installed.' }) } }));
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    await expect(
+      host.handlers['sessions.compare']({ workspaceId: ws.id, agentIds: ['fake', 'codex'], prompt: text('say hi'), permissionProfile: 'ask', bringChanges: false }),
+    ).rejects.toThrow('Codex is not installed.');
+    expect(host.repos.sessions.list(ws.id)).toHaveLength(0);
+  });
+});

@@ -490,7 +490,12 @@ export class SessionService {
     return updated;
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string } = {}): Promise<Session> {
+  /**
+   * Everything a start checks before it creates anything: the agent can be launched here, the sandbox and profile fit,
+   * work in the checkout is allowed, and the base resolves to a commit. PL-03 runs it for every agent first, so a
+   * compare run never leaves some of its sessions behind when another agent cannot start.
+   */
+  private async startCheck(input: CreateSessionInput, extra: { isolatedRepo?: string } = {}) {
     const workspace = this.repos.workspaces.get(input.workspaceId);
     if (!workspace) throw new RpcError('not_found', 'Unknown workspace');
     const runtime = this.runtimes.get(input.agentId);
@@ -524,9 +529,24 @@ export class SessionService {
     }
     const inPlace = input.inPlace ?? false;
     if (inPlace) this.checkInPlace(workspace.id, input);
-    let baseCommit = await revParse(workspace.rootPath, input.baseRef ?? 'HEAD').catch(() => {
+    // ST-02: a base that is not a commit here says so; only a repository without commits gets the "first commit" message.
+    const baseRef = input.baseRef?.trim() || 'HEAD';
+    if (baseRef.startsWith('-')) throw new RpcError('bad_base', `"${baseRef}" is not a branch or commit in this repository.`);
+    let baseCommit: string;
+    try {
+      baseCommit = await revParse(workspace.rootPath, baseRef);
+    } catch {
+      const hasHead = baseRef !== 'HEAD' && (await revParse(workspace.rootPath, 'HEAD').then(() => true, () => false));
+      if (hasHead) throw new RpcError('bad_base', `"${baseRef}" is not a branch or commit in this repository.`);
       throw new RpcError('no_commit', 'The repository needs at least one commit before a session can start.');
-    });
+    }
+    return { workspace, runtime, remote, containment, sandboxState, fullAccess, inPlace, baseCommit };
+  }
+
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string } = {}): Promise<Session> {
+    const checked = await this.startCheck(input, extra);
+    const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
+    let baseCommit = checked.baseCommit;
 
     const id = randomUUID();
     const title = input.title?.trim() || (input.prompt.length ? titleFrom(input.prompt) : 'Continued conversation');
@@ -1384,6 +1404,7 @@ export class SessionService {
     const compareGroup = randomUUID();
     const title = input.title?.trim() || titleFrom(input.prompt);
     const { agentIds: _ignored, ...rest } = input;
+    for (const agentId of ids) await this.startCheck({ ...rest, agentId, inPlace: false });
     const created: Session[] = [];
     for (const agentId of ids) {
       created.push(await this.create({ ...rest, agentId, inPlace: false, title: `${title} (${AGENT_LABELS[agentId]})` }, { compareGroup }));
