@@ -522,12 +522,18 @@ export class TerminalManager {
         resolve();
       });
     });
+    const hangUp = () => {
+      try {
+        t.pty.kill();
+      } catch {
+        // already gone
+      }
+    };
+    // Linux: hang up first (node-pty sends SIGHUP). An interactive shell ignores SIGTERM and runs each job in its own
+    // process group, out of reach of the group kill; on SIGHUP it ends its jobs itself. Then the tree kill.
+    if (this.platform !== 'win32') hangUp();
     await killTree(t.pty.pid, this.platform);
-    try {
-      t.pty.kill();
-    } catch {
-      // already gone
-    }
+    if (this.platform === 'win32') hangUp();
     await exited;
   }
 

@@ -409,3 +409,35 @@ describe('TerminalManager: no shell found on Linux (TM-01)', () => {
     expect(data.join('')).toContain('runs /bin/sh as a plain terminal');
   });
 });
+
+describe('TerminalManager: closing a terminal on Linux (TM-06)', () => {
+  it('hangs up the shell before the tree kill, so bash ends its background jobs too', async () => {
+    // Checked with bash 5 on Ubuntu: SIGTERM and SIGKILL to the shell's process group leave `sleep 100 &` running
+    // (an interactive bash ignores SIGTERM and puts each job in its own group); SIGHUP first makes bash end them.
+    const order: string[] = [];
+    class HupPty extends FakePty {
+      readonly child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+      override readonly pid = this.child.pid!;
+      constructor(file: string, args: string[]) {
+        super(file, args);
+        this.child.on('exit', () => {
+          order.push('tree killed');
+          this.exit(1);
+        });
+      }
+      override kill(signal?: string) {
+        order.push(`pty.kill(${signal ?? 'SIGHUP'})`);
+      }
+    }
+    let pty: HupPty | null = null;
+    const manager = new TerminalManager((file, args) => (pty = new HupPty(file, args)), { data: () => undefined, block: () => undefined, exit: () => undefined, changed: () => undefined, runFinished: () => undefined }, undefined, 'linux', { exists: (p) => p === '/bin/bash', env: {} });
+    const info = manager.create({ kind: 'plain', shell: 'bash', cwd: tmpdir(), cols: 80, rows: 24, sessionId: null });
+    try {
+      await manager.kill(info.id);
+      expect(order[0]).toBe('pty.kill(SIGHUP)');
+      expect(order).toContain('tree killed');
+    } finally {
+      pty!.child.kill();
+    }
+  });
+});
