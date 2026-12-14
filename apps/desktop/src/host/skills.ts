@@ -66,7 +66,9 @@ export interface ParsedSkill {
 }
 
 /** Reads `SKILL.md`: YAML frontmatter between `---` lines, then the instructions. */
-export function parseSkillMd(text: string, folderName: string): ParsedSkill {
+export function parseSkillMd(raw: string, folderName: string): ParsedSkill {
+  // Windows editors (Notepad among them) may start the file with a byte order mark.
+  const text = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   const problems: string[] = [];
   let front: Record<string, unknown> = {};
@@ -332,17 +334,18 @@ export class SkillService {
     const skill = (await this.list(repoRoot)).find((s) => s.id === id);
     if (!skill || skill.location === 'installed')
       throw new RpcError('not_found', 'Only repository and personal skills can be synced.');
-    for (const dir of new Set(Object.values(userSkillDirs(this.home)))) {
-      const target = join(dir, skill.name);
-      const there = await exists(target);
-      if (there && !(await this.isManaged(target))) {
-        if (enabled)
-          throw new RpcError(
-            'exists',
-            `${target} already holds a skill ADE did not install. Remove it first.`,
-          );
-        continue;
+    const dirs = [...new Set(Object.values(userSkillDirs(this.home)))];
+    const handInstalled = async (target: string) => (await exists(target)) && !(await this.isManaged(target));
+    // Check every folder before copying into any, so a conflict in one never leaves the skill synced to only some.
+    if (enabled)
+      for (const dir of dirs) {
+        const target = join(dir, skill.name);
+        if (await handInstalled(target))
+          throw new RpcError('exists', `${target} already holds a skill ADE did not install. Remove it first.`);
       }
+    for (const dir of dirs) {
+      const target = join(dir, skill.name);
+      if (await handInstalled(target)) continue;
       await rm(target, { recursive: true, force: true });
       if (enabled) {
         await mkdir(dir, { recursive: true });

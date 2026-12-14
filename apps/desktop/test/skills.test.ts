@@ -71,6 +71,11 @@ describe('SKILL.md', () => {
     expect(parseSkillMd('no frontmatter', 'x').problems[0]).toContain('no frontmatter');
     expect(parseSkillMd('---\nname: other\n---\nbody', 'x').problems).toHaveLength(2);
   });
+
+  it('reads a SKILL.md saved with a byte order mark, as Windows editors do', () => {
+    const text = `\uFEFF${renderSkillMd('notes', 'Use for notes.', 'Body.')}`.replace(/\n/g, '\r\n');
+    expect(parseSkillMd(text, 'notes')).toMatchObject({ name: 'notes', description: 'Use for notes.', problems: [] });
+  });
 });
 
 describe('skills (SK-01 to SK-05)', () => {
@@ -269,6 +274,17 @@ describe('skills (SK-01 to SK-05)', () => {
     expect(readFileSync(join(home, '.claude', 'skills', 'my-notes', 'SKILL.md'), 'utf8')).toContain(
       'By hand.',
     );
+  });
+
+  it('syncs to no folder when one of them holds a hand-installed skill of the same name (SK-05)', async () => {
+    await host.handlers['skills.save']({ workspaceId: null, location: 'personal', name: 'clash', description: 'Mine.', body: 'Notes.', overwrite: false });
+    // Only the second folder (~/.agents/skills) holds a skill ADE did not install.
+    mkdirSync(join(home, '.agents', 'skills', 'clash'), { recursive: true });
+    writeFileSync(join(home, '.agents', 'skills', 'clash', 'SKILL.md'), renderSkillMd('clash', 'By hand.', 'x'));
+    await expect(host.handlers['skills.sync']({ workspaceId: null, id: 'personal:clash', enabled: true })).rejects.toMatchObject({ code: 'exists' });
+    expect(existsSync(join(home, '.claude', 'skills', 'clash'))).toBe(false);
+    const listed = (await host.handlers['skills.list']({ workspaceId: null })).find((s) => s.id === 'personal:clash');
+    expect(listed?.syncedTo).toEqual([]);
   });
 
   it('drafts a skill with an agent in a normal session (SK-04)', async () => {
