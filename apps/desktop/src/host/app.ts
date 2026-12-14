@@ -1092,6 +1092,7 @@ export function createHost(config: HostConfig) {
     },
     'sessions.detach': ({ sessionId }) => sessions.detach(sessionId),
     'sessions.retryStart': ({ sessionId }) => sessions.retryStart(sessionId),
+    'sessions.slots': () => sessions.slots(),
     'sessions.overlaps': ({ workspaceId }) => sessions.overlaps(workspaceId),
     'sessions.baseStatus': ({ sessionId }) => branches.baseStatus(sessionId),
     'sessions.rebase': ({ sessionId, askAgent }) => branches.rebase(sessionId, askAgent),

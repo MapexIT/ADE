@@ -65,3 +65,20 @@ describe('compare runs (PL-03)', { timeout: 60_000 }, () => {
     expect(host.repos.sessions.list(ws.id)).toHaveLength(0);
   });
 });
+
+describe('the bulk start cap line (CO-15, PL-02)', { timeout: 60_000 }, () => {
+  it('counts sessions running in every workspace, since the cap is shared', async () => {
+    const other = join(root, 'other');
+    mkdirSync(other);
+    await git(['init', '-q', '-b', 'main'], { cwd: other });
+    writeFileSync(join(other, 'a.txt'), 'a\n');
+    await git(['add', '-A'], { cwd: other });
+    await git(['commit', '-q', '-m', 'init'], { cwd: other, env: ID });
+    host.repos.settings.set('concurrencyCap', 2);
+    const wsOther = await host.handlers['workspace.open']({ path: other });
+    const busy = await host.handlers['sessions.create']({ workspaceId: wsOther.id, agentId: 'fake', prompt: text('hang'), permissionProfile: 'ask', bringChanges: false });
+    await host.handlers['workspace.open']({ path: repo });
+    expect(await host.handlers['sessions.slots']({})).toEqual({ cap: 2, live: 1 });
+    await Promise.resolve(host.handlers['sessions.cancel']({ sessionId: busy.id })).catch(() => undefined);
+  });
+});

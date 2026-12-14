@@ -298,6 +298,11 @@ export class SessionService {
     return readAgentLimit(this.repos.settings.raw('concurrencyCap'), MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP);
   }
 
+  /** PL-02: the cap and the sessions holding a slot, in every workspace. */
+  slots(): { cap: number; live: number } {
+    return { cap: this.concurrencyCap(), live: this.liveCount() };
+  }
+
   /** PL-02: the sessions that hold a slot. */
   private liveCount(): number {
     return this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;

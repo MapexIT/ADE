@@ -162,6 +162,8 @@ export function BulkStartDialog() {
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [cap, setCap] = useState(3);
+  /** PL-02: the cap is shared by every workspace, so the sessions already running are counted by the host. */
+  const [liveCount, setLiveCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const workflow = workflows.find((w) => w.id === workflowId) ?? null;
   const stand = useAgentOverrides(workflow?.agents ?? [], open && runWith === 'workflow');
@@ -179,7 +181,6 @@ export function BulkStartDialog() {
     setExpanded(new Set());
     setProfile('ask');
     setBaseRef('HEAD');
-    void attempt(() => host.call('settings.get', { key: 'concurrencyCap' })).then((r) => setCap(typeof r?.value === 'number' && r.value >= 1 ? r.value : 3));
   }, [req]);
 
   useEffect(() => {
@@ -209,7 +210,15 @@ export function BulkStartDialog() {
     return m;
   }, [sessions]);
   const takenBranches = useMemo(() => Object.values(sessions).filter((s) => !isTerminal(s.state) && s.branch).map((s) => s.branch!), [sessions]);
-  const liveCount = Object.values(sessions).filter((s) => isLive(s.state)).length;
+  const workspaceLive = Object.values(sessions).filter((s) => isLive(s.state)).length;
+  useEffect(() => {
+    if (!open) return;
+    void attempt(() => host.call('sessions.slots', {})).then((r) => {
+      if (!r) return;
+      setCap(r.cap);
+      setLiveCount(r.live);
+    });
+  }, [open, workspaceLive]);
 
   const candidates = useMemo(() => {
     if (source === 'work-items')
