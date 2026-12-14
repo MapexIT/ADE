@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isSameOrInside, normaliseShellPath } from '../src/paths.ts';
 import { fileUrlToPath } from '../src/parser.ts';
+import { detectShells } from '../src/shells.ts';
 
 describe('normaliseShellPath (SM-13)', () => {
   it.each([
@@ -54,5 +55,46 @@ describe('UNC folders from PowerShell', () => {
     const reported = fileUrlToPath('file://localhost///server/share/x%20y');
     expect(normaliseShellPath(reported!, 'win32')).toBe('\\\\server\\share\\x y');
     expect(isSameOrInside(normaliseShellPath(reported!, 'win32'), '\\\\server\\share', 'win32')).toBe(true);
+  });
+});
+
+describe('detectShells: shells outside the usual folders', () => {
+  const probe = (files: string[], env: NodeJS.ProcessEnv) => ({ exists: (p: string) => files.includes(p), env });
+
+  it('finds Git for Windows installed for one user, and PowerShell where Windows itself lives', () => {
+    const shells = detectShells(
+      'win32',
+      probe(['D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'C:\\Users\\dev\\AppData\\Local\\Programs\\Git\\bin\\bash.exe'], {
+        SystemRoot: 'D:\\Windows',
+        LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local',
+        Path: 'D:\\Windows\\System32',
+      }),
+    );
+    expect(shells.map((s) => [s.id, s.path])).toEqual([
+      ['powershell', 'D:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'],
+      ['git-bash', 'C:\\Users\\dev\\AppData\\Local\\Programs\\Git\\bin\\bash.exe'],
+    ]);
+  });
+
+  it('finds Git Bash next to git on the PATH and PowerShell 7 on the PATH, but never WSL\'s bash.exe', () => {
+    const shells = detectShells(
+      'win32',
+      probe(['E:\\tools\\Git\\cmd\\git.exe', 'E:\\tools\\Git\\bin\\bash.exe', 'C:\\Windows\\System32\\bash.exe', 'E:\\pwsh\\pwsh.exe'], {
+        SystemRoot: 'C:\\Windows',
+        Path: 'C:\\Windows\\System32;E:\\tools\\Git\\cmd;"E:\\pwsh"',
+      }),
+    );
+    expect(shells.map((s) => [s.id, s.path])).toEqual([
+      ['pwsh', 'E:\\pwsh\\pwsh.exe'],
+      ['git-bash', 'E:\\tools\\Git\\bin\\bash.exe'],
+    ]);
+  });
+
+  it('finds shells on the PATH on Linux (NixOS keeps none in /bin)', () => {
+    const shells = detectShells('linux', probe(['/run/current-system/sw/bin/bash', '/home/dev/.nix-profile/bin/fish'], { PATH: '/home/dev/.nix-profile/bin:/run/current-system/sw/bin' }));
+    expect(shells.map((s) => [s.id, s.path])).toEqual([
+      ['bash', '/run/current-system/sw/bin/bash'],
+      ['fish', '/home/dev/.nix-profile/bin/fish'],
+    ]);
   });
 });
