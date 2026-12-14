@@ -200,6 +200,12 @@ export class ReasoningService {
       for (const lane of lanes) if (lane.added) await git(['worktree', 'remove', '--force', lane.path], { cwd: root }).catch(() => undefined);
     }
     if (approach === undefined) return;
+    // Cancelled after the method had its result (while the worktrees were being removed): Cancel promises nothing is sent.
+    if (ac.signal.aborted) {
+      this.sessions.record(sessionId, { type: 'reasoning.finished', runId, outcome: 'cancelled', approach: null, calls });
+      this.sessions.record(sessionId, { type: 'notice', level: 'info', text: 'Reasoning was cancelled. Nothing was sent.' });
+      return;
+    }
     // Exactly one outcome per run: "sent" only once the prompt was accepted, "failed" when sending it threw.
     try {
       await this.sessions.prompt(sessionId, reasonedContent(content, buildPrompt(settings.method, promptText(content), approach)));
