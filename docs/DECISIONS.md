@@ -962,6 +962,16 @@ Standing notes from the user:
   and plan text is lost as before in that case only.
 - **Leaving the Sessions page with unsaved editor text.** The Sessions page stays mounted under other pages, so its
   editor text survives a page change and only close and quit ask. Default: keep.
+- **A database ADE cannot open (persistence).** A corrupt or locked `ade.db` stops the host from starting; main keeps
+  restarting it (up to every 10 s) and the banner now names the file and SQLite's reason. ADE does not move the file
+  aside or offer to start empty. Default: report only; recovery needs a decision.
+- **A database from a newer ADE (persistence).** An older ADE opening a database migrated by a newer one runs with
+  the newer schema and does not say so. Default: keep until a migration adds a column older code cannot write.
+- **A workspace whose folder was moved or deleted (persistence).** It stays in the workspace switcher and is opened
+  as before; Git calls then fail one by one. Opening the new location makes a second workspace, without the old
+  sessions. Default: keep; a "folder missing" state, Remove from list and Relocate need a decision.
+- **Self-update (PK-03).** electron-updater is not a dependency yet and the publish URL in `electron-builder.yml` is a
+  placeholder, so no build updates itself or announces a new version. Needs the release host first.
 
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 
