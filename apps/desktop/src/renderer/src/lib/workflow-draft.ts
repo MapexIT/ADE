@@ -67,8 +67,13 @@ export function removeNode(wf: Draft, id: string): Draft {
   };
 }
 
-/** Changes a node. A new id is carried over to every edge that used the old one. */
+/**
+ * Changes a node. A new id is carried over to every edge that used the old one. A new id another step already has is
+ * refused (the workflow comes back unchanged): the two steps' connections would merge, and a later rename of either
+ * would rewrite both steps.
+ */
 export function updateNode(wf: Draft, id: string, next: WorkflowNode): Draft {
+  if (next.id !== id && wf.nodes.some((n) => n.id === next.id)) return wf;
   const rename = (x: string) => (x === id ? next.id : x);
   return {
     ...wf,

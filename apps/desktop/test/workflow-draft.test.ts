@@ -34,6 +34,8 @@ describe('workflow drafts (WF-01)', () => {
     const build = wf.nodes.find((n) => n.id === 'build')!;
     const renamed = updateNode(wf, 'build', { ...build, id: 'implement' });
     expect(renamed.edges[0]).toMatchObject({ from: 'implement', to: 'review' });
+    // A rename onto another step's id is refused, so the two steps' connections never merge.
+    expect(updateNode(wf, 'build', { ...build, id: 'review' })).toBe(wf);
     const removed = removeNode(renamed, 'review');
     expect(removed.edges).toEqual([]);
     expect(removed.nodes.map((n) => n.id)).toEqual(['implement', 'gate']);

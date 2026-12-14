@@ -492,6 +492,7 @@ export function WorkflowsScreen() {
                   readOnly={readOnly}
                   canStartHere={canStartHere(draft, node.id)}
                   skillNames={skillNames}
+                  takenIds={draft.nodes.filter((n) => n.id !== node.id).map((n) => n.id)}
                   onChange={(next) => {
                     edit(updateNode(draft, node.id, next));
                     if (next.id !== node.id) setSelectedNode(next.id);
