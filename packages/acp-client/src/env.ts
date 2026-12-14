@@ -68,10 +68,17 @@ export function buildAgentEnv(source: NodeJS.ProcessEnv, policy: EnvPolicy = {})
 
 const SECRET_KEY = /(token|secret|password|passwd|api[_-]?key|authorization|cookie|credential)/i;
 
-/** Redacts values of secret-looking keys in a JSON string (WA-05: credentials in env or headers are redacted). */
+const isNamedValue = (v: unknown): v is { name: unknown; value: unknown } => !!v && typeof v === 'object' && 'name' in v && 'value' in v;
+
+/**
+ * Redacts values of secret-looking keys in a JSON string (WA-05: credentials in env or headers are redacted). Every
+ * value of an ACP `env` or `headers` list (MCP servers) is redacted whatever its name: a variable called `OPENAI_KEY`
+ * or `DATABASE_URL` carries a credential as surely as one called `..._TOKEN`. The names stay.
+ */
 export function redactSecrets(json: string): string {
   try {
     return JSON.stringify(JSON.parse(json), (key, value: unknown) => {
+      if ((key === 'env' || key === 'headers') && Array.isArray(value)) return value.map((e) => (isNamedValue(e) ? { ...e, value: '[redacted]' } : e));
       if (typeof value === 'string' && SECRET_KEY.test(key)) return '[redacted]';
       // ACP env and headers are arrays of { name, value }.
       if (value && typeof value === 'object' && 'name' in value && 'value' in value) {

@@ -209,4 +209,20 @@ describe('environment and redaction', () => {
     expect(out).not.toContain('abc');
     expect(out).not.toContain('Bearer x');
   });
+
+  it('WA-05: redacts every value of an MCP server env or header list, whatever the variable is called', () => {
+    const servers = {
+      method: 'session/new',
+      params: {
+        mcpServers: [
+          { name: 'db', command: 'node', args: ['db.js'], env: [{ name: 'OPENAI_KEY', value: 'sk-live-abc123' }, { name: 'GITHUB_PAT', value: 'pat-xyz' }, { name: 'DATABASE_URL', value: 'postgres://u:hunter2@db' }] },
+          { name: 'web', type: 'http', url: 'https://example.invalid/mcp', headers: [{ name: 'X-Auth', value: 'opaque-789' }] },
+        ],
+      },
+    };
+    const out = redactSecrets(JSON.stringify(servers));
+    for (const secret of ['sk-live-abc123', 'pat-xyz', 'hunter2', 'opaque-789']) expect(out).not.toContain(secret);
+    // The names stay, so the inspector still shows what was passed.
+    for (const name of ['OPENAI_KEY', 'GITHUB_PAT', 'DATABASE_URL', 'X-Auth', 'db.js']) expect(out).toContain(name);
+  });
 });
