@@ -1323,6 +1323,9 @@ export class SessionService {
   }
 
   answerPermission(sessionId: string, requestId: string, optionId: string | null, note?: string): void {
+    // AP-02: only an option the agent offered is sent back to it.
+    const offered = this.live.get(sessionId)?.pending.get(requestId)?.info.options;
+    if (optionId && offered && !offered.some((o) => o.optionId === optionId)) throw new RpcError('unknown_option', 'The agent did not offer that answer.');
     const decision: PermissionDecision = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
     if (!this.decide(sessionId, requestId, decision, 'user', note?.trim() || null)) {
       throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
