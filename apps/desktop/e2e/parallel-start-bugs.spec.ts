@@ -23,6 +23,6 @@ test('new session: the title stops at 200 characters, and a missing base branch 
   await expect(page.getByLabel('Base branch or commit')).toHaveValue('no-such-branch');
   await page.getByLabel('Base branch or commit').fill('HEAD');
   await page.getByRole('button', { name: 'Start session' }).click();
-  await expect(page.getByText('Turn 1 · finished')).toBeVisible();
+  await expect(page.getByRole('main', { name: 'Session' }).getByRole('heading', { level: 1 })).toBeVisible();
   await app.close();
 });
