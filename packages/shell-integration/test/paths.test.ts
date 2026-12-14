@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isSameOrInside, normaliseShellPath } from '../src/paths.ts';
+import { fileUrlToPath } from '../src/parser.ts';
 
 describe('normaliseShellPath (SM-13)', () => {
   it.each([
@@ -44,5 +45,14 @@ describe('isSameOrInside', () => {
   it('never matches an empty folder or the Linux root', () => {
     expect(isSameOrInside('/home', '', 'linux')).toBe(false);
     expect(isSameOrInside('/home', '/', 'linux')).toBe(false);
+  });
+});
+
+describe('UNC folders from PowerShell', () => {
+  it('turns the folder PowerShell reports for a UNC path into the UNC path', () => {
+    // ade.ps1 sends `file://localhost///server/share/x%20y` for \\server\share\x y (checked in Windows PowerShell 5.1).
+    const reported = fileUrlToPath('file://localhost///server/share/x%20y');
+    expect(normaliseShellPath(reported!, 'win32')).toBe('\\\\server\\share\\x y');
+    expect(isSameOrInside(normaliseShellPath(reported!, 'win32'), '\\\\server\\share', 'win32')).toBe(true);
   });
 });
