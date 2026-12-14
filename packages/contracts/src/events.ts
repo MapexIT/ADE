@@ -626,6 +626,13 @@ export const SessionEvent = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('trial.started'), ...TrialEventFields.started }),
   z.object({ ...base, type: z.literal('trial.updated'), ...TrialEventFields.updated }),
   z.object({ ...base, type: z.literal('trial.stopped'), ...TrialEventFields.stopped }),
+  /**
+   * CN-11: the start of a session's workspace preparation (worktree, copied files, setup commands, bring my changes,
+   * skills) and its end. A `setup.started` with no `setup.finished` that is `ok` after it means ADE closed or failed
+   * part-way, so the preparation runs again before the session's next message. `rerun` is true for that second run.
+   */
+  z.object({ ...base, type: z.literal('setup.started'), rerun: z.boolean() }),
+  z.object({ ...base, type: z.literal('setup.finished'), ok: z.boolean() }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];

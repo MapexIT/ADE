@@ -272,6 +272,8 @@ export const NeedsYouItem = z.object({
   bench: z.boolean().optional(),
   /** CO-16: for `note` items, the note waiting for Deliver, Edit or Drop (`sessionId` is the target). */
   note: PendingNote.optional(),
+  /** For `interrupted` and `setup-failed` items: the start never finished, so Try again (`sessions.retryStart`) is offered. */
+  retry: z.boolean().optional(),
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
@@ -989,6 +991,8 @@ export const hostApi = defineApi({
     z.array(Session),
   ),
   /** SR-07: the same worktree continues with another agent, given the last message and the diff. */
+  /** Try again: an interrupted session whose start never finished (setup, worktree, agent start or its timeout) starts again. */
+  'sessions.retryStart': method(z.object({ sessionId: Id }), Session),
   'sessions.handOff': method(z.object({ sessionId: Id, agentId: AgentId, note: z.string().max(10_000).optional() }), Session),
   /** SR-08: stops ADE's agent process so the agent's own UI can resume the conversation. */
   'sessions.baseStatus': method(z.object({ sessionId: Id }), BaseStatus),

@@ -26,6 +26,7 @@ const ALLOWED: [SessionState, SessionTrigger, SessionState][] = [
   ['ready', 'discard', 'discarded'],
   ['interrupted', 'prompt', 'working'],
   ['interrupted', 'reopen', 'ready'],
+  ['interrupted', 'retry', 'starting'],
 ];
 
 describe('session state machine', () => {

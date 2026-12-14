@@ -711,6 +711,8 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'turnsearch.probed':
     case 'turnsearch.finished':
     case 'agent.features':
+    case 'setup.started': // CN-11: the setup's commands, a rerun and failures show as notices of their own.
+    case 'setup.finished':
     case 'background.task':
     case 'checkpoint.created':
     case 'session.state_changed':
