@@ -30,15 +30,18 @@ export function searchSessions(repos: Repositories, query: string, workspaceId?:
   const bySession = new Map<string, SessionSearchResult>();
   const q = query.toLowerCase();
   // SQLite only narrows: the pattern also matches JSON keys and values that are not the text ("kind":"read"), so the
-  // rows are read page by page until 50 sessions matched, never cut at a fixed number of candidate rows.
-  for (let offset = 0; bySession.size < SEARCH_SESSIONS; offset += SEARCH_PAGE) {
-    const rows = repos.db.all<Row>(
-      `SELECT e.session_id, e.ts, e.type, e.payload_json FROM events e JOIN sessions s ON s.id = e.session_id
+  // rows are read page by page, newest first, until 50 sessions matched, never cut at a fixed number of candidate
+  // rows. Pages follow the row id (events are appended as they happen), so a long history costs no OFFSET rescans.
+  let before: number | null = null;
+  while (bySession.size < SEARCH_SESSIONS) {
+    const rows: (Row & { rid: number })[] = repos.db.all<Row & { rid: number }>(
+      `SELECT e.rowid AS rid, e.session_id, e.ts, e.type, e.payload_json FROM events e JOIN sessions s ON s.id = e.session_id
        WHERE e.type IN ('user.message', 'agent.message', 'tool.call', 'notice') AND e.payload_json LIKE ? ESCAPE '\\'
-       ${workspaceId ? 'AND s.workspace_id = ?' : ''} ORDER BY e.ts DESC, e.session_id, e.seq DESC LIMIT ? OFFSET ?`,
-      ...(workspaceId ? [like, workspaceId] : [like]),
+       ${workspaceId ? 'AND s.workspace_id = ?' : ''} ${before === null ? '' : 'AND e.rowid < ?'} ORDER BY e.rowid DESC LIMIT ?`,
+      like,
+      ...(workspaceId ? [workspaceId] : []),
+      ...(before === null ? [] : [before]),
       SEARCH_PAGE,
-      offset,
     );
     for (const r of rows) {
       const found = textOf(r.type, JSON.parse(r.payload_json) as Record<string, unknown>);
@@ -54,6 +57,7 @@ export function searchSessions(repos: Repositories, query: string, workspaceId?:
       if (entry.matches.length < 5) entry.matches.push({ kind: found.kind, snippet: snippet(found.text, query), at: r.ts });
     }
     if (rows.length < SEARCH_PAGE) break;
+    before = Number(rows[rows.length - 1]!.rid);
   }
   return [...bySession.values()];
 }
