@@ -344,6 +344,17 @@ function wildcard(pattern: string): (text: string) => boolean {
 
 const matcherCache = new Map<string, RuleMatcher>();
 
+/** Rules are tested one after another against the same text, so its lower-case form is kept for the next test. */
+let lastText = '';
+let lastLower = '';
+const lower = (text: string): string => {
+  if (text !== lastText) {
+    lastText = text;
+    lastLower = text.toLowerCase();
+  }
+  return lastLower;
+};
+
 /**
  * `*` matches anything; everything else is literal. The whole text must match, ignoring case. A pattern that ends
  * in ` *` also matches the text without that tail (`git status *` matches `git status`). Pure.
@@ -358,7 +369,7 @@ export function ruleRegExp(pattern: string): RuleMatcher {
   const bare = tail ? wildcard(body) : null;
   const matcher: RuleMatcher = {
     test: (text) => {
-      const t = text.toLowerCase();
+      const t = lower(text);
       return whole(t) || (bare !== null && bare(t));
     },
   };
