@@ -130,6 +130,9 @@ interface LiveSession {
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 
 const PROTOCOL_RING = 2000;
+/** What a queued session starts with (bring my changes, mode, model, skills), kept so it survives a restart. */
+const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
+type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
 const titleFrom = (content: PromptBlock[]) => {
   const text = content.find((b) => b.type === 'text')?.text ?? 'New session';
@@ -143,10 +146,12 @@ const titleFrom = (content: PromptBlock[]) => {
  */
 export class SessionService {
   private readonly live = new Map<string, LiveSession>();
-  private readonly bootOptions = new Map<string, { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean }>();
+  private readonly bootOptions = new Map<string, BootOptions>();
   /** GN-01: sends the first prompt through a reasoning method once the session is ready (set by the host). */
   firstReasoned: ((sessionId: string, content: PromptBlock[], settings: ReasoningSettings) => Promise<unknown>) | null = null;
   private readonly booting = new Set<string>();
+  /** Agent starts in flight, by session: stopping a session aborts its start. */
+  private readonly startingAgents = new Map<string, AbortController>();
   private disposed = false;
   /** Extra MCP servers to hand agents (connectors, M5). */
   mcpServersFor: (workspaceId: string, sessionId: string) => McpServerSpec[] | Promise<McpServerSpec[]> = () => [];
@@ -342,7 +347,8 @@ export class SessionService {
       }
     }
     for (const s of this.repos.sessions.inStates(['interrupted'])) {
-      const last = this.repos.events.list(s.id).filter((e) => e.type === 'session.state_changed').at(-1);
+      // Only the state changes: Needs you is rebuilt on every state change, and a long session has thousands of events.
+      const last = this.repos.events.listOfTypes(s.id, ['session.state_changed']).at(-1);
       const reason = last?.type === 'session.state_changed' ? last.reason : null;
       items.push({
         id: `interrupted:${s.id}`,
@@ -523,14 +529,16 @@ export class SessionService {
     const prompt: PromptBlock[] = notes ? [...input.prompt, { type: 'text', text: notes.text }] : input.prompt;
     const reasoned = input.reasoning && input.reasoning.method !== 'io' && this.firstReasoned ? { content: prompt, settings: ReasoningSettings.parse(input.reasoning) } : undefined;
     if (!reasoned && prompt.length) this.origins.set(this.repos.queue.push(id, prompt), 'composer');
-    this.bootOptions.set(id, {
+    const boot: BootOptions = {
       bringChanges: input.bringChanges ?? false,
       ...(input.modeId ? { modeId: input.modeId } : {}),
       ...(input.modelId ? { modelId: input.modelId } : {}),
       ...(input.skills?.length ? { skills: input.skills } : {}),
       ...(reasoned ? { reasoned } : {}),
       ...(input.continueFrom ? { continued: true } : {}),
-    });
+    };
+    this.bootOptions.set(id, boot);
+    if (state === 'queued') this.repos.settings.set(bootKey(id), boot);
     this.audit(session, 'session.created', { agent: input.agentId, profile: input.permissionProfile, baseCommit, branch: session.branch, containment, inPlace, ...(fullAccess ? { fullAccess: true } : {}), ...(input.continueFrom ? { continuedFrom: input.continueFrom } : {}), ...(notes ? { lessons: notes.ids } : {}) });
     this.bus.emit('session.changed', { workspaceId: workspace.id, session });
     if (state === 'starting') void this.boot(id);
@@ -604,8 +612,9 @@ export class SessionService {
   private async boot(sessionId: string): Promise<void> {
     if (this.booting.has(sessionId)) return;
     this.booting.add(sessionId);
-    const opts = this.bootOptions.get(sessionId) ?? { bringChanges: false };
+    const opts = this.bootOptions.get(sessionId) ?? this.repos.settings.get<BootOptions | null>(bootKey(sessionId), null) ?? { bringChanges: false };
     this.bootOptions.delete(sessionId);
+    this.repos.settings.delete(bootKey(sessionId));
     try {
       const session = this.repos.sessions.require(sessionId);
       const workspace = this.repos.workspaces.get(session.workspaceId)!;
@@ -761,8 +770,12 @@ export class SessionService {
       wrapper = await this.sandbox.wrapperFor(session, isIsolatedCopy(session) ? session.worktreePath! : workspace.rootPath, [this.paths.fakeAgentState]);
     }
     const mcpServers = await this.mcpServersFor(session.workspaceId, sessionId);
+    // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
+    const abort = new AbortController();
+    this.startingAgents.set(sessionId, abort);
     const launch = (resumeSessionId: string | null) =>
       runtime.start({
+        signal: abort.signal,
         ...(wrapper ? { wrapper } : {}),
         cwd: session.worktreePath!,
         permissionProfile: session.permissionProfile,
@@ -782,14 +795,19 @@ export class SessionService {
       });
     let agent: AgentSession;
     let reloaded = false;
-    if (resume && session.agentSessionId) {
-      try {
-        agent = await launch(session.agentSessionId);
-        reloaded = agent.capabilities.loadSession;
-      } catch {
-        agent = await launch(null);
-      }
-    } else agent = await launch(null);
+    try {
+      if (resume && session.agentSessionId) {
+        try {
+          agent = await launch(session.agentSessionId);
+          reloaded = agent.capabilities.loadSession;
+        } catch (err) {
+          if (abort.signal.aborted) throw err;
+          agent = await launch(null);
+        }
+      } else agent = await launch(null);
+    } finally {
+      if (this.startingAgents.get(sessionId) === abort) this.startingAgents.delete(sessionId);
+    }
     const live: LiveSession = { agent, coalescer: new ChunkCoalescer(), turn: null, pending: new Map(), protocol, closing: false, turnTimer: null };
     this.live.set(sessionId, live);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
@@ -1000,6 +1018,11 @@ export class SessionService {
     if (!['starting', 'ready', 'interrupted'].includes(session.state)) return;
     // CN-11: a slimmed worktree runs the workspace setup before its next prompt; a failure keeps the message queued.
     if (this.needsSetup?.(sessionId) && this.repos.queue.list(sessionId).length && !(await this.setupBeforePrompt(sessionId))) return;
+    // A worktree removed outside ADE: the agent cannot start in it, so the message waits in the queue, said in words.
+    if (session.worktreePath && !remoteFor(session.worktreePath) && !existsSync(session.worktreePath) && this.repos.queue.list(sessionId).length) {
+      this.append(sessionId, { type: 'notice', level: 'error', text: `The worktree of this session is missing (${session.worktreePath}), so the message was not sent. It stays in the queue.` });
+      return;
+    }
     const next = this.repos.queue.shift(sessionId);
     if (!next) return;
     this.sending.add(sessionId);
@@ -1021,6 +1044,10 @@ export class SessionService {
         origin,
         noteFrom,
       );
+    } catch (err) {
+      // The turn never started (the agent could not start): the message goes back to the front of the queue.
+      if (!started) this.repos.queue.push(sessionId, next.content, true);
+      throw err;
     } finally {
       if (!started) this.sending.delete(sessionId);
     }
@@ -1396,6 +1423,12 @@ export class SessionService {
 
   /** Stops the agent process tree (used before landing or discarding, and on shutdown). */
   async stopAgent(sessionId: string): Promise<void> {
+    const starting = this.startingAgents.get(sessionId);
+    if (starting) {
+      // The aborted start ends the agent's process tree, then leaves the map.
+      starting.abort();
+      await this.untilStarted((m) => !m.has(sessionId));
+    }
     const live = this.live.get(sessionId);
     if (!live) return;
     live.closing = true;
@@ -1413,6 +1446,7 @@ export class SessionService {
     const session = this.repos.sessions.require(sessionId);
     if (session.state !== 'queued' || this.booting.has(sessionId)) return false;
     this.bootOptions.delete(sessionId);
+    this.repos.settings.delete(bootKey(sessionId));
     for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
     if (!this.fire(sessionId, 'discard', 'Cancelled before it started')) return false;
     this.audit(session, 'session.cancelledQueued', {});
@@ -1452,8 +1486,16 @@ export class SessionService {
     if (!this.fire(sessionId, trigger)) throw new RpcError('invalid_state', `A ${session.state} session cannot be ${trigger === 'land' ? 'landed' : 'discarded'}.`);
   }
 
+  /** Waits (at most 5 s) until aborted agent starts have ended their processes. */
+  private async untilStarted(done: (starting: ReadonlyMap<string, AbortController>) => boolean): Promise<void> {
+    const until = Date.now() + 5000;
+    while (!done(this.startingAgents) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+  }
+
   async shutdown(): Promise<void> {
     this.disposed = true;
+    for (const abort of this.startingAgents.values()) abort.abort();
+    await this.untilStarted((m) => m.size === 0);
     await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
     await Promise.all([...this.pending]);
   }

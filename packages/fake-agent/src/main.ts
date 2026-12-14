@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { ndJsonStream } from '@agentclientprotocol/sdk';
 import { serveStdio } from './agent.ts';
@@ -15,7 +17,16 @@ const connection = serveStdio(stream, {
   chunkDelayMs: Number(process.env.ADE_FAKE_CHUNK_DELAY_MS ?? 1),
   fork: process.env.ADE_FAKE_FORK === '1',
   mcpHttp: process.env.ADE_FAKE_MCP_HTTP === '1',
+  exit: (code) => process.exit(code),
+  writeRaw: (line) => process.stdout.write(line),
+  hangInitialize: process.env.ADE_FAKE_HANG_INIT === '1',
 });
+
+// A hanging start says where it is, so tests can check that the client ended the process.
+if (process.env.ADE_FAKE_HANG_INIT === '1' && process.env.ADE_FAKE_STATE_DIR) {
+  mkdirSync(process.env.ADE_FAKE_STATE_DIR, { recursive: true });
+  writeFileSync(join(process.env.ADE_FAKE_STATE_DIR, 'hang-init.pid'), String(process.pid));
+}
 
 void connection.closed.then(() => process.exit(0));
 process.stdin.on('end', () => process.exit(0));

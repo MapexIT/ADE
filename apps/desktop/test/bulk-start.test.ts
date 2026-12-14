@@ -191,4 +191,21 @@ describe('CO-15 bulk start', () => {
     const said = host.repos.events.list(stepSession(run.items[0]!.runId!)!).flatMap((e) => (e.type === 'agent.message' ? [e.text] : []));
     expect(said.join('')).toContain('Built: Do sc-1 (sc-1)');
   }, 60_000);
+
+  it('items left pending when ADE closed mid-start become failed starts that can be retried', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const pending = { key: 'a', title: 'Task A', branch: null, workItemRef: null, status: 'pending', sessionId: null, runId: null, error: null, attempts: 0 };
+    host.repos.settings.set('bulk.runs', [
+      {
+        id: 'run-1', workspaceId: ws.id, source: 'tasks', kind: 'agent', targetId: 'fake', targetLabel: 'Fake', createdAt: new Date().toISOString(),
+        items: [pending], target: { kind: 'agent', agentId: 'fake', permissionProfile: 'ask' }, inputs: { a: { key: 'a', title: 'Task A', prompt: 'say retried' } },
+      },
+    ]);
+    await host.dispose();
+    host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+    const [run] = host.bulk.list(ws.id);
+    expect(item(run!, 'a')).toMatchObject({ status: 'failed', error: 'ADE was closed before this item started.' });
+    const retried = await host.bulk.retry('run-1', 'a');
+    expect(item(retried, 'a').status).toBe('started');
+  }, 60_000);
 });
