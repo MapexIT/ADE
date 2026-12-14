@@ -481,7 +481,12 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
       try {
         const detail = await host.call('sessions.get', { sessionId: id });
         const lastSeq = detail.events.reduce((max, ev) => Math.max(max, ev.seq), -1);
-        const later = entry.buffer.filter((ev) => TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq);
+        // A chunk of a message the host stored whole before it answered is already in the load; folding it again
+        // would repeat the text.
+        const whole = new Set(detail.events.flatMap((ev) => (ev.type === 'agent.message' || ev.type === 'agent.thought' ? [`${ev.type}.chunk\u0000${ev.messageId}`] : [])));
+        const later = entry.buffer.filter((ev) =>
+          ev.type === 'agent.message.chunk' || ev.type === 'agent.thought.chunk' ? !whole.has(`${ev.type}\u0000${ev.messageId}`) : TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq,
+        );
         set((s) => ({
           sessions: { ...s.sessions, [id]: detail.session },
           views: { ...s.views, [id]: later.reduce(applyEvent, projectSession(detail.events)) },
