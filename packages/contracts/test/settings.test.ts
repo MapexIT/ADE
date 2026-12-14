@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMITS, DEFAULT_START_TIMEOUT_SECONDS, Limits, MAX_TURN_MINUTES, MAX_TURNS, parseSetting, readAgentLimit, readLimits, readStartTimeout, START_TIMEOUT_SETTING } from '../src/settings.ts';
+import { DEFAULT_LIMITS, DEFAULT_START_TIMEOUT_SECONDS, Limits, MAX_TURN_MINUTES, MAX_TURNS, parseSetting, readAgentLimit, readLimits, readSetting, readStartTimeout, START_TIMEOUT_SETTING } from '../src/settings.ts';
 import { readRemoteReconnect, remoteWaitWords } from '../src/remote.ts';
 
 describe('Limits', () => {
@@ -28,8 +28,16 @@ describe('Limits', () => {
     expect(readLimits(null)).toEqual(DEFAULT_LIMITS);
     expect(readLimits(undefined)).toEqual(DEFAULT_LIMITS);
     expect(readLimits({ maxTurns: 0, maxTurnMinutes: 60 })).toEqual(DEFAULT_LIMITS);
-    expect(readLimits({ maxTurns: 5, maxTurnMinutes: 10 ** 9 })).toEqual(DEFAULT_LIMITS);
     expect(readLimits({ maxTurns: 5, maxTurnMinutes: null })).toEqual({ maxTurns: 5, maxTurnMinutes: null });
+  });
+
+  it('keeps a stored limit that fits when the other one does not', () => {
+    // Settings files from before limits were checked: a cleared field was stored as 0, a typo as a huge number.
+    expect(readLimits({ maxTurns: 5, maxTurnMinutes: 10 ** 9 })).toEqual({ maxTurns: 5, maxTurnMinutes: DEFAULT_LIMITS.maxTurnMinutes });
+    expect(readLimits({ maxTurns: 0, maxTurnMinutes: 120 })).toEqual({ maxTurns: DEFAULT_LIMITS.maxTurns, maxTurnMinutes: 120 });
+    expect(readLimits({ maxTurns: null, maxTurnMinutes: 0 })).toEqual({ maxTurns: null, maxTurnMinutes: DEFAULT_LIMITS.maxTurnMinutes });
+    expect(readLimits({ maxTurns: 20 })).toEqual({ maxTurns: 20, maxTurnMinutes: DEFAULT_LIMITS.maxTurnMinutes });
+    expect(readLimits('60')).toEqual(DEFAULT_LIMITS);
   });
 });
 
@@ -112,5 +120,21 @@ describe('agent start timeout', () => {
     expect(readStartTimeout(5)).toBe(180);
     expect(readStartTimeout(0)).toBe(0);
     expect(readStartTimeout(45)).toBe(45);
+  });
+});
+
+describe('readSetting', () => {
+  it('uses a stored value only when it fits the key, as the Settings dialog shows it', () => {
+    expect(readSetting('concurrencyCap', 4, 3)).toBe(4);
+    for (const bad of [2.5, 25, 0, '5', null, 'abc']) expect(readSetting('concurrencyCap', bad, 3)).toBe(3);
+    expect(readSetting('sandbox.byDefault', false, true)).toBe(false);
+    for (const bad of [null, 'false', 0]) expect(readSetting('sandbox.byDefault', bad, true)).toBe(true);
+    for (const bad of ['yes', 1, null]) expect(readSetting('connectors.shareWithAgents', bad, false)).toBe(false);
+    expect(readSetting('connectors.shareWithAgents', true, false)).toBe(true);
+  });
+
+  it('passes other keys through, with the fallback for nothing stored', () => {
+    expect(readSetting('runner.forAgents', null, true)).toBe(true);
+    expect(readSetting('runner.forAgents', false, true)).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { parseSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
@@ -1735,7 +1735,8 @@ export function createHost(config: HostConfig) {
     for (const s of personal.skipped) {
       sessions.record(sessionId, { type: 'notice', level: 'warning', text: `Personal MCP server "${s.name}" was not passed to the agent: ${s.missing.join(', ')} is not set.` });
     }
-    if (repos.settings.get<boolean>('connectors.shareWithAgents', false)) {
+    // Only a stored true shares the token, as the Settings checkbox shows it.
+    if (readSetting('connectors.shareWithAgents', repos.settings.raw('connectors.shareWithAgents'), false)) {
       const token = credentials.get('shortcut');
       if (token) servers.push({ name: 'shortcut', url: ShortcutMcpProvider.URL, headers: { Authorization: `Bearer ${token}` } });
     }

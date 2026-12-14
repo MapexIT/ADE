@@ -66,7 +66,9 @@ export interface ParsedSkill {
 }
 
 /** Reads `SKILL.md`: YAML frontmatter between `---` lines, then the instructions. */
-export function parseSkillMd(text: string, folderName: string): ParsedSkill {
+export function parseSkillMd(raw: string, folderName: string): ParsedSkill {
+  // Windows editors (Notepad among them) may start the file with a byte order mark.
+  const text = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   const problems: string[] = [];
   let front: Record<string, unknown> = {};
@@ -332,17 +334,18 @@ export class SkillService {
     const skill = (await this.list(repoRoot)).find((s) => s.id === id);
     if (!skill || skill.location === 'installed')
       throw new RpcError('not_found', 'Only repository and personal skills can be synced.');
-    for (const dir of new Set(Object.values(userSkillDirs(this.home)))) {
-      const target = join(dir, skill.name);
-      const there = await exists(target);
-      if (there && !(await this.isManaged(target))) {
-        if (enabled)
-          throw new RpcError(
-            'exists',
-            `${target} already holds a skill ADE did not install. Remove it first.`,
-          );
-        continue;
+    const dirs = [...new Set(Object.values(userSkillDirs(this.home)))];
+    const handInstalled = async (target: string) => (await exists(target)) && !(await this.isManaged(target));
+    // Check every folder before copying into any, so a conflict in one never leaves the skill synced to only some.
+    if (enabled)
+      for (const dir of dirs) {
+        const target = join(dir, skill.name);
+        if (await handInstalled(target))
+          throw new RpcError('exists', `${target} already holds a skill ADE did not install. Remove it first.`);
       }
+    for (const dir of dirs) {
+      const target = join(dir, skill.name);
+      if (await handInstalled(target)) continue;
       await rm(target, { recursive: true, force: true });
       if (enabled) {
         await mkdir(dir, { recursive: true });
@@ -366,12 +369,21 @@ export async function excludePaths(worktree: string, paths: string[]): Promise<v
   const begin = '# >>> ADE skills (copied into session worktrees)';
   const end = '# <<< ADE skills';
   const lines = new Set<string>();
-  const m = new RegExp(`${begin}\\n([\\s\\S]*?)${end}\\n?`).exec(current);
-  if (m) for (const l of m[1]!.split('\n')) if (l.trim()) lines.add(l.trim());
+  // The markers hold regular expression characters (the brackets), so they are escaped: unescaped, the block was
+  // never found again and every session that loaded skills appended another copy. Copies left by that are merged.
+  const literal = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const blocks = [...current.matchAll(new RegExp(`${literal(begin)}\\r?\\n([\\s\\S]*?)${literal(end)}(?:\\r?\\n)?`, 'g'))];
+  for (const m of blocks) for (const l of m[1]!.split(/\r?\n/)) if (l.trim()) lines.add(l.trim());
   for (const p of paths) lines.add(`/${p}/`);
   const block = `${begin}\n${[...lines].sort().join('\n')}\n${end}\n`;
-  const next = m
-    ? current.replace(m[0], block)
+  // The first block is rewritten where it stands; any later copy is dropped.
+  let first = true;
+  const next = blocks.length
+    ? current.replace(new RegExp(`${literal(begin)}\\r?\\n[\\s\\S]*?${literal(end)}(?:\\r?\\n)?`, 'g'), () => {
+        const out = first ? block : '';
+        first = false;
+        return out;
+      })
     : `${current}${current && !current.endsWith('\n') ? '\n' : ''}${block}`;
   await writeFile(path, next, 'utf8');
 }

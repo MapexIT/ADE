@@ -20,9 +20,19 @@ export const Limits = z.object({
 export type Limits = z.infer<typeof Limits>;
 export const DEFAULT_LIMITS: Limits = { maxTurns: 50, maxTurnMinutes: 60 };
 
+/**
+ * The stored limits, field by field: one that does not fit (a 0 or a huge value written before limits were checked)
+ * falls back to its default without throwing away the other, which still holds what the user chose.
+ */
 export function readLimits(raw: unknown): Limits {
   const parsed = Limits.safeParse(raw);
-  return parsed.success ? parsed.data : DEFAULT_LIMITS;
+  if (parsed.success) return parsed.data;
+  const stored = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const field = <K extends keyof Limits>(key: K): Limits[K] => {
+    const one = Limits.shape[key].safeParse(stored[key]);
+    return one.success ? (one.data as Limits[K]) : DEFAULT_LIMITS[key];
+  };
+  return { maxTurns: field('maxTurns'), maxTurnMinutes: field('maxTurnMinutes') };
 }
 
 /** PL-02: the most sessions the user may let run at once (normal method). Stored values from the old maximum of 10 still fit. */
@@ -83,6 +93,18 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'remote.maxBackoffSeconds': RemoteMaxBackoffSeconds,
   'remote.autoReconnect': z.boolean(),
 };
+
+/**
+ * A trusted setting as the host should use it: the stored value when it fits the key's schema, else `fallback`.
+ * Settings files from before values were checked can hold anything (a cap of 2.5, a toggle stored as null or "yes"),
+ * and the host must act on the same value the Settings dialog shows.
+ */
+export function readSetting<T>(key: string, raw: unknown, fallback: T): T {
+  const schema = Object.hasOwn(SETTING_SCHEMAS, key) ? SETTING_SCHEMAS[key] : undefined;
+  if (!schema) return raw === null || raw === undefined ? fallback : (raw as T);
+  const parsed = schema.safeParse(raw);
+  return parsed.success ? (parsed.data as T) : fallback;
+}
 
 /** The value to store for a setting: parsed by its schema when the key has one. */
 export function parseSetting(key: string, value: unknown): { ok: true; value: unknown } | { ok: false; message: string } {

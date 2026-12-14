@@ -99,6 +99,9 @@ export class WorkflowRunner {
       if (effect.type === 'await-gate') this.hooks.onGate?.(effect.nodeId, this.state);
       else if (effect.type === 'paused') this.hooks.onPaused?.(effect.reason, this.state);
       else if (effect.type === 'run-node') this.launch(effect.nodeId, effect.packet, effect.launch);
+      // The run ended (a rejected gate cancels it while other branches may still run): stop the steps still at work
+      // and never start one waiting its turn, as Cancel run does.
+      else if (effect.type === 'finished') this.abort.abort();
     }
   }
 

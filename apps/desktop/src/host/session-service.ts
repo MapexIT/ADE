@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError, isWithin, modeRefusal } from '@ade/acp-client';
-import { readLimits, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
+import { DEFAULT_CONCURRENCY_CAP, readLimits, readSetting, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
@@ -296,7 +296,8 @@ export class SessionService {
   }
 
   concurrencyCap(): number {
-    return Math.max(1, this.repos.settings.get<number>('concurrencyCap', 3));
+    // A cap stored before values were checked (2.5, 25, a string) is not used: the default is, as Settings shows.
+    return readSetting('concurrencyCap', this.repos.settings.raw('concurrencyCap'), DEFAULT_CONCURRENCY_CAP);
   }
 
   // ---------------------------------------------------------------- queries
