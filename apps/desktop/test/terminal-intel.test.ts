@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  commandLineAt,
   destructiveReason,
   draftedCommand,
   extractShellCommands,
@@ -103,5 +104,24 @@ describe('SM-14 guard rails: commands it missed', () => {
   it('treats a paste with carriage returns only as several lines', () => {
     expect(isMultiLinePaste('echo one\recho two')).toBe(true);
     expect(isMultiLinePaste('echo one\r')).toBe(false);
+  });
+});
+
+describe('SM-14 guard rails: a command longer than the terminal is wide', () => {
+  /** A 20-column terminal: `$ git push --force origin main` wraps after `--f`. */
+  const buffer = (rows: string[], wrappedFrom: number) => ({
+    baseY: 0,
+    cursorY: rows.length - 1,
+    getLine: (y: number) => (rows[y] === undefined ? undefined : { isWrapped: y >= wrappedFrom, translateToString: (trim?: boolean) => (trim ? rows[y]!.trimEnd() : rows[y]!) }),
+  });
+
+  it('reads every row of the wrapped line, so the guard sees the whole command', () => {
+    const b = buffer(['$ ls', 'a.txt b.txt         ', '$ git push --force o', 'rigin main          '], 3);
+    expect(commandLineAt(b)).toBe('$ git push --force origin main');
+    expect(destructiveReason(commandLineAt(b))).not.toBeNull();
+  });
+
+  it('reads one row when the line fits', () => {
+    expect(commandLineAt(buffer(['$ ls', '$ rm -rf build      '], 9))).toBe('$ rm -rf build');
   });
 });

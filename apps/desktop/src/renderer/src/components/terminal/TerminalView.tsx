@@ -8,7 +8,7 @@ import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { pty } from '../../lib/bridge.ts';
 import { useStore } from '../../lib/store.ts';
-import { destructiveReason, isMultiLinePaste } from '../../lib/terminal-intel.ts';
+import { commandLineAt, destructiveReason, isMultiLinePaste } from '../../lib/terminal-intel.ts';
 import { scrollback, subscribeData } from '../../lib/terminals.ts';
 import { terminalShortcut } from '../../lib/terminal-shortcuts.ts';
 import { pageForShiftKey } from '../../lib/pages.ts';
@@ -86,8 +86,8 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
       }
       // SM-14: Enter on a destructive command line asks first. The line is read from the terminal buffer.
       if (e.type === 'keydown' && e.key === 'Enter' && !e.shiftKey && !confirmed) {
-        const buf = term.buffer.active;
-        const line = buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true) ?? '';
+        // The whole line: a long command wraps over several rows.
+        const line = commandLineAt(term.buffer.active);
         const why = destructiveReason(line);
         if (why) {
           useStore.getState().ask({

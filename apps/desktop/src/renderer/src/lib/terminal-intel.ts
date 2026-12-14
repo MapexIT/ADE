@@ -50,6 +50,28 @@ export function destructiveReason(command: string): string | null {
   return null;
 }
 
+/** The parts of an xterm buffer `commandLineAt` reads. */
+export interface BufferLike {
+  readonly baseY: number;
+  readonly cursorY: number;
+  getLine(y: number): { readonly isWrapped: boolean; translateToString(trimRight?: boolean): string } | undefined;
+}
+
+/**
+ * SM-14: the whole line the cursor is on. A command longer than the terminal is wide wraps over several rows; each
+ * row after the first is marked wrapped, so they are joined back from the first.
+ */
+export function commandLineAt(buffer: BufferLike): string {
+  let y = buffer.baseY + buffer.cursorY;
+  const rows: string[] = [];
+  // Only the cursor's row is trimmed: a full row above it may end in spaces that belong to the command.
+  for (let line = buffer.getLine(y); line; line = buffer.getLine(--y)) {
+    rows.unshift(line.translateToString(rows.length === 0));
+    if (!line.isWrapped) break;
+  }
+  return rows.join('');
+}
+
 /** SM-14: a paste that would run more than one command. */
 export function isMultiLinePaste(text: string): boolean {
   // A lone carriage return ends a line too (a terminal sends Enter as one).
