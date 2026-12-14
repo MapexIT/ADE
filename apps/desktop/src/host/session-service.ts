@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError } from '@ade/acp-client';
-import { readLimits, type Limits, type Workspace } from '@ade/contracts';
+import { readLimits, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
@@ -31,7 +31,7 @@ import {
   type Turn,
   ANSWER_KINDS,
 } from '@ade/contracts';
-import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, revParse, slugify, snapshot } from '@ade/git';
+import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, restoreWorktree, revParse, slugify, snapshot } from '@ade/git';
 import { assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
 import { limitRemainingMs, SLEEP_RECORD_STATES, type SleepSpan } from '@ade/session-core'; // PL-16
 // AP-13
@@ -101,6 +101,42 @@ export interface HostPaths {
   fakeAgentState: string;
 }
 
+/** The start timeout in words: "3 min", "90 s", "1 min 30 s". */
+export function startTimeoutWords(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
+}
+
+/** An agent that did not answer `initialize` / `session/new` within the start timeout; its start was aborted. */
+export class StartTimeoutError extends Error {
+  constructor(ms: number) {
+    super(`The agent did not start within ${startTimeoutWords(ms)}.`);
+    this.name = 'StartTimeoutError';
+  }
+}
+
+/**
+ * The start timeout's clock: calls `onExpire` once `limitMs` of running time has passed. Time while `paused()` is true
+ * (ADE installing the agent, ST-07) does not count, and neither does a long gap between ticks (the computer slept,
+ * PL-16). Returns a function that stops the clock.
+ */
+export function startClock(limitMs: number, paused: () => boolean, onExpire: () => void, tickMs = 250): () => void {
+  let used = 0;
+  let last = Date.now();
+  const timer = setInterval(() => {
+    const now = Date.now();
+    if (!paused()) used += Math.min(now - last, tickMs * 8);
+    last = now;
+    if (used < limitMs) return;
+    clearInterval(timer);
+    onExpire();
+  }, Math.max(10, Math.min(tickMs, limitMs)));
+  return () => clearInterval(timer);
+}
+
 /** AP-12: the Needs you items the user dismissed, by `dismissKey`. */
 const INBOX_DISMISSED_KEY = 'inbox.dismissed';
 const ANSWER = new Set<string>(ANSWER_KINDS);
@@ -153,6 +189,10 @@ export class SessionService {
   /** Agent starts in flight, by session: stopping a session aborts its start. */
   private readonly startingAgents = new Map<string, AbortController>();
   private disposed = false;
+  /** How long an agent may take to start, in ms; 0 for no limit. From `sessions.startTimeoutSeconds`; tests shorten it. */
+  startTimeoutMs: () => number = () => readStartTimeout(this.repos.settings.raw(START_TIMEOUT_SETTING)) * 1000;
+  /** ST-07: true while ADE installs the agent; the start timeout does not run meanwhile. Set by the composition root. */
+  agentInstalling: ((agentId: AgentId) => boolean) | null = null;
   /** Extra MCP servers to hand agents (connectors, M5). */
   mcpServersFor: (workspaceId: string, sessionId: string) => McpServerSpec[] | Promise<McpServerSpec[]> = () => [];
   /** CN-07: set by the composition root when the host sandbox is wired. */
@@ -358,6 +398,8 @@ export class SessionService {
         title: reason ?? 'The session was interrupted',
         // When it was interrupted, not when the session started.
         createdAt: last?.ts ?? s.createdAt,
+        // A start that never finished (setup, worktree, agent start or its timeout) offers Try again.
+        ...(this.canRetryStart(s) ? { retry: true } : {}),
       });
     }
     return items;
@@ -376,7 +418,9 @@ export class SessionService {
       this.repos.turns.closeDangling(s.id, 'interrupted');
       this.cancelDanglingRequests(s.id);
       this.repos.permissions.cancelDangling(s.id);
-      this.setState(s, 'interrupted', 'ADE was closed while the session was running');
+      // CN-11: a workspace setup that ADE closed in the middle of runs again before the next message.
+      const reason = this.setupProgress(s.id) === 'unfinished' ? 'ADE was closed during the workspace setup. It runs again before the next message.' : 'ADE was closed while the session was running';
+      this.setState(s, 'interrupted', reason);
     }
     setImmediate(() => this.maybeDequeue());
   }
@@ -608,53 +652,75 @@ export class SessionService {
     }
   }
 
-  /** Worktree, setup script, optional "bring my changes", agent start, then the first prompt. */
-  private async boot(sessionId: string): Promise<void> {
+  /**
+   * Worktree, setup script, optional "bring my changes", agent start, then the first prompt. `retry` (Try again, or
+   * the next message after a start that never finished) skips what already finished: a worktree that exists and a
+   * workspace setup that ended well. The start options stay stored until the start has finished.
+   */
+  private async boot(sessionId: string, retry = false): Promise<void> {
     if (this.booting.has(sessionId)) return;
     this.booting.add(sessionId);
     const opts = this.bootOptions.get(sessionId) ?? this.repos.settings.get<BootOptions | null>(bootKey(sessionId), null) ?? { bringChanges: false };
     this.bootOptions.delete(sessionId);
-    this.repos.settings.delete(bootKey(sessionId));
+    this.repos.settings.set(bootKey(sessionId), opts);
     try {
       const session = this.repos.sessions.require(sessionId);
       const workspace = this.repos.workspaces.get(session.workspaceId)!;
+      // A retried start reconnects the agent conversation the first try opened, when there is one.
+      const resume = opts.continued ? 'cli' : retry && !!session.agentSessionId;
       if (session.inPlace) {
         this.append(sessionId, { type: 'notice', level: 'warning', text: 'This session works in your checkout. Discard puts every file back to the snapshot taken when it started.' });
-        await this.startAgent(sessionId, opts.continued ? 'cli' : false);
+        await this.startAgent(sessionId, resume);
         await this.sendNext(sessionId);
         if (opts.reasoned) {
           await this.firstReasoned?.(sessionId, opts.reasoned.content, opts.reasoned.settings);
           await this.sendNext(sessionId);
         }
+        this.repos.settings.delete(bootKey(sessionId));
         this.readyIfIdle(sessionId);
         return;
       }
       // HI-16: an isolated copy already is the session's repository; there is no worktree to add.
-      if (!isIsolatedCopy(session)) {
-        await createWorktree({
-          repo: workspace.rootPath,
-          baseCommit: session.baseCommit!,
-          branch: session.branch!,
-          path: session.worktreePath!,
-          relativePaths: session.containment === 'wsl',
-        });
+      const isolated = isIsolatedCopy(session);
+      const worktreeThere = isolated || (await this.worktreeExists(session.worktreePath!));
+      const progress = this.setupProgress(sessionId);
+      if (progress !== 'finished' || !worktreeThere) {
+        // CN-11: recorded first, so a restart before the worktree exists, or in the middle of setup, is known.
+        const rerun = progress !== 'none';
+        this.append(sessionId, { type: 'setup.started', rerun });
+        if (rerun) {
+          this.append(sessionId, {
+            type: 'notice',
+            level: 'info',
+            text: worktreeThere ? 'The workspace setup did not finish last time, so it runs again before the agent starts.' : 'The worktree was not made before the start was cut off, so ADE makes it now from the recorded base commit, then runs the workspace setup.',
+          });
+        }
+        if (!worktreeThere) {
+          const spec = { repo: workspace.rootPath, baseCommit: session.baseCommit!, branch: session.branch!, path: session.worktreePath!, relativePaths: session.containment === 'wsl' };
+          await (rerun ? restoreWorktree(spec) : createWorktree(spec));
+        }
+        const setup = await this.runSetup(session, workspace.rootPath, rerun);
+        if (!setup.ok) {
+          this.append(sessionId, { type: 'setup.finished', ok: false });
+          if (this.repos.queue.list(sessionId).length) {
+            this.append(sessionId, { type: 'notice', level: 'error', text: `Setup failed (${setup.message}), so the message was not sent. It stays in the queue; fix the setup and press Try again in Needs you, or send again.` });
+          }
+          this.fire(sessionId, 'crashed', `Setup failed: ${setup.message}`);
+          this.notify(sessionId, 'Setup failed', sessionName(this.repos, session));
+          return;
+        }
+        if (opts.bringChanges) {
+          const res = await bringChanges(workspace.rootPath, session.worktreePath!);
+          this.append(sessionId, { type: 'notice', level: 'info', text: `Brought ${res.files.length} changed file(s) from your checkout.` });
+        }
+        if (opts.skills?.length) {
+          if (!this.installSkills) throw new Error('Skills are not available.');
+          const copied = await this.installSkills(workspace.rootPath, session.worktreePath!, session.agentId, opts.skills);
+          this.append(sessionId, { type: 'notice', level: 'info', text: `Loaded skills for this session: ${opts.skills.join(', ')}${copied.length < opts.skills.length ? ' (the repository already has some of them)' : ''}.` });
+        }
+        this.append(sessionId, { type: 'setup.finished', ok: true });
       }
-      const setup = await this.runSetup(session, workspace.rootPath);
-      if (!setup.ok) {
-        this.fire(sessionId, 'crashed', `Setup failed: ${setup.message}`);
-        this.notify(sessionId, 'Setup failed', sessionName(this.repos, session));
-        return;
-      }
-      if (opts.bringChanges) {
-        const res = await bringChanges(workspace.rootPath, session.worktreePath!);
-        this.append(sessionId, { type: 'notice', level: 'info', text: `Brought ${res.files.length} changed file(s) from your checkout.` });
-      }
-      if (opts.skills?.length) {
-        if (!this.installSkills) throw new Error('Skills are not available.');
-        const copied = await this.installSkills(workspace.rootPath, session.worktreePath!, session.agentId, opts.skills);
-        this.append(sessionId, { type: 'notice', level: 'info', text: `Loaded skills for this session: ${opts.skills.join(', ')}${copied.length < opts.skills.length ? ' (the repository already has some of them)' : ''}.` });
-      }
-      await this.startAgent(sessionId, opts.continued ? 'cli' : false);
+      await this.startAgent(sessionId, resume);
       if (opts.modeId) await this.setMode(sessionId, opts.modeId).catch(() => undefined);
       if (opts.modelId) {
         await this.live.get(sessionId)!.agent.setModel(opts.modelId);
@@ -666,10 +732,18 @@ export class SessionService {
         await this.firstReasoned?.(sessionId, opts.reasoned.content, opts.reasoned.settings);
         await this.sendNext(sessionId);
       }
+      this.repos.settings.delete(bootKey(sessionId));
       this.readyIfIdle(sessionId);
     } catch (err) {
       const message = err instanceof AgentAuthRequiredError ? `${err.message} Open the agent's own terminal UI to sign in.` : (err as Error).message;
       this.append(sessionId, { type: 'notice', level: 'error', text: message });
+      if (err instanceof StartTimeoutError) {
+        this.append(sessionId, {
+          type: 'notice',
+          level: 'info',
+          text: `The agent was stopped.${this.repos.queue.list(sessionId).length ? ' Your message stays in the queue.' : ''} Press Try again in Needs you, or raise the start timeout in Settings, Agent limits. The first run of an agent can be slow while its adapter installs.`,
+        });
+      }
       this.fire(sessionId, 'crashed', message.slice(0, 300));
       this.notify(sessionId, 'Session failed to start', message.slice(0, 200));
     } finally {
@@ -682,6 +756,49 @@ export class SessionService {
     if (this.repos.sessions.require(sessionId).state !== 'starting') return;
     if (this.live.get(sessionId)?.turn || this.sending.has(sessionId) || this.repos.queue.list(sessionId).length) return;
     this.fire(sessionId, 'agent-ready', 'The conversation is loaded; write the next message');
+  }
+
+  /** Whether the session's worktree is there (its `.git` link), locally or on the remote machine (HI-17). */
+  private async worktreeExists(path: string): Promise<boolean> {
+    const remoteFs = remoteFor(path)?.fs ?? null;
+    return remoteFs ? !!(await remoteFs.stat(join(path, '.git')).catch(() => null)) : existsSync(join(path, '.git'));
+  }
+
+  /**
+   * CN-11: the session's workspace preparation, from its events: never started (`none`, also sessions from before the
+   * events existed), started without finishing well (`unfinished`: ADE closed or it failed), or `finished`.
+   */
+  setupProgress(sessionId: string): 'none' | 'unfinished' | 'finished' {
+    let progress: 'none' | 'unfinished' | 'finished' = 'none';
+    for (const e of this.repos.events.listOfTypes(sessionId, ['setup.started', 'setup.finished'])) {
+      if (e.type === 'setup.started') progress = 'unfinished';
+      else if (e.type === 'setup.finished' && e.ok) progress = 'finished';
+    }
+    return progress;
+  }
+
+  /**
+   * An interrupted session whose start never finished: its setup was cut off or failed, or no turn ever ran (the
+   * worktree was never made, the agent did not start or timed out). Try again, and its next message, start it again.
+   */
+  canRetryStart(session: Session): boolean {
+    if (session.state !== 'interrupted' || this.booting.has(session.id)) return false;
+    return this.setupProgress(session.id) === 'unfinished' || this.repos.turns.list(session.id).length === 0;
+  }
+
+  /** Try again: an interrupted session whose start never finished goes back to Starting and boots again. */
+  retryStart(sessionId: string): Session {
+    const session = this.repos.sessions.require(sessionId);
+    if (!this.canRetryStart(session)) throw new RpcError('invalid_state', 'Only a session whose start did not finish can be started again.');
+    this.restartBoot(sessionId);
+    return this.repos.sessions.require(sessionId);
+  }
+
+  private restartBoot(sessionId: string): boolean {
+    if (!this.fire(sessionId, 'retry', 'Starting again')) return false;
+    this.audit(this.repos.sessions.require(sessionId), 'session.retryStart', {});
+    void this.boot(sessionId, true);
+    return true;
   }
 
   /** CN-11: set by the composition root; true when the session's worktree was slimmed since its last setup. */
@@ -773,6 +890,16 @@ export class SessionService {
     // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
     const abort = new AbortController();
     this.startingAgents.set(sessionId, abort);
+    // The start timeout aborts a start the agent never answers, which ends its process tree and frees its slot.
+    const limitMs = this.startTimeoutMs();
+    let timedOut = false;
+    const stopClock =
+      limitMs > 0
+        ? startClock(limitMs, () => this.agentInstalling?.(session.agentId) ?? false, () => {
+            timedOut = true;
+            abort.abort();
+          })
+        : () => undefined;
     const launch = (resumeSessionId: string | null) =>
       runtime.start({
         signal: abort.signal,
@@ -805,7 +932,11 @@ export class SessionService {
           agent = await launch(null);
         }
       } else agent = await launch(null);
+    } catch (err) {
+      if (timedOut) throw new StartTimeoutError(limitMs);
+      throw err;
     } finally {
+      stopClock();
       if (this.startingAgents.get(sessionId) === abort) this.startingAgents.delete(sessionId);
     }
     const live: LiveSession = { agent, coalescer: new ChunkCoalescer(), turn: null, pending: new Map(), protocol, closing: false, turnTimer: null };
@@ -1016,6 +1147,12 @@ export class SessionService {
     if (live?.turn || this.sending.has(sessionId)) return;
     const session = this.repos.sessions.require(sessionId);
     if (!['starting', 'ready', 'interrupted'].includes(session.state)) return;
+    // A start that never finished (setup cut off by a restart, no worktree, the agent timed out) runs again first;
+    // the start sends what is queued once the agent is ready.
+    if (this.repos.queue.list(sessionId).length && this.canRetryStart(session)) {
+      this.restartBoot(sessionId);
+      return;
+    }
     // CN-11: a slimmed worktree runs the workspace setup before its next prompt; a failure keeps the message queued.
     if (this.needsSetup?.(sessionId) && this.repos.queue.list(sessionId).length && !(await this.setupBeforePrompt(sessionId))) return;
     // A worktree removed outside ADE: the agent cannot start in it, so the message waits in the queue, said in words.
@@ -1138,6 +1275,8 @@ export class SessionService {
     if (noteFrom) this.noteFroms.set(id, noteFrom);
     // A session that finished booting can stay in "starting" until its first turn; it is only busy while booting.
     const busy = this.hasActiveTurn(sessionId) || ['queued', 'working', 'waiting-on-user'].includes(session.state) || (session.state === 'starting' && this.booting.has(sessionId));
+    // A start that never finished starts again; the message waits in the queue until the agent is ready.
+    if (!busy && this.canRetryStart(session) && this.restartBoot(sessionId)) return { id, queued: true };
     if (!busy) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
     else this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
     return { id, queued: busy };
@@ -1495,6 +1634,7 @@ export class SessionService {
     const session = this.repos.sessions.require(sessionId);
     if (session.state === 'interrupted') this.fire(sessionId, 'reopen', 'Reopened at the last checkpoint');
     if (!this.fire(sessionId, trigger)) throw new RpcError('invalid_state', `A ${session.state} session cannot be ${trigger === 'land' ? 'landed' : 'discarded'}.`);
+    this.repos.settings.delete(bootKey(sessionId));
   }
 
   /** Waits (at most 5 s) until aborted agent starts have ended their processes. */

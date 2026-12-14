@@ -325,9 +325,11 @@ export class TelegramNotifier {
   }
 }
 
-/** SM-22: a duration in words: "45 s", "3 min 5 s", "1 h 12 min". Pure. */
+/** SM-22: a duration in words: "under 1 s", "45 s", "3 min 5 s", "1 h 12 min". Pure. */
 export function durationWords(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
+  // Every turn reports however short, so a one-line answer must not read "0 s".
+  if (s === 0) return 'under 1 s';
   if (s < 60) return `${s} s`;
   const m = Math.floor(s / 60);
   if (m < 60) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;

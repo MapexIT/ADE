@@ -1,7 +1,7 @@
 import { Eye, RefreshCw, TestTube, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@ade/ui';
-import { trialBannerText, type Session, type TrialFile, type TrialPreflight, type TrialStopChoice } from '@ade/contracts';
+import { trialBannerText, type Session, type TrialFile, type TrialPreflight, type TrialSeenEdit, type TrialStopChoice } from '@ade/contracts';
 import { host } from '../lib/bridge.ts';
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
 import { fileWords, followTrial, turnWords, useTrial } from '../lib/trial.ts';
@@ -31,7 +31,7 @@ export function TrialBanner() {
   const remote = useStore((s) => !!currentWorkspace(s)?.remote);
   const trial = useTrial((s) => (workspaceId ? s.trials[workspaceId] : null) ?? null);
   const [busy, setBusy] = useState<'update' | 'stop' | null>(null);
-  const [edited, setEdited] = useState<{ files: TrialFile[]; more: number } | null>(null);
+  const [edited, setEdited] = useState<{ files: TrialFile[]; more: number; seen: TrialSeenEdit[]; refused: string | null } | null>(null);
   useEffect(() => followTrial(), []);
   useEffect(() => {
     if (workspaceId && !remote) void useTrial.getState().load(workspaceId).catch(() => undefined);
@@ -41,9 +41,10 @@ export function TrialBanner() {
   const stop = async (choice: TrialStopChoice | null) => {
     setBusy('stop');
     try {
-      const res = await attempt(() => host.call('trial.stop', { workspaceId, choice }));
+      // Throw away sends the list the user saw; the host discards exactly those edits or answers with a fresh list.
+      const res = await attempt(() => host.call('trial.stop', choice === 'throw-away' ? { workspaceId, choice, seen: edited?.seen ?? [] } : { workspaceId, choice }));
       if (!res) return;
-      if (!res.stopped) return setEdited({ files: res.edited, more: res.moreEdited });
+      if (!res.stopped) return setEdited({ files: res.edited, more: res.moreEdited, seen: res.seen, refused: res.refused });
       setEdited(null);
       useStore
         .getState()
@@ -92,7 +93,7 @@ export function TrialBanner() {
           Stop trying
         </Button>
       </div>
-      <StopDialog open={!!edited} files={edited?.files ?? []} more={edited?.more ?? 0} canKeepInSession={trial.sessionTakesEdits} busy={busy === 'stop'} onChoose={(c) => void stop(c)} onClose={() => setEdited(null)} />
+      <StopDialog open={!!edited} files={edited?.files ?? []} more={edited?.more ?? 0} refused={edited?.refused ?? null} canKeepInSession={trial.sessionTakesEdits} busy={busy === 'stop'} onChoose={(c) => void stop(c)} onClose={() => setEdited(null)} />
     </>
   );
 }
@@ -102,6 +103,7 @@ function StopDialog({
   open,
   files,
   more,
+  refused,
   canKeepInSession,
   busy,
   onChoose,
@@ -110,6 +112,8 @@ function StopDialog({
   open: boolean;
   files: TrialFile[];
   more: number;
+  /** Why Throw away was refused (a file changed after the list was made); the list is then the fresh one. */
+  refused: string | null;
   canKeepInSession: boolean;
   busy: boolean;
   onChoose: (choice: TrialStopChoice) => void;
@@ -135,7 +139,13 @@ function StopDialog({
           <Button onClick={onClose} disabled={busy}>
             Keep trying
           </Button>
-          <Button variant={armed ? 'attention' : 'danger'} disabled={busy} aria-live="polite" onClick={() => (armed ? onChoose('throw-away') : setArmed(true))}>
+          <Button variant={armed ? 'attention' : 'danger'} disabled={busy} aria-live="polite" onClick={() => {
+              // Disarmed on the press, so a refusal (a file changed after the list was made) asks for two presses again.
+              if (armed) {
+                setArmed(false);
+                onChoose('throw-away');
+              } else setArmed(true);
+            }}>
             {armed ? 'Throw away my edits' : 'Throw away'}
           </Button>
           <Button disabled={busy} onClick={() => onChoose('keep-in-checkout')}>
@@ -148,6 +158,11 @@ function StopDialog({
       }
     >
       <div className="flex flex-col gap-3 text-ink">
+        {refused ? (
+          <p role="alert" className="m-0 font-semibold text-attention">
+            {refused}
+          </p>
+        ) : null}
         <FileList label="Changed during the trial" files={files.map((f) => ({ path: f.path, note: CHANGE_WORDS[f.change] }))} />
         {more ? <p className="m-0 text-ink-muted">And {fileWords(more)} more.</p> : null}
         <p className="m-0 text-[12px] text-ink-muted">

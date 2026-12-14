@@ -39,7 +39,8 @@ function botApi() {
 
 /**
  * A stand-in agent CLI started as `claude` (so ADE recognises it): each prompt line makes it "work" for 6 s, printing
- * a counter like a spinner, then it waits; `exit` ends it with code 3. Plain node, no network.
+ * a counter like a spinner, then it waits; `hi` is answered at once (a short turn); `exit` ends it with code 3. Plain
+ * node, no network.
  */
 const FAKE_CLI = [
   "import { createInterface } from 'node:readline';",
@@ -47,6 +48,7 @@ const FAKE_CLI = [
   'const rl = createInterface({ input: process.stdin });',
   "rl.on('line', (line) => {",
   "  if (line.trim() === 'exit') { process.stdout.write('bye\\n'); process.exit(3); }",
+  "  if (line.trim() === 'hi') { process.stdout.write('Hello.\\n> '); return; }",
   '  let n = 0;',
   '  const timer = setInterval(() => {',
   '    process.stdout.write(`\\rthinking ${++n}`);',
@@ -147,13 +149,18 @@ test('SM-22: a smart terminal sends a Telegram message when an agent CLI finishe
   expect(message).not.toContain('thinking');
   expect(message).not.toContain('Done.');
 
+  // A short answer is a finished turn too: every turn the user starts reports, however short.
+  await type(page, 'hi');
+  await expect.poll(() => turns(bot.b).length, { timeout: 20_000 }).toBe(2);
+  expect(turns(bot.b)[1]).not.toContain('Hello.');
+
   // Off: another turn sends nothing.
   await on.click();
   const off = page.getByRole('button', { name: 'Telegram alerts off for this terminal' }).first();
   await expect(off).toHaveAttribute('aria-pressed', 'false');
   await type(page, 'and the docs');
   await page.waitForTimeout(14_000);
-  expect(turns(bot.b)).toHaveLength(1);
+  expect(turns(bot.b)).toHaveLength(2);
 
   // On again: leaving the CLI reports the exit with its code.
   await off.click();

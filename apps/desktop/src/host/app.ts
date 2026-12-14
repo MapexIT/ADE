@@ -218,6 +218,8 @@ export function createHost(config: HostConfig) {
     emit: (state) => bus.emit('agents.install', state),
     installed: async () => void (await agents.status(true)),
   });
+  // The start timeout does not run while ADE installs the agent.
+  sessions.agentInstalling = (agentId) => installer.list().some((s) => s.agentId === agentId && s.state === 'running');
   const files = new FileService(repos, sessions);
   const credentials = new CredentialCache();
   const workItems = new WorkItemService();
@@ -1088,6 +1090,7 @@ export function createHost(config: HostConfig) {
       return handed;
     },
     'sessions.detach': ({ sessionId }) => sessions.detach(sessionId),
+    'sessions.retryStart': ({ sessionId }) => sessions.retryStart(sessionId),
     'sessions.overlaps': ({ workspaceId }) => sessions.overlaps(workspaceId),
     'sessions.baseStatus': ({ sessionId }) => branches.baseStatus(sessionId),
     'sessions.rebase': ({ sessionId, askAgent }) => branches.rebase(sessionId, askAgent),
@@ -1553,7 +1556,7 @@ export function createHost(config: HostConfig) {
     'trial.preflight': ({ sessionId, turnIndex }) => trial.preflight(sessionId, turnIndex),
     'trial.start': ({ sessionId, turnIndex }) => trial.start(sessionId, turnIndex),
     'trial.update': ({ workspaceId }) => trial.update(workspaceId),
-    'trial.stop': ({ workspaceId, choice }) => trial.stop(workspaceId, choice),
+    'trial.stop': ({ workspaceId, choice, seen }) => trial.stop(workspaceId, choice, seen),
     'bench.choices': ({ workspaceId }) => bench.choices(workspaceId),
     'bench.list': ({ workspaceId }) => bench.list(workspaceId),
     'bench.start': (input) => bench.start(input),

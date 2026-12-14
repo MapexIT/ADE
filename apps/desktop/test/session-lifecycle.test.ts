@@ -191,8 +191,118 @@ describe('restart while a session is starting', { timeout: 90_000 }, () => {
     await host.dispose();
     host = makeHost();
     expect(state(session.id)).toBe('interrupted');
+    // CN-11: the setup that was cut off was recorded as started and never finished well.
+    expect(host.sessions.setupProgress(session.id)).toBe('unfinished');
+    expect(host.sessions.inbox().find((i) => i.sessionId === session.id)).toMatchObject({ kind: 'interrupted', retry: true, title: expect.stringMatching(/during the workspace setup/) });
+    const before = host.repos.events.lastSeq(session.id);
     await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say second') });
     await waitFor(() => state(session.id) === 'ready' && messages(session.id).length >= 2, 30_000);
     expect(messages(session.id)).toEqual(['first', 'second']);
+    // The setup ran again, to the end, before the agent got the first message.
+    const after = host.repos.events.list(session.id).filter((e) => e.seq > before);
+    const at = (pred: (e: (typeof after)[number]) => boolean) => after.findIndex(pred);
+    const rerun = at((e) => e.type === 'setup.started' && e.rerun);
+    const setupRan = at((e) => e.type === 'notice' && e.text.startsWith('Setup: node -e'));
+    const finished = at((e) => e.type === 'setup.finished' && e.ok);
+    const firstSent = at((e) => e.type === 'user.message');
+    expect(rerun).toBeGreaterThanOrEqual(0);
+    expect(setupRan).toBeGreaterThan(rerun);
+    expect(finished).toBeGreaterThan(setupRan);
+    expect(firstSent).toBeGreaterThan(finished);
+    expect(host.sessions.setupProgress(session.id)).toBe('finished');
+  });
+
+  it('a failed setup after the restart keeps the message queued, says why, and Try again runs it once fixed', async () => {
+    mkdirSync(join(repo, '.ade'), { recursive: true });
+    writeFileSync(join(repo, '.ade', 'workspace.yaml'), `setup:\n  - node -e "setTimeout(() => process.exit(3 * !require('fs').existsSync('../fixed')), 3000)"\n`);
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'setup'], { cwd: repo, env: ID });
+    const { session } = await start('say first');
+    await waitFor(() => existsSync(session.worktreePath!));
+    await host.dispose();
+    host = makeHost();
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say second') });
+    await waitFor(() => state(session.id) === 'interrupted' && host.repos.events.list(session.id).some((e) => e.type === 'setup.finished'), 30_000);
+    expect(notices(session.id).some((n) => /Setup failed .*the message was not sent\. It stays in the queue/.test(n))).toBe(true);
+    expect(host.repos.queue.list(session.id).map((q) => q.content)).toEqual([text('say first'), text('say second')]);
+    expect(host.sessions.inbox().find((i) => i.sessionId === session.id)).toMatchObject({ kind: 'setup-failed', retry: true });
+    writeFileSync(join(session.worktreePath!, '..', 'fixed'), '');
+    await host.handlers['sessions.retryStart']({ sessionId: session.id });
+    await waitFor(() => state(session.id) === 'ready' && messages(session.id).length >= 2, 30_000);
+    expect(messages(session.id)).toEqual(['first', 'second']);
+  });
+
+  it('a session restarted before its worktree existed makes it from the recorded base and sends', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    // Keep the first start from making the worktree: the worktrees folder is a file.
+    const worktrees = join(root, 'userData', 'worktrees');
+    rmSync(worktrees, { recursive: true, force: true });
+    writeFileSync(worktrees, '');
+    const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('say first'), permissionProfile: 'ask', bringChanges: false });
+    await waitFor(() => state(session.id) === 'interrupted');
+    // As if ADE had closed at that point: the session was still Starting.
+    host.repos.sessions.update(session.id, { state: 'starting' });
+    await host.dispose();
+    rmSync(worktrees, { force: true });
+    host = makeHost();
+    expect(state(session.id)).toBe('interrupted');
+    expect(existsSync(session.worktreePath!)).toBe(false);
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say second') });
+    await waitFor(() => state(session.id) === 'ready' && messages(session.id).length >= 2, 30_000);
+    expect(messages(session.id)).toEqual(['first', 'second']);
+    expect(existsSync(join(session.worktreePath!, 'README.md'))).toBe(true);
+    expect((await git(['rev-parse', 'HEAD'], { cwd: session.worktreePath! })).trim()).toBe(session.baseCommit);
+    expect(notices(session.id).some((n) => n.startsWith('The worktree was not made before the start was cut off'))).toBe(true);
+  });
+});
+
+describe('the agent start timeout', { timeout: 60_000 }, () => {
+  it('reads sessions.startTimeoutSeconds: 3 minutes by default, 0 for none', () => {
+    expect(host.sessions.startTimeoutMs()).toBe(180_000);
+    host.repos.settings.set('sessions.startTimeoutSeconds', 45);
+    expect(host.sessions.startTimeoutMs()).toBe(45_000);
+    host.repos.settings.set('sessions.startTimeoutSeconds', 0);
+    expect(host.sessions.startTimeoutMs()).toBe(0);
+  });
+
+  it('stops an agent that never answers initialize, frees its slot, keeps the message and offers Try again', async () => {
+    // Long enough for the fake agent to start up and write its pid, short enough for a test.
+    host.sessions.startTimeoutMs = () => 8000;
+    host.repos.settings.set('concurrencyCap', 1);
+    process.env.ADE_FAKE_HANG_INIT = '1';
+    let pid = 0;
+    let other = '';
+    try {
+      const { ws, session } = await start('say first');
+      const pidFile = join(root, 'userData', 'fake-agent', 'hang-init.pid');
+      pid = await waitFor(() => existsSync(pidFile) && Number(readFileSync(pidFile, 'utf8')));
+      rmSync(pidFile);
+      other = (await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('say other'), permissionProfile: 'ask', bringChanges: false })).id;
+      expect(state(other)).toBe('queued');
+      await waitFor(() => state(session.id) === 'interrupted', 20_000);
+      expect(notices(session.id)).toContain('The agent did not start within 8 s.');
+      expect(host.sessions.inbox().find((i) => i.sessionId === session.id)).toMatchObject({ kind: 'interrupted', title: 'The agent did not start within 8 s.', retry: true });
+      expect(host.repos.queue.list(session.id).map((q) => q.content)).toEqual([text('say first')]);
+      // The slot is free: the queued session starts.
+      await waitFor(() => state(other) !== 'queued');
+      // The agent's process ended.
+      await waitFor(() => {
+        try {
+          process.kill(pid, 0);
+          return false;
+        } catch {
+          return true;
+        }
+      }, 10_000);
+    } finally {
+      delete process.env.ADE_FAKE_HANG_INIT;
+    }
+    // The other session may or may not have spawned its agent before the hang was turned off; either way it leaves Starting.
+    await waitFor(() => !['queued', 'starting'].includes(state(other)), 20_000);
+    const first = host.repos.sessions.list(host.repos.sessions.require(other).workspaceId).find((s) => s.id !== other)!;
+    host.sessions.startTimeoutMs = () => 0;
+    await host.handlers['sessions.retryStart']({ sessionId: first.id });
+    await waitFor(() => state(first.id) === 'ready' && messages(first.id).length === 1, 30_000);
+    expect(messages(first.id)).toEqual(['first']);
   });
 });

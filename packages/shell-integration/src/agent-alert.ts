@@ -10,6 +10,9 @@ import type { AgentCli, ShellKind, TerminalKind } from '@ade/contracts';
  * agent terminal interfaces: Enter starts a turn, output means the agent is working, and output that stops for
  * `ALERT_QUIET_MS` means the turn is over (or the agent waits for an answer). A desktop notification the agent prints
  * itself (OSC 9 or OSC 777) ends the turn at once. The CLI's command block ending is the run ending.
+ *
+ * Every turn the user started with Enter reports when it ends, however short, and so does every exit. The one turn
+ * that can stay silent is the one the CLI's start opened: launching a bare `claude` is not a question answered.
  */
 
 /** Command names and npm packages that start each agent CLI: the agents ADE knows (SM-04, WA-12). */
@@ -57,8 +60,11 @@ export function alertEligible(t: { kind: TerminalKind; shell: string; smart: boo
 
 /** Output that stops this long ends a turn. Agent CLIs animate a spinner or a timer while they work. */
 export const ALERT_QUIET_MS = 4000;
-/** A turn or a run shorter than this sends nothing: a slash command, a menu, `claude --version`. */
-export const ALERT_MIN_MS = 5000;
+/**
+ * The turn the CLI's start opened reports only when its output itself lasts this long, so `claude "fix the tests"`
+ * reports and a CLI that only loads and paints its prompt does not. Turns started with Enter and exits have no minimum.
+ */
+export const ALERT_START_MIN_MS = 5000;
 /** Output this soon after a resize is the program repainting, not the agent working. */
 export const ALERT_RESIZE_SETTLE_MS = 500;
 
@@ -96,7 +102,7 @@ export interface AlertState {
   /**
    * The first output of the turn that the CLI's start opened, or null before it. A slow start (loading Node, MCP
    * servers, an update check) is silence and then one paint of the prompt: the start turn counts only when its output
-   * itself lasts the minimum, so launching a bare `claude` that is slow to load never reports a finished turn.
+   * itself lasts `ALERT_START_MIN_MS`, so launching a bare `claude` that is slow to load never reports a finished turn.
    */
   startOutputAt: number | null;
   /** Whether the turn in progress is the one the CLI's start opened. */
@@ -120,8 +126,9 @@ export function alertStep(state: AlertState, event: AlertEvent): { state: AlertS
     }
     case 'input': {
       if (!state.cli || !/[\r\n]/.test(event.data)) return none(state);
-      // Enter while working (a queued message, a permission answer) keeps the turn it belongs to.
-      if (state.phase === 'working') return none(state);
+      // Enter while working (a queued message, a permission answer) keeps the turn it belongs to. Enter while the
+      // CLI's start is still printing makes it the user's turn, which reports however short it is.
+      if (state.phase === 'working') return none(state.fromStart ? { ...state, turnStartedAt: event.at, fromStart: false } : state);
       return none({ ...state, phase: 'working', turnStartedAt: event.at, lastOutputAt: event.at, fromStart: false });
     }
     case 'output':
@@ -138,15 +145,16 @@ export function alertStep(state: AlertState, event: AlertEvent): { state: AlertS
     case 'timer': {
       if (!state.cli || state.phase !== 'working' || event.at - state.lastOutputAt < ALERT_QUIET_MS) return none(state);
       const fire = turnFire(state, state.lastOutputAt);
-      // The start turn is measured by how long the CLI printed, not by how long it took to load.
-      const worked = state.fromStart ? state.lastOutputAt - (state.startOutputAt ?? state.lastOutputAt) : fire.durationMs;
-      return { state: { ...state, phase: 'waiting', fromStart: false }, fired: worked >= ALERT_MIN_MS ? [fire] : [] };
+      // A turn the user started always reports. The start turn is measured by how long the CLI printed, not by how
+      // long it took to load, and reports only when it worked on a prompt it was given.
+      const report = !state.fromStart || state.lastOutputAt - (state.startOutputAt ?? state.lastOutputAt) >= ALERT_START_MIN_MS;
+      return { state: { ...state, phase: 'waiting', fromStart: false }, fired: report ? [fire] : [] };
     }
     case 'end': {
       if (!state.cli) return none(state);
       const durationMs = Math.max(0, event.at - state.startedAt);
-      const fired: AlertFire[] = durationMs >= ALERT_MIN_MS ? [{ cli: state.cli, outcome: 'exit', exitCode: event.exitCode, durationMs, blockId: state.blockId ?? '' }] : [];
-      return { state: initialAlert(), fired };
+      // Every exit reports, however short the run.
+      return { state: initialAlert(), fired: [{ cli: state.cli, outcome: 'exit', exitCode: event.exitCode, durationMs, blockId: state.blockId ?? '' }] };
     }
   }
 }

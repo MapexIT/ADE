@@ -205,6 +205,17 @@ allow rule answers a multi-step command only when every step is allowed. The hos
   Worktrees live outside the repository folder.
 - Setup: run the workspace setup commands from `.ade/workspace.yaml` after creation, and copy the listed
   untracked files (for example a local env file).
+- Unfinished start (CN-02): the session service writes `setup.started` before the worktree is made and
+  `setup.finished { ok }` after setup, bring my changes and skills. An interrupted session with no `ok` finish, or
+  with no turn yet, boots again on its next message or on `sessions.retryStart` (Try again; the state-machine
+  trigger `retry`, interrupted to starting). That boot skips what exists (a worktree with its `.git`, a setup that
+  finished) and makes a missing worktree with `restoreWorktree` (prune, then check out the session branch if it
+  exists, otherwise `-b` from the base commit). Start options stay under the setting `session.boot:<id>` until the
+  start finishes.
+- Start timeout (PL-02): every `AgentRuntime.start` runs under `sessions.startTimeoutSeconds` (0 off, 30 to 1800,
+  default 180). The clock pauses while `AgentInstaller` installs that agent; when it expires the start's
+  `AbortController` aborts (`StartOptions.signal`, the process tree ends) and `StartTimeoutError` ("The agent did
+  not start within 3 min.") fails the boot, which moves the session to Interrupted with its queue kept.
 - Checkpoint (turn start and turn end): build a tree from the whole worktree with a temporary index file,
   `git commit-tree` it, and point `refs/ade/checkpoints/<session>/<n>` at it. The session branch and the
   user's index are never touched.
@@ -306,7 +317,9 @@ GitHub and GitHub Projects use the official GitHub MCP server with the `issues`,
 and `projects` toolsets, plus the `gh` CLI where it is simpler. The same server definitions are passed to
 agents in `session/new`, with read scope unless the user opted into write. Tokens are encrypted with
 `safeStorage`. On Linux, `VERIFY` `safeStorage.getSelectedStorageBackend()` and refuse to store tokens when
-the backend is plain text; tell the user to install a keyring instead.
+the backend is plain text; tell the user to install a keyring instead. `main.credentials.set` validates with
+`CredentialSetInput`: a token (`shortcut`, `github`, `telegram`) goes through `SecretToken`, which trims spaces and line
+breaks around it before it is stored; the Telegram sign-in password goes through `SecretPassword`, kept exactly as typed.
 
 ## 11. Packaging
 
@@ -1044,7 +1057,10 @@ working tree only; one file at a time, so the first failure names its file and t
 index with line-ending conversion off, byte for byte. With edits, `trial.stop { choice: null }` lists them and changes
 nothing; `keep-in-session` runs `keepEditsIn` (a worktree file still as `after-norm` had it takes the checkout's blob
 through the worktree's filters; any other refuses the whole choice) and records `user.edit` audit rows, `keep-in-checkout`
-restores everything else, `throw-away` restores everything. Update restores the snapshot, preflights and writes the
+restores everything else, `throw-away` restores everything. The listing reply carries `seen`, every edit with its
+content then (`<mode>:<blob id>` from `trialChangesWithHash`, or `deleted`); `throw-away` must send that list back
+(the zod schema refuses it without one) and is refused, changing nothing, when any edit now is missing from it or has
+other content (`unseenEdits`); the reply is then the fresh list with `refused` saying which files changed, in words. Update restores the snapshot, preflights and writes the
 newer turn, and on any failure writes the turn it showed before; it is refused while the checkout holds edits made
 during the trial. Guards: `ReviewService.trialGuard` (Land, commit, Discard and Undo turn of the tried session; any apply
 landing into a checkout that shows a trial), `LandingsDeps.trialGuard` (Take back, Land again) and

@@ -171,6 +171,19 @@ const CommitHash = z.string().regex(/^[0-9a-f]{7,64}$/, 'a commit hash');
 export const ConnectorSecret = z.enum(['shortcut', 'github', 'telegram', 'telegram-password']);
 export type ConnectorSecret = z.infer<typeof ConnectorSecret>;
 
+/** The secrets that are tokens (connectors and the Telegram bot), as opposed to the Telegram sign-in password. */
+export const ConnectorToken = z.enum(['shortcut', 'github', 'telegram']);
+/** A token as stored: spaces and line breaks around it are dropped, since a pasted token often brings a newline. */
+export const SecretToken = z.string().trim().min(1, 'The token is empty.').max(10_000);
+/** A password as stored: exactly as typed. Spaces are part of a password, at either end too. */
+export const SecretPassword = z.string().min(1).max(10_000);
+/** `main.credentials.set`: a token is trimmed before it is stored, the password never is. Never logged or echoed. */
+export const CredentialSetInput = z.discriminatedUnion('key', [
+  z.object({ key: ConnectorToken, secret: SecretToken }),
+  z.object({ key: z.literal('telegram-password'), secret: SecretPassword }),
+]);
+export type CredentialSetInput = z.infer<typeof CredentialSetInput>;
+
 /**
  * CO-12: the Telegram notifier. `active` is true while ADE is listening to the bot; `chats` counts the chats signed
  * in with /auth (in memory only, for at most three hours each). Never carries the token or the password.
@@ -272,6 +285,8 @@ export const NeedsYouItem = z.object({
   bench: z.boolean().optional(),
   /** CO-16: for `note` items, the note waiting for Deliver, Edit or Drop (`sessionId` is the target). */
   note: PendingNote.optional(),
+  /** For `interrupted` and `setup-failed` items: the start never finished, so Try again (`sessions.retryStart`) is offered. */
+  retry: z.boolean().optional(),
 });
 export type NeedsYouItem = z.infer<typeof NeedsYouItem>;
 
@@ -989,6 +1004,8 @@ export const hostApi = defineApi({
     z.array(Session),
   ),
   /** SR-07: the same worktree continues with another agent, given the last message and the diff. */
+  /** Try again: an interrupted session whose start never finished (setup, worktree, agent start or its timeout) starts again. */
+  'sessions.retryStart': method(z.object({ sessionId: Id }), Session),
   'sessions.handOff': method(z.object({ sessionId: Id, agentId: AgentId, note: z.string().max(10_000).optional() }), Session),
   /** SR-08: stops ADE's agent process so the agent's own UI can resume the conversation. */
   'sessions.baseStatus': method(z.object({ sessionId: Id }), BaseStatus),
@@ -1593,7 +1610,7 @@ export const mainApi = defineApi({
     z.object({}),
     z.object({ available: z.boolean(), backend: z.string(), stored: z.array(z.string()) }),
   ),
-  'main.credentials.set': method(z.object({ key: ConnectorSecret, secret: z.string().min(1).max(10_000) }), Ok),
+  'main.credentials.set': method(CredentialSetInput, Ok),
   'main.credentials.delete': method(z.object({ key: ConnectorSecret }), Ok),
   'main.info': method(
     z.object({}),
