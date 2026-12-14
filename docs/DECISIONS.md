@@ -944,6 +944,7 @@ Standing notes from the user:
 - **Feature count (HI-17).** Built in parallel with other features; this branch sets 217 and the merger fixes it.
 - **Feature count (RV-26).** Built in parallel with AP-13 and PL-16; all three merged give 220.
 - **Ignored files in a trial (RV-26).** A file the session adds at a path the checkout ignores is written and removed again on Stop, but an edit to it during the trial is not listed (snapshots leave ignored files out). Simplest reading: such paths are rare and Stop restores them as tried.
+- **Remove keeps a landed session's branch when it has commits (CN-11).** "Removes the worktree and keeps the history" is read as Git history too: Remove on the Worktrees page deletes the branch of a landed session only when it has no commit past the session's base, so a Commit landing is not lost; the loss verdict then reads "Kept elsewhere: on branch ...". Discard (RV-08) still deletes the branch. Default: keep.
 
 - **Plan comments are drafts, not events (AP-13).** Unsent comments live in renderer state and are lost if ADE closes
   before they are sent; sent comments are events. The brief allowed local state. Default: keep.

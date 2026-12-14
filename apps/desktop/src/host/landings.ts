@@ -266,25 +266,15 @@ export class LandingsService {
   /** One `git log --raw` from the oldest landing's HEAD: the oldest commit whose new blob is each file's after-blob. */
   private async commitsFor(root: string, since: string | null, needed: { record: LandingRecord; path: string; after: BlobId }[], subjects: Map<string, string>): Promise<Map<string, string>> {
     const range = since ? [`${since}..HEAD`] : ['HEAD'];
-    const out = await git(['log', '--format=%x01%H%x1f%s', '--raw', '--no-abbrev', '--no-renames', `-n${LOG_LIMIT}`, ...range, '--'], { cwd: root });
+    // `-z`: without it Git quotes a path with `"`, `\\` or a control character, and the path would never match.
+    const out = await git(['log', '-z', '--format=%x01%H%x1f%s', '--raw', '--no-abbrev', '--no-renames', `-n${LOG_LIMIT}`, ...range, '--'], { cwd: root });
     const wanted = new Map<string, { key: string; after: BlobId }[]>();
     for (const n of needed) wanted.set(n.path, [...(wanted.get(n.path) ?? []), { key: `${n.record.id}\0${n.path}`, after: n.after }]);
     const found = new Map<string, string>();
-    let current = '';
-    for (const line of out.split('\n')) {
-      if (line.startsWith('\x01')) {
-        const [sha = '', subject = ''] = line.slice(1).split('\x1f');
-        current = sha;
-        subjects.set(sha, subject);
-        continue;
-      }
-      if (!line.startsWith(':') || !current) continue;
-      const tab = line.indexOf('\t');
-      const meta = line.slice(1, tab).split(' ');
-      const path = line.slice(tab + 1);
-      const newSha = /^0+$/.test(meta[3] ?? '') ? null : (meta[3] ?? null);
+    for (const c of parseRawLog(out)) {
+      subjects.set(c.sha, c.subject);
       // Newest first, so the last match is the oldest commit that brought the blob in.
-      for (const w of wanted.get(path) ?? []) if (w.after === newSha) found.set(w.key, current);
+      for (const f of c.files) for (const w of wanted.get(f.path) ?? []) if (w.after === f.newSha) found.set(w.key, c.sha);
     }
     return found;
   }
@@ -625,4 +615,25 @@ export class LandingsService {
     for (const j of this.jobs.values()) j.ac.abort();
     await Promise.all([...this.jobs.values()].map((j) => j.done.catch(() => undefined)));
   }
+}
+
+/**
+ * `git log -z --format=%x01%H%x1f%s --raw --no-abbrev`: each commit with the new blob of every file it changed
+ * (null for a deletion). Fields are NUL-separated, so paths come exactly as stored. Pure; exported for tests.
+ */
+export function parseRawLog(out: string): { sha: string; subject: string; files: { path: string; newSha: string | null }[] }[] {
+  const commits: { sha: string; subject: string; files: { path: string; newSha: string | null }[] }[] = [];
+  const parts = out.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!.replace(/^\n+/, '');
+    if (part.startsWith('\x01')) {
+      const [sha = '', subject = ''] = part.slice(1).split('\x1f');
+      commits.push({ sha, subject, files: [] });
+    } else if (part.startsWith(':') && commits.length) {
+      const sha = part.slice(1).split(' ')[3] ?? '';
+      const path = parts[++i];
+      if (path) commits.at(-1)!.files.push({ path, newSha: !sha || /^0+$/.test(sha) ? null : sha });
+    }
+  }
+  return commits;
 }

@@ -161,6 +161,7 @@ describe('verdict', () => {
   it('says kept elsewhere when pushed or in a pull request', () => {
     expect(lossVerdictText(lossVerdict({ ...base, remoteRef: 'origin/sc-123' }))).toBe('Kept elsewhere: pushed to origin/sc-123');
     expect(lossVerdictText(lossVerdict({ ...base, pullRequest: 12 }))).toBe('Kept elsewhere: in pull request #12');
+    expect(lossVerdictText(lossVerdict({ ...base, keptBranch: 'agent/x' }))).toBe('Kept elsewhere: on branch agent/x');
   });
 
   it('lists what exists only here, and leaves out what landed', () => {

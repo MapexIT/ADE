@@ -267,6 +267,8 @@ export interface VerdictInputs {
   remoteRef: string | null;
   /** The session's pull request number, if one is tracked. */
   pullRequest: number | null;
+  /** The session's own branch when removing the worktree keeps it (a landed session with commits on it). */
+  keptBranch?: string | null;
   error?: string | null;
 }
 
@@ -286,7 +288,7 @@ export function lossVerdict(i: VerdictInputs): LossVerdict {
   if (uncommitted.length || untracked.length || i.commitsOnlyHere > 0) {
     return { kind: 'only-here', where: null, uncommitted: uncommitted.length, untracked: untracked.length, commitsOnlyHere: i.commitsOnlyHere, files };
   }
-  const where = i.remoteRef ? `pushed to ${i.remoteRef}` : i.pullRequest !== null ? `in pull request #${i.pullRequest}` : null;
+  const where = i.remoteRef ? `pushed to ${i.remoteRef}` : i.pullRequest !== null ? `in pull request #${i.pullRequest}` : i.keptBranch ? `on branch ${i.keptBranch}` : null;
   return { kind: where ? 'elsewhere' : 'nothing', where, uncommitted: 0, untracked: 0, commitsOnlyHere: 0, files: [] };
 }
 

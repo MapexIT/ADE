@@ -36,7 +36,8 @@ async function stats(root: string, from: string, to: string, files: readonly str
   const out: Record<string, [number, number]> = {};
   const res = await git(['diff', '--numstat', '--no-renames', '-z', from, to], { cwd: root });
   for (const entry of res.split('\0')) {
-    const [add, del, path] = entry.split('\t');
+    const [add, del, ...rest] = entry.split('\t');
+    const path = rest.join('\t');
     if (!path || !wanted.has(path)) continue;
     out[path] = [add === '-' ? 0 : Number(add) || 0, del === '-' ? 0 : Number(del) || 0];
   }

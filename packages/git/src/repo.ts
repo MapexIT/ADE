@@ -94,6 +94,16 @@ export async function restorePaths(cwd: string, commit: string, paths: string[])
   const failed: { path: string; message: string }[] = [];
   // Throws when Git or the commit is missing, so a failed lookup below can only mean "not in the commit".
   await git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { cwd: root });
+  // On a file system that ignores case (Git's core.ignorecase), `Src/a.ts` is the file the commit has as `src/a.ts`;
+  // a lookup in the commit is exact, so the commit's own spelling is found first. Otherwise the file would be deleted.
+  let spelled: Map<string, string> | null | undefined;
+  const commitSpelling = async (p: string): Promise<string | null> => {
+    if (spelled === undefined) {
+      const ignoreCase = (await git(['config', '--bool', 'core.ignorecase'], { cwd: root, okCodes: [1] }).catch(() => '')).trim() === 'true';
+      spelled = ignoreCase ? new Map((await treePaths(root, commit)).map((t) => [t.toLowerCase(), t])) : null;
+    }
+    return spelled?.get(p.toLowerCase()) ?? null;
+  };
   for (const path of paths) {
     const full = resolve(root, path);
     if (!full.startsWith(root + sep) || path.includes('\0')) {
@@ -101,14 +111,25 @@ export async function restorePaths(cwd: string, commit: string, paths: string[])
       continue;
     }
     try {
-      const spec = `${commit}:${path.replace(/\\/g, '/')}`;
-      const type = await git(['cat-file', '-t', spec], { cwd: root })
-        .then((t) => t.trim())
-        .catch(() => null);
+      const typeOf = (p: string) =>
+        git(['cat-file', '-t', `${commit}:${p}`], { cwd: root })
+          .then((t) => t.trim())
+          .catch(() => null);
+      let gitPath = path.replace(/\\/g, '/');
+      let type = await typeOf(gitPath);
+      if (type === null) {
+        const other = await commitSpelling(gitPath);
+        if (other && other !== gitPath) {
+          gitPath = other;
+          type = await typeOf(gitPath);
+        }
+      }
+      const spec = `${commit}:${gitPath}`;
       if (type === 'blob') {
         const content = await git(['cat-file', '--filters', spec], { cwd: root, binary: true });
-        await mkdir(dirname(full), { recursive: true });
-        await writeFile(full, content);
+        const target = resolve(root, gitPath);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, content);
       } else if (type === null) {
         await rm(full, { force: true });
         for (let dir = dirname(full); dir.startsWith(root + sep); dir = dirname(dir)) {
@@ -143,13 +164,40 @@ export async function removeWorktree(repo: string, path: string, branch: string 
   try {
     await git(['worktree', 'remove', '--force', path], { cwd: repo });
   } catch (err) {
-    // Already gone from disk: prune the stale record instead.
+    // Already gone from disk, or Git stopped on a file it could not delete (it forgets the worktree all the same):
+    // delete what is left, then prune the stale record.
     if (!(err instanceof GitError)) throw err;
-    await rm(path, { recursive: true, force: true });
+    // A process stopped a moment ago (the session's agent) can still hold the folder on Windows: try a few times.
+    let left: Error | null = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 500 * attempt));
+      left = await rm(path, { recursive: true, force: true }).then(
+        () => null,
+        (e: Error) => e,
+      );
+      if (!left) break;
+    }
     await git(['worktree', 'prune'], { cwd: repo });
+    if (left) {
+      // Git no longer knows the folder, so the branch can go now and a second try only has the folder left to delete.
+      if (branch) await git(['branch', '-D', branch], { cwd: repo }).catch(() => undefined);
+      throw new Error(`ADE could not delete everything in ${path} (${left.message.split('\n')[0]}). Close the program that has a file open in it, then try again.`);
+    }
   }
   if (branch) await git(['branch', '-D', branch], { cwd: repo }).catch(() => undefined);
   return null;
+}
+
+/**
+ * True when `worktree` is a folder Git no longer reads as a worktree: its `.git` is gone, or points at a worktree
+ * record that is gone. That is what an earlier removal leaves when it stopped on a file it could not delete.
+ */
+async function halfRemoved(worktree: string): Promise<boolean> {
+  if (!(await stat(join(worktree, '.git')).then(() => true, () => false))) return true;
+  return git(['rev-parse', '--git-dir'], { cwd: worktree }).then(
+    () => false,
+    (err: unknown) => err instanceof GitError && /not a git repository/i.test(err.stderr),
+  );
 }
 
 /** Untracked files that are not ignored, relative to `cwd`. */
@@ -279,7 +327,9 @@ export async function changedFiles(cwd: string, from: string, to: string): Promi
   for (let i = 0; i < numstat.length; i++) {
     const entry = numstat[i];
     if (!entry) continue;
-    const [add = '0', del = '0', path = ''] = entry.split('\t');
+    // A path may hold a tab itself, so everything after the second tab is the path.
+    const [add = '0', del = '0', ...rest] = entry.split('\t');
+    const path = rest.join('\t');
     const target = path === '' ? numstat[(i += 2)] ?? '' : path;
     counts.set(target, { add: add === '-' ? 0 : Number(add), del: del === '-' ? 0 : Number(del), binary: add === '-' });
   }
@@ -508,11 +558,17 @@ export async function discardWorktree(opts: {
   // Only a worktree folder that is really gone has nothing to keep. Any other failure to keep the patch stops
   // the discard before anything is removed: a worktree is never deleted without its patch.
   if (await stat(opts.worktree).then(() => true, () => false)) {
-    await keepFinalPatch(opts.worktree, opts.baseCommit, opts.patchPath).catch((err: Error) => {
-      if (!(err instanceof GitError)) throw err;
-      throw new Error(`ADE could not save the final patch, so it kept the worktree and removed nothing. ${(err.stderr.trim() || err.message).split('\n').pop()}`);
-    });
-    saved = opts.patchPath;
+    if (await halfRemoved(opts.worktree)) {
+      // An earlier discard kept the patch, then stopped on a file it could not delete: Git has nothing left to put
+      // in a patch, so the patch it kept stays and the rest of the folder goes.
+      saved = (await stat(opts.patchPath).then(() => true, () => false)) ? opts.patchPath : null;
+    } else {
+      await keepFinalPatch(opts.worktree, opts.baseCommit, opts.patchPath).catch((err: Error) => {
+        if (!(err instanceof GitError)) throw err;
+        throw new Error(`ADE could not save the final patch, so it kept the worktree and removed nothing. ${(err.stderr.trim() || err.message).split('\n').pop()}`);
+      });
+      saved = opts.patchPath;
+    }
   }
   const [moved] = await Promise.all([
     removeWorktree(opts.repo, opts.worktree, opts.branch, opts.trashDir),

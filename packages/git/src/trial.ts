@@ -76,7 +76,8 @@ export async function trialChanges(cwd: string, from: string, to: string): Promi
 }
 
 async function filePatch(cwd: string, from: string, to: string, path: string): Promise<Buffer> {
-  return git(['diff', '--binary', '--no-renames', '--full-index', from, to, '--', path], { cwd, binary: true });
+  // `--literal-pathspecs`: a file named `[ab].txt` must not also pull in the patches of `a.txt` and `b.txt`.
+  return git(['--literal-pathspecs', 'diff', '--binary', '--no-renames', '--full-index', from, to, '--', path], { cwd, binary: true });
 }
 
 const gitMessage = (err: unknown) => (err instanceof GitError ? err.stderr.trim().split('\n')[0] || err.message : (err as Error).message);

@@ -263,9 +263,11 @@ export class WorktreesService {
       const status = await statusOf(t.path);
       const s = t.session;
       const branch = s?.branch ?? null;
-      const args = ['rev-list', '--count', 'HEAD', '--not', ...(branch ? [`--exclude=${branch}`] : []), '--branches', '--remotes'];
-      const onlyHere = Number((await git(args, { cwd: t.path })).trim()) || 0;
       const base = s?.baseCommit ?? null;
+      // CN-11: Remove keeps the branch of a landed session that has commits, so those commits are not lost.
+      const keptBranch = s && branch && isTerminal(s.state) && (await this.keepsBranch(t.path, s)) ? branch : null;
+      const args = ['rev-list', '--count', 'HEAD', '--not', ...(branch && !keptBranch ? [`--exclude=${branch}`] : []), '--branches', '--remotes'];
+      const onlyHere = Number((await git(args, { cwd: t.path })).trim()) || 0;
       const ahead = base ? Number((await git(['rev-list', '--count', `${base}..HEAD`], { cwd: t.path }).catch(() => '0')).trim()) || 0 : 0;
       let remoteRef: string | null = null;
       if (ahead > 0) {
@@ -274,7 +276,7 @@ export class WorktreesService {
       }
       const landed = s ? this.deps.repos.events.listOfTypes(s.id, ['session.landed']) : [];
       const landedFiles = landed.length ? landed.flatMap((e) => (e.type === 'session.landed' ? e.files : [])) : null;
-      return lossVerdict({ status, commitsOnlyHere: onlyHere, landedFiles, remoteRef, pullRequest: s && ahead > 0 ? this.deps.pullRequest(s.id) : null });
+      return lossVerdict({ status, commitsOnlyHere: onlyHere, landedFiles, remoteRef, pullRequest: s && ahead > 0 ? this.deps.pullRequest(s.id) : null, keptBranch: ahead > 0 ? keptBranch : null });
     } catch (err) {
       return lossVerdict({ status: null, commitsOnlyHere: null, landedFiles: null, remoteRef: null, pullRequest: null, error: (err as Error).message.split('\n')[0]!.slice(0, 200) });
     }
@@ -650,9 +652,12 @@ export class WorktreesService {
       patchPath = await this.deps.discard(sessionId);
     } else {
       const s = t.session;
+      // CN-11: a landed session keeps its history. A branch with commits past the base (a Commit landing, or the
+      // user's own commits) stays; only an empty branch goes with the worktree.
+      const branch = (await this.keepsBranch(ws.rootPath, s)) ? null : s.branch;
       patchPath = s.baseCommit
-        ? await discardWorktree({ repo: ws.rootPath, worktree: t.path, branch: s.branch, baseCommit: s.baseCommit, sessionId, patchPath: join(this.deps.paths.patches, `${sessionId}.patch`), trashDir: trashDir(this.deps.paths.worktrees), onTrashed: purgeLater })
-        : (await removeWorktree(ws.rootPath, t.path, s.branch, trashDir(this.deps.paths.worktrees)).then((moved) => moved && purgeLater(moved)), null);
+        ? await discardWorktree({ repo: ws.rootPath, worktree: t.path, branch, baseCommit: s.baseCommit, sessionId, patchPath: join(this.deps.paths.patches, `${sessionId}.patch`), trashDir: trashDir(this.deps.paths.worktrees), onTrashed: purgeLater })
+        : (await removeWorktree(ws.rootPath, t.path, branch, trashDir(this.deps.paths.worktrees)).then((moved) => moved && purgeLater(moved)), null);
       this.deps.repos.audit.append({ workspaceId, sessionId, actor: 'user', action: 'worktree.remove', detail: { path: t.path, verdict: verdict.kind, patchPath } });
       this.deps.record(sessionId, { type: 'notice', level: 'info', text: `You removed this session's worktree. ${lossSentence(verdict)} The history stays.` });
     }
@@ -660,6 +665,18 @@ export class WorktreesService {
     this.forgetSize(workspaceId, t.path);
     this.deps.emit(workspaceId);
     return { patchPath };
+  }
+
+  /**
+   * True when removing a landed session's worktree must keep its branch: the branch has commits past the session's
+   * base (or the base is unknown), so deleting it would lose history.
+   */
+  private async keepsBranch(cwd: string, s: Session): Promise<boolean> {
+    if (!s.branch) return false;
+    if (!s.baseCommit) return true;
+    const out = await git(['rev-list', '--count', `${s.baseCommit}..refs/heads/${s.branch}`], { cwd }).catch(() => null);
+    // A branch Git cannot read is kept: nothing is deleted on a guess.
+    return out === null || (Number(out.trim()) || 0) > 0;
   }
 
   async stopProcess(workspaceId: string, path: string, wanted: readonly { pid: number; startedAt: number | null }[], terminals: readonly { sessionId: string; pid: number }[]): Promise<{ stopped: number[]; refused: string[] }> {

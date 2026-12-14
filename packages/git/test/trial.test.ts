@@ -105,6 +105,26 @@ describe('RV-26 trial preflight', () => {
     await trialWrite(repo, base, cp, { ...plan, patched: plan.patched });
     expect(readFileSync(join(repo, 'b.txt'), 'utf8')).toBe('ONE\ntwo\nthree\nfour\nfive\nSIX\n');
   });
+  it('patches a file named like a pattern without touching the files the pattern would match', async () => {
+    writeFileSync(join(repo, '[ab].txt'), 'one\ntwo\nthree\nfour\nfive\nsix\n');
+    writeFileSync(join(repo, 'a.txt'), 'a\n');
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'pattern names'], { cwd: repo });
+    const from = (await git(['rev-parse', 'HEAD'], { cwd: repo })).trim();
+    const other = join(root, 'worktrees', 'pattern');
+    await createWorktree({ repo, baseCommit: from, branch: 'agent/pattern', path: other });
+    writeFileSync(join(other, '[ab].txt'), 'ONE\ntwo\nthree\nfour\nfive\nsix\n');
+    writeFileSync(join(other, 'a.txt'), 'A\n');
+    const cp = await snapshot(other, null, 'checkpoint');
+    writeFileSync(join(repo, '[ab].txt'), 'one\ntwo\nthree\nfour\nfive\nSIX\n');
+    await git(['commit', '-q', '-am', 'later'], { cwd: repo });
+    const plan = await trialPreflight(repo, from, cp);
+    expect(plan.patched).toEqual(['[ab].txt']);
+    expect(plan.direct).toEqual(['a.txt']);
+    await trialWrite(repo, from, cp, plan);
+    expect(readFileSync(join(repo, '[ab].txt'), 'utf8')).toBe('ONE\ntwo\nthree\nfour\nfive\nSIX\n');
+    expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('A\n');
+  });
 });
 
 describe('RV-26 trial write and restore', () => {
