@@ -35,6 +35,15 @@ test('HI-05: Settings Save also saves unsaved rules, closing warns about them, a
   await expect(limitsGroup.getByText(/do not count towards the sessions limit above/)).toBeVisible();
   await sessionsCap.fill('25');
   await reasoningCap.fill('7');
+  // The agent start timeout: 3 minutes by default; a value out of range is refused in words, a valid one is kept.
+  const startTimeout = limitsGroup.getByLabel('Agent start timeout (seconds)');
+  await expect(startTimeout).toHaveValue('180');
+  await expect(limitsGroup.getByText(/first run of an agent can be slow because its adapter installs/)).toBeVisible();
+  await startTimeout.fill('10');
+  await save.click();
+  await expect(page.getByText(/The agent start timeout was not saved: Use 0 for no limit, or from 30 to 1800 seconds\./)).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await startTimeout.fill('45');
 
   // An unsaved rule: closing warns first.
   const rules = dialog.getByRole('region', { name: 'Workspace rules' });
@@ -55,6 +64,7 @@ test('HI-05: Settings Save also saves unsaved rules, closing warns about them, a
   await expect(dialog.getByLabel('Maximum minutes per turn')).toHaveValue('');
   await expect(dialog.getByLabel('Agents working at once (normal method)')).toHaveValue('20');
   await expect(dialog.getByLabel('Background agents for reasoning methods')).toHaveValue('7');
+  await expect(dialog.getByLabel('Agent start timeout (seconds)')).toHaveValue('45');
 
   // Close without saving discards a new rule change.
   await dialog.getByRole('region', { name: 'Workspace rules' }).getByRole('button', { name: 'Add rule' }).click();
