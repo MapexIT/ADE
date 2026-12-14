@@ -46,7 +46,7 @@ describe('CR-08 runner for agents: hostile programs', () => {
     const pidFile = join(root, 'grandchild.pid');
     const script = [
       "const { spawn } = require('node:child_process');",
-      "const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit' });",
+      "const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit', windowsHide: true });",
       `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));`,
       'setTimeout(() => {}, 60000);',
     ].join(' ');
