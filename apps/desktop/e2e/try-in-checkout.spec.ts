@@ -91,3 +91,66 @@ test('RV-26: try a session in the checkout, edit there, stop and keep the edit i
     removeTemp(data);
   }
 });
+
+/**
+ * RV-26: Throw away discards only the edits the dialog listed. A file changed after the list was made is not thrown
+ * away unseen: the host refuses, the dialog shows the fresh list, and a second confirmation throws them away.
+ */
+test('RV-26: Throw away refuses a file changed after the list was made, then throws away the fresh list', async () => {
+  const repo = makeRepo();
+  const data = userDataDir();
+  const { app, page } = await launch(data);
+  try {
+    await page.getByRole('button', { name: 'Done' }).click();
+    await stubDirectoryPicker(app, repo);
+    await page.keyboard.press('Control+o');
+    await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+
+    await page.keyboard.press('Control+n');
+    await page.getByLabel('What should the agent do?').fill('edit feature.txt Hello from the session');
+    await page.getByLabel('Title (optional)').fill('Trial run');
+    await page.getByRole('radio', { name: /Fake agent/ }).check();
+    await page.getByRole('button', { name: 'Start session' }).click();
+    await expect(page.getByText('Turn 1 · finished')).toBeVisible();
+
+    await page.keyboard.press('Control+7');
+    await page.getByRole('main').getByRole('button', { name: 'Try in checkout' }).click();
+    const preflight = page.getByRole('dialog', { name: 'Try Trial run at turn 1 in your checkout?' });
+    await preflight.getByRole('button', { name: 'Try in checkout' }).click();
+    await expect.poll(() => existsSync(join(repo, 'feature.txt'))).toBe(true);
+    const banner = page.getByRole('region', { name: 'Trial in your checkout' });
+    await expect(banner).toBeVisible();
+
+    // An edit during the trial; Stop lists it.
+    writeFileSync(join(repo, 'README.md'), '# Demo\nEdited during the trial\n');
+    await banner.getByRole('button', { name: 'Stop trying' }).click();
+    const stop = page.getByRole('dialog', { name: 'Files changed in your checkout during the trial' });
+    const list = stop.getByRole('list', { name: 'Changed during the trial' });
+    await expect(list).toContainText('README.md');
+    await expect(list).not.toContainText('late.txt');
+
+    // A file made after the list: Throw away (two presses) refuses and lists it; nothing is thrown away.
+    writeFileSync(join(repo, 'late.txt'), 'made after the list\n');
+    await stop.getByRole('button', { name: 'Throw away' }).click();
+    await stop.getByRole('button', { name: 'Throw away my edits' }).click();
+    await expect(stop.getByRole('alert')).toContainText('late.txt changed after the list was made, so nothing was thrown away');
+    await expect(list).toContainText('late.txt');
+    expect(readFileSync(join(repo, 'late.txt'), 'utf8')).toBe('made after the list\n');
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('# Demo\nEdited during the trial\n');
+    expect(existsSync(join(repo, 'feature.txt'))).toBe(true); // the trial still shows
+    await expect(stop).toBeVisible();
+
+    // Confirmed again with the fresh list: both are thrown away and the checkout is back as it was.
+    await stop.getByRole('button', { name: 'Throw away' }).click();
+    await stop.getByRole('button', { name: 'Throw away my edits' }).click();
+    await expect(stop).toBeHidden();
+    await expect(banner).toHaveCount(0);
+    expect(existsSync(join(repo, 'late.txt'))).toBe(false);
+    expect(existsSync(join(repo, 'feature.txt'))).toBe(false);
+    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('# Demo\n');
+  } finally {
+    await app.close();
+    removeTemp(dirname(repo));
+    removeTemp(data);
+  }
+});

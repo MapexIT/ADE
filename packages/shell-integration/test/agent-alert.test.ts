@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALERT_MIN_MS,
+  ALERT_START_MIN_MS,
   ALERT_QUIET_MS,
   alertEligible,
   alertStep,
@@ -133,9 +133,20 @@ describe('alertStep (SM-22)', () => {
     expect(fired[0]).toMatchObject({ cli: 'codex', outcome: 'turn', durationMs: 10_000 });
   });
 
-  it('sends nothing for a turn shorter than the minimum (a slash command)', () => {
-    const { fired } = run([start(), { type: 'timer', at: ALERT_QUIET_MS }, { type: 'input', data: '/help\r', at: 10_000 }, ...spin(10_000, 10_000 + ALERT_MIN_MS - 400), { type: 'timer', at: 30_000 }]);
-    expect(fired).toEqual([]);
+  it('reports every turn the user started, however short (a one-line answer)', () => {
+    const { fired } = run([start(), { type: 'timer', at: ALERT_QUIET_MS }, { type: 'input', data: 'hi\r', at: 10_000 }, { type: 'output', at: 10_300 }, { type: 'timer', at: 10_300 + ALERT_QUIET_MS }]);
+    expect(fired).toEqual([{ cli: 'claude-code', outcome: 'turn', exitCode: null, durationMs: 300, blockId: 'b1' }]);
+  });
+
+  it('reports a turn the user started while the CLI was still starting, however short', () => {
+    // Enter during the start's output makes the turn the user's: the start minimum no longer applies.
+    const { fired } = run([start(), ...spin(0, 600), { type: 'input', data: 'hi\r', at: 700 }, ...spin(800, 1400), { type: 'timer', at: 1400 + ALERT_QUIET_MS }]);
+    expect(fired).toEqual([{ cli: 'claude-code', outcome: 'turn', exitCode: null, durationMs: 700, blockId: 'b1' }]);
+  });
+
+  it('keeps the start minimum for the start turn only', () => {
+    const short = run([start('claude "hi"'), ...spin(1000, 1000 + ALERT_START_MIN_MS - 200), { type: 'timer', at: 10_000 }]);
+    expect(short.fired).toEqual([]);
   });
 
   it('ends a turn at once when the agent prints a notification, and only once', () => {
@@ -149,8 +160,10 @@ describe('alertStep (SM-22)', () => {
     expect(state).toEqual(initialAlert());
   });
 
-  it('sends nothing for a CLI that exits straight away (claude --version)', () => {
-    expect(run([start('claude --version'), { type: 'output', at: 100 }, { type: 'end', exitCode: 0, at: 300 }]).fired).toEqual([]);
+  it('reports every exit, however short the run (claude --version)', () => {
+    expect(run([start('claude --version'), { type: 'output', at: 100 }, { type: 'end', exitCode: 0, at: 300 }]).fired).toEqual([
+      { cli: 'claude-code', outcome: 'exit', exitCode: 0, durationMs: 300, blockId: 'b1' },
+    ]);
   });
 
   it('does not count a repaint after a resize as work', () => {
@@ -162,8 +175,10 @@ describe('alertStep (SM-22)', () => {
       { type: 'timer', at: 10_400 + ALERT_QUIET_MS },
       { type: 'resize', at: 20_000 },
       { type: 'output', at: 20_100 },
+      { type: 'timer', at: 30_000 },
     ]);
-    expect(fired).toEqual([]);
+    // The short turn reports once; the repaint after it starts nothing.
+    expect(fired).toEqual([{ cli: 'claude-code', outcome: 'turn', exitCode: null, durationMs: 400, blockId: 'b1' }]);
     // A resize while working does not stretch the turn either.
     const working = run([start(), { type: 'input', data: '\r', at: 0 }, ...spin(0, 6000), { type: 'resize', at: 6100 }, { type: 'output', at: 6200 }, { type: 'timer', at: 6000 + ALERT_QUIET_MS }]);
     expect(working.fired).toEqual([{ cli: 'claude-code', outcome: 'turn', exitCode: null, durationMs: 6000, blockId: 'b1' }]);
