@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
-import { AgentAuthRequiredError } from '@ade/acp-client';
+import { AgentAuthRequiredError, modeRefusal } from '@ade/acp-client';
 import { readLimits, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
@@ -1352,6 +1352,8 @@ export class SessionService {
     const live = this.live.get(sessionId);
     if (!live) throw new RpcError('not_live', 'The agent is not running.');
     if (!live.agent.modes.some((m) => m.id === modeId)) throw new RpcError('unknown_mode', 'The agent does not offer that mode.');
+    const refusal = modeRefusal(this.repos.sessions.require(sessionId).permissionProfile, modeId);
+    if (refusal) throw new RpcError('mode_refused', refusal);
     await live.agent.setMode(modeId);
     this.append(sessionId, { type: 'mode.changed', modeId, available: null });
   }
