@@ -962,6 +962,15 @@ Standing notes from the user:
   and plan text is lost as before in that case only.
 - **Leaving the Sessions page with unsaved editor text.** The Sessions page stays mounted under other pages, so its
   editor text survives a page change and only close and quit ask. Default: keep.
+- **Cancel turn sends the next queued message (SR-02).** A turn the user cancels ends like any other, so the next
+  queued message goes out at once. Should Cancel turn hold the queue until the user sends again? Default: keep (SR-02
+  says a queued message is sent when the turn ends).
+- **Two Interrupt and send in a row (SR-03).** Each interrupt message goes to the front of the queue, so a second one
+  pressed before the turn has ended is sent before the first. Default: keep; changing it needs a reading of whether
+  the later message replaces, follows or precedes the earlier one.
+- **Interrupt and send during a reasoning run (GN-01).** Interrupt sends the words as written, but a reasoning run
+  already going on for the session carries on and sends its reasoned prompt after them. Default: keep; Cancel turn
+  stops the run.
 
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 
