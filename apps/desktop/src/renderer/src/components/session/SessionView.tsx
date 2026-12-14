@@ -24,6 +24,7 @@ import { PromptBoard } from './PromptBoard.tsx';
 import { ReasoningPicker } from './ReasoningPicker.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
+import { tailGrowth } from '../../lib/timeline-follow.ts';
 import { FenceChip } from './FenceChip.tsx';
 import { ContextChip } from './ContextChip.tsx';
 import { UsageReadout } from '../UsagePanel.tsx';
@@ -301,10 +302,11 @@ function Timeline({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     for (const i of items) seenKeys.add(i.key);
   }, [items, seenKeys]);
-  const lastText = items.at(-1)?.kind === 'agent-message' ? (items.at(-1) as { text: string }).text.length : 0;
+  // A reply, thought, command output or tool call growing in place keeps the end in view too, not only a new item.
+  const growth = tailGrowth(items.at(-1));
   useEffect(() => {
     if (stick.current && items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
-  }, [items.length, lastText, virtualizer]);
+  }, [items.length, growth, virtualizer]);
   // RV-17: Open in timeline scrolls to a tool call and marks it for a moment.
   const focus = useStore((s) => s.timelineFocus);
   const [marked, setMarked] = useState<string | null>(null);
