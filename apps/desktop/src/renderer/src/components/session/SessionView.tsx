@@ -283,6 +283,7 @@ function TimelineEntry({ fresh, children }: { fresh: boolean; children: ReactNod
 /** WA-01: virtualised, streaming appends only touch the last row. */
 function Timeline({ sessionId }: { sessionId: string }) {
   const items = useStore((s) => s.views[sessionId]?.items ?? EMPTY);
+  const waitingForSlot = useStore((s) => s.sessions[sessionId]?.state === 'queued');
   // WA-17: each ended turn's final answer is set apart with a copy button.
   const finals = useMemo(() => finalAnswers(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
@@ -334,9 +335,18 @@ function Timeline({ sessionId }: { sessionId: string }) {
   }, [followRequest]);
 
   if (!items.length) {
+    // SR-02: a message waiting while the session starts (or waits for a free slot) shows, and can be edited or
+    // removed, before anything else arrived.
     return (
-      <div className="flex-1">
-        <EmptyState icon={<LoaderCircle className="size-5" />} title="Waiting for the agent" body="The worktree is being prepared. Messages, tool calls and approvals appear here." />
+      <div className="flex-1 overflow-auto px-4">
+        <EmptyState
+          icon={<LoaderCircle className="size-5" />}
+          title={waitingForSlot ? 'Waiting for a free slot' : 'Waiting for the agent'}
+          body={waitingForSlot ? 'This session starts when another one finishes. Messages, tool calls and approvals appear here.' : 'The worktree is being prepared. Messages, tool calls and approvals appear here.'}
+        />
+        <div className="pb-3">
+          <QueuedMessages sessionId={sessionId} />
+        </div>
       </div>
     );
   }
