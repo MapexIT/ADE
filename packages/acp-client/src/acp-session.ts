@@ -255,6 +255,7 @@ export class AcpAgentSession implements AgentSession {
                   title: params.toolCall.title ?? 'Permission requested',
                   kind: params.toolCall.kind ? toToolKind(params.toolCall.kind) : null,
                   detail,
+                  locations: (params.toolCall.locations ?? []).map((l) => l.path),
                   options: params.options.map((o) => ({ optionId: o.optionId, name: o.name, kind: o.kind })),
                 },
                 controller.signal,

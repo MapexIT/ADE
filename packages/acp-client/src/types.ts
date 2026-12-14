@@ -121,6 +121,8 @@ export interface PermissionRequestInfo {
   title: string;
   kind: ToolKind | null;
   detail: string | null;
+  /** The files the tool call names (ACP `locations`, absolute paths), when the agent says. */
+  locations?: string[];
   options: PermissionOption[];
 }
 

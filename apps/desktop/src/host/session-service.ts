@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
-import { AgentAuthRequiredError, modeRefusal } from '@ade/acp-client';
+import { AgentAuthRequiredError, isWithin, modeRefusal } from '@ade/acp-client';
 import { readLimits, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
@@ -170,6 +170,9 @@ const PROTOCOL_RING = 2000;
 const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
 type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
+/** AP-01: whether a permission request names a file outside the worktree. A remote folder is not judged here. */
+export const namesOutside = (worktree: string | null, locations: readonly string[] | undefined): boolean =>
+  !!worktree && !remoteFor(worktree) && (locations ?? []).some((p) => p.trim() !== '' && !isWithin(worktree, resolve(worktree, p)));
 const titleFrom = (content: PromptBlock[]) => {
   const text = content.find((b) => b.type === 'text')?.text ?? 'New session';
   const line = text.split(/\r?\n/).find((l) => l.trim()) ?? 'New session';
@@ -1035,7 +1038,7 @@ export class SessionService {
     // AP-06: workspace rules answer first; then the permission profile. Every automatic answer is logged.
     // AP-13: never a plan review: no rule answers one (and no profile does, see permission-policy.ts).
     const byRule = isPlanRequest(info) ? null : ruleAnswer(this.rules(session.workspaceId), info);
-    const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info);
+    const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info, { outsideWorktree: namesOutside(session.worktreePath, info.locations) });
     if (auto) {
       this.recordDecision(sessionId, info.requestId, auto.decision, auto.decidedBy, byRule ? `Workspace rule: ${byRule.rule.decision} "${byRule.rule.pattern}"` : null);
       this.audit(
