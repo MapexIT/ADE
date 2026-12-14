@@ -133,6 +133,21 @@ describe('commandAnatomy', () => {
 });
 
 describe('ruleRegExp', () => {
+  it('answers at once for a pattern with many wildcards that does not match', () => {
+    const started = Date.now();
+    expect(ruleRegExp('a*a*a*a*a*a*a*a*b').test('a'.repeat(4_000))).toBe(false);
+    expect(ruleRegExp('* * * * * --force').test(`git push ${'x '.repeat(2_000)}`)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('matches line breaks and keeps regular-expression characters literal', () => {
+    expect(ruleRegExp('echo *').test('echo a\nb')).toBe(true);
+    expect(ruleRegExp('a.c').test('abc')).toBe(false);
+    expect(ruleRegExp('a+(b)?').test('a+(b)?')).toBe(true);
+    expect(ruleRegExp('**').test('')).toBe(true);
+    expect(ruleRegExp('a*').test('')).toBe(false);
+  });
+
   it('matches whole text with * as a wildcard, ignoring case', () => {
     expect(ruleRegExp('npm *').test('NPM test')).toBe(true);
     expect(ruleRegExp('npm *').test('pnpm test')).toBe(false);
