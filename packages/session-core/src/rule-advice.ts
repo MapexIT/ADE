@@ -48,7 +48,12 @@ interface Tok {
 const opaque = (): Anatomy => ({ steps: [], opaque: true, wrapped: false });
 
 /** Characters a backslash escapes outside quotes. Anything else keeps the backslash (Windows paths). */
-const ESCAPABLE = new Set([' ', '\t', '\n', '"', "'", '\\', '$', '`', ';', '&', '|', '<', '>', '(', ')', '*', '?', '{', '}', '#', '!', '[', ']', '~']);
+const ESCAPABLE = new Set([' ', '\t', '\\', '*', '?', '#', '!', '[', ']', '~']);
+/**
+ * Characters after a backslash that make the text opaque. PowerShell and cmd do not read a backslash as an escape, so
+ * `npm test \; rm x` is one step to bash and two to PowerShell; ADE cannot tell which shell runs a request.
+ */
+const SHELL_ESCAPE = new Set(['\n', '\r', '"', "'", '$', '`', ';', '&', '|', '<', '>', '(', ')', '{', '}']);
 const WORD_END = new Set([' ', '\t', '\n', '\r', ';', '|', '&', '<', '>', '(', ')']);
 const NULL_TARGETS = new Set(['/dev/null', 'nul', '$null']);
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'foreach', 'while', 'until', 'do', 'done', 'case', 'esac', 'function', 'select', 'switch', 'try', 'trap']);
@@ -112,7 +117,9 @@ function tokenise(text: string): Tok[][] | null {
       has = quoted = true;
       while (i < n && text[i] !== '"') {
         const ch = text[i]!;
-        if (ch === '\\' && i + 1 < n && '"\\$`\n'.includes(text[i + 1]!)) {
+        // `\"`, `\$` and `\`` escape only in POSIX shells (PowerShell ends the string at `\"`).
+        if (ch === '\\' && i + 1 < n && '"$`'.includes(text[i + 1]!)) return null;
+        if (ch === '\\' && i + 1 < n && '\\\n'.includes(text[i + 1]!)) {
           buf += text[i + 1];
           i += 2;
           continue;
@@ -128,11 +135,10 @@ function tokenise(text: string): Tok[][] | null {
     }
     if (c === '\\') {
       const next = text[i + 1];
+      if (next !== undefined && SHELL_ESCAPE.has(next)) return null;
       if (next !== undefined && ESCAPABLE.has(next)) {
-        if (next !== '\n') {
-          buf += next;
-          has = true;
-        }
+        buf += next;
+        has = true;
         i += 2;
         continue;
       }
