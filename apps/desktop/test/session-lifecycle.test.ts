@@ -306,3 +306,81 @@ describe('the agent start timeout', { timeout: 60_000 }, () => {
     expect(messages(first.id)).toEqual(['first']);
   });
 });
+
+describe('the concurrency cap on every path that starts an agent', { timeout: 90_000 }, () => {
+  /** A session whose start failed before its worktree was made (the worktrees folder is a file), so it offers Try again. */
+  async function failedStart(prompt: string) {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const worktrees = join(root, 'userData', 'worktrees');
+    rmSync(worktrees, { recursive: true, force: true });
+    writeFileSync(worktrees, '');
+    const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text(prompt), permissionProfile: 'ask', bringChanges: false });
+    await waitFor(() => state(session.id) === 'interrupted');
+    rmSync(worktrees, { force: true });
+    return { ws, session };
+  }
+
+  it('Try again waits as Queued while the cap is reached, then starts as a retry when a slot frees', async () => {
+    host.repos.settings.set('concurrencyCap', 1);
+    const { ws, session } = await failedStart('say first');
+    const busy = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('hang'), permissionProfile: 'ask', bringChanges: false });
+    await waitFor(() => state(busy.id) === 'working');
+    await host.handlers['sessions.retryStart']({ sessionId: session.id });
+    expect(state(session.id)).toBe('queued');
+    expect(host.repos.sessions.inStates(['starting', 'working', 'waiting-on-user'])).toHaveLength(1);
+    await host.handlers['sessions.cancel']({ sessionId: busy.id });
+    await waitFor(() => state(session.id) === 'ready' && messages(session.id).length === 1, 30_000);
+    expect(messages(session.id)).toEqual(['first']);
+  });
+
+  it('the next message to a start that never finished also waits as Queued while the cap is reached', async () => {
+    host.repos.settings.set('concurrencyCap', 1);
+    const { ws, session } = await failedStart('say first');
+    const busy = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('hang'), permissionProfile: 'ask', bringChanges: false });
+    await waitFor(() => state(busy.id) === 'working');
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say second') });
+    expect(state(session.id)).toBe('queued');
+    await host.handlers['sessions.cancel']({ sessionId: busy.id });
+    await waitFor(() => state(session.id) === 'ready' && messages(session.id).length >= 2, 30_000);
+    expect(messages(session.id)).toEqual(['first', 'second']);
+  });
+
+  it('closing a Try again that waits in the queue removes the worktree its first start made', async () => {
+    mkdirSync(join(repo, '.ade'), { recursive: true });
+    writeFileSync(join(repo, '.ade', 'workspace.yaml'), `setup:\n  - node -e "process.exit(3 * !require('fs').existsSync('../fixed'))"\n`);
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'setup'], { cwd: repo, env: ID });
+    host.repos.settings.set('concurrencyCap', 1);
+    const { ws, session } = await start('say first');
+    await waitFor(() => state(session.id) === 'interrupted', 30_000);
+    expect(existsSync(session.worktreePath!)).toBe(true);
+    writeFileSync(join(session.worktreePath!, '..', 'fixed'), '');
+    const busy = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: text('hang'), permissionProfile: 'ask', bringChanges: false });
+    await waitFor(() => state(busy.id) === 'working');
+    await host.handlers['sessions.retryStart']({ sessionId: session.id });
+    expect(state(session.id)).toBe('queued');
+    await host.handlers['sessions.close']({ sessionId: session.id });
+    expect(state(session.id)).toBe('discarded');
+    await waitFor(() => !existsSync(session.worktreePath!), 15_000);
+  });
+
+  it('raising the cap starts sessions waiting as Queued at once', async () => {
+    host.repos.settings.set('concurrencyCap', 1);
+    const first = await start('hang');
+    await waitFor(() => state(first.session.id) === 'working');
+    const queued = await host.handlers['sessions.create']({ workspaceId: first.ws.id, agentId: 'fake', prompt: text('say queued'), permissionProfile: 'ask', bringChanges: false });
+    expect(state(queued.id)).toBe('queued');
+    await host.handlers['settings.set']({ key: 'concurrencyCap', value: 2 });
+    await waitFor(() => state(queued.id) === 'ready', 30_000);
+    expect(state(first.session.id)).toBe('working');
+  });
+
+  it('a stored cap that is not a whole number from 1 to 20 falls back to 3 instead of turning the cap off', () => {
+    host.repos.settings.set('concurrencyCap', 'lots');
+    expect(host.sessions.concurrencyCap()).toBe(3);
+    host.repos.settings.set('concurrencyCap', 2.5);
+    expect(host.sessions.concurrencyCap()).toBe(3);
+    host.repos.settings.set('concurrencyCap', 20);
+    expect(host.sessions.concurrencyCap()).toBe(20);
+  });
+});

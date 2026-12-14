@@ -500,6 +500,7 @@ export function createHost(config: HostConfig) {
   // GN-01: a raised limit on background agents for reasoning methods applies to steps already waiting.
   bus.on('settings.changed', ({ key }) => {
     if (key === REASONING_AGENTS_SETTING) reasoning.limitChanged();
+    if (key === 'concurrencyCap') sessions.capChanged();
   });
   // SR-12: side questions to a session's own agent, read-only, in temporary worktrees outside every repository.
   const asides = new AsideService({

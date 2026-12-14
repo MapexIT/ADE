@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError } from '@ade/acp-client';
-import { readLimits, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
+import { DEFAULT_CONCURRENCY_CAP, MAX_CONCURRENCY_CAP, readAgentLimit, readLimits, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
@@ -168,7 +168,7 @@ type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 const PROTOCOL_RING = 2000;
 /** What a queued session starts with (bring my changes, mode, model, skills), kept so it survives a restart. */
 const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
-type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean };
+type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean; retry?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
 const titleFrom = (content: PromptBlock[]) => {
   const text = content.find((b) => b.type === 'text')?.text ?? 'New session';
@@ -293,7 +293,19 @@ export class SessionService {
   }
 
   concurrencyCap(): number {
-    return Math.max(1, this.repos.settings.get<number>('concurrencyCap', 3));
+    // A stored value that does not fit 1..20 (not a number, a fraction) falls back to the default instead of
+    // turning the cap off (`n >= NaN` is never true).
+    return readAgentLimit(this.repos.settings.raw('concurrencyCap'), MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP);
+  }
+
+  /** PL-02: the sessions that hold a slot. */
+  private liveCount(): number {
+    return this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;
+  }
+
+  /** PL-02: the cap setting changed. A raised cap starts sessions waiting as Queued now; a lowered one stops nothing. */
+  capChanged(): void {
+    setImmediate(() => this.maybeDequeue());
   }
 
   // ---------------------------------------------------------------- queries
@@ -538,8 +550,7 @@ export class SessionService {
       branch = await currentBranch(workspace.rootPath);
       worktreePath = workspace.rootPath;
     }
-    const liveCount = this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;
-    const state: SessionState = liveCount >= this.concurrencyCap() ? 'queued' : 'starting';
+    const state: SessionState = this.liveCount() >= this.concurrencyCap() ? 'queued' : 'starting';
     const session: Session = {
       id,
       workspaceId: workspace.id,
@@ -642,7 +653,7 @@ export class SessionService {
   private maybeDequeue() {
     if (this.disposed) return;
     const cap = this.concurrencyCap();
-    let liveCount = this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;
+    let liveCount = this.liveCount();
     for (const s of this.repos.sessions.inStates(['queued'])) {
       if (liveCount >= cap) break;
       if (this.fire(s.id, 'dequeue')) {
@@ -657,10 +668,12 @@ export class SessionService {
    * the next message after a start that never finished) skips what already finished: a worktree that exists and a
    * workspace setup that ended well. The start options stay stored until the start has finished.
    */
-  private async boot(sessionId: string, retry = false): Promise<void> {
+  private async boot(sessionId: string, retryNow = false): Promise<void> {
     if (this.booting.has(sessionId)) return;
     this.booting.add(sessionId);
     const opts = this.bootOptions.get(sessionId) ?? this.repos.settings.get<BootOptions | null>(bootKey(sessionId), null) ?? { bringChanges: false };
+    // A Try again that waited in the queue is still a retry once it gets its slot.
+    const retry = retryNow || opts.retry === true;
     this.bootOptions.delete(sessionId);
     this.repos.settings.set(bootKey(sessionId), opts);
     try {
@@ -795,9 +808,15 @@ export class SessionService {
   }
 
   private restartBoot(sessionId: string): boolean {
-    if (!this.fire(sessionId, 'retry', 'Starting again')) return false;
-    this.audit(this.repos.sessions.require(sessionId), 'session.retryStart', {});
-    void this.boot(sessionId, true);
+    // PL-02: a start again is a start: while the cap is reached it waits as Queued, and boots as a retry once dequeued.
+    const full = this.liveCount() >= this.concurrencyCap();
+    if (!this.fire(sessionId, full ? 'requeue' : 'retry', full ? 'Waiting for a free slot' : 'Starting again')) return false;
+    this.audit(this.repos.sessions.require(sessionId), 'session.retryStart', full ? { queued: true } : {});
+    if (full) {
+      const opts = this.bootOptions.get(sessionId) ?? this.repos.settings.get<BootOptions | null>(bootKey(sessionId), null) ?? { bringChanges: false };
+      this.bootOptions.delete(sessionId);
+      this.repos.settings.set(bootKey(sessionId), { ...opts, retry: true });
+    } else void this.boot(sessionId, true);
     return true;
   }
 
@@ -1590,11 +1609,13 @@ export class SessionService {
 
   /**
    * CO-15: a session still waiting for a free slot is discarded before it starts. Nothing exists on disk yet (no
-   * worktree, no branch), so nothing is removed. Returns false when it already left the queue.
+   * worktree, no branch), so nothing is removed. Returns false when it already left the queue, or when it is a Try
+   * again waiting for a slot whose first start already made its worktree: that one is discarded as RV-08 does.
    */
   cancelQueued(sessionId: string): boolean {
     const session = this.repos.sessions.require(sessionId);
     if (session.state !== 'queued' || this.booting.has(sessionId)) return false;
+    if (this.setupProgress(sessionId) !== 'none') return false;
     this.bootOptions.delete(sessionId);
     this.repos.settings.delete(bootKey(sessionId));
     for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
