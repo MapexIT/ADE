@@ -392,3 +392,20 @@ describe('TerminalManager: variables on Windows (CR-11)', () => {
     expect(mergeEnv('linux', { Path: 'a' }, { PATH: 'b' })).toEqual({ Path: 'a', PATH: 'b' });
   });
 });
+
+describe('TerminalManager: no shell found on Linux (TM-01)', () => {
+  it('runs /bin/sh as a plain terminal and says so, instead of handing it bash\'s options', () => {
+    const data: string[] = [];
+    const manager = new TerminalManager(
+      (file, args) => new FakePty(file, args),
+      { data: (_id, d) => data.push(d), block: () => undefined, exit: () => undefined, changed: () => undefined, runFinished: () => undefined },
+      undefined,
+      'linux',
+      { exists: () => false, env: { PATH: '/usr/bin' } },
+    );
+    const info = manager.create({ kind: 'smart', cwd: '/repo', cols: 80, rows: 24, sessionId: null });
+    expect([FakePty.last.file, FakePty.last.args]).toEqual(['/bin/sh', []]);
+    expect(info).toMatchObject({ smart: false, shell: 'sh', title: 'Plain · sh' });
+    expect(data.join('')).toContain('runs /bin/sh as a plain terminal');
+  });
+});
