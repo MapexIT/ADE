@@ -168,6 +168,11 @@ describe('GN-01 background agent limit', () => {
     await host.handlers['settings.set']({ key: 'concurrencyCap', value: 20 });
     expect(host.sessions.concurrencyCap()).toBe(20);
     await expect(async () => host.handlers['settings.set']({ key: 'concurrencyCap', value: 21 })).rejects.toThrow();
+    // A cap stored before values were checked is not used: the default is, which is what Settings shows.
+    for (const old of [2.5, 25, '5', 'abc']) {
+      host.repos.settings.set('concurrencyCap', old);
+      expect(host.sessions.concurrencyCap()).toBe(3);
+    }
   });
 
   it('two reasoning runs at once share one limit, and it does not use the session cap', async () => {

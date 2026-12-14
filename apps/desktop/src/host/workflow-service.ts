@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  readSetting,
   RpcError,
   type NeedsYouItem,
   type StartWorkflowInput,
@@ -136,7 +137,7 @@ export class WorkflowService {
     workspaceId: string,
     seed: { sessionId: string | null; title: string; checkOutput?: string },
   ): Promise<WorkflowRunView[]> {
-    if (this.disposed || !this.repos.settings.get<boolean>(AUTO_TRIGGERS_SETTING, false)) return [];
+    if (this.disposed || !readSetting(AUTO_TRIGGERS_SETTING, this.repos.settings.raw(AUTO_TRIGGERS_SETTING), false)) return [];
     if (seed.sessionId && this.ownedSessions().has(seed.sessionId)) return [];
     const workspace = this.repos.workspaces.get(workspaceId);
     if (!workspace) return [];
