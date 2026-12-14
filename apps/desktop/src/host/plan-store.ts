@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLAN_LIMITS, PlanFile, PlanFileName, RpcError } from '@ade/contracts';
+import { PLAN_CONFLICT_MESSAGE, PLAN_LIMITS, PlanFile, PlanFileName, RpcError } from '@ade/contracts';
 import { parse, parseDocument, stringify } from 'yaml';
 import type { Database } from './db.ts';
 
@@ -48,6 +49,14 @@ export function keepFileStyle(original: string, written: string): string {
   return original.startsWith('\uFEFF') && !out.startsWith('\uFEFF') ? `\uFEFF${out}` : out;
 }
 
+/** SHA-256 of a plan file's bytes (hex): Save and Mark done compare it to notice changes made outside the page. */
+export function planHash(bytes: string | Buffer): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/** The refusal when the file on disk is not the one the page loaded. */
+const conflict = () => new RpcError('conflict', PLAN_CONFLICT_MESSAGE);
+
 /** The plan files of a checkout: `.ade/plans/*.yaml`. Only names that pass `PlanFileName` are ever touched. */
 export class PlanStore {
   constructor(private readonly root: (workspaceId: string) => string) {}
@@ -66,30 +75,51 @@ export class PlanStore {
     return files.filter((f) => PlanFileName.safeParse(f).success).sort().slice(0, PLAN_LIMITS.plans);
   }
 
-  async text(workspaceId: string, path: string): Promise<string> {
-    return readFile(this.file(workspaceId, path), 'utf8').catch(() => {
+  /** The file's text and the hash of its bytes. */
+  async load(workspaceId: string, path: string): Promise<{ text: string; hash: string }> {
+    const bytes = await readFile(this.file(workspaceId, path)).catch(() => {
       throw new RpcError('not_found', `There is no plan ${path} in .ade/plans.`);
     });
+    return { text: bytes.toString('utf8'), hash: planHash(bytes) };
+  }
+
+  async text(workspaceId: string, path: string): Promise<string> {
+    return (await this.load(workspaceId, path)).text;
   }
 
   async read(workspaceId: string, path: string): Promise<ParsedPlan> {
     return parsePlan(await this.text(workspaceId, path));
   }
 
-  /** Writes the plan. `create` refuses to replace a file that already exists. */
-  async write(workspaceId: string, path: string, plan: PlanFile, create: boolean): Promise<void> {
+  /** The hash of the file as it is on disk now; null when it is gone. */
+  async hash(workspaceId: string, path: string): Promise<string | null> {
+    return readFile(this.file(workspaceId, path)).then(planHash, () => null);
+  }
+
+  /**
+   * Writes the plan and returns the hash of what it wrote. `create` refuses to replace a file that already exists.
+   * With `expectedHash`, a file that changed on disk (or went away) since it was loaded is refused with `conflict`.
+   */
+  async write(workspaceId: string, path: string, plan: PlanFile, create: boolean, expectedHash: string | null = null): Promise<string> {
     const file = this.file(workspaceId, path);
+    if (!create && expectedHash && (await this.hash(workspaceId, path)) !== expectedHash) throw conflict();
     await mkdir(this.dir(workspaceId), { recursive: true });
-    await writeFile(file, planYaml(plan), { encoding: 'utf8', flag: create ? 'wx' : 'w' }).catch((err: NodeJS.ErrnoException) => {
+    const text = planYaml(plan);
+    await writeFile(file, text, { encoding: 'utf8', flag: create ? 'wx' : 'w' }).catch((err: NodeJS.ErrnoException) => {
       if (err.code === 'EEXIST') throw new RpcError('exists', `A plan called ${path} already exists. Choose another title.`);
       throw err;
     });
+    return planHash(text);
   }
 
-  /** "Mark done in file": sets `done: true` on one task and keeps the rest of the file (comments too) as it was. */
-  async markDone(workspaceId: string, path: string, taskId: string): Promise<void> {
+  /**
+   * "Mark done in file": sets `done: true` on one task and keeps the rest of the file (comments too) as it was. With
+   * `expectedHash`, a file that changed on disk since it was loaded is refused with `conflict`.
+   */
+  async markDone(workspaceId: string, path: string, taskId: string, expectedHash: string | null = null): Promise<void> {
     const file = this.file(workspaceId, path);
-    const text = await this.text(workspaceId, path);
+    const { text, hash } = await this.load(workspaceId, path);
+    if (expectedHash && hash !== expectedHash) throw conflict();
     const doc = parseDocument(text);
     const tasks = doc.toJS() as { tasks?: { id?: unknown }[] } | null;
     const index = tasks?.tasks?.findIndex((t) => typeof t?.id === 'string' && t.id.trim() === taskId) ?? -1;

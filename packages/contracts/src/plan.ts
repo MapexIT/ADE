@@ -165,9 +165,17 @@ export const PlanCounts = z.object({
 });
 export type PlanCounts = z.infer<typeof PlanCounts>;
 
+/** SHA-256 of a plan file's bytes, in hex: what Save compares to notice that the file changed on disk. */
+export const PlanHash = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** The message a refused Save or Mark done carries when the plan file changed on disk (error code `conflict`). */
+export const PLAN_CONFLICT_MESSAGE = 'This plan changed on disk since you opened it.';
+
 export const PlanView = z.object({
   /** Null for a draft that has never been saved. */
   path: PlanFileName.nullable(),
+  /** The hash of the file this view was read from or written to; null for a draft or a forecast of unsaved edits. */
+  hash: PlanHash.nullable(),
   plan: PlanFile,
   problems: z.array(PlanProblem).max(200),
   waves: z.number().int().nonnegative(),
@@ -244,12 +252,16 @@ export const PlanInputs = {
   get: z.object({ ...Ws, path: PlanFileName }),
   /** Waves, states, problems and the overlap forecast for a plan as edited (saved or not). */
   forecast: z.object({ ...Ws, path: PlanFileName.nullable(), plan: PlanFile }),
-  save: z.object({ ...Ws, path: PlanFileName, plan: PlanFile, create: z.boolean().default(false) }),
+  /**
+   * `expectedHash`: the `hash` of the file as the page loaded it. When the file on disk no longer matches, Save is
+   * refused with the code `conflict`; null or left out (Overwrite) writes without the check.
+   */
+  save: z.object({ ...Ws, path: PlanFileName, plan: PlanFile, create: z.boolean().default(false), expectedHash: PlanHash.nullable().optional() }),
   delete: z.object({ ...Ws, path: PlanFileName }),
   startPreview: z.object({ ...Ws, path: PlanFileName, taskIds: z.array(PlanTaskId).min(1).max(PLAN_LIMITS.tasks) }),
   start: z.object({ ...Ws, path: PlanFileName, tasks: z.array(PlanStartTask).min(1).max(PLAN_LIMITS.tasks) }),
   link: z.object({ ...Ws, path: PlanFileName, taskId: PlanTaskId, sessionId: Id }),
   unlink: z.object({ sessionId: Id }),
   draft: z.object({ ...Ws, agentId: AgentId, goal: z.string().trim().min(1).max(PLAN_LIMITS.goal) }),
-  markDone: z.object({ ...Ws, path: PlanFileName, taskId: PlanTaskId }),
+  markDone: z.object({ ...Ws, path: PlanFileName, taskId: PlanTaskId, expectedHash: PlanHash.nullable().optional() }),
 };

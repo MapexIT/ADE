@@ -1591,7 +1591,7 @@ export function createHost(config: HostConfig) {
     'plans.list': ({ workspaceId }) => plans.list(workspaceId),
     'plans.get': ({ workspaceId, path }) => plans.get(workspaceId, path),
     'plans.forecast': ({ workspaceId, path, plan }) => plans.view(workspaceId, path, plan),
-    'plans.save': ({ workspaceId, path, plan, create }) => plans.save(workspaceId, path, plan, create),
+    'plans.save': ({ workspaceId, path, plan, create, expectedHash }) => plans.save(workspaceId, path, plan, create, expectedHash ?? null),
     'plans.delete': async ({ workspaceId, path }) => {
       await plans.remove(workspaceId, path);
       return { ok: true };
@@ -1607,7 +1607,7 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'plans.draft': ({ workspaceId, agentId, goal }) => plans.draft(workspaceId, agentId, goal),
-    'plans.markDone': ({ workspaceId, path, taskId }) => plans.markDone(workspaceId, path, taskId),
+    'plans.markDone': ({ workspaceId, path, taskId, expectedHash }) => plans.markDone(workspaceId, path, taskId, expectedHash ?? null),
     'context.get': ({ sessionId }) => context.get(sessionId),
     'context.briefPreview': ({ sessionId, sections }) => context.briefPreview(sessionId, sections),
     'context.reminderPreview': ({ sessionId }) => context.reminderPreview(sessionId),

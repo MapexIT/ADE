@@ -1,7 +1,8 @@
 import type { AgentId, AgentStatus, NeedsYouItem, PromptBlock, RuleAdvice, RuleSuggestion, Session, SessionEvent, SessionUsage, Turn, WorkItem, Workspace } from '@ade/contracts';
 import { activityFrom, applyActivityAll, applyEvent, applyStepAll, emptyActivity, emptySteps, projectSession, stepsFrom, type Activity, type SessionView, type StepFold } from '@ade/session-core';
-import { create } from 'zustand';
+import { create, type StateCreator } from 'zustand';
 import { host } from './bridge.ts';
+import { canSaveAll, leavesPlan, listUnsaved, saveAll, setUnsaved, unsavedSummary } from './unsaved.ts';
 import { extractShellCommands } from './terminal-intel.ts';
 import type { ActiveRun } from './runs.ts';
 import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
@@ -27,6 +28,12 @@ export interface ConfirmSpec {
   /** PL-11: the session this acts on, shown with its mark at the top of the dialog. */
   sessionId?: string;
   onConfirm: () => void | Promise<void>;
+  /** The dismiss button's label; "Keep it" when left out. */
+  cancelLabel?: string;
+  /** Called when the dialog is dismissed (the dismiss button, Escape or a click outside). */
+  onCancel?: () => void;
+  /** A third choice, shown as the primary button after the confirm button (Save all, Overwrite). */
+  alternative?: { label: string; onSelect: () => void | Promise<void> };
 }
 
 export interface Toast {
@@ -297,7 +304,68 @@ export function flushEvents(): void {
 /** The settings key that remembers which session the user last had open in a workspace (restored after a restart). */
 export const lastSessionKey = (workspaceId: string) => `lastSessionId:${workspaceId}`;
 
-export const useStore = create<State & Actions>((set, get) => ({
+/**
+ * PL-08: leaving the Plan page or switching workspace drops the page's unsaved plan. Every state change goes through
+ * this guard: a change that leaves waits for the answer to "Discard unsaved changes?" and is applied only after Save all
+ * or Discard; Cancel drops it.
+ */
+function withLeaveGuard<T extends { tab: string; workspaceId: string | null }>(creator: StateCreator<T>): StateCreator<T> {
+  return (set, get, api) => {
+    type Next = T | Partial<T>;
+    const apply = set as (next: Next, replace?: boolean) => void;
+    const guarded = ((partial: Next | ((state: T) => Next), replace?: boolean) => {
+      const next = typeof partial === 'function' ? partial(get()) : partial;
+      const reason = leavesPlan(get(), next);
+      if (!reason || !listUnsaved('plan').length) return apply(next, replace);
+      void confirmLeavePlan(reason).then((ok) => ok && apply(next, replace));
+    }) as typeof set;
+    api.setState = guarded;
+    return creator(guarded, get, api);
+  };
+}
+
+/**
+ * PL-08: asks before an unsaved plan is dropped by leaving the Plan page or switching workspace. Resolves true when the
+ * plan was saved or discarded (leaving may go on), false on Cancel or when saving failed.
+ */
+export function confirmLeavePlan(reason: 'page' | 'workspace'): Promise<boolean> {
+  const items = listUnsaved('plan');
+  if (!items.length) return Promise.resolve(true);
+  const forget = () => {
+    for (const item of items) {
+      item.discard?.();
+      setUnsaved(item.id, null);
+    }
+  };
+  return new Promise((resolve) => {
+    useStore.getState().ask({
+      title: 'Discard unsaved changes?',
+      body: `${unsavedSummary(items)} ${reason === 'page' ? 'Leaving the Plan page' : 'Switching workspace'} loses them.`,
+      confirmLabel: 'Discard',
+      danger: true,
+      cancelLabel: 'Cancel',
+      onCancel: () => resolve(false),
+      onConfirm: () => {
+        forget();
+        resolve(true);
+      },
+      ...(canSaveAll(items)
+        ? {
+            alternative: {
+              label: 'Save all',
+              onSelect: async () => {
+                const saved = await saveAll(items);
+                if (saved) for (const item of items) setUnsaved(item.id, null);
+                resolve(saved);
+              },
+            },
+          }
+        : {}),
+    });
+  });
+}
+
+export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => ({
   workspaces: [],
   workspaceId: null,
   agents: [],
@@ -374,6 +442,8 @@ export const useStore = create<State & Actions>((set, get) => ({
   },
 
   async selectWorkspace(id) {
+    // PL-08: an unsaved plan is saved or discarded first; Cancel stays in this workspace.
+    if (id !== get().workspaceId && !(await confirmLeavePlan('workspace'))) return;
     // Only the latest request wins: a slow answer for the workspace before must not replace the current one.
     const request = ++workspaceRequest;
     const [list, last] = await Promise.all([
@@ -551,7 +621,7 @@ export const useStore = create<State & Actions>((set, get) => ({
       }, delayMs),
     );
   },
-}));
+})));
 
 /** Stable empty array for selectors (a fresh `[]` each call would re-render forever). */
 export const EMPTY: never[] = [];

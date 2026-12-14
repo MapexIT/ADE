@@ -1595,6 +1595,10 @@ export const ptyTopics = defineTopics({
 export type PtyTopics = typeof ptyTopics;
 
 /** Requests served by Electron main (things only main may do). Invoked through `ipcRenderer.invoke`. */
+/** PL-05: what was being left when the unsaved-changes dialog opened: closing the window or quitting ADE. */
+export const UnsavedLeave = z.enum(['close', 'quit']);
+export type UnsavedLeave = z.infer<typeof UnsavedLeave>;
+
 export const mainApi = defineApi({
   'main.pickDirectory': method(z.object({ title: z.string().max(200).optional() }), z.object({ path: z.string().nullable() })),
   'main.openExternal': method(z.object({ url: z.url({ protocol: /^https?$/ }) }), Ok),
@@ -1621,6 +1625,10 @@ export const mainApi = defineApi({
   'main.openPreview': method(z.object({ url: z.url({ protocol: /^https?$/ }) }), Ok),
   /** HI-07: asks where to save a text file, then writes it. */
   'main.saveText': method(z.object({ title: z.string().max(200), defaultName: z.string().max(200), content: z.string() }), z.object({ path: z.string().nullable() })),
+  /** PL-05: what the window would lose on close or quit (file names, plan titles); empty when nothing is unsaved. */
+  'main.unsaved.set': method(z.object({ items: z.array(z.string().max(300)).max(50) }), Ok),
+  /** PL-05: the user chose Save all or Discard in the unsaved-changes dialog; main finishes the close or quit. */
+  'main.unsaved.leave': method(z.object({ action: UnsavedLeave }), Ok),
   ...sharingMainApi,
   ...awakeMainApi, // PL-16
 });
@@ -1633,5 +1641,7 @@ export const mainTopics = defineTopics({
   'focus.inbox': z.object({}),
   /** PL-16: the stay-awake hold started, stopped or changed its session count. */
   'awake.changed': AwakeStatus,
+  /** PL-05: a close or quit waits while the window has unsaved work; the renderer asks and answers `main.unsaved.leave`. */
+  'unsaved.confirm': z.object({ action: UnsavedLeave }),
 });
 export type MainTopics = typeof mainTopics;

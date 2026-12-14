@@ -471,10 +471,19 @@ Only what the user wrote is in the file (`done: true` is written by "Mark done i
   checkout and keeps the first 200,000 characters of the reply.
 - **Requests**: `plans.list`, `plans.get`, `plans.forecast` (the view of an unsaved draft), `plans.save`,
   `plans.delete`, `plans.startPreview`, `plans.start`, `plans.link`, `plans.unlink`, `plans.draft`, `plans.markDone`;
-  topic `plans.changed`. No new session event types.
+  topic `plans.changed`. No new session event types. A view read from or written to the file carries `hash`, the
+  SHA-256 of the file's bytes (null for drafts and forecasts); `plans.save` and `plans.markDone` take it back as
+  `expectedHash` and fail with the code `conflict` ("This plan changed on disk since you opened it.") when the file on
+  disk differs or is gone. Without `expectedHash` they write unchecked (Overwrite).
 - **Renderer** (`components/PlanScreen.tsx`, `components/plan/*`, `lib/plan.ts`): the plan being edited is local
   state; waves and problems are computed in the renderer as the user types, and the host's view (states, evidence,
-  forecast) is asked for 250 ms after the last edit.
+  forecast) is asked for 250 ms after the last edit. While the draft is unsaved it is registered in `lib/unsaved.ts`
+  (with the editor's unsaved file); a store guard (`withLeaveGuard` in `lib/store.ts`) holds any state change that
+  leaves the Plan page or the workspace until the user picks Save all, Discard or Cancel.
+- **Close and quit** (`main/index.ts`, `lib/leave-guard.ts`): `main.unsaved.set` sends main the names of the unsaved
+  items on every change; while the list is not empty main holds a destroying window `close` and `before-quit`,
+  publishes `unsaved.confirm { action }` and finishes after `main.unsaved.leave { action }`. Hiding to the tray is not
+  held. A reload or a crashed renderer clears the list.
 
 ## 14. Pull requests (RV-19)
 

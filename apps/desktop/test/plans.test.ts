@@ -292,6 +292,66 @@ describe('PL-08 draft helpers', () => {
     expect(PlanStartTask.safeParse({ taskId: 'T1', agentId: 'fake', profile: 'ask', prompt }).success).toBe(true);
   });
 
+  it('Save refuses to overwrite a plan that changed on disk since it was loaded; Overwrite (no hash) writes', async () => {
+    const saved = await savePlan([{ id: 'T1', title: 'Login' }]);
+    const file = join(repo, '.ade', 'plans', 'checkout.yaml');
+    expect(saved.hash).toMatch(/^[0-9a-f]{64}$/);
+    // plans.get reports the hash of the file as it is on disk.
+    const loaded = await host.handlers['plans.get']({ workspaceId, path: 'checkout.yaml' });
+    expect(loaded.hash).toBe(saved.hash);
+    // A draft forecast is not a file and carries no hash.
+    expect((await host.handlers['plans.forecast']({ workspaceId, path: 'checkout.yaml', plan: loaded.plan })).hash).toBeNull();
+
+    // Unchanged on disk: Save with the loaded hash writes and returns the new hash.
+    const edited = PlanFile.parse({ ...loaded.plan, goal: 'Mine' });
+    const next = await host.handlers['plans.save']({ workspaceId, path: 'checkout.yaml', plan: edited, create: false, expectedHash: loaded.hash });
+    expect(next.hash).not.toBe(loaded.hash);
+    expect(readFileSync(file, 'utf8')).toContain('goal: Mine');
+
+    // Another editor (or git checkout, or an agent) changes the file: Save with the old hash is refused, file untouched.
+    const outside = 'version: 1\ntitle: Checkout\ngoal: Theirs # edited outside\ntasks:\n  - id: T1\n    title: Login\n';
+    writeFileSync(file, outside);
+    const mine = PlanFile.parse({ ...loaded.plan, goal: 'Mine again' });
+    await expect(host.handlers['plans.save']({ workspaceId, path: 'checkout.yaml', plan: mine, create: false, expectedHash: next.hash })).rejects.toMatchObject({
+      code: 'conflict',
+      message: 'This plan changed on disk since you opened it.',
+    });
+    expect(readFileSync(file, 'utf8')).toBe(outside);
+    const reloaded = await host.handlers['plans.get']({ workspaceId, path: 'checkout.yaml' });
+    expect(reloaded.plan.goal).toBe('Theirs');
+
+    // Overwrite (keep mine): no expected hash.
+    const forced = await host.handlers['plans.save']({ workspaceId, path: 'checkout.yaml', plan: mine, create: false, expectedHash: null });
+    expect(readFileSync(file, 'utf8')).toContain('goal: Mine again');
+    expect(forced.hash).toBe((await host.handlers['plans.get']({ workspaceId, path: 'checkout.yaml' })).hash);
+  });
+
+  it('Mark done in file is refused with a conflict when the file changed on disk since it was loaded', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ade-plan-conflict-'));
+    try {
+      mkdirSync(join(dir, '.ade', 'plans'), { recursive: true });
+      const file = join(dir, '.ade', 'plans', 'p.yaml');
+      writeFileSync(file, 'version: 1\ntitle: P\ntasks:\n  - id: T1\n    title: a\n');
+      const store = new PlanStore(() => dir);
+      const { hash } = await store.load('w', 'p.yaml');
+      writeFileSync(file, 'version: 1\ntitle: P\ntasks:\n  - id: T1\n    title: changed\n');
+      await expect(store.markDone('w', 'p.yaml', 'T1', hash)).rejects.toMatchObject({ code: 'conflict' });
+      expect(readFileSync(file, 'utf8')).not.toContain('done: true');
+      // Save of a file that was deleted meanwhile is a conflict, not a silent re-create.
+      const plan = PlanFile.parse({ version: 1, title: 'P', tasks: [{ id: 'T1', title: 'a' }] });
+      const fresh = (await store.load('w', 'p.yaml')).hash;
+      removeTemp(file);
+      await expect(store.write('w', 'p.yaml', plan, false, fresh)).rejects.toMatchObject({ code: 'conflict' });
+      expect(existsSync(file)).toBe(false);
+      // With the current hash it goes through.
+      writeFileSync(file, 'version: 1\ntitle: P\ntasks:\n  - id: T1\n    title: a\n');
+      await store.markDone('w', 'p.yaml', 'T1', (await store.load('w', 'p.yaml')).hash);
+      expect(readFileSync(file, 'utf8')).toContain('done: true');
+    } finally {
+      removeTemp(dir);
+    }
+  });
+
   it('Mark done in file keeps CRLF line ends, a byte order mark and comments', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ade-plan-style-'));
     try {

@@ -1,5 +1,6 @@
 import {
   AGENT_LABELS,
+  PLAN_CONFLICT_MESSAGE,
   PLAN_LIMITS,
   RpcError,
   type AgentId,
@@ -146,8 +147,10 @@ export class PlanService {
     return out;
   }
 
+  /** A saved plan with the hash of the file it was read from (Save and Mark done send it back). */
   async get(workspaceId: string, path: string): Promise<PlanView> {
-    return this.view(workspaceId, path, await this.load(workspaceId, path));
+    const { plan, hash } = await this.loadWithHash(workspaceId, path);
+    return { ...(await this.view(workspaceId, path, plan)), hash };
   }
 
   /** The full view of a plan as edited (saved or not): problems, waves, states, evidence and the overlap forecast. */
@@ -172,6 +175,7 @@ export class PlanService {
     }
     return {
       path,
+      hash: null,
       plan,
       problems: validatePlan(plan),
       waves: Math.max(0, ...rows.map((r) => r.wave)),
@@ -184,9 +188,14 @@ export class PlanService {
 
   /** A saved plan, refused when it cannot be read. */
   private async load(workspaceId: string, path: string): Promise<PlanFile> {
-    const parsed = await this.store.read(workspaceId, path);
+    return (await this.loadWithHash(workspaceId, path)).plan;
+  }
+
+  private async loadWithHash(workspaceId: string, path: string): Promise<{ plan: PlanFile; hash: string }> {
+    const { text, hash } = await this.store.load(workspaceId, path);
+    const parsed = parsePlan(text);
     if (!parsed.plan) throw new RpcError('invalid', `${path} is not a valid plan: ${parsed.error}`);
-    return parsed.plan;
+    return { plan: parsed.plan, hash };
   }
 
   /** The task states from the plan's linked sessions. */
@@ -275,14 +284,15 @@ export class PlanService {
 
   // ----------------------------------------------------------------------------------------- writing
 
-  async save(workspaceId: string, path: string, plan: PlanFile, create: boolean): Promise<PlanView> {
+  /** `expectedHash` (from the view the page loaded) refuses to overwrite a file changed on disk; null overwrites. */
+  async save(workspaceId: string, path: string, plan: PlanFile, create: boolean, expectedHash: string | null = null): Promise<PlanView> {
     const problems = validatePlan(plan);
     if (problems.length) throw new RpcError('invalid', `Fix the plan first: ${problems[0]!.message}`);
-    await this.store.write(workspaceId, path, plan, create);
+    const hash = await this.store.write(workspaceId, path, plan, create, expectedHash);
     this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: create ? 'plan.created' : 'plan.saved', detail: { plan: path, tasks: plan.tasks.length } });
     this.files.delete(workspaceId);
     this.changed(workspaceId, path);
-    return this.view(workspaceId, path, plan);
+    return { ...(await this.view(workspaceId, path, plan)), hash };
   }
 
   async remove(workspaceId: string, path: string): Promise<void> {
@@ -292,13 +302,14 @@ export class PlanService {
     this.changed(workspaceId, path);
   }
 
-  async markDone(workspaceId: string, path: string, taskId: string): Promise<PlanView> {
-    const plan = await this.load(workspaceId, path);
+  async markDone(workspaceId: string, path: string, taskId: string, expectedHash: string | null = null): Promise<PlanView> {
+    const { plan, hash } = await this.loadWithHash(workspaceId, path);
+    if (expectedHash && hash !== expectedHash) throw new RpcError('conflict', PLAN_CONFLICT_MESSAGE);
     const row = this.rows(workspaceId, path, plan).find((r) => r.task.id === taskId);
     if (!row) throw new RpcError('not_found', `There is no task ${taskId} in this plan.`);
     if (row.task.done) return this.get(workspaceId, path);
     if (row.state !== 'landed') throw new RpcError('invalid', `${taskId} has not landed yet.`);
-    await this.store.markDone(workspaceId, path, taskId);
+    await this.store.markDone(workspaceId, path, taskId, expectedHash);
     this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: 'plan.task_done', detail: { plan: path, taskId } });
     this.changed(workspaceId, path);
     return this.get(workspaceId, path);

@@ -1,5 +1,5 @@
 import { AlertTriangle, FilePlus2, ListChecks, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
-import { PlanFile, type PlanListItem, type PlanTask, type PlanView } from '@ade/contracts';
+import { PLAN_CONFLICT_MESSAGE, PlanFile, type PlanListItem, type PlanTask, type PlanView } from '@ade/contracts';
 import { planWaves, validatePlan } from '@ade/session-core';
 import { Button, cx, EmptyState, PageHeader, SectionLabel, Waiting } from '@ade/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -7,6 +7,7 @@ import { host } from '../lib/bridge.ts';
 import { addTask, byWave, draftIssues, emptyPlan, moveCard, planFileName, planHeadline, removeTask, runFirst, updateTask } from '../lib/plan.ts';
 import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
+import { setUnsaved } from '../lib/unsaved.ts';
 import { inputClass } from './Modal.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { PlanDraftDialog } from './plan/PlanDraftDialog.tsx';
@@ -34,6 +35,8 @@ export function PlanScreen() {
   const [draft, setDraft] = useState<PlanFile | null>(null);
   const [dirty, setDirty] = useState(false);
   const [view, setView] = useState<PlanView | null>(null);
+  /** The hash of the file as last read or written: Save and Mark done are refused when the file on disk differs. */
+  const [hash, setHash] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [layout, setLayout] = useState<Layout>('waves');
   const [saving, setSaving] = useState(false);
@@ -55,6 +58,7 @@ export function PlanScreen() {
       setPath(p);
       setDraft(v.plan);
       setView(v);
+      setHash(v.hash);
       setDirty(false);
       setSelected((cur) => (cur && v.plan.tasks.some((t) => t.id === cur) ? cur : (v.plan.tasks[0]?.id ?? null)));
     },
@@ -67,6 +71,7 @@ export function PlanScreen() {
     setPath(null);
     setDraft(null);
     setView(null);
+    setHash(null);
     setDirty(false);
     setSelected(null);
     if (!workspaceId) return;
@@ -124,22 +129,96 @@ export function PlanScreen() {
     ask({ title: 'Discard unsaved changes?', body: `The changes to "${draft?.title ?? 'this plan'}" have not been saved and will be lost.`, confirmLabel: 'Discard changes', danger: true, onConfirm: then });
   };
 
-  const save = useCallback(async () => {
-    if (!workspaceId || !draft || saving) return;
-    const parsed = PlanFile.safeParse(draft);
-    if (!parsed.success || validatePlan(parsed.data).length) return;
-    const target = path ?? planFileName(parsed.data.title, (list ?? []).map((i) => i.path));
-    setSaving(true);
-    const v = await attempt(() => host.call('plans.save', { workspaceId, path: target, plan: parsed.data, create: !path }));
-    setSaving(false);
-    if (!v) return;
-    setPath(target);
-    setDraft(v.plan);
-    setView(v);
-    setDirty(false);
-    toast(`Saved .ade/plans/${target}.`, 'info');
-    void loadList();
-  }, [workspaceId, draft, saving, path, list, toast, loadList]);
+  /**
+   * The file changed on disk since it was loaded (another editor, a checkout, an agent): Save and Mark done are refused
+   * and the page says so. Reload reads the file again (after a second confirmation when it drops edits); Overwrite keeps
+   * this version; Cancel leaves both as they are.
+   */
+  const conflict = (action: 'save' | 'markDone', retry: () => void) => {
+    if (!path) return;
+    const file = `.ade/plans/${path}`;
+    const reload = () => void open(path);
+    ask({
+      title: PLAN_CONFLICT_MESSAGE,
+      body:
+        action === 'save'
+          ? `${file} was changed outside the Plan page after you opened it. Reload reads it again and drops your edits; Overwrite replaces it with your version.`
+          : `${file} was changed outside the Plan page after you opened it. Reload reads it again; Overwrite marks the task done in the file as it is now.`,
+      confirmLabel: 'Reload',
+      danger: true,
+      cancelLabel: 'Cancel',
+      onConfirm: () =>
+        dirty
+          ? ask({
+              title: 'Reload and lose your edits?',
+              body: `Your unsaved changes to "${draft?.title ?? 'this plan'}" are lost and the plan is read again from ${file}.`,
+              confirmLabel: 'Reload',
+              danger: true,
+              cancelLabel: 'Cancel',
+              onConfirm: reload,
+            })
+          : reload(),
+      alternative: { label: 'Overwrite', onSelect: retry },
+    });
+  };
+
+  /** Saves the draft; resolves true when written. `overwrite` skips the check that the file is as it was loaded. */
+  const save = useCallback(
+    async (overwrite = false): Promise<boolean> => {
+      if (!workspaceId || !draft || saving) return false;
+      const parsed = PlanFile.safeParse(draft);
+      if (!parsed.success || validatePlan(parsed.data).length) return false;
+      const target = path ?? planFileName(parsed.data.title, (list ?? []).map((i) => i.path));
+      setSaving(true);
+      let v: PlanView;
+      try {
+        v = await host.call('plans.save', { workspaceId, path: target, plan: parsed.data, create: !path, expectedHash: path && !overwrite ? hash : null });
+      } catch (err) {
+        setSaving(false);
+        if ((err as { code?: string }).code === 'conflict') conflictRef.current('save', () => void saveRef.current(true));
+        else toast((err as Error).message, 'danger');
+        return false;
+      }
+      setSaving(false);
+      setPath(target);
+      setDraft(v.plan);
+      setView(v);
+      setHash(v.hash);
+      setDirty(false);
+      toast(`Saved .ade/plans/${target}.`, 'info');
+      void loadList();
+      return true;
+    },
+    [workspaceId, draft, saving, path, list, hash, toast, loadList],
+  );
+  const saveRef = useRef(save);
+  const conflictRef = useRef(conflict);
+  useEffect(() => {
+    saveRef.current = save;
+    conflictRef.current = conflict;
+  });
+
+  const markDone = (taskId: string, overwrite = false) => {
+    if (!workspaceId || !path) return;
+    void host.call('plans.markDone', { workspaceId, path, taskId, expectedHash: overwrite ? null : hash }).then(
+      (v) => {
+        setDraft(v.plan);
+        setView(v);
+        setHash(v.hash);
+        setDirty(false);
+      },
+      (err: Error & { code?: string }) => (err.code === 'conflict' ? conflict('markDone', () => markDone(taskId, true)) : toast(err.message, 'danger')),
+    );
+  };
+
+  // PL-05, PL-08: closing ADE, leaving this page or switching workspace asks before the unsaved plan is lost.
+  const saveable = !!draft && !issues.length && !problems.length && PlanFile.safeParse(draft).success;
+  const title = draft?.title ?? '';
+  useEffect(() => {
+    if (!dirty) return setUnsaved('plan', null);
+    setUnsaved('plan', { kind: 'plan', name: title, save: saveable ? () => saveRef.current() : null, discard: () => setDirty(false) });
+  }, [dirty, title, saveable]);
+  useEffect(() => () => setUnsaved('plan', null), []);
 
   // Ctrl S saves the plan (the Save button does the same).
   useEffect(() => {
@@ -211,6 +290,7 @@ export function PlanScreen() {
                     setPath(null);
                     setDraft(fresh);
                     setView(null);
+                    setHash(null);
                     setDirty(true);
                     setSelected(null);
                   })
@@ -331,6 +411,7 @@ export function PlanScreen() {
                             setPath(null);
                             setDraft(null);
                             setView(null);
+                            setHash(null);
                             setDirty(false);
                             void loadList();
                           },
@@ -451,15 +532,7 @@ export function PlanScreen() {
               setSelected(null);
             }}
             onStart={() => startTasks([selectedTask.id], null)}
-            onMarkDone={() => {
-              if (!workspaceId || !path) return;
-              void attempt(() => host.call('plans.markDone', { workspaceId, path, taskId: selectedTask.id })).then((v) => {
-                if (!v) return;
-                setDraft(v.plan);
-                setView(v);
-                setDirty(false);
-              });
-            }}
+            onMarkDone={() => markDone(selectedTask.id)}
             onLink={(sessionId) => {
               if (!workspaceId || !path) return;
               void attempt(() => host.call('plans.link', { workspaceId, path, taskId: selectedTask.id, sessionId }));
@@ -478,6 +551,7 @@ export function PlanScreen() {
               setPath(null);
               setDraft(plan);
               setView(null);
+              setHash(null);
               setDirty(true);
               setSelected(plan.tasks[0]?.id ?? null);
             }}
