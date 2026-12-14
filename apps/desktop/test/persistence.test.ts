@@ -1,7 +1,13 @@
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { git } from '@ade/git';
 import { describe, expect, it } from 'vitest';
 import { migrate, openDatabase } from '../src/host/db.ts';
 import { exportAudit, searchSessions } from '../src/host/history-search.ts';
 import { Repositories } from '../src/host/repositories.ts';
+import { WorkspaceService } from '../src/host/services.ts';
+import { removeTemp } from './cleanup.ts';
 
 /** A database with one workspace and one session, the way the host has it after migrating. */
 function fixture() {
@@ -92,5 +98,28 @@ describe('HI-07 audit export', () => {
     });
     const detail = (JSON.parse(json) as { entries: { detail: Record<string, string> }[] }).entries[0]!.detail;
     expect(detail).toEqual({ a: '<repository>/x', b: '/HOME/ME/repo/x' });
+  });
+});
+
+describe('opening a workspace', () => {
+  it('says Git does not trust a repository another user owns, instead of calling it no repository', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ade-ws-Ünï '));
+    const repo = join(root, 'repo');
+    mkdirSync(join(repo, 'src'), { recursive: true });
+    await git(['init', '-q'], { cwd: repo });
+    const { repos } = fixture();
+    // Git's own switch for "this folder belongs to someone else" (setup.c), so no folder has to change owner.
+    process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = '1';
+    try {
+      const err = (await new WorkspaceService(repos).open(join(repo, 'src')).catch((e: unknown) => e)) as { code?: string; message?: string };
+      expect(err.code).toBe('not_trusted');
+      expect(err.message).toContain('safe.directory');
+      // Git names the repository's top folder by its long name (tmpdir may be an 8.3 short name on Windows).
+      expect(err.message).toContain(`${realpathSync.native(repo).replace(/\\/g, '/')}"`);
+    } finally {
+      delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
+      removeTemp(root);
+    }
+    expect(repos.workspaces.list()).toHaveLength(1);
   });
 });
