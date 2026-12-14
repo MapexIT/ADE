@@ -4,7 +4,7 @@ import type { WorkflowSummary } from '@ade/contracts';
 import { useEffect, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { attempt } from '../../lib/store.ts';
-import { emptyDraft, fileNameFor, toDraft } from '../../lib/workflow-draft.ts';
+import { emptyDraft, freeFileName, toDraft } from '../../lib/workflow-draft.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
 
 /** WF-01: a new workflow in .ade/workflows/, empty (from scratch) or copied from a template. */
@@ -40,9 +40,7 @@ export function NewWorkflowDialog({
       const draft = detail ? toDraft(detail.definition) : null;
       if (draft) definition = { ...draft, name: name.trim() || draft.name };
     }
-    const taken = new Set(list.map((w) => w.id));
-    let file = fileNameFor(definition.name);
-    for (let i = 2; taken.has(`repo:${file}`); i++) file = fileNameFor(`${definition.name} ${i}`);
+    const file = freeFileName(definition.name, list.map((w) => w.id));
     const res = await attempt(() => host.call('workflows.save', { workspaceId, file, definition }));
     setBusy(false);
     if (res) {

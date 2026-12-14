@@ -141,6 +141,16 @@ export function removeEdge(wf: Draft, index: number): Draft {
 }
 
 /**
+ * What the canvas's Delete key removes in one go: the selected connections (by index in `wf`) and the selected steps
+ * with every connection they had. Done as one edit, so removing a step never brings back a connection removed with it.
+ */
+export function removeElements(wf: Draft, edgeIndexes: number[], nodeIds: string[]): Draft {
+  const gone = new Set(edgeIndexes);
+  const withoutEdges = { ...wf, edges: wf.edges.filter((_, i) => !gone.has(i)) };
+  return nodeIds.reduce((next, id) => removeNode(next, id), withoutEdges);
+}
+
+/**
  * Moves a step to the front. A run starts at every step nothing leads into (WF-18); in a cycle that no start leads
  * into, the step listed first is where the run enters it, so moving it first makes it a start.
  */
@@ -170,9 +180,25 @@ export function problemsOf(wf: Draft): Problem[] {
   return validate(parsed.data);
 }
 
+/**
+ * A file name for a new workflow that no workflow in `takenIds` (`repo:<file>`) uses. Names compare case-blind:
+ * Windows and macOS treat `Review.yaml` and `review.yaml` as one file, so saving would overwrite the other.
+ */
+export function freeFileName(name: string, takenIds: Iterable<string>): string {
+  const taken = new Set([...takenIds].filter((id) => id.startsWith('repo:')).map((id) => id.slice('repo:'.length).toLowerCase()));
+  // The number goes on the file name, not the workflow name, so a name with no letters a to z still gets one.
+  const stem = fileNameFor(name).slice(0, -'.yaml'.length);
+  let file = `${stem}.yaml`;
+  for (let i = 2; taken.has(file); i++) file = `${stem}-${i}.yaml`;
+  return file;
+}
+
 export function fileNameFor(name: string): string {
   const slug =
     name
+      // Accented letters keep their base letter (Építés becomes epites, not p-t-s).
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')

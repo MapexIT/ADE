@@ -15,12 +15,13 @@ import {
   addNode,
   connect,
   edgeInfo,
-  fileNameFor,
+  freeFileName,
   canStartHere,
   makeStart,
   NODE_TYPES,
   problemsOf,
   removeEdge,
+  removeElements,
   removeNode,
   setEdge,
   toDraft,
@@ -171,10 +172,7 @@ export function WorkflowsScreen() {
 
   const copyToRepository = () => {
     if (!draft) return;
-    const taken = new Set(list.map((w) => w.id));
-    let file = fileNameFor(draft.name);
-    for (let i = 2; taken.has(`repo:${file}`); i++) file = fileNameFor(`${draft.name} ${i}`);
-    void save(file);
+    void save(freeFileName(draft.name, list.map((w) => w.id)));
   };
 
   const start = async (req: StartRequest) => {
@@ -448,19 +446,14 @@ export function WorkflowsScreen() {
                     onPaneClick={() => (setSelectedNode(null), setSelectedEdge(null))}
                     onConnect={(c) => c.source && c.target && edit(connect(draft, c.source, c.target))}
                     onEdgeClick={(_, e) => (setSelectedEdge(Number(e.id.slice(1))), setSelectedNode(null))}
-                    onEdgesDelete={(es) => {
+                    onDelete={({ nodes: ns, edges: es }) => {
+                      // One edit for everything the Delete key removed: React Flow reports connections and steps in
+                      // separate callbacks, and two edits from the same draft would undo each other.
                       if (readOnly) return;
                       setSelectedEdge(null);
-                      edit(
-                        es
-                          .map((e) => Number(e.id.slice(1)))
-                          .sort((a, b) => b - a)
-                          .reduce((wf, i) => removeEdge(wf, i), draft),
-                      );
+                      if (ns.some((n) => n.id === selectedNode)) setSelectedNode(null);
+                      edit(removeElements(draft, es.map((e) => Number(e.id.slice(1))), ns.map((n) => n.id)));
                     }}
-                    onNodesDelete={(ns) =>
-                      !readOnly && edit(ns.reduce((wf, n) => removeNode(wf, n.id), draft))
-                    }
                     deleteKeyCode={readOnly ? null : ['Delete', 'Backspace']}
                     proOptions={{ hideAttribution: true }}
                   >
