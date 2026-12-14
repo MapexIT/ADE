@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
 const CONTROL_NAMES = ['Connect', 'Disconnect', 'Check connection', 'Reconnect now'];
@@ -10,6 +10,31 @@ const CONTROL_NAMES = ['Connect', 'Disconnect', 'Check connection', 'Reconnect n
 async function expectNoControls(page: Page) {
   await expect(page.getByTestId('remote-connection')).toHaveCount(0);
   for (const name of CONTROL_NAMES) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+}
+
+/** Every page tab and top-bar control is on screen at this window width; nothing in the bar scrolls or overflows. */
+async function expectBarFits(app: ElectronApplication, page: Page, width: number) {
+  await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0]?.setSize(w, 800), width);
+  await expect.poll(() => page.evaluate(() => window.outerWidth)).toBe(width);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const header = document.querySelector('header')!;
+          const nav = header.querySelector<HTMLElement>('nav[aria-label="Main"]')!;
+          const out: string[] = [];
+          if (nav.scrollWidth > nav.clientWidth + 1) out.push(`page tabs scroll (${nav.scrollWidth} > ${nav.clientWidth})`);
+          if (header.scrollWidth > header.clientWidth + 1) out.push(`top bar overflows (${header.scrollWidth} > ${header.clientWidth})`);
+          for (const el of header.querySelectorAll<HTMLElement>('button')) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) continue;
+            if (r.left < 0 || r.right > window.innerWidth + 0.5) out.push(`${el.getAttribute('aria-label') ?? el.textContent?.trim()} is off screen`);
+          }
+          return out;
+        }),
+      { message: `top bar at ${width} px` },
+    )
+    .toEqual([]);
 }
 
 /**
@@ -57,6 +82,11 @@ test('HI-17: remote connection controls: check, disconnect, connect, reconnect n
       }),
     )
     .toBe(true);
+  // In a narrow window the connection button takes part in the top bar fit: every tab and control stays on screen,
+  // and the button keeps its state in its name and tooltip when its words go.
+  for (const width of [960, 1024, 1280]) await expectBarFits(app, page, width);
+  await expect(chip).toHaveAccessibleName(/^Remote connection: Connected to devbox/);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1440, 900));
   await chip.click();
   const pop = page.getByRole('dialog', { name: 'Connection to devbox' });
   const state = pop.getByTestId('remote-connection-state');
@@ -83,6 +113,11 @@ test('HI-17: remote connection controls: check, disconnect, connect, reconnect n
   await pop.getByRole('button', { name: 'Check connection' }).click();
   await expect(pop.getByTestId('remote-connection-check')).toHaveText(/^Check passed\. ssh reached devbox in \d+ ms\. ADE stays disconnected until you press Connect\.$/);
   await expect(state).toHaveText(/^Disconnected from devbox by you/);
+  // The longest short state still fits a narrow window.
+  await page.keyboard.press('Escape');
+  await expectBarFits(app, page, 960);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1440, 900));
+  await chip.click();
   await page.screenshot({ path: process.env.ADE_REMOTE_SHOTS ? join(process.env.ADE_REMOTE_SHOTS, 'remote-connection.png') : join(tmpdir(), 'ade-remote-connection.png') });
 
   // Connect, then Reconnect now drops and reopens the connection.

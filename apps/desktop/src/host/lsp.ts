@@ -5,6 +5,22 @@ import { findOnPath, killTree, spawnCommand, toSpawnable } from '@ade/acp-client
 import type { LspDiagnostic } from '@ade/contracts';
 
 /**
+ * The key diagnostics are kept under: a file URI decoded, with a lower-case drive letter, and on Windows in lower case.
+ * Servers built on vscode-uri send `file:///c%3A/repo/a.ts` for the `file:///C:/repo/a.ts` ADE opened, so comparing
+ * the URIs as sent found no diagnostics on Windows.
+ */
+export function uriKey(uri: string, caseInsensitive = process.platform === 'win32'): string {
+  let s = uri;
+  try {
+    s = decodeURIComponent(uri);
+  } catch {
+    // keep a malformed URI as it is
+  }
+  s = s.replace(/^file:\/\/\/([A-Za-z]):/, (_m, d: string) => `file:///${d.toLowerCase()}:`);
+  return caseInsensitive ? s.toLowerCase() : s;
+}
+
+/**
  * ED-03: a minimal Language Server Protocol client (LSP 3.17: Content-Length framed JSON-RPC over stdio) for
  * diagnostics, hover and go to definition. One server per language and project root, started on first use.
  */
@@ -50,18 +66,31 @@ export class LspClient {
       const headerEnd = this.buffer.indexOf('\r\n\r\n');
       if (headerEnd === -1) return;
       const length = Number(/Content-Length:\s*(\d+)/i.exec(this.buffer.subarray(0, headerEnd).toString('ascii'))?.[1]);
-      if (!Number.isFinite(length) || this.buffer.length < headerEnd + 4 + length) return;
+      if (!Number.isFinite(length)) {
+        // A header without a length cannot be framed: drop it rather than wait forever.
+        this.buffer = this.buffer.subarray(headerEnd + 4);
+        continue;
+      }
+      if (this.buffer.length < headerEnd + 4 + length) return;
       const body = this.buffer.subarray(headerEnd + 4, headerEnd + 4 + length).toString('utf8');
       this.buffer = this.buffer.subarray(headerEnd + 4 + length);
-      this.handle(JSON.parse(body) as { id?: number; method?: string; params?: unknown; result?: unknown; error?: { message: string } });
+      let msg: { id?: number; method?: string; params?: unknown; result?: unknown; error?: { message: string } };
+      try {
+        msg = JSON.parse(body) as typeof msg;
+      } catch {
+        // A server that writes something other than JSON in a frame must not take the host down; skip the frame.
+        continue;
+      }
+      if (msg && typeof msg === 'object') this.handle(msg);
     }
   }
 
   private handle(msg: { id?: number; method?: string; params?: unknown; result?: unknown; error?: { message: string } }) {
     if (msg.method === 'textDocument/publishDiagnostics') {
       const p = msg.params as { uri: string; diagnostics: { range: { start: { line: number; character: number }; end: { line: number; character: number } }; severity?: number; message: string; source?: string }[] };
+      if (typeof p?.uri !== 'string' || !Array.isArray(p.diagnostics)) return;
       this.diagnostics.set(
-        p.uri,
+        uriKey(p.uri),
         p.diagnostics.map((d) => ({
           line: d.range.start.line,
           character: d.range.start.character,
@@ -249,7 +278,7 @@ export class LspService {
   }
 
   diagnostics(path: string): LspDiagnostic[] {
-    return this.opened.get(path)?.client.diagnostics.get(pathToFileURL(path).href) ?? [];
+    return this.opened.get(path)?.client.diagnostics.get(uriKey(pathToFileURL(path).href)) ?? [];
   }
 
   async hover(path: string, line: number, character: number): Promise<{ contents: string } | null> {

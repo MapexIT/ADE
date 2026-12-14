@@ -26,7 +26,9 @@ export function snippet(text: string, query: string, width = 160): string {
  * notices). SQLite narrows the rows; the exact match is checked on the decoded text.
  */
 export function searchSessions(repos: Repositories, query: string, workspaceId?: string): SessionSearchResult[] {
-  const like = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  // Rows hold the event as JSON, so the query is narrowed in its JSON form: a quote, a backslash (a Windows path) or a
+  // tab is stored escaped and would otherwise never match.
+  const like = `%${JSON.stringify(query).slice(1, -1).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const rows = repos.db.all<Row>(
     `SELECT e.session_id, e.ts, e.type, e.payload_json FROM events e JOIN sessions s ON s.id = e.session_id
      WHERE e.type IN ('user.message', 'agent.message', 'tool.call', 'notice') AND e.payload_json LIKE ? ESCAPE '\\'

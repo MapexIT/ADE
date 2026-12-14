@@ -426,6 +426,10 @@ export class SettingsRepo {
       key, JSON.stringify(value ?? null),
     );
   }
+
+  delete(key: string): void {
+    this.db.run('DELETE FROM settings WHERE key = ?', key);
+  }
 }
 
 export class AuditRepo {

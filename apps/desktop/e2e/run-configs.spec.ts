@@ -9,7 +9,7 @@ test('CR-16: delete a configuration you added, hide a detected one and restore i
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
-  await page.keyboard.press('Control+6');
+  await page.keyboard.press('Control+8');
   await page.getByLabel('Name', { exact: true }).fill('Lint');
   await page.getByLabel('Command').fill('pnpm lint');
   await page.getByRole('button', { name: 'Save configuration' }).click();

@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PlanFile, type PlanView } from '@ade/contracts';
+import { PLAN_LIMITS, PlanFile, PlanStartTask, type PlanView } from '@ade/contracts';
+import { buildTaskPrompt } from '@ade/session-core';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { draftFromReply, draftPrompt } from '../src/host/plans.ts';
-import { parsePlan, planYaml } from '../src/host/plan-store.ts';
+import { parsePlan, planYaml, PlanStore } from '../src/host/plan-store.ts';
 import { removeTemp } from './cleanup.ts';
 
 let root: string;
@@ -268,5 +269,42 @@ describe('PL-08 draft helpers', () => {
     expect(text).not.toContain('brief');
     expect(text).not.toContain('paths');
     expect(parsePlan(text).plan).toEqual(plan);
+  });
+
+  it('the prompt of a task at every limit can still be started', () => {
+    const long = (n: number) => 'word '.repeat(n / 5).trim();
+    const plan = PlanFile.parse({
+      version: 1,
+      title: 'P'.repeat(PLAN_LIMITS.title),
+      goal: long(PLAN_LIMITS.goal),
+      tasks: [
+        {
+          id: 'T1',
+          title: 'T'.repeat(PLAN_LIMITS.title),
+          brief: long(PLAN_LIMITS.brief),
+          paths: Array.from({ length: 20 }, (_, i) => `src/${String(i).padStart(2, '0')}/${'p'.repeat(185)}/**`),
+          doneWhen: { checks: Array.from({ length: PLAN_LIMITS.checks }, (_, i) => `${i}${'c'.repeat(198)}`), notes: long(PLAN_LIMITS.notes) },
+        },
+      ],
+    });
+    // Before the fix the prompt was cut off at 40,000 characters, so plans.start refused the whole wave.
+    const prompt = buildTaskPrompt(plan, plan.tasks[0]!, { onTopOf: 'T0' });
+    expect(PlanStartTask.safeParse({ taskId: 'T1', agentId: 'fake', profile: 'ask', prompt }).success).toBe(true);
+  });
+
+  it('Mark done in file keeps CRLF line ends, a byte order mark and comments', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ade-plan-style-'));
+    try {
+      mkdirSync(join(dir, '.ade', 'plans'), { recursive: true });
+      const file = join(dir, '.ade', 'plans', 'p.yaml');
+      writeFileSync(file, '\uFEFF# my plan\r\nversion: 1\r\ntitle: P\r\ntasks:\r\n  - id: T1 # first\r\n    title: a\r\n');
+      await new PlanStore(() => dir).markDone('w', 'p.yaml', 'T1');
+      expect(readFileSync(file, 'utf8')).toBe('\uFEFF# my plan\r\nversion: 1\r\ntitle: P\r\ntasks:\r\n  - id: T1 # first\r\n    title: a\r\n    done: true\r\n');
+      writeFileSync(file, 'version: 1\ntitle: P\ntasks:\n  - id: T1\n    title: a\n');
+      await new PlanStore(() => dir).markDone('w', 'p.yaml', 'T1');
+      expect(readFileSync(file, 'utf8')).toBe('version: 1\ntitle: P\ntasks:\n  - id: T1\n    title: a\n    done: true\n');
+    } finally {
+      removeTemp(dir);
+    }
   });
 });

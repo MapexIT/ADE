@@ -93,11 +93,19 @@ export interface AlertState {
   phase: 'idle' | 'working' | 'waiting';
   turnStartedAt: number;
   lastOutputAt: number;
+  /**
+   * The first output of the turn that the CLI's start opened, or null before it. A slow start (loading Node, MCP
+   * servers, an update check) is silence and then one paint of the prompt: the start turn counts only when its output
+   * itself lasts the minimum, so launching a bare `claude` that is slow to load never reports a finished turn.
+   */
+  startOutputAt: number | null;
+  /** Whether the turn in progress is the one the CLI's start opened. */
+  fromStart: boolean;
   resizedAt: number;
 }
 
 export function initialAlert(): AlertState {
-  return { cli: null, blockId: null, startedAt: 0, phase: 'idle', turnStartedAt: 0, lastOutputAt: 0, resizedAt: -Infinity };
+  return { cli: null, blockId: null, startedAt: 0, phase: 'idle', turnStartedAt: 0, lastOutputAt: 0, startOutputAt: null, fromStart: false, resizedAt: -Infinity };
 }
 
 /** One step of the reducer: the next state and what fired (at most one alert). Pure. */
@@ -108,29 +116,31 @@ export function alertStep(state: AlertState, event: AlertEvent): { state: AlertS
       const cli = detectAgentCli(event.command);
       if (!cli) return none(initialAlert());
       // The start counts as a turn, so `claude "fix the tests"` reports; a CLI that only shows its prompt is too short.
-      return none({ ...initialAlert(), cli, blockId: event.blockId, startedAt: event.at, phase: 'working', turnStartedAt: event.at, lastOutputAt: event.at });
+      return none({ ...initialAlert(), cli, blockId: event.blockId, startedAt: event.at, phase: 'working', turnStartedAt: event.at, lastOutputAt: event.at, fromStart: true });
     }
     case 'input': {
       if (!state.cli || !/[\r\n]/.test(event.data)) return none(state);
       // Enter while working (a queued message, a permission answer) keeps the turn it belongs to.
       if (state.phase === 'working') return none(state);
-      return none({ ...state, phase: 'working', turnStartedAt: event.at, lastOutputAt: event.at });
+      return none({ ...state, phase: 'working', turnStartedAt: event.at, lastOutputAt: event.at, fromStart: false });
     }
     case 'output':
       if (!state.cli || state.phase !== 'working' || event.at - state.resizedAt < ALERT_RESIZE_SETTLE_MS) return none(state);
-      return none({ ...state, lastOutputAt: event.at });
+      return none({ ...state, lastOutputAt: event.at, startOutputAt: state.fromStart && state.startOutputAt === null ? event.at : state.startOutputAt });
     case 'resize':
       return none({ ...state, resizedAt: event.at });
     case 'notify': {
       // The agent said itself that it needs the user: the turn is over, however short.
       if (!state.cli || state.phase !== 'working') return none(state);
       const fire = turnFire(state, event.at);
-      return { state: { ...state, phase: 'waiting' }, fired: [fire] };
+      return { state: { ...state, phase: 'waiting', fromStart: false }, fired: [fire] };
     }
     case 'timer': {
       if (!state.cli || state.phase !== 'working' || event.at - state.lastOutputAt < ALERT_QUIET_MS) return none(state);
       const fire = turnFire(state, state.lastOutputAt);
-      return { state: { ...state, phase: 'waiting' }, fired: fire.durationMs >= ALERT_MIN_MS ? [fire] : [] };
+      // The start turn is measured by how long the CLI printed, not by how long it took to load.
+      const worked = state.fromStart ? state.lastOutputAt - (state.startOutputAt ?? state.lastOutputAt) : fire.durationMs;
+      return { state: { ...state, phase: 'waiting', fromStart: false }, fired: worked >= ALERT_MIN_MS ? [fire] : [] };
     }
     case 'end': {
       if (!state.cli) return none(state);

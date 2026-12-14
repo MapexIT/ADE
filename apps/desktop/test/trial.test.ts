@@ -97,6 +97,11 @@ describe('RV-26 Try in checkout', { timeout: 60_000 }, () => {
     await expect(host.handlers['sessions.land']({ sessionId: s.id, mode: 'apply', files: ['app.txt'] })).rejects.toThrow(TRIAL_STOP_FIRST);
     await expect(host.handlers['sessions.discard']({ sessionId: s.id })).rejects.toThrow(TRIAL_STOP_FIRST);
     await expect(host.handlers['sessions.undoTurn']({ sessionId: s.id, turnIndex: 0 })).rejects.toThrow(TRIAL_STOP_FIRST);
+    // Close is refused before it touches anything: queued messages and the agent stay.
+    host.repos.queue.push(s.id, [{ type: 'text', text: 'queued while trying' }]);
+    await expect(host.handlers['sessions.close']({ sessionId: s.id })).rejects.toThrow(TRIAL_STOP_FIRST);
+    expect(host.repos.queue.list(s.id)).toHaveLength(1);
+    host.repos.queue.remove(s.id, host.repos.queue.list(s.id)[0]!.id);
     expect((await host.handlers['trial.offer']({ sessionId: s.id, turnIndex: 0 })).reason).toMatch(/already shows this session/);
     // A trial is not a landing.
     expect(host.repos.audit.forSession(s.id, 'session.land.apply')).toHaveLength(0);

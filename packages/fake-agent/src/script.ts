@@ -54,6 +54,14 @@
  *                                   so the agent advertises HTTP MCP) and report it as a tool call whose content is
  *                                   the tool's text answer (CO-16)
  *
+ *
+ * Hostile steps, for the session lifecycle tests:
+ *   crash <code>                    the agent process exits with <code> in the middle of the turn
+ *   askaftercancel <command>        hang until cancelled, then ask permission anyway (an agent that ignores cancel)
+ *   garbage                         write a line that is not JSON to stdout
+ *   stray <text>                    send a message update for a session id the client never opened
+ *   flood <n>                       stream an agent message of <n> characters
+ *
  * With `ADE_FAKE_FORK=1` the agent advertises ACP's unstable `session/fork` (SR-12) and answers it with a copy of the
  * source session in the new cwd; its `meta` then names the session it was forked from.
  *
@@ -118,6 +126,12 @@ type StepBody =
   /** WA-12: background shell commands. `exitCode` null keeps it running. */
   | { op: 'bg'; id: string; exitCode: number | null; ms: number; command: string; lines: string[] }
   | { op: 'taskstop'; id: string }
+  /** Hostile agents (session lifecycle tests). */
+  | { op: 'crash'; code: number }
+  | { op: 'askaftercancel'; command: string }
+  | { op: 'garbage' }
+  | { op: 'stray'; text: string }
+  | { op: 'flood'; size: number }
   /** CO-16: an MCP tool call over HTTP. */
   | { op: 'mcptool'; server: string; tool: string; args: Record<string, unknown> };
 
@@ -246,6 +260,21 @@ export function parseScript(text: string): Step[] {
         break;
       case 'hang':
         steps.push({ op: 'hang' });
+        break;
+      case 'crash':
+        steps.push({ op: 'crash', code: Number(arg) || 1 });
+        break;
+      case 'askaftercancel':
+        steps.push({ op: 'askaftercancel', command: arg });
+        break;
+      case 'garbage':
+        steps.push({ op: 'garbage' });
+        break;
+      case 'stray':
+        steps.push({ op: 'stray', text: arg });
+        break;
+      case 'flood':
+        steps.push({ op: 'flood', size: Math.max(0, Number(arg) || 0) });
         break;
       case 'sleep':
         steps.push({ op: 'sleep', ms: Number(arg) || 0 });

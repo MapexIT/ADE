@@ -60,12 +60,13 @@ afterEach(async () => {
 });
 
 function waitFor<T>(check: () => T | undefined | null | false, timeoutMs = 20_000): Promise<T> {
+  const where = new Error().stack?.split("\n")[2];
   return new Promise((resolve, reject) => {
     const started = Date.now();
     const tick = () => {
       const v = check();
       if (v) return resolve(v);
-      if (Date.now() - started > timeoutMs) return reject(new Error('timed out waiting'));
+      if (Date.now() - started > timeoutMs) return reject(new Error(`timed out waiting ${where}`));
       setTimeout(tick, 25);
     };
     tick();
@@ -209,6 +210,9 @@ describe('remote workspaces (HI-17)', () => {
     await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say again') });
     await waitFor(() => host.repos.events.list(session.id).find((e) => JSON.stringify(e).includes('Disconnected from devbox by you')));
     expect(remoteFor(ws.rootPath)!.state.kind).toBe('disconnected');
+    // The refused message is not lost: it stays queued and goes first once connected again.
+    await waitFor(() => host.repos.queue.list(session.id).length === 1);
+    expect(host.repos.queue.list(session.id)[0]?.content).toEqual(text('say again'));
     const probe = await host.handlers['remote.check']({ host: 'devbox' });
     expect(probe).toMatchObject({ ok: true, via: 'ssh' });
     expect(remoteFor(ws.rootPath)!.state.kind).toBe('disconnected');
@@ -217,6 +221,10 @@ describe('remote workspaces (HI-17)', () => {
     await waitFor(() => remoteFor(ws.rootPath)!.state.kind === 'connected');
     await host.handlers['remote.reconnect']({ host: 'devbox' });
     await waitFor(() => remoteFor(ws.rootPath)!.state.kind === 'connected');
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say after') });
+    await waitFor(() => host.repos.turns.list(session.id).length === 3 && host.repos.sessions.require(session.id).state === 'ready' && host.repos.queue.list(session.id).length === 0, 60_000);
+    const sent = host.repos.events.list(session.id).flatMap((e) => (e.type === 'user.message' ? [JSON.stringify(e.content)] : []));
+    expect(sent.slice(-2)).toEqual([JSON.stringify(text('say again')), JSON.stringify(text('say after'))]);
     expect(statuses.map((s) => s.kind)).toEqual(expect.arrayContaining(['disconnected', 'connecting', 'connected']));
 
     // The settings are validated per key and read at the next wait.

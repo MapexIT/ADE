@@ -100,7 +100,7 @@ and do not add other loading animations.
 
 A Dockview workspace with a fixed top bar:
 
-- Top bar: ADE wordmark, workspace switcher, the core page tabs with icon and name (Sessions, Run, Review, Git, Plan),
+- Top bar: ADE wordmark, workspace switcher, the core page tabs with icon and name (Sessions, Observe, Review, Git, Plan),
   the open page as one more tab when it is not a core page, and a labelled "More" menu with every other page (Work
   items, Workflows, Skills, Terminals, Observe, Integrate, Scorecard, Pull requests, Worktrees, Landings, Bench,
   Territory), each with its icon, name and shortcut and the open page ticked; then the Peek button, Needs-you button with a count, command
@@ -161,7 +161,7 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   tooltip: show them, or, for a badge that explains a state (the session header's sandbox, In your checkout, May be
   looping, to check), make the badge focusable with the words as its accessible description as well
   (`ExplainedBadge` in `SessionView.tsx`). Internal feature IDs never appear in tooltips.
-- **Navigation.** The top bar holds the core pages as tabs with their words (Sessions, Run, Review, Git, Plan).
+- **Navigation.** The top bar holds the core pages as tabs with their words (Sessions, Observe, Review, Git, Plan).
   Every other page is in the **More** menu with its icon, shortcut and attention marks; while one of them is open
   it shows as an extra tab. Narrow windows hide words in a fixed order (right-hand words first, tab words next,
   the More word last); icons and accessible names stay.
@@ -189,6 +189,11 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   side is three groups (status; Peek, Needs you and Telegram; Help, Settings, Search and the CLIs) split by a `--line`
   hairline that the fit removes first.
 - **Settings.** One column with a section list on the left that follows the scroll.
+- **Settings, Agent limits** (second section, after General): a muted line "Changes apply to the next agent that
+  starts. Lowering a limit never stops an agent that is already working.", then two number inputs: "Agents working at
+  once (normal method)" (1 to 20, default 3; hint: each session is one agent, more wait as Queued) and "Background
+  agents for reasoning methods" (1 to 20, default 3; hint: shared by every reasoning run, steps wait their turn, and
+  these helpers do not count towards the sessions limit). Save rounds a typed value and keeps it in range.
 - **Canvas labels.** Workflow labels are 12px and the automatic fit never zooms below 11px text; Fit view shows
   the whole graph.
 
@@ -527,9 +532,9 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl 3 | Go to Workflows | Anywhere | Workflows in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl 4 | Go to Skills | Anywhere | Skills in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl 5 | Go to Terminals | Anywhere | Terminals in the More menu of the top bar | `components/TopBar.tsx` |
-| Ctrl 6 | Go to Run | Anywhere | Run tab in the top bar | `components/TopBar.tsx` |
+| Ctrl 6 | Go to Observe | Anywhere | Observe tab in the top bar | `components/TopBar.tsx` |
 | Ctrl 7 | Go to Review | Anywhere | Review tab in the top bar | `components/TopBar.tsx` |
-| Ctrl 8 | Go to Observe | Anywhere | Observe in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl 8 | Go to Run | Anywhere | Run in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl 9 | Go to Git | Anywhere | Git tab in the top bar | `components/TopBar.tsx` |
 | Ctrl 0 | Go to Integrate | Anywhere | Integrate in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift S | Go to Scorecard | Anywhere | Scorecard in the More menu of the top bar | `components/TopBar.tsx` |

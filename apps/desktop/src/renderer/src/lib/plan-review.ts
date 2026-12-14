@@ -1,11 +1,13 @@
-import type { PlanComment } from '@ade/contracts';
+import { PLAN_REVIEW_LIMITS, type PlanComment } from '@ade/contracts';
 import { carryComment, commentCountText, isPlanRequest, type TimelineItem } from '@ade/session-core';
+import { z } from 'zod';
 import { create } from 'zustand';
 
 /**
- * AP-13: the renderer side of plan review. Draft comments are local UI state, per session, so they survive the card
- * being scrolled away, the pinned bar and a cancelled turn (they are carried to the next proposal). Sent comments are
- * session events (`plan_review.commented`).
+ * AP-13: the renderer side of plan review. Draft comments are UI state, per session, so they survive the card being
+ * scrolled away, the pinned bar and a cancelled turn (they are carried to the next proposal). They are also kept in the
+ * host's settings (`PLAN_DRAFTS_SETTING`), so closing ADE (which ends the turn) does not lose them either: the next
+ * proposal after a restart picks them up. Sent comments are session events (`plan_review.commented`).
  */
 
 export interface DraftComment extends PlanComment {
@@ -21,6 +23,32 @@ interface DraftsState {
   clear: (sessionId: string) => void;
   /** Moves the drafts to a newer version of the plan, re-anchoring each quote in its text. */
   carry: (sessionId: string, toRequestId: string, fromText: string | null, toText: string) => void;
+  /** Takes the drafts kept in the host's settings at start-up; drafts already made in this window win. */
+  restore: (kept: DraftsState['bySession']) => void;
+}
+
+export const PLAN_DRAFTS_SETTING = 'ui.planDrafts';
+
+/** A kept draft. Lenient on the text: a comment being edited may be empty for a moment. */
+const KeptDraft = z.object({
+  id: z.string().min(1).max(100),
+  quote: z.string().max(PLAN_REVIEW_LIMITS.quote),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().nonnegative(),
+  text: z.string().max(PLAN_REVIEW_LIMITS.text),
+});
+const KeptSession = z.object({ requestId: z.string().min(1).max(200), comments: z.array(KeptDraft).max(PLAN_REVIEW_LIMITS.comments * 2) });
+
+/** Reads the drafts kept in the host's settings; anything unreadable is dropped, session by session. Pure. */
+export function draftsFrom(value: unknown): DraftsState['bySession'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: DraftsState['bySession'] = {};
+  for (const [sessionId, kept] of Object.entries(value as Record<string, unknown>)) {
+    const parsed = KeptSession.safeParse(kept);
+    const comments = parsed.success ? parsed.data.comments.filter((c) => c.end >= c.start) : [];
+    if (parsed.success && comments.length) out[sessionId] = { requestId: parsed.data.requestId, comments };
+  }
+  return out;
 }
 
 const EMPTY_DRAFTS: DraftComment[] = [];
@@ -60,6 +88,7 @@ export const usePlanDrafts = create<DraftsState>()((set) => ({
       const comments = fromText === null ? cur.comments : cur.comments.map((c) => ({ ...carryComment(c, fromText, toText), id: c.id }));
       return { bySession: { ...s.bySession, [sessionId]: { requestId: toRequestId, comments } } };
     }),
+  restore: (kept) => set((s) => ({ bySession: { ...kept, ...s.bySession } })),
 }));
 
 /** The drafts of a session (whichever version they are anchored to). */

@@ -120,8 +120,25 @@ describe('connectionStep (HI-17)', () => {
 
   it('a drop of an open connection says so and starts a fresh run of retries', () => {
     const r = connectionStep({ kind: 'connected' }, { type: 'dropped', reason: 'Broken pipe' });
-    expect(r.state).toEqual({ kind: 'waiting', attempt: 1, delayMs: 1000, reason: 'Broken pipe', wasConnected: true });
+    expect(r.state).toEqual({ kind: 'waiting', attempt: 1, delayMs: 1000, reason: 'Broken pipe', wasConnected: true, afterDrop: true });
     expect(connectionWords(r.state, 'devbox')).toBe('Connection lost — reconnecting in 1 s (attempt 1). Broken pipe');
+  });
+
+  it('after a drop the waits double too: 1 s, 2 s, 4 s, not 1 s twice', () => {
+    let state: ConnectionState = { kind: 'connected' };
+    const delays: number[] = [];
+    let r = connectionStep(state, { type: 'dropped', reason: 'Broken pipe' });
+    state = r.state;
+    for (let i = 0; i < 4; i++) {
+      if (state.kind === 'waiting') delays.push(state.delayMs);
+      state = connectionStep(state, { type: 'timer' }).state;
+      r = connectionStep(state, { type: 'failed', reason: 'Refused', fatal: null });
+      state = r.state;
+    }
+    if (state.kind === 'waiting') delays.push(state.delayMs);
+    expect(delays).toEqual([1000, 2000, 4000, 8000, 16000]);
+    // The attempts are still counted from 1 for the words.
+    expect(state).toMatchObject({ kind: 'waiting', attempt: 5, wasConnected: false });
   });
 
   it('fatal failures still stop and ask, whatever the settings', () => {

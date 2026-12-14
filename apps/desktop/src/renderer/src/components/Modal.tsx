@@ -1,7 +1,7 @@
 import { SessionLabel } from './SessionMark.tsx';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Button, cx } from '@ade/ui';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useStore } from '../lib/store.ts';
 
 export function Modal({
@@ -27,12 +27,27 @@ export function Modal({
   /** Called before Escape closes the dialog; `preventDefault()` keeps it open (e.g. to close a menu inside instead). */
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
+  // Focus goes back where it was when the dialog opened (WCAG 2.4.3). Radix returns it to a Dialog.Trigger, and these
+  // dialogs open from the store, so without this it fell to the page body. Read while rendering, before the dialog
+  // (or an autoFocus inside it) takes focus.
+  const [returnTo, setReturnTo] = useState<Element | null>(() => (open ? document.activeElement : null));
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setReturnTo(document.activeElement);
+  }
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="ade-overlay fixed inset-0 z-40 bg-black/60 backdrop-blur-[3px]" />
         <Dialog.Content
           onEscapeKeyDown={onEscapeKeyDown}
+          onCloseAutoFocus={(e) => {
+            if (returnTo instanceof HTMLElement && returnTo.isConnected && returnTo !== document.body) {
+              e.preventDefault();
+              returnTo.focus({ preventScroll: true });
+            }
+          }}
           className={cx(
             'ade-dialog fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col',
             'rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-pop)]',

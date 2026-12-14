@@ -88,7 +88,7 @@ export class GitHubCliProvider implements WorkItemProvider {
     const search = async (filter: string, group?: string): Promise<WorkItem[]> => {
       const res = await this.run(gh, ['search', 'issues', filter, '--state=open', '--limit', '100', '--json', 'number,title,body,state,url,repository,labels'], env);
       if (res.code !== 0) throw new Error(res.stderr.trim() || 'gh could not list your issues. Sign in with `gh auth login`.');
-      return (JSON.parse(res.stdout || '[]') as GhIssue[]).map((i) => ({
+      return readIssues(res.stdout).map((i) => ({
         ref: `${i.repository.nameWithOwner}#${i.number}`,
         source: 'github',
         title: i.title,
@@ -107,6 +107,21 @@ export class GitHubCliProvider implements WorkItemProvider {
   }
 }
 
+/** Issues from `gh search issues --json`: only entries with a number, title, URL and repository. Throws a readable error unless it is a JSON list. Pure. */
+export function readIssues(stdout: string): GhIssue[] {
+  let data: unknown;
+  try {
+    data = JSON.parse(stdout || '[]');
+  } catch {
+    data = null;
+  }
+  if (!Array.isArray(data)) throw new Error('gh answered with something ADE could not read. Update the GitHub CLI and try again.');
+  return data.filter(
+    (i): i is GhIssue =>
+      !!i && typeof i === 'object' && typeof (i as GhIssue).number === 'number' && typeof (i as GhIssue).title === 'string' && typeof (i as GhIssue).url === 'string' && typeof (i as GhIssue).repository?.nameWithOwner === 'string',
+  );
+}
+
 /** Teams from `gh api user/teams --jq '... | @tsv'`: one `org<TAB>slug<TAB>name` line each. Pure. */
 export function parseGhTeams(stdout: string): { org: string; slug: string; name: string }[] {
   return stdout
@@ -120,27 +135,60 @@ export function parseGhTeams(stdout: string): { org: string; slug: string; name:
 const STORY_FIELDS = ['id', 'name', 'description', 'app_url', 'workflow_state', 'iterations', 'epic'];
 type ToolResult = { content?: { type: string; text?: string }[]; isError?: boolean };
 
-/** Thin Adapter over the official MCP client for one HTTP server. */
+/** Opens an MCP client to an HTTP server with a bearer token. Injected so tests need no real server. */
+export type McpConnect = (url: string, token: string) => Promise<Client>;
+
+const connectHttp: McpConnect = async (url, token) => {
+  const client = new Client({ name: 'ade', version: '0.1.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  return client;
+};
+
+/**
+ * Thin Adapter over the official MCP client for one HTTP server. Callers at the same time share one connection, and a
+ * connection that was still opening when the token changed or was removed (`close`) is thrown away, never kept.
+ */
 export class McpHttpConnection {
   private client: Client | null = null;
+  private pending: Promise<Client> | null = null;
+  private generation = 0;
   constructor(
     private readonly url: string,
     private readonly token: () => string | null,
+    private readonly connect: McpConnect = connectHttp,
   ) {}
 
   async ensure(): Promise<Client> {
     if (this.client) return this.client;
+    if (this.pending) return this.pending;
+    const opening = this.open();
+    this.pending = opening;
+    const clear = () => {
+      if (this.pending === opening) this.pending = null;
+    };
+    opening.then(clear, clear);
+    return opening;
+  }
+
+  private async open(): Promise<Client> {
+    const generation = this.generation;
     const token = this.token();
     if (!token) throw new Error('Not connected.');
-    const client = new Client({ name: 'ade', version: '0.1.0' });
-    await client.connect(new StreamableHTTPClientTransport(new URL(this.url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+    const client = await this.connect(this.url, token);
+    if (generation !== this.generation) {
+      await client.close().catch(() => undefined);
+      throw new Error('The connector was disconnected or its token changed. Try again.');
+    }
     this.client = client;
     return client;
   }
 
   async close() {
-    await this.client?.close().catch(() => undefined);
+    this.generation++;
+    this.pending = null;
+    const client = this.client;
     this.client = null;
+    await client?.close().catch(() => undefined);
   }
 }
 

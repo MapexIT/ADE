@@ -181,6 +181,45 @@ describe('CO-12 Telegram notifier', () => {
   });
 });
 
+describe('CO-12 token change while a poll batch is handled', () => {
+  it('leaves the old bot\'s updates alone: no sign-in after the token changed', async () => {
+    let releaseDelete: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (releaseDelete = r));
+    const calls: { url: string; method: string; params: Record<string, unknown> }[] = [];
+    let served = false;
+    const fetch: FetchLike = async (url, init) => {
+      const method = url.split('/').at(-1)!;
+      const params = JSON.parse(init.body) as Record<string, unknown>;
+      calls.push({ url, method, params });
+      const ok = (result: unknown) => ({ json: async () => ({ ok: true, result }) });
+      if (method === 'getMe') return ok({ username: 'bot', first_name: 'B' });
+      if (method === 'getUpdates') {
+        if (url.includes(TOKEN) && !served) {
+          served = true;
+          return ok([{ update_id: 900, message: { message_id: 1, date: Math.floor(1_800_000_000_000 / 1000), chat: { id: 42, type: 'private' }, text: '/auth correct horse' } }]);
+        }
+        await new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+      }
+      if (method === 'deleteMessage') await gate;
+      return ok(true);
+    };
+    const secrets: Record<string, string | null> = { telegram: TOKEN, 'telegram-password': 'correct horse' };
+    const n = new TelegramNotifier({ fetch, base: 'http://tg.invalid', now: () => 1_800_000_000_000, secret: (k) => secrets[k] ?? null, enabled: () => true, setEnabled: () => undefined, onStatus: () => undefined });
+    n.configure();
+    await expect.poll(() => calls.some((c) => c.method === 'deleteMessage')).toBe(true);
+    // The user saves a new token while the old bot's /auth is being handled.
+    secrets.telegram = '999:new-token';
+    n.configure();
+    releaseDelete();
+    await expect.poll(() => calls.filter((c) => c.method === 'getUpdates' && c.url.includes('999:new-token')).length).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 50));
+    // "A new token or password signs every chat out": the old bot's /auth does not sign in after it.
+    expect(n.status().chats).toBe(0);
+    expect(calls.filter((c) => c.method === 'getUpdates' && c.url.includes('999:new-token')).every((c) => c.params.offset === 0)).toBe(true);
+    n.dispose();
+  });
+});
+
 describe('SM-22 terminal alert text', () => {
   it('says the duration in words', () => {
     expect(durationWords(400)).toBe('0 s');

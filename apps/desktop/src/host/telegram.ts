@@ -230,8 +230,10 @@ export class TelegramNotifier {
         }
         backoff = 2000;
         for (const u of updates) {
+          // A new token or password (or the switch off) ended this loop: the rest of the batch belongs to it.
+          if (signal.aborted) return;
           this.offset = Math.max(this.offset, u.update_id + 1);
-          if (u.message) await this.handle(u.message);
+          if (u.message) await this.handle(u.message, signal);
         }
       } catch (err) {
         if (signal.aborted) return;
@@ -246,8 +248,11 @@ export class TelegramNotifier {
     }
   }
 
-  /** Handles one incoming message. Public for tests. */
-  async handle(msg: TgMessage): Promise<void> {
+  /**
+   * Handles one incoming message. Public for tests. `signal` is the poll loop's: once a new token or password ended
+   * that loop, a message still being handled no longer signs in (its deletion has already been asked for).
+   */
+  async handle(msg: TgMessage, signal?: AbortSignal): Promise<void> {
     const api = this.api;
     if (!api || !msg.text) return;
     const cmd = parseCommand(msg.text);
@@ -262,6 +267,7 @@ export class TelegramNotifier {
         () => false,
       );
       if (!deleted) await reply('ADE could not delete your /auth message. Delete it yourself.');
+      if (signal?.aborted) return;
       if (msg.chat.type !== 'private') return void (await reply('Sign in from a private chat with this bot.'));
       if (this.now() / 1000 - msg.date > STALE_AUTH_S) return void (await reply('That /auth was sent while ADE was not listening. Send it again.'));
       const lock = this.failures.get(chat);
@@ -273,6 +279,7 @@ export class TelegramNotifier {
         this.deps.log?.(`telegram: failed sign-in from chat ${chat}`);
         return void (await reply('Wrong password.'));
       }
+      if (signal?.aborted) return;
       this.failures.delete(chat);
       this.authed.set(chat, this.now() + AUTH_TTL_MS);
       this.changed();
