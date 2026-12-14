@@ -115,7 +115,7 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
       e.stopImmediatePropagation();
       useStore.getState().ask({
         title: 'Paste several lines?',
-        body: `Pasting ${text.trim().split(/\r?\n/).length} lines may run each one as a command:\n${text.slice(0, 400)}`,
+        body: `Pasting ${text.trim().split(/\r\n|\r|\n/).length} lines may run each one as a command:\n${text.slice(0, 400)}`,
         confirmLabel: 'Paste',
         onConfirm: () => {
           term.paste(text);
