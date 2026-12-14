@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
-import { AgentAuthRequiredError } from '@ade/acp-client';
-import { readLimits, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
+import { AgentAuthRequiredError, isWithin, modeRefusal } from '@ade/acp-client';
+import { DEFAULT_CONCURRENCY_CAP, readLimits, readSetting, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
@@ -170,6 +170,9 @@ const PROTOCOL_RING = 2000;
 const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
 type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
+/** AP-01: whether a permission request names a file outside the worktree. A remote folder is not judged here. */
+export const namesOutside = (worktree: string | null, locations: readonly string[] | undefined): boolean =>
+  !!worktree && !remoteFor(worktree) && (locations ?? []).some((p) => p.trim() !== '' && !isWithin(worktree, resolve(worktree, p)));
 const titleFrom = (content: PromptBlock[]) => {
   const text = content.find((b) => b.type === 'text')?.text ?? 'New session';
   const line = text.split(/\r?\n/).find((l) => l.trim()) ?? 'New session';
@@ -293,7 +296,8 @@ export class SessionService {
   }
 
   concurrencyCap(): number {
-    return Math.max(1, this.repos.settings.get<number>('concurrencyCap', 3));
+    // A cap stored before values were checked (2.5, 25, a string) is not used: the default is, as Settings shows.
+    return readSetting('concurrencyCap', this.repos.settings.raw('concurrencyCap'), DEFAULT_CONCURRENCY_CAP);
   }
 
   // ---------------------------------------------------------------- queries
@@ -943,6 +947,9 @@ export class SessionService {
     this.live.set(sessionId, live);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
     this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false });
+    // HI-02: the audit log records which agent and which version of it ran, each time it starts (a version can change
+    // between a session's start and its continuation).
+    this.audit(session, 'agent.started', { agent: session.agentId, version: agent.capabilities.agentVersion ?? null, resumed: !!resume });
     if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
     try {
       this.onAgentStarted?.(session, { models: agent.models.map((m) => ({ id: m.id, name: m.name })), modes: agent.modes.map((m) => ({ id: m.id, name: m.name })), version: agent.capabilities.agentVersion ?? null });
@@ -1035,7 +1042,7 @@ export class SessionService {
     // AP-06: workspace rules answer first; then the permission profile. Every automatic answer is logged.
     // AP-13: never a plan review: no rule answers one (and no profile does, see permission-policy.ts).
     const byRule = isPlanRequest(info) ? null : ruleAnswer(this.rules(session.workspaceId), info);
-    const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info);
+    const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info, { outsideWorktree: namesOutside(session.worktreePath, info.locations) });
     if (auto) {
       this.recordDecision(sessionId, info.requestId, auto.decision, auto.decidedBy, byRule ? `Workspace rule: ${byRule.rule.decision} "${byRule.rule.pattern}"` : null);
       this.audit(
@@ -1323,6 +1330,9 @@ export class SessionService {
   }
 
   answerPermission(sessionId: string, requestId: string, optionId: string | null, note?: string): void {
+    // AP-02: only an option the agent offered is sent back to it.
+    const offered = this.live.get(sessionId)?.pending.get(requestId)?.info.options;
+    if (optionId && offered && !offered.some((o) => o.optionId === optionId)) throw new RpcError('unknown_option', 'The agent did not offer that answer.');
     const decision: PermissionDecision = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
     if (!this.decide(sessionId, requestId, decision, 'user', note?.trim() || null)) {
       throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
@@ -1352,6 +1362,8 @@ export class SessionService {
     const live = this.live.get(sessionId);
     if (!live) throw new RpcError('not_live', 'The agent is not running.');
     if (!live.agent.modes.some((m) => m.id === modeId)) throw new RpcError('unknown_mode', 'The agent does not offer that mode.');
+    const refusal = modeRefusal(this.repos.sessions.require(sessionId).permissionProfile, modeId);
+    if (refusal) throw new RpcError('mode_refused', refusal);
     await live.agent.setMode(modeId);
     this.append(sessionId, { type: 'mode.changed', modeId, available: null });
   }
@@ -1583,6 +1595,14 @@ export class SessionService {
     if (!live) return;
     live.closing = true;
     if (live.turnTimer) clearTimeout(live.turnTimer);
+    // AP-02: an approval still waiting is withdrawn with an event, or the timeline and the pinned bar would show it
+    // as waiting after the agent is gone.
+    const cancelled: PermissionDecision = { outcome: 'cancelled' };
+    for (const [requestId, p] of live.pending) {
+      this.recordDecision(sessionId, requestId, cancelled, 'system', null);
+      p.resolve(cancelled);
+    }
+    live.pending.clear();
     this.live.delete(sessionId);
     this.questions.dropSession(sessionId);
     await live.agent.close();

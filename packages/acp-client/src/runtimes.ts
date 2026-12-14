@@ -96,6 +96,22 @@ const PROFILE_MODES: Record<PermissionProfile, string[]> = {
   'read-only': ['plan', 'read-only', 'readonly'],
 };
 
+/** Modes that switch the agent's own sandbox off (Codex's `agent-full-access`). ADE never offers them (CN-04). */
+const SANDBOX_OFF_MODES = new Set(['agent-full-access']);
+
+/**
+ * AP-01, CN-12, rule 5: why a mode picked during a session is refused, or null when it may be used. A mode that turns
+ * the agent's sandbox off would leave the badge wrong, and an Autonomous mode (nothing asks) in a session started on
+ * another profile would skip the sandbox requirement and the full-access confirmation New session asks for.
+ */
+export function modeRefusal(profile: PermissionProfile, modeId: string): string | null {
+  if (SANDBOX_OFF_MODES.has(modeId)) return "That mode switches the agent's own sandbox off, so ADE does not offer it.";
+  if (profile !== 'autonomous' && PROFILE_MODES.autonomous.includes(modeId)) {
+    return 'That mode lets the agent act without asking. Start a session on the Autonomous profile to use it.';
+  }
+  return null;
+}
+
 export function pickModeForProfile(profile: PermissionProfile, modes: SessionMode[]): string | null {
   for (const id of PROFILE_MODES[profile]) if (modes.some((m) => m.id === id)) return id;
   return null;

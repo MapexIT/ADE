@@ -43,7 +43,9 @@ linux:
   maintainer: MapexIT
   artifactName: ADE-${version}-${arch}.${ext}
 deb:
-  depends: [git]
+  # Setting `depends` replaces electron-builder's own list, so the libraries Electron needs (its defaults for deb in
+  # app-builder-lib 26, FpmTarget.getDefaultDepends) are listed here too; libsecret backs safeStorage (rule 7).
+  depends: [libgtk-3-0, libnotify4, libnss3, libxss1, libxtst6, xdg-utils, libatspi2.0-0, libuuid1, libsecret-1-0, git]
 # PK-04: a .dmg for Apple silicon, and a .zip that electron-updater uses to update in place. Intel Macs are not
 # built: pnpm installs only the build machine's platform packages, so an x64 app would lack the darwin-x64
 # binaries the Claude Code and Codex adapters need.

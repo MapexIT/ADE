@@ -7,7 +7,8 @@ interface Options {
   name: ProcessName;
   entry: string;
   env: Record<string, string>;
-  onStatus: (status: ProcessStatus) => void;
+  /** `reason`: why the process could not start, as it said before exiting (kept until it starts). */
+  onStatus: (status: ProcessStatus, reason?: string) => void;
   onMessage?: (message: unknown) => void;
   onReady?: () => void;
 }
@@ -21,6 +22,8 @@ export class ProcessSupervisor {
   private readonly renderers = new Set<WebContents>();
   private restarts: number[] = [];
   private stopping = false;
+  /** What the process said when it could not start; cleared once it is ready. */
+  private failure: string | undefined;
 
   constructor(private readonly opts: Options) {}
 
@@ -30,6 +33,7 @@ export class ProcessSupervisor {
 
   start(): void {
     this.stopping = false;
+    this.failure = undefined;
     const child = utilityProcess.fork(this.opts.entry, [], {
       serviceName: `ADE ${this.opts.name}`,
       env: { ...process.env, ...this.opts.env } as Record<string, string>,
@@ -40,7 +44,10 @@ export class ProcessSupervisor {
     child.stdout?.on('data', (d: Buffer) => process.stdout.write(d));
     child.stderr?.on('data', (d: Buffer) => process.stderr.write(d));
     child.on('message', (msg: unknown) => {
-      if ((msg as { type?: string })?.type === 'ready') {
+      const m = msg as { type?: string; reason?: unknown } | null;
+      if (m?.type === 'start-failed') {
+        this.failure = typeof m.reason === 'string' ? m.reason : 'The process could not start.';
+      } else if (m?.type === 'ready') {
         this.opts.onReady?.();
         this.opts.onStatus('up');
         for (const wc of this.renderers) this.connect(wc);
@@ -54,7 +61,7 @@ export class ProcessSupervisor {
         return;
       }
       console.error(`[main] ${this.opts.name} process exited with code ${code}; restarting`);
-      this.opts.onStatus('restarting');
+      this.opts.onStatus('restarting', this.failure);
       const now = Date.now();
       this.restarts = [...this.restarts.filter((t) => now - t < 60_000), now];
       const delay = Math.min(10_000, 200 * 2 ** (this.restarts.length - 1));

@@ -87,6 +87,25 @@ describe('AP-02 requests left waiting', () => {
     expect(events(s.id).length).toBe(count);
   }, 60_000);
 
+  it('stopping the agent while an approval waits cancels it with an event', async () => {
+    const s = await start('ask npm test\nsay done');
+    const req = await waitFor(() => pending(s.id));
+    await host.sessions.stopAgent(s.id);
+    const decided = events(s.id).find((e) => e.type === 'permission.decided' && e.requestId === req.requestId);
+    expect(decided).toMatchObject({ decision: { outcome: 'cancelled' }, decidedBy: 'system' });
+    expect(projectSession(events(s.id)).pendingPermissions).toEqual([]);
+    expect(host.sessions.inbox().some((i) => i.id === req.requestId)).toBe(false);
+  }, 60_000);
+
+  it('refuses an answer the agent did not offer, and the request keeps waiting', async () => {
+    const s = await start('ask npm test\nsay done');
+    const req = await waitFor(() => pending(s.id));
+    expect(() => host.handlers['sessions.answerPermission']({ sessionId: s.id, requestId: req.requestId, optionId: 'made-up' })).toThrow(/did not offer/);
+    expect(pending(s.id)?.requestId).toBe(req.requestId);
+    await host.handlers['sessions.answerPermission']({ sessionId: s.id, requestId: req.requestId, optionId: req.options[0]!.optionId });
+    expect(pending(s.id)).toBeNull();
+  }, 60_000);
+
   it('a reject note is queued once, however often the button is pressed', async () => {
     const s = await start('ask npm install\nsay done');
     const req = await waitFor(() => pending(s.id));

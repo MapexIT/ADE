@@ -5,7 +5,7 @@
 import type { MessagePortMain } from 'electron';
 import { AgentId, NOTIFICATIONS_MUTED_SETTING, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
 import { join } from 'node:path';
-import { createHost, defaultAdapterEntry, TERMINAL_KILL_TIMEOUT_MS } from './app.ts';
+import { createHost, defaultAdapterEntry, TERMINAL_KILL_TIMEOUT_MS, type Host } from './app.ts';
 import { localNodeTransport } from '@ade/remote';
 import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
@@ -25,7 +25,23 @@ const fakeGh = process.env.ADE_FAKE_GH_ENTRY;
 const fakeGhRun: Runner = (file, args, env, cwd) =>
   file === process.execPath && fakeGh ? runFile(process.execPath, [fakeGh, ...args], { ...env, ELECTRON_RUN_AS_NODE: '1' }, cwd) : runFile(file, args, env, cwd);
 
-const host = createHost({
+/**
+ * A host that cannot start (its database is not a database, or another program holds it locked) says why before it
+ * exits; main shows that sentence while it keeps restarting the host, instead of "Reconnecting" with no reason.
+ */
+function startHost(config: Parameters<typeof createHost>[0]): Host {
+  try {
+    return createHost(config);
+  } catch (err) {
+    console.error('[host] could not start', err);
+    parent.postMessage({ type: 'start-failed', reason: String((err as Error)?.message ?? err).slice(0, 1000) });
+    // The throw stops the rest of this module; the process ends a moment later, once the message has left.
+    process.once('uncaughtException', () => setTimeout(() => process.exit(1), 100));
+    throw err;
+  }
+}
+
+const host = startHost({
   userData,
   node: { command: process.execPath, args: [] },
   nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },

@@ -144,7 +144,7 @@ function useWiring() {
       keepSessionFold(),
       keepPlanDrafts(),
       host.onConnection((up) => {
-        useStore.setState((st) => ({ connection: { ...st.connection, host: up } }));
+        useStore.setState((st) => ({ connection: { ...st.connection, host: up, ...(up ? { hostProblem: null } : {}) } }));
         if (up) restoreSessionFold();
         if (up) restorePlanDrafts();
         if (up)
@@ -180,6 +180,10 @@ function useWiring() {
       // AP-07: the desktop notification is skipped while ADE has focus, so say it in the window instead.
       host.on('notify', (n) => {
         if (n.target === 'inbox' && document.hasFocus()) useStore.getState().toast(`${n.title}: ${n.body}`);
+      }),
+      // A host that cannot start says why; the banner shows it while main keeps trying.
+      onMain('process.status', ({ which, status, reason }) => {
+        if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null } }));
       }),
       onMain('focus.inbox', () => useStore.getState().set({ inboxOpen: true })),
       onMain('focus.session', ({ sessionId }) => {

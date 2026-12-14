@@ -26,7 +26,7 @@ describe('commandAnatomy', () => {
   it('keeps separators inside quotes in one token', () => {
     expect(commandAnatomy('git commit -m "a && b; c | d"').steps).toEqual([['git', 'commit', '-m', 'a && b; c | d']]);
     expect(commandAnatomy("echo 'x;y'").steps).toEqual([['echo', 'x;y']]);
-    expect(commandAnatomy('echo "say \\"hi\\""').steps).toEqual([['echo', 'say "hi"']]);
+    expect(commandAnatomy("echo 'say \"hi\"'").steps).toEqual([['echo', 'say "hi"']]);
   });
 
   it('calls an unterminated quote opaque', () => {
@@ -101,6 +101,24 @@ describe('commandAnatomy', () => {
     expect(steps('time FOO=1 npm test')).toBe('opaque');
   });
 
+  it('calls a backslash before shell syntax opaque, since PowerShell and cmd do not read it as an escape', () => {
+    for (const t of [
+      'npm test \\; Remove-Item -Recurse x',
+      'npm test \\& calc',
+      'npm test \\| iex',
+      'npm test \\> out.txt',
+      'npm test \\$(Remove-Item x)',
+      'npm test \\\nRemove-Item x',
+      'npm test "a\\"; Remove-Item x; \\"b"',
+      'npm test "\\$(Remove-Item x)"',
+      'pwsh -Command "npm test \\; Remove-Item x"',
+    ])
+      expect(steps(t), t).toBe('opaque');
+    // Escapes that mean the same in every shell still work.
+    expect(steps('ls my\\ dir')).toEqual(['ls my dir']);
+    expect(steps('echo "a\\\\b"')).toEqual(['echo a\\b']);
+  });
+
   it('keeps Windows paths and calls very long input opaque', () => {
     expect(commandAnatomy('C:\\tools\\Git.EXE status').steps).toEqual([['C:\\tools\\Git.EXE', 'status']]);
     expect(steps(`echo ${'a'.repeat(4_001)}`)).toBe('opaque');
@@ -115,6 +133,21 @@ describe('commandAnatomy', () => {
 });
 
 describe('ruleRegExp', () => {
+  it('answers at once for a pattern with many wildcards that does not match', () => {
+    const started = Date.now();
+    expect(ruleRegExp('a*a*a*a*a*a*a*a*b').test('a'.repeat(4_000))).toBe(false);
+    expect(ruleRegExp('* * * * * --force').test(`git push ${'x '.repeat(2_000)}`)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('matches line breaks and keeps regular-expression characters literal', () => {
+    expect(ruleRegExp('echo *').test('echo a\nb')).toBe(true);
+    expect(ruleRegExp('a.c').test('abc')).toBe(false);
+    expect(ruleRegExp('a+(b)?').test('a+(b)?')).toBe(true);
+    expect(ruleRegExp('**').test('')).toBe(true);
+    expect(ruleRegExp('a*').test('')).toBe(false);
+  });
+
   it('matches whole text with * as a wildcard, ignoring case', () => {
     expect(ruleRegExp('npm *').test('NPM test')).toBe(true);
     expect(ruleRegExp('npm *').test('pnpm test')).toBe(false);
@@ -179,6 +212,11 @@ describe('decideByRules', () => {
   it('leaves other kinds as they were', () => {
     expect(decideByRules([rule('g', 'allow', 'git *')], req(null, 'edit', 'git notes && more'))).toMatchObject({ decision: 'allow' });
     expect(decideByRules([rule('g', 'allow', 'Edit *', 'edit')], req(null, 'edit', 'Edit src/a.ts; b'))).toMatchObject({ decision: 'allow' });
+  });
+
+  it('does not answer a chain hidden behind a backslash PowerShell does not read as an escape', () => {
+    expect(decideByRules([rule('a', 'allow', 'npm test *')], req('npm test \\; Remove-Item -Recurse src'))).toBeNull();
+    expect(decideByRules([rule('a', 'allow', 'npm test *')], req('pwsh -Command npm test \\; Remove-Item -Recurse src'))).toBeNull();
   });
 
   it('works on a title-only request', () => {

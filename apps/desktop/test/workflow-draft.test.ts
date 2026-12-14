@@ -6,10 +6,12 @@ import {
   connect,
   cycleEdge,
   fileNameFor,
+  freeFileName,
   isStart,
   makeStart,
   problemsOf,
   removeEdge,
+  removeElements,
   removeNode,
   toDraft,
   updateNode,
@@ -32,6 +34,8 @@ describe('workflow drafts (WF-01)', () => {
     const build = wf.nodes.find((n) => n.id === 'build')!;
     const renamed = updateNode(wf, 'build', { ...build, id: 'implement' });
     expect(renamed.edges[0]).toMatchObject({ from: 'implement', to: 'review' });
+    // A rename onto another step's id is refused, so the two steps' connections never merge.
+    expect(updateNode(wf, 'build', { ...build, id: 'review' })).toBe(wf);
     const removed = removeNode(renamed, 'review');
     expect(removed.edges).toEqual([]);
     expect(removed.nodes.map((n) => n.id)).toEqual(['implement', 'gate']);
@@ -80,5 +84,34 @@ describe('workflow drafts (WF-01)', () => {
     });
     expect(fileNameFor('Story to PR!')).toBe('story-to-pr.yaml');
     expect(fileNameFor('***')).toBe('workflow.yaml');
+    expect(fileNameFor('Építés és teszt')).toBe('epites-es-teszt.yaml');
+  });
+
+  it('a new file name never reuses an existing one, whatever its case', () => {
+    expect(freeFileName('Review', ['template:plan-build-review', 'repo:other.yaml'])).toBe('review.yaml');
+    // On Windows Review.yaml and review.yaml are the same file: saving would overwrite the hand-written one.
+    expect(freeFileName('Review', ['repo:Review.yaml'])).toBe('review-2.yaml');
+    expect(freeFileName('Review', ['repo:review.yaml', 'repo:REVIEW-2.yaml'])).toBe('review-3.yaml');
+    expect(freeFileName('レビュー', ['repo:workflow.yaml'])).toBe('workflow-2.yaml');
+  });
+
+  it('removes selected steps and an unrelated selected connection in one edit (Delete key)', () => {
+    const wf = parseWorkflow(`
+name: three
+nodes:
+  - { id: a, type: command, run: [x] }
+  - { id: b, type: command, run: [y] }
+  - { id: c, type: command, run: [z] }
+edges:
+  - { from: a, to: b }
+  - { from: b, to: c }
+  - { from: a, to: c }
+`);
+    // Step b (with its two connections) and the unrelated connection a -> c, as React Flow reports them.
+    const next = removeElements(wf, [0, 1, 2], ['b']);
+    expect(next.nodes.map((n) => n.id)).toEqual(['a', 'c']);
+    expect(next.edges).toEqual([]);
+    expect(removeElements(wf, [2], ['b']).edges).toEqual([]);
+    expect(removeElements(wf, [2], []).edges).toEqual([{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }]);
   });
 });

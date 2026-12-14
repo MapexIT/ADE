@@ -48,7 +48,12 @@ interface Tok {
 const opaque = (): Anatomy => ({ steps: [], opaque: true, wrapped: false });
 
 /** Characters a backslash escapes outside quotes. Anything else keeps the backslash (Windows paths). */
-const ESCAPABLE = new Set([' ', '\t', '\n', '"', "'", '\\', '$', '`', ';', '&', '|', '<', '>', '(', ')', '*', '?', '{', '}', '#', '!', '[', ']', '~']);
+const ESCAPABLE = new Set([' ', '\t', '\\', '*', '?', '#', '!', '[', ']', '~']);
+/**
+ * Characters after a backslash that make the text opaque. PowerShell and cmd do not read a backslash as an escape, so
+ * `npm test \; rm x` is one step to bash and two to PowerShell; ADE cannot tell which shell runs a request.
+ */
+const SHELL_ESCAPE = new Set(['\n', '\r', '"', "'", '$', '`', ';', '&', '|', '<', '>', '(', ')', '{', '}']);
 const WORD_END = new Set([' ', '\t', '\n', '\r', ';', '|', '&', '<', '>', '(', ')']);
 const NULL_TARGETS = new Set(['/dev/null', 'nul', '$null']);
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'foreach', 'while', 'until', 'do', 'done', 'case', 'esac', 'function', 'select', 'switch', 'try', 'trap']);
@@ -112,7 +117,9 @@ function tokenise(text: string): Tok[][] | null {
       has = quoted = true;
       while (i < n && text[i] !== '"') {
         const ch = text[i]!;
-        if (ch === '\\' && i + 1 < n && '"\\$`\n'.includes(text[i + 1]!)) {
+        // `\"`, `\$` and `\`` escape only in POSIX shells (PowerShell ends the string at `\"`).
+        if (ch === '\\' && i + 1 < n && '"$`'.includes(text[i + 1]!)) return null;
+        if (ch === '\\' && i + 1 < n && '\\\n'.includes(text[i + 1]!)) {
           buf += text[i + 1];
           i += 2;
           continue;
@@ -128,11 +135,10 @@ function tokenise(text: string): Tok[][] | null {
     }
     if (c === '\\') {
       const next = text[i + 1];
+      if (next !== undefined && SHELL_ESCAPE.has(next)) return null;
       if (next !== undefined && ESCAPABLE.has(next)) {
-        if (next !== '\n') {
-          buf += next;
-          has = true;
-        }
+        buf += next;
+        has = true;
         i += 2;
         continue;
       }
@@ -305,27 +311,71 @@ export function commandAnatomy(text: string): Anatomy {
 // ---------------------------------------------------------------------------------------------------------------
 // Matching (section 6.3)
 
-const regexCache = new Map<string, RegExp>();
+/** What a rule pattern is tested with. */
+export interface RuleMatcher {
+  test(text: string): boolean;
+}
+
+/**
+ * A test for `pattern`, where `*` matches any run of characters (line breaks too) and everything else is literal;
+ * the pattern and the texts are lower-cased by the caller. The literal parts are placed leftmost in turn, which
+ * finds a match whenever one exists, so the time is at most the product of the two lengths. A regular expression
+ * with several `.*` backtracks exponentially on a text it does not match (`a*a*a*a*a*b` against 200 a's took half a
+ * minute), which froze the host on every permission request. Pure.
+ */
+function wildcard(pattern: string): (text: string) => boolean {
+  const parts = pattern.split('*');
+  if (parts.length === 1) return (text) => text === pattern;
+  const first = parts[0]!;
+  const last = parts[parts.length - 1]!;
+  const middle = parts.slice(1, -1).filter(Boolean);
+  return (text) => {
+    if (text.length < first.length + last.length || !text.startsWith(first) || !text.endsWith(last)) return false;
+    const end = text.length - last.length;
+    let pos = first.length;
+    for (const part of middle) {
+      const at = text.indexOf(part, pos);
+      if (at < 0 || at + part.length > end) return false;
+      pos = at + part.length;
+    }
+    return true;
+  };
+}
+
+const matcherCache = new Map<string, RuleMatcher>();
+
+/** Rules are tested one after another against the same text, so its lower-case form is kept for the next test. */
+let lastText = '';
+let lastLower = '';
+const lower = (text: string): string => {
+  if (text !== lastText) {
+    lastText = text;
+    lastLower = text.toLowerCase();
+  }
+  return lastLower;
+};
 
 /**
  * `*` matches anything; everything else is literal. The whole text must match, ignoring case. A pattern that ends
  * in ` *` also matches the text without that tail (`git status *` matches `git status`). Pure.
  */
-export function ruleRegExp(pattern: string): RegExp {
-  const cached = regexCache.get(pattern);
+export function ruleRegExp(pattern: string): RuleMatcher {
+  const cached = matcherCache.get(pattern);
   if (cached) return cached;
-  const p = pattern.trim();
-  const escape = (s: string) =>
-    s
-      .split('*')
-      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-      .join('.*');
+  const p = pattern.trim().toLowerCase();
   const tail = p.length > 2 && p.endsWith(' *');
-  const body = tail ? `${escape(p.slice(0, -2))}(?: .*)?` : escape(p);
-  const re = new RegExp(`^${body}$`, 'is');
-  if (regexCache.size > 1_000) regexCache.clear();
-  regexCache.set(pattern, re);
-  return re;
+  const body = p.slice(0, -2);
+  const whole = wildcard(p);
+  const bare = tail ? wildcard(body) : null;
+  const matcher: RuleMatcher = {
+    test: (text) => {
+      const t = lower(text);
+      return whole(t) || (bare !== null && bare(t));
+    },
+  };
+  if (matcherCache.size > 1_000) matcherCache.clear();
+  matcherCache.set(pattern, matcher);
+  return matcher;
 }
 
 const fits = (rule: PermissionRule, kind: ToolKind | null) => rule.kind === 'any' || rule.kind === kind;

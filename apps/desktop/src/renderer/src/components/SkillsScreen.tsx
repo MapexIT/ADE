@@ -23,7 +23,8 @@ const SYNC_LABELS: Record<string, string> = {
 
 /** Splits a SKILL.md into its description and body for editing. */
 function bodyOf(content: string): string {
-  const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?([\s\S]*)$/.exec(content);
+  // A byte order mark (Windows editors) would hide the frontmatter, which would then be saved again inside the body.
+  const m = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?([\s\S]*)$/.exec(content);
   return (m ? m[1]! : content).trim();
 }
 

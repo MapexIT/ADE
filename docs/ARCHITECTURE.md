@@ -17,7 +17,9 @@ terminal bytes) use `MessagePort`s between the renderer and the host or pty proc
 `VERIFY` the current Electron guidance for `utilityProcess` and `MessagePortMain` before wiring this.
 
 If the host or pty process dies, main restarts it and the renderer shows a reconnect banner. Sessions that
-were mid-turn become `Interrupted`.
+were mid-turn become `Interrupted`. A host that cannot start (its database is not a database, or is locked) posts
+`{ type: 'start-failed', reason }` before it exits; main passes the reason on with `process.status` and the banner
+says it ("The host process cannot start. ADE could not open its database ...") while main keeps restarting it.
 
 ## 2. Repository layout
 
