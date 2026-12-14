@@ -74,14 +74,19 @@ export function ConfirmDialog() {
   const confirm = useStore((s) => s.confirm);
   const set = useStore((s) => s.set);
   const close = () => set({ confirm: null });
+  const cancel = () => {
+    const c = confirm;
+    close();
+    c?.onCancel?.();
+  };
   return (
     <Modal
       open={!!confirm}
-      onOpenChange={(o) => !o && close()}
+      onOpenChange={(o) => !o && cancel()}
       title={confirm?.title ?? ''}
       footer={
         <>
-          <Button onClick={close}>Keep it</Button>
+          <Button onClick={cancel}>{confirm?.cancelLabel ?? 'Keep it'}</Button>
           <Button
             variant={confirm?.danger ? 'danger' : 'primary'}
             onClick={async () => {
@@ -92,6 +97,18 @@ export function ConfirmDialog() {
           >
             {confirm?.confirmLabel}
           </Button>
+          {confirm?.alternative ? (
+            <Button
+              variant="primary"
+              onClick={async () => {
+                const c = confirm;
+                close();
+                await c?.alternative?.onSelect();
+              }}
+            >
+              {confirm.alternative.label}
+            </Button>
+          ) : null}
         </>
       }
     >

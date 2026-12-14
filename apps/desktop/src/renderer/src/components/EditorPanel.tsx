@@ -12,6 +12,7 @@ import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
 import { shortcut } from '../lib/shortcuts.ts';
 import { editorKeyAction, editorText, isShown, readFailure } from '../lib/editor-keys.ts';
+import { setUnsaved } from '../lib/unsaved.ts';
 import { FilePicker } from './FilePicker.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { liveWorktree } from '../lib/format.ts';
@@ -123,14 +124,14 @@ export function EditorPanel() {
   }, [dirtyNow, set]);
 
   const save = useCallback(
-    async (force = false) => {
-      if (!editor || content === null || notText) return;
+    async (force = false): Promise<boolean> => {
+      if (!editor || content === null || notText) return false;
       // Read the text from the editor itself: a save right after typing must not miss the last keystrokes.
       const text = monacoRef.current ? editorText(monacoRef.current) : content;
       const res = await attempt(() =>
         host.call('files.write', { path: editor.path, content: text, expectedMtimeMs: force ? null : mtime, ...(editor.sessionId ? { sessionId: editor.sessionId } : {}) }),
       );
-      if (!res) return;
+      if (!res) return false;
       if (!res.ok) {
         ask({
           title: 'The file changed on disk',
@@ -139,15 +140,28 @@ export function EditorPanel() {
           danger: true,
           onConfirm: () => void save(true),
         });
-        return;
+        return false;
       }
       setContent(text);
       setSaved(text);
       setMtime(res.mtimeMs);
       toast(`Saved ${basename(editor.path)}.`);
+      return true;
     },
     [editor, content, mtime, notText, ask, toast],
   );
+
+  // PL-05: closing or quitting ADE asks before this text is lost; Save all saves it like the Save button.
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  }, [save]);
+  const editorPath = editor?.path ?? null;
+  useEffect(() => {
+    if (!dirtyNow || !editorPath) return setUnsaved('editor', null);
+    setUnsaved('editor', { kind: 'file', name: basename(editorPath), save: notText ? null : () => saveRef.current() });
+  }, [dirtyNow, editorPath, notText]);
+  useEffect(() => () => setUnsaved('editor', null), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -1,3 +1,4 @@
+import { startLeaveGuard } from './lib/leave-guard.ts';
 import { UsagePanel } from './components/UsagePanel.tsx';
 import { Activity, GitFork, GitMerge, ListTodo, Play, SquareTerminal } from 'lucide-react';
 import { PageFrame } from './components/PageFrame.tsx';
@@ -191,6 +192,8 @@ function useWiring() {
       ...wireAsides(),
       // HI-17: remote hosts' connections, for the top bar marker and the banner.
       followRemote(),
+      // PL-05: closing or quitting with unsaved editor text or an unsaved plan asks first.
+      startLeaveGuard(),
     ];
     if (host.connected) void s.init();
     return () => offs.forEach((off) => off());

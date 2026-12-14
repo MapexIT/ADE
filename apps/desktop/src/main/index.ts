@@ -43,6 +43,23 @@ function trayIcon(): NativeImage {
 const devFakeAgent = !app.isPackaged || process.env.ADE_ENABLE_FAKE_AGENT === '1';
 
 let window: BrowserWindow | null = null;
+/**
+ * PL-05: what the window would lose if it were destroyed now (file names, plan titles), as the renderer last reported
+ * it; `leaving` is set once the user chose Save all or Discard, so the close or quit then goes ahead.
+ */
+let unsaved: string[] = [];
+let leaving = false;
+
+/**
+ * Holds a close or quit that would drop unsaved work and asks the window, which shows its own dialog and answers with
+ * `main.unsaved.leave`. Returns whether it was held.
+ */
+function holdForUnsaved(action: 'close' | 'quit'): boolean {
+  if (leaving || !unsaved.length || !window || window.isDestroyed() || window.webContents.isCrashed()) return false;
+  showWindow();
+  publish('unsaved.confirm', { action });
+  return true;
+}
 let tray: Tray | null = null;
 let background: BackgroundState = { live: 0, keepRunning: true };
 const credentials = new CredentialStore(userData);
@@ -55,7 +72,7 @@ const smokeChecks = (m: unknown): SmokeCheck[] | null => {
   return msg?.type === 'smoke-result' && Array.isArray(msg.checks) ? msg.checks : null;
 };
 
-const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'awake.changed', payload: unknown) => {
+const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'awake.changed' | 'unsaved.confirm', payload: unknown) => {
   window?.webContents.send('ade:main-event', { topic, payload });
 };
 
@@ -312,6 +329,17 @@ const handlers: Handlers<MainApi> = {
     return { path, content: await readFile(path, 'utf8') };
   },
   'main.awake.status': () => stayAwake.status,
+  'main.unsaved.set': ({ items }) => {
+    unsaved = items;
+    return { ok: true };
+  },
+  'main.unsaved.leave': ({ action }) => {
+    // The user chose Save all or Discard: finish what was held, without asking again.
+    leaving = true;
+    if (action === 'quit') app.quit();
+    else window?.close();
+    return { ok: true };
+  },
   'main.openPreview': ({ url }) => {
     if (!isLocalPreviewUrl(url)) throw new RpcError('not_local', 'Only local web apps (localhost) open in the preview.');
     openPreview(url);
@@ -479,17 +507,28 @@ function createWindow() {
   });
   if (devUrl) void window.loadURL(devUrl);
   else void window.loadFile(appIndex);
-  // PL-05: with sessions running, closing the window hides it; sessions go on and notifications still arrive.
+  // PL-05: with sessions running, closing the window hides it; sessions go on and notifications still arrive. Hiding
+  // keeps the renderer and its unsaved work, so only a close that destroys the window asks first.
   window.on('close', (e) => {
-    if (!hideOnClose(background, quitting)) return;
-    e.preventDefault();
-    window?.hide();
-    updateTray();
-    notify('ADE is still running', backgroundMessage(background.live));
+    if (hideOnClose(background, quitting)) {
+      e.preventDefault();
+      window?.hide();
+      updateTray();
+      notify('ADE is still running', backgroundMessage(background.live));
+      return;
+    }
+    if (holdForUnsaved('close')) e.preventDefault();
   });
   window.on('show', updateTray);
   updateTray();
-  window.on('closed', () => (window = null));
+  // A reloaded or crashed renderer has lost its state: nothing is left to ask about.
+  wc.on('did-start-loading', () => (unsaved = []));
+  wc.on('render-process-gone', () => (unsaved = []));
+  window.on('closed', () => {
+    window = null;
+    unsaved = [];
+    leaving = false;
+  });
 }
 
 app.on('web-contents-created', (_e, contents) => {
@@ -543,6 +582,11 @@ void app.whenReady().then(() => {
 let quitting = false;
 app.on('before-quit', (e) => {
   if (quitting) return;
+  // PL-05: Quit from the tray, the menu (Ctrl Q on Linux) or the system waits while the window has unsaved work.
+  if (holdForUnsaved('quit')) {
+    e.preventDefault();
+    return;
+  }
   quitting = true;
   e.preventDefault();
   stayAwake?.dispose(); // PL-16
