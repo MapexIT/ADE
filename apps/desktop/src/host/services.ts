@@ -21,11 +21,17 @@ export class WorkspaceService {
     if (!isAbsolute(path) || !existsSync(path)) throw new RpcError('not_found', 'That folder does not exist.');
     if (!(await isGitRepo(path))) throw await notARepository(path);
     const root = await repoRoot(path);
-    const ws = this.repos.workspaces.upsert(root, basename(root));
+    const ws = this.repos.workspaces.upsert(root, workspaceName(root));
     this.repos.settings.set('lastWorkspaceId', ws.id);
     return ws;
   }
 }
+
+/**
+ * The name a workspace is shown by: its folder's name, or the whole path for a repository at the top of a drive
+ * (`S:\`, a `subst` drive many Windows users map to a deep project folder), whose folder name is empty. Pure.
+ */
+export const workspaceName = (root: string): string => basename(root) || root;
 
 /**
  * Why a folder cannot be opened when Git does not see a repository there. Git refuses a repository another user owns

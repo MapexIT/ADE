@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { migrate, openDatabase } from '../src/host/db.ts';
 import { exportAudit, searchSessions } from '../src/host/history-search.ts';
 import { Repositories } from '../src/host/repositories.ts';
-import { WorkspaceService } from '../src/host/services.ts';
+import { WorkspaceService, workspaceName } from '../src/host/services.ts';
 import { removeTemp } from './cleanup.ts';
 
 /** A database with one workspace and one session, the way the host has it after migrating. */
@@ -121,5 +121,14 @@ describe('opening a workspace', () => {
       removeTemp(root);
     }
     expect(repos.workspaces.list()).toHaveLength(1);
+  });
+});
+
+describe('workspace names', () => {
+  it('a repository at the top of a drive is named by its path, not an empty name', () => {
+    expect(workspaceName(join('repos', 'ade'))).toBe('ade');
+    // path.basename of a drive or file system root is empty.
+    const top = process.platform === 'win32' ? 'S:\\' : '/';
+    expect(workspaceName(top)).toBe(top);
   });
 });
