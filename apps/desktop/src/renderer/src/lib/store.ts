@@ -174,7 +174,8 @@ interface Actions {
   setTab(tab: Tab): void;
   attach(sessionId: string, block: PromptBlock): void;
   detach(sessionId: string, index: number): void;
-  takeAttachments(sessionId: string): PromptBlock[];
+  /** Removes the attachments that were sent (`sent`, by identity), or all of them; one added meanwhile stays. */
+  takeAttachments(sessionId: string, sent?: readonly PromptBlock[]): PromptBlock[];
   openEditor(path: string, sessionId: string | null, line?: number): void;
   set(patch: Partial<State>): void;
   toast(text: string, tone?: Toast['tone']): void;
@@ -558,9 +559,10 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     set((s) => ({ attachments: { ...s.attachments, [sessionId]: (s.attachments[sessionId] ?? []).filter((_, i) => i !== index) } }));
   },
 
-  takeAttachments(sessionId) {
-    const taken = get().attachments[sessionId] ?? [];
-    set((s) => ({ attachments: { ...s.attachments, [sessionId]: [] } }));
+  takeAttachments(sessionId, sent) {
+    const all = get().attachments[sessionId] ?? [];
+    const taken = sent ? all.filter((b) => sent.includes(b)) : all;
+    set((s) => ({ attachments: { ...s.attachments, [sessionId]: (s.attachments[sessionId] ?? []).filter((b) => !taken.includes(b)) } }));
     return taken;
   },
 

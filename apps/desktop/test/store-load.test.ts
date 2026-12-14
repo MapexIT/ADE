@@ -72,3 +72,18 @@ describe('session loading (partial views)', () => {
     expect(call.mock.calls.filter(([m]) => m === 'sessions.get')).toHaveLength(1);
   });
 });
+
+describe('ST-03 attachments after a send', () => {
+  it('removes only the attachments that were sent; one added while the message was on its way stays', () => {
+    useStore.setState({ attachments: {} });
+    const a = { type: 'resource' as const, uri: 'file:///a.ts', name: 'a.ts', text: 'a', mimeType: null };
+    const b = { type: 'resource' as const, uri: 'file:///b.ts', name: 'b.ts', text: 'b', mimeType: null };
+    useStore.getState().attach('s1', a);
+    const sent = useStore.getState().attachments.s1!;
+    useStore.getState().attach('s1', b);
+    expect(useStore.getState().takeAttachments('s1', sent)).toEqual([a]);
+    expect(useStore.getState().attachments.s1).toEqual([b]);
+    expect(useStore.getState().takeAttachments('s1')).toEqual([b]);
+    expect(useStore.getState().attachments.s1).toEqual([]);
+  });
+});

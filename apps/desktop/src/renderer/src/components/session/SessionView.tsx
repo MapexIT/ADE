@@ -481,10 +481,11 @@ export function Composer({ session }: { session: Session }) {
             : host.call('sessions.promptReasoned', { sessionId: session.id, content, settings: composer.reasoning }),
       );
       if (ok) {
-        // The board stays as it is so it can be reused; the chat box is cleared.
-        if (!board) setText('');
+        // The board stays as it is so it can be reused; the chat box is cleared, unless something new was typed in
+        // it while the message was on its way. Only the attachments that went with it are removed.
+        if (!board) setText((now) => (now === draft ? '' : now));
         guard.sent();
-        takeAttachments(session.id);
+        takeAttachments(session.id, attachments);
       }
     });
   };
