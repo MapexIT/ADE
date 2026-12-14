@@ -42,14 +42,18 @@ export function openDatabase(path: string): Database {
     exec: (sql) => db.exec(sql),
     transaction<T>(fn: () => T): T {
       if (depth > 0) return fn();
-      depth++;
+      // Begun before the depth is counted: a BEGIN that fails (the database is busy or locked) must not leave every
+      // later transaction running its writes one by one, outside any transaction.
       db.exec('BEGIN IMMEDIATE');
+      depth++;
       try {
         const out = fn();
         db.exec('COMMIT');
         return out;
       } catch (err) {
-        db.exec('ROLLBACK');
+        // SQLite rolls back by itself after some errors (disk full, I/O, out of memory); a second ROLLBACK would then
+        // throw and hide the error that caused it.
+        if (db.isTransaction) db.exec('ROLLBACK');
         throw err;
       } finally {
         depth--;
