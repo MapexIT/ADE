@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest';
+import { migrate, openDatabase } from '../src/host/db.ts';
+import { exportAudit, searchSessions } from '../src/host/history-search.ts';
+import { Repositories } from '../src/host/repositories.ts';
+
+/** A database with one workspace and one session, the way the host has it after migrating. */
+function fixture() {
+  const db = openDatabase(':memory:');
+  migrate(db);
+  const repos = new Repositories(db);
+  const ws = repos.workspaces.upsert('/repo', 'repo');
+  db.run(
+    `INSERT INTO sessions (id, workspace_id, agent_id, title, state, permission_profile, sandbox_state, created_at)
+     VALUES ('s1', ?, 'fake', 'One', 'ready', 'ask', 'none', '2026-01-01T00:00:00.000Z')`,
+    ws.id,
+  );
+  return { db, repos, ws };
+}
+
+const message = (repos: Repositories, text: string) => repos.events.append({ sessionId: 's1', type: 'agent.message', messageId: 'm', text } as never);
+const toolCall = (repos: Repositories, title: string) =>
+  repos.events.append({ sessionId: 's1', type: 'tool.call', toolCallId: 't', title, kind: 'read', status: 'completed', content: [], locations: [] } as never);
+
+describe('database transactions', () => {
+  it('a transaction that could not begin leaves the next one atomic', () => {
+    const { db } = fixture();
+    db.exec('CREATE TABLE t (v INTEGER)');
+    // BEGIN IMMEDIATE fails while a transaction is already open (as it does when another writer holds the lock).
+    db.exec('BEGIN');
+    expect(() => db.transaction(() => db.run('INSERT INTO t VALUES (1)'))).toThrow();
+    db.exec('ROLLBACK');
+    expect(() =>
+      db.transaction(() => {
+        db.run('INSERT INTO t VALUES (2)');
+        throw new Error('fails half way');
+      }),
+    ).toThrow('fails half way');
+    expect(db.all('SELECT v FROM t')).toEqual([]);
+  });
+
+  it('the error that ended a transaction is the one thrown, even when SQLite already rolled it back', () => {
+    const { db } = fixture();
+    expect(() =>
+      db.transaction(() => {
+        // Ends the transaction from inside, as SQLite does by itself after some errors (disk full, out of memory).
+        db.exec('ROLLBACK');
+        throw new Error('the real cause');
+      }),
+    ).toThrow('the real cause');
+    // And the connection is usable afterwards.
+    expect(db.transaction(() => 7)).toBe(7);
+  });
+});
+
+describe('HI-06 history search', () => {
+  it('ignores case in letters beyond ASCII', () => {
+    const { repos, ws } = fixture();
+    message(repos, 'Az ÁRVÍZTŰRŐ tükörfúrógép kész');
+    const found = searchSessions(repos, 'árvíztűrő', ws.id);
+    expect(found.map((r) => r.sessionId)).toEqual(['s1']);
+    expect(found[0]!.matches[0]!.snippet).toContain('ÁRVÍZTŰRŐ');
+  });
+
+  it('finds an older match when many newer events only match in their JSON keys or values', () => {
+    const { repos, ws } = fixture();
+    message(repos, 'I will read the config first');
+    // Every tool call's JSON holds "kind":"read", so 600 newer ones match the narrowing but not the text.
+    for (let i = 0; i < 600; i++) toolCall(repos, `List folder ${i}`);
+    const found = searchSessions(repos, 'read', ws.id);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.matches.map((m) => m.snippet)).toEqual(['I will read the config first']);
+  });
+});
+
+describe('HI-07 audit export', () => {
+  it('redacts a Windows path written with another letter case', () => {
+    const json = exportAudit(
+      [{ id: '1', ts: 't', workspaceId: 'w', sessionId: null, actor: 'agent', action: 'permission', detail: { title: 'Edit c:\\users\\máté\\repo\\a.ts', other: 'C:/USERS/MÁTÉ/notes.txt' } }],
+      { workspace: 'C:\\Users\\Máté\\repo', userData: 'C:\\Users\\Máté\\AppData\\Roaming\\ADE', worktrees: [], home: 'C:\\Users\\Máté' },
+    );
+    expect(json).not.toMatch(/máté/i);
+    const detail = (JSON.parse(json) as { entries: { detail: Record<string, string> }[] }).entries[0]!.detail;
+    expect(detail).toEqual({ title: 'Edit <repository>\\a.ts', other: '<home>/notes.txt' });
+  });
+
+  it('keeps the letter case of POSIX paths significant', () => {
+    const json = exportAudit([{ id: '1', ts: 't', workspaceId: 'w', sessionId: null, actor: 'user', action: 'x', detail: { a: '/home/me/repo/x', b: '/HOME/ME/repo/x' } }], {
+      workspace: '/home/me/repo',
+      userData: '/home/me/.config/ADE',
+      worktrees: [],
+      home: '/home/me',
+    });
+    const detail = (JSON.parse(json) as { entries: { detail: Record<string, string> }[] }).entries[0]!.detail;
+    expect(detail).toEqual({ a: '<repository>/x', b: '/HOME/ME/repo/x' });
+  });
+});

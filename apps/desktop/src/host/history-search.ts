@@ -26,31 +26,52 @@ export function snippet(text: string, query: string, width = 160): string {
  * notices). SQLite narrows the rows; the exact match is checked on the decoded text.
  */
 export function searchSessions(repos: Repositories, query: string, workspaceId?: string): SessionSearchResult[] {
-  // Rows hold the event as JSON, so the query is narrowed in its JSON form: a quote, a backslash (a Windows path) or a
-  // tab is stored escaped and would otherwise never match.
-  const like = `%${JSON.stringify(query).slice(1, -1).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  const rows = repos.db.all<Row>(
-    `SELECT e.session_id, e.ts, e.type, e.payload_json FROM events e JOIN sessions s ON s.id = e.session_id
-     WHERE e.type IN ('user.message', 'agent.message', 'tool.call', 'notice') AND e.payload_json LIKE ? ESCAPE '\\'
-     ${workspaceId ? 'AND s.workspace_id = ?' : ''} ORDER BY e.ts DESC LIMIT 500`,
-    ...(workspaceId ? [like, workspaceId] : [like]),
-  );
+  const like = searchPattern(query);
   const bySession = new Map<string, SessionSearchResult>();
   const q = query.toLowerCase();
-  for (const r of rows) {
-    const found = textOf(r.type, JSON.parse(r.payload_json) as Record<string, unknown>);
-    if (!found || !found.text.toLowerCase().includes(q)) continue;
-    let entry = bySession.get(r.session_id);
-    if (!entry) {
-      const s = repos.sessions.get(r.session_id);
-      if (!s) continue;
-      if (bySession.size >= 50) continue;
-      entry = { sessionId: s.id, title: s.title, agentId: s.agentId, state: s.state, matches: [] };
-      bySession.set(s.id, entry);
+  // SQLite only narrows: the pattern also matches JSON keys and values that are not the text ("kind":"read"), so the
+  // rows are read page by page until 50 sessions matched, never cut at a fixed number of candidate rows.
+  for (let offset = 0; bySession.size < SEARCH_SESSIONS; offset += SEARCH_PAGE) {
+    const rows = repos.db.all<Row>(
+      `SELECT e.session_id, e.ts, e.type, e.payload_json FROM events e JOIN sessions s ON s.id = e.session_id
+       WHERE e.type IN ('user.message', 'agent.message', 'tool.call', 'notice') AND e.payload_json LIKE ? ESCAPE '\\'
+       ${workspaceId ? 'AND s.workspace_id = ?' : ''} ORDER BY e.ts DESC, e.session_id, e.seq DESC LIMIT ? OFFSET ?`,
+      ...(workspaceId ? [like, workspaceId] : [like]),
+      SEARCH_PAGE,
+      offset,
+    );
+    for (const r of rows) {
+      const found = textOf(r.type, JSON.parse(r.payload_json) as Record<string, unknown>);
+      if (!found || !found.text.toLowerCase().includes(q)) continue;
+      let entry = bySession.get(r.session_id);
+      if (!entry) {
+        const s = repos.sessions.get(r.session_id);
+        if (!s) continue;
+        if (bySession.size >= SEARCH_SESSIONS) continue;
+        entry = { sessionId: s.id, title: s.title, agentId: s.agentId, state: s.state, matches: [] };
+        bySession.set(s.id, entry);
+      }
+      if (entry.matches.length < 5) entry.matches.push({ kind: found.kind, snippet: snippet(found.text, query), at: r.ts });
     }
-    if (entry.matches.length < 5) entry.matches.push({ kind: found.kind, snippet: snippet(found.text, query), at: r.ts });
+    if (rows.length < SEARCH_PAGE) break;
   }
   return [...bySession.values()];
+}
+
+const SEARCH_SESSIONS = 50;
+const SEARCH_PAGE = 500;
+
+/**
+ * The LIKE pattern that narrows the rows for `query`. Pure. Rows hold the event as JSON, so the query is narrowed in
+ * its JSON form: a quote, a backslash (a Windows path) or a tab is stored escaped and would otherwise never match.
+ * SQLite's LIKE ignores case for ASCII letters only, so every other character matches any one character (`_`); the
+ * exact, case-insensitive match is checked on the decoded text.
+ */
+export function searchPattern(query: string): string {
+  const escaped = JSON.stringify(query)
+    .slice(1, -1)
+    .replace(/[\\%_]/g, (c) => `\\${c}`);
+  return `%${[...escaped].map((c) => (c.charCodeAt(0) > 0x7f ? '_' : c)).join('')}%`;
 }
 
 /**
@@ -69,10 +90,13 @@ export function exportAudit(entries: AuditEntry[], paths: { workspace: string; u
     .flatMap(([p, label]) => [p, p.replace(/\\/g, '/'), p.replace(/\//g, '\\')].map((v) => [v, label] as [string, string]))
     .filter(([p]) => p.length > 2)
     .sort((a, b) => b[0].length - a[0].length);
+  // A Windows path (drive letter or UNC) names the same folder in any letter case (`c:\users\me` is `C:\Users\Me`), and
+  // agents and tools often write it so; POSIX paths keep their case.
+  const patterns = variants.map(([p, label]) => [new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), /^([A-Za-z]:|\\\\|\/\/)/.test(p) ? 'giu' : 'gu'), label] as const);
   const clean = (value: unknown): unknown => {
     if (typeof value === 'string') {
       let out = value;
-      for (const [p, label] of variants) out = out.split(p).join(label);
+      for (const [p, label] of patterns) out = out.replace(p, () => label);
       return redactSecrets(out);
     }
     if (Array.isArray(value)) return value.map(clean);
