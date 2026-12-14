@@ -90,7 +90,8 @@ interface State {
   turns: Record<string, Turn[]>;
   queued: Record<string, { id: string; content: PromptBlock[] }[]>;
   inbox: NeedsYouItem[];
-  connection: { host: boolean; pty: boolean };
+  /** `hostProblem`: why the host process cannot start, as main reported it; null once it is up. */
+  connection: { host: boolean; pty: boolean; hostProblem?: string | null };
   /** Context waiting to be sent with the next prompt, per session (ST-03, TM-05, CR-04, SM-08). */
   attachments: Record<string, PromptBlock[]>;
   /** `rev` changes when the open file should be reloaded (follow mode after the agent edited it). */

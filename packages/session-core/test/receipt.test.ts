@@ -249,6 +249,16 @@ describe('repoPath', () => {
     expect(repoPath('/other/a.ts', ['/w'])).toBeNull();
     expect(repoPath('../a.ts', ['/w'])).toBeNull();
   });
+
+  it('works out . and .. segments, so a fence sees the file really written', () => {
+    expect(repoPath('src/../lib/a.ts', ['/w'])).toBe('lib/a.ts');
+    expect(repoPath('/w/src/../lib/a.ts', ['/w'])).toBe('lib/a.ts');
+    expect(repoPath('C:\\w\\src\\..\\lib\\a.ts', ['C:\\w'])).toBe('lib/a.ts');
+    expect(repoPath('src/./a.ts', ['/w'])).toBe('src/a.ts');
+    expect(repoPath('src/../../a.ts', ['/w'])).toBeNull();
+    expect(repoPath('/w/src/../../other/a.ts', ['/w'])).toBeNull();
+    expect(repoPath('/w/src/..', ['/w'])).toBeNull();
+  });
 });
 
 describe('buildReceipt', () => {

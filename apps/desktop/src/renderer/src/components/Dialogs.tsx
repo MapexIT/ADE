@@ -1225,6 +1225,16 @@ export function ReconnectBanner() {
   const connection = useStore((s) => s.connection);
   const down = [!connection.host && 'host', !connection.pty && 'terminal'].filter(Boolean);
   if (!down.length) return null;
+  if (!connection.host && connection.hostProblem) {
+    return (
+      <div role="alert" className="ade-fade-in flex items-center gap-2 border-b border-attention-line bg-attention-tint px-4 py-1.5 text-attention">
+        <Spinner />
+        <span className="min-w-0 break-words">
+          The host process cannot start. {/[.!?]$/.test(connection.hostProblem) ? connection.hostProblem : `${connection.hostProblem}.`} ADE keeps trying.
+        </span>
+      </div>
+    );
+  }
   return (
     <div role="status" className="ade-fade-in flex items-center gap-2 border-b border-attention-line bg-attention-tint px-4 py-1.5 text-attention">
       <Spinner />

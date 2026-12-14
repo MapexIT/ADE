@@ -5,7 +5,7 @@ import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-clie
 import { parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
-import { migrate, openDatabase } from './db.ts';
+import { openStore } from './db.ts';
 import { Repositories } from './repositories.ts';
 import { ReviewService } from './review-service.ts';
 import { sweepTrash } from './trash.ts';
@@ -167,8 +167,7 @@ export function createHost(config: HostConfig) {
   };
   for (const p of Object.values(paths)) mkdirSync(p, { recursive: true });
 
-  const db = openDatabase(config.databasePath ?? join(config.userData, 'ade.db'));
-  migrate(db);
+  const db = openStore(config.databasePath ?? join(config.userData, 'ade.db'));
   const repos = new Repositories(db);
   const bus = new EventBus();
   const runtimes = createRuntimes(

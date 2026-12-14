@@ -47,6 +47,44 @@ describe('CN-10 fence patterns', () => {
     expect(globToRegExp('(x)', false).test('(x)')).toBe(true);
   });
 
+  it('answers at once for a pattern with many wildcards that does not match', () => {
+    const started = Date.now();
+    expect(inFence('a'.repeat(300), ['**a**a**a**a**a**b'], false)).toBe(false);
+    expect(inFence('a'.repeat(300), ['a*a*a*a*a*a*a*b'], false)).toBe(false);
+    expect(inFence(`${'x/'.repeat(150)}z`, ['**/x/**/x/**/x/**/x/**/y'], false)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('matches patterns with several wildcards as the regular expression would', () => {
+    // The pattern language as a regular expression (exponential on some inputs, fine on these).
+    const reference = (g: string, ci: boolean) => {
+      let re = '';
+      for (let i = 0; i < g.length; ) {
+        const [part, used] = g.startsWith('**/', i)
+          ? ['(?:.*/)?', 3]
+          : g.startsWith('**', i)
+            ? ['.*', 2]
+            : g[i] === '*'
+              ? ['[^/]*', 1]
+              : g[i] === '?'
+                ? ['[^/]', 1]
+                : [g[i]!.replace(/[.+^${}()|[\]\\]/g, '\\$&'), 1];
+        re += part;
+        i += used;
+      }
+      return new RegExp(`^${re}(?:/.*)?$`, ci ? 'is' : 's');
+    };
+    const globs = ['src/**/*.ts', '**/*.md', 'packages/*/src/**', '*/*', 'a*b*c', '**/test/**', 'a/**/b/**/c', '*.{ts}', 'x?y*/**', '**'];
+    const paths = ['src/a.ts', 'src/deep/a.ts', 'src/a.tsx', 'README.md', 'docs/x/README.MD', 'packages/git/src/x.ts', 'packages/git/lib/x.ts', 'a/b', 'a/b/c', 'axbxc', 'ab/c', 'test', 'x/test/y', 'a/b/c/d', 'a/x/b/y/c', 'a/c', '*.{ts}', 'xzy1/q', 'x/y', ''];
+    for (const g of globs) for (const p of paths) for (const ci of [false, true]) expect(inFence(p, [g], ci), `${g} ${p} ${ci}`).toBe(reference(g, ci).test(p));
+  });
+
+  it('matches a file whose name holds a line break (allowed on Linux)', () => {
+    expect(inFence('docs/a\nb.md', ['docs'], false)).toBe(true);
+    expect(inFence('docs/a\nb.md', ['docs/**'], false)).toBe(true);
+    expect(inFence('src/a\nb.md', ['docs'], false)).toBe(false);
+  });
+
   it('ignores case only when asked to (Windows)', () => {
     expect(inFence('SRC/App.ts', ['src/**'], true)).toBe(true);
     expect(inFence('SRC/App.ts', ['src/**'], false)).toBe(false);
