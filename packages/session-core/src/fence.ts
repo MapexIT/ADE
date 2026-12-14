@@ -15,37 +15,107 @@ export function fencePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');
 }
 
-const cache = new Map<string, RegExp>();
+/** What a fence pattern is tested with. */
+export interface GlobMatcher {
+  test(path: string): boolean;
+}
+
+type GlobToken = { t: 'lit'; s: string } | { t: 'star' } | { t: 'any' } | { t: 'globstar' } | { t: 'dirs' };
+
+function globTokens(g: string): GlobToken[] {
+  const out: GlobToken[] = [];
+  for (let i = 0; i < g.length; ) {
+    if (g.startsWith('**/', i)) {
+      out.push({ t: 'dirs' });
+      i += 3;
+    } else if (g.startsWith('**', i)) {
+      out.push({ t: 'globstar' });
+      i += 2;
+    } else if (g[i] === '*') {
+      out.push({ t: 'star' });
+      i += 1;
+    } else if (g[i] === '?') {
+      out.push({ t: 'any' });
+      i += 1;
+    } else {
+      const last = out.at(-1);
+      if (last?.t === 'lit') last.s += g[i];
+      else out.push({ t: 'lit', s: g[i]! });
+      i += 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * The same language as the regular expression, matched by dynamic programming over (pattern part, position), so the
+ * time is at most the product of the two lengths. Used when a pattern has two or more wildcards: there a regular
+ * expression backtracks exponentially on a path it does not match (`**a**a**a**a**b` against a 120-character path
+ * took 7 seconds), which froze the host on every fence check. Pure.
+ */
+function globDp(tokens: GlobToken[], caseInsensitive: boolean): GlobMatcher {
+  return {
+    test(raw) {
+      const p = caseInsensitive ? raw.toLowerCase() : raw;
+      const n = p.length;
+      // next[j]: the tokens after this one match p from j to the end. After the last token the rest must be empty or
+      // a folder's contents (`/...`).
+      let next = new Uint8Array(n + 2);
+      for (let j = 0; j <= n; j++) next[j] = j === n || p[j] === '/' ? 1 : 0;
+      for (let i = tokens.length - 1; i >= 0; i--) {
+        const tok = tokens[i]!;
+        const cur = new Uint8Array(n + 2);
+        let ahead = 0; // for `dirs`: some k >= j has p[k] === '/' and next[k + 1]
+        for (let j = n; j >= 0; j--) {
+          switch (tok.t) {
+            case 'lit':
+              cur[j] = p.startsWith(tok.s, j) ? next[j + tok.s.length]! : 0;
+              break;
+            case 'any':
+              cur[j] = j < n && p[j] !== '/' ? next[j + 1]! : 0;
+              break;
+            case 'star':
+              cur[j] = next[j] || (j < n && p[j] !== '/' && cur[j + 1]) ? 1 : 0;
+              break;
+            case 'globstar':
+              cur[j] = next[j] || (j < n && cur[j + 1]) ? 1 : 0;
+              break;
+            case 'dirs':
+              if (j < n && p[j] === '/' && next[j + 1]) ahead = 1;
+              cur[j] = next[j] || ahead ? 1 : 0;
+              break;
+          }
+        }
+        next = cur;
+      }
+      return next[0] === 1;
+    },
+  };
+}
+
+const cache = new Map<string, GlobMatcher>();
 
 /**
  * `*` and `?` stay within one folder, `**` crosses folders (`a/**\/b` also matches `a/b`). A pattern that matches a
  * folder covers everything inside it, so `docs` means the docs folder. Every other character is literal.
  */
-export function globToRegExp(glob: string, caseInsensitive: boolean): RegExp {
+export function globToRegExp(glob: string, caseInsensitive: boolean): GlobMatcher {
   const key = `${caseInsensitive ? 'i' : 's'}:${glob}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const g = fencePath(glob.trim());
+  const tokens = globTokens(caseInsensitive ? g.toLowerCase() : g);
+  const wild = tokens.filter((t) => t.t === 'star' || t.t === 'globstar' || t.t === 'dirs').length;
   let re = '';
-  for (let i = 0; i < g.length; ) {
-    if (g.startsWith('**/', i)) {
-      re += '(?:.*/)?';
-      i += 3;
-    } else if (g.startsWith('**', i)) {
-      re += '.*';
-      i += 2;
-    } else if (g[i] === '*') {
-      re += '[^/]*';
-      i += 1;
-    } else if (g[i] === '?') {
-      re += '[^/]';
-      i += 1;
-    } else {
-      re += g[i]!.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-      i += 1;
-    }
+  for (const tok of tokens) {
+    if (tok.t === 'dirs') re += '(?:.*/)?';
+    else if (tok.t === 'globstar') re += '.*';
+    else if (tok.t === 'star') re += '[^/]*';
+    else if (tok.t === 'any') re += '[^/]';
+    else re += tok.s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
-  const out = new RegExp(`^${re}(?:/.*)?$`, caseInsensitive ? 'i' : '');
+  // `s`: a file name may hold a line break on Linux, and `.` must match it.
+  const out: GlobMatcher = wild >= 2 ? globDp(tokens, caseInsensitive) : new RegExp(`^${re}(?:/.*)?$`, caseInsensitive ? 'is' : 's');
   if (cache.size > 500) cache.clear();
   cache.set(key, out);
   return out;

@@ -946,7 +946,7 @@ export const hostApi = defineApi({
   /** AP-11: Auto Answers for a session: questions are answered with the recommended option and the turn goes on. */
   'sessions.setAutoAnswers': method(z.object({ sessionId: Id, enabled: z.boolean() }), Ok),
   'sessions.answerPermission': method(
-    z.object({ sessionId: Id, requestId: Id, optionId: z.string().nullable(), note: z.string().max(10_000).optional() }),
+    z.object({ sessionId: Id, requestId: Id, optionId: z.string().min(1).max(500).nullable(), note: z.string().max(10_000).optional() }),
     Ok,
   ),
   /** AP-13: declines a plan with the agent's reject option and one note listing every comment, in document order. */
