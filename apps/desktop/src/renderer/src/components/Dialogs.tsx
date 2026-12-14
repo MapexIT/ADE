@@ -599,8 +599,14 @@ export function SettingsDialog() {
     };
     const rulesSaved = saveRules.current ? await saveRules.current() : null;
     if (rulesSaved === false) failed++;
-    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: clampAgentLimit(cap, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP) }));
-    await attempt(() => host.call('settings.set', { key: REASONING_AGENTS_SETTING, value: clampAgentLimit(reasoningAgents, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS) }));
+    const savedCap = clampAgentLimit(cap, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP);
+    const savedReasoning = clampAgentLimit(reasoningAgents, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS);
+    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: savedCap }));
+    await attempt(() => host.call('settings.set', { key: REASONING_AGENTS_SETTING, value: savedReasoning }));
+    // Show what was stored (25 becomes 20), and let later loads apply again.
+    setCap(savedCap);
+    setReasoningAgents(savedReasoning);
+    limitTyped.current = { cap: false, reasoning: false };
     await attempt(() => host.call('settings.set', { key: 'limits', value: limits }));
     await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
     const context = ContextSettings.parse({ ...contextSettings, warnAt: Math.max(60, Math.min(95, Math.round(contextSettings.warnAt) || 80)) });
