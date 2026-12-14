@@ -7,6 +7,8 @@ import { isSameOrInside } from '@ade/shell-integration/paths';
 import { host, platform } from '../../lib/bridge.ts';
 import { runInTerminal } from '../../lib/guards.ts';
 import { attempt, useStore } from '../../lib/store.ts';
+import { isRunTerminal } from '../../lib/runs.ts';
+import { layoutOf, restoredScrollback } from '../../lib/terminal-layout.ts';
 import { scrollback, seedScrollback, useTerminals } from '../../lib/terminals.ts';
 import { inputClass, Modal } from '../Modal.tsx';
 import { preferredAgentId } from '../../lib/default-agent.ts';
@@ -207,8 +209,6 @@ export function HistoryDialog({ open, onClose, terminalId }: { open: boolean; on
   );
 }
 
-const RESTORE_MARK = '\r\n\x1b[2m--- restored from your last session in ADE ---\x1b[0m\r\n';
-
 /**
  * SM-13: saves the workspace's terminals (with scrollback) as they change, and offers to restore them when the
  * workspace opens without any.
@@ -238,11 +238,7 @@ export function useTerminalLayout() {
   useEffect(() => {
     if (!workspaceId || restoring.current || !mine.length) return;
     const save = () => {
-      const layout: TerminalLayout = {
-        terminals: mine.slice(0, 12).map((t) => ({ kind: t.kind === 'plain' ? 'plain' : 'smart', shell: t.shell || null, cwd: t.cwd, sessionId: t.sessionId, title: t.title, scrollback: scrollback(t.id).slice(-200_000), ...(t.telegram !== null ? { telegram: t.telegram } : {}) })),
-        activeIndex: mine.findIndex((t) => t.id === active),
-        savedAt: new Date().toISOString(),
-      };
+      const layout = layoutOf(mine, active, scrollback, isRunTerminal);
       void host.call('layout.save', { workspaceId, layout }).catch(() => undefined);
     };
     const first = setTimeout(save, 3000);
@@ -264,7 +260,7 @@ export function useTerminalLayout() {
       if (t.sessionId && !sessions[t.sessionId]) continue;
       const info = await attempt(() => create({ kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, ...(t.shell ? { shell: t.shell as never } : {}), title: t.title, ...(t.telegram !== undefined ? { telegram: t.telegram } : {}) }));
       if (info) {
-        seedScrollback(info.id, t.scrollback ? `${t.scrollback}${RESTORE_MARK}` : '');
+        seedScrollback(info.id, restoredScrollback(t.scrollback));
         ids.push(info.id);
       }
     }

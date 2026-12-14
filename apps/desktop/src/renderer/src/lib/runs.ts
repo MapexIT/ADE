@@ -35,6 +35,12 @@ const dropListeners = (runId: string) => {
 /** Runs started from ADE that have not finished; their secrets are masked when the output is stored. */
 const pending = new Map<string, { run: ActiveRun; secrets: string[]; workspaceId: string | null }>();
 
+/** SM-13: true for the terminal of a run started from ADE that has not finished (it is a program, not a shell). */
+export function isRunTerminal(terminalId: string): boolean {
+  for (const { run } of pending.values()) if (run.terminalId === terminalId) return true;
+  return false;
+}
+
 /** CR-11: an environment set's variables, with secret values read from the OS credential store. */
 async function resolveEnv(workspaceId: string | null, envSetId: string | null): Promise<{ env: Record<string, string>; secrets: string[] }> {
   if (!workspaceId || !envSetId) return { env: {}, secrets: [] };
