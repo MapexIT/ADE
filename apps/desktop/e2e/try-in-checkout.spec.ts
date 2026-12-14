@@ -137,7 +137,8 @@ test('RV-26: Throw away refuses a file changed after the list was made, then thr
     await expect(list).toContainText('late.txt');
     expect(readFileSync(join(repo, 'late.txt'), 'utf8')).toBe('made after the list\n');
     expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('# Demo\nEdited during the trial\n');
-    await expect(banner).toBeVisible();
+    expect(existsSync(join(repo, 'feature.txt'))).toBe(true); // the trial still shows
+    await expect(stop).toBeVisible();
 
     // Confirmed again with the fresh list: both are thrown away and the checkout is back as it was.
     await stop.getByRole('button', { name: 'Throw away' }).click();
