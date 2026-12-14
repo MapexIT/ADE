@@ -369,12 +369,21 @@ export async function excludePaths(worktree: string, paths: string[]): Promise<v
   const begin = '# >>> ADE skills (copied into session worktrees)';
   const end = '# <<< ADE skills';
   const lines = new Set<string>();
-  const m = new RegExp(`${begin}\\n([\\s\\S]*?)${end}\\n?`).exec(current);
-  if (m) for (const l of m[1]!.split('\n')) if (l.trim()) lines.add(l.trim());
+  // The markers hold regular expression characters (the brackets), so they are escaped: unescaped, the block was
+  // never found again and every session that loaded skills appended another copy. Copies left by that are merged.
+  const literal = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const blocks = [...current.matchAll(new RegExp(`${literal(begin)}\\r?\\n([\\s\\S]*?)${literal(end)}(?:\\r?\\n)?`, 'g'))];
+  for (const m of blocks) for (const l of m[1]!.split(/\r?\n/)) if (l.trim()) lines.add(l.trim());
   for (const p of paths) lines.add(`/${p}/`);
   const block = `${begin}\n${[...lines].sort().join('\n')}\n${end}\n`;
-  const next = m
-    ? current.replace(m[0], block)
+  // The first block is rewritten where it stands; any later copy is dropped.
+  let first = true;
+  const next = blocks.length
+    ? current.replace(new RegExp(`${literal(begin)}\\r?\\n[\\s\\S]*?${literal(end)}(?:\\r?\\n)?`, 'g'), () => {
+        const out = first ? block : '';
+        first = false;
+        return out;
+      })
     : `${current}${current && !current.endsWith('\n') ? '\n' : ''}${block}`;
   await writeFile(path, next, 'utf8');
 }

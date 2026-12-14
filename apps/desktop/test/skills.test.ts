@@ -5,7 +5,7 @@ import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
-import { isInside, parseSkillMd, renderSkillMd } from '../src/host/skills.ts';
+import { excludePaths, isInside, parseSkillMd, renderSkillMd } from '../src/host/skills.ts';
 import { removeTemp } from './cleanup.ts';
 
 let root: string;
@@ -302,6 +302,25 @@ describe('skills (SK-01 to SK-05)', () => {
     expect(
       first?.type === 'user.message' && first.content[0]?.type === 'text' && first.content[0].text,
     ).toContain('.ade/skills/triage/SKILL.md');
+  });
+});
+
+describe('excludePaths (SK-01)', () => {
+  it('keeps one ADE block in the exclude file however many sessions load skills', async () => {
+    await excludePaths(repo, ['.claude/skills/a']);
+    await excludePaths(repo, ['.claude/skills/b']);
+    await excludePaths(repo, ['.claude/skills/a']);
+    const exclude = readFileSync(join(repo, '.git', 'info', 'exclude'), 'utf8');
+    expect(exclude.split('# >>> ADE skills').length - 1).toBe(1);
+    expect(exclude).toContain('/.claude/skills/a/\n/.claude/skills/b/\n# <<< ADE skills');
+  });
+
+  it('merges the copies earlier versions appended into one block', async () => {
+    const file = join(repo, '.git', 'info', 'exclude');
+    const old = (p: string) => `# >>> ADE skills (copied into session worktrees)\n/${p}/\n# <<< ADE skills\n`;
+    writeFileSync(file, `# mine\n*.log\n${old('.claude/skills/a')}${old('.agents/skills/b')}`);
+    await excludePaths(repo, ['.claude/skills/c']);
+    expect(readFileSync(file, 'utf8')).toBe('# mine\n*.log\n# >>> ADE skills (copied into session worktrees)\n/.agents/skills/b/\n/.claude/skills/a/\n/.claude/skills/c/\n# <<< ADE skills\n');
   });
 });
 
