@@ -538,7 +538,11 @@ export function SettingsDialog() {
   };
 
   useEffect(() => {
-    if (!open) return;
+    // Closed without saving: what was typed is dropped, so the next open shows the stored limits again.
+    if (!open) {
+      limitTyped.current = { cap: false, reasoning: false, startTimeout: false };
+      return;
+    }
     setLoaded(false);
     let cancelled = false;
     const loads: Promise<unknown>[] = [];

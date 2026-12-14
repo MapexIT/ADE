@@ -70,6 +70,17 @@ test('HI-05: Settings Save also saves unsaved rules, closing warns about them, a
   await page.keyboard.press('Control+,');
   await expect(dialog.getByRole('region', { name: 'Workspace rules' }).getByLabel('Rule 2 pattern')).toHaveCount(0);
 
+  // Agent limits typed and then closed without Save are dropped: opening again shows what is stored.
+  await dialog.getByLabel('Agents working at once (normal method)').fill('9');
+  await dialog.getByLabel('Background agents for reasoning methods').fill('2');
+  await dialog.getByLabel('Agent start timeout (seconds)').fill('600');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Control+,');
+  await expect(dialog.getByLabel('Agents working at once (normal method)')).toHaveValue('20');
+  await expect(dialog.getByLabel('Background agents for reasoning methods')).toHaveValue('7');
+  await expect(dialog.getByLabel('Agent start timeout (seconds)')).toHaveValue('45');
+
   // Each section's own Save button has its own name.
   await expect(dialog.getByRole('button', { name: 'Save Shortcut token' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Save bot token' })).toBeVisible();
