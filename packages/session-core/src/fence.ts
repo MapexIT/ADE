@@ -45,7 +45,8 @@ export function globToRegExp(glob: string, caseInsensitive: boolean): RegExp {
       i += 1;
     }
   }
-  const out = new RegExp(`^${re}(?:/.*)?$`, caseInsensitive ? 'i' : '');
+  // `s`: a file name may hold a line break on Linux, and `.` must match it.
+  const out = new RegExp(`^${re}(?:/.*)?$`, caseInsensitive ? 'is' : 's');
   if (cache.size > 500) cache.clear();
   cache.set(key, out);
   return out;

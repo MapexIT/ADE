@@ -47,6 +47,12 @@ describe('CN-10 fence patterns', () => {
     expect(globToRegExp('(x)', false).test('(x)')).toBe(true);
   });
 
+  it('matches a file whose name holds a line break (allowed on Linux)', () => {
+    expect(inFence('docs/a\nb.md', ['docs'], false)).toBe(true);
+    expect(inFence('docs/a\nb.md', ['docs/**'], false)).toBe(true);
+    expect(inFence('src/a\nb.md', ['docs'], false)).toBe(false);
+  });
+
   it('ignores case only when asked to (Windows)', () => {
     expect(inFence('SRC/App.ts', ['src/**'], true)).toBe(true);
     expect(inFence('SRC/App.ts', ['src/**'], false)).toBe(false);
