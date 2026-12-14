@@ -1,5 +1,6 @@
 import type { EnvSet } from '@ade/contracts';
 import { host, main, pty } from './bridge.ts';
+import { secretKey } from './env-secrets.ts';
 import { detectPreviewUrl, maskSecrets } from './runner.ts';
 import { attempt, useStore } from './store.ts';
 import { forget, onRunFinished, subscribeData, useTerminals } from './terminals.ts';
@@ -47,14 +48,14 @@ async function resolveEnv(workspaceId: string | null, envSetId: string | null): 
   const sets: EnvSet[] = await host.call('envSets.list', { workspaceId });
   const set = sets.find((s) => s.id === envSetId);
   if (!set) return { env: {}, secrets: [] };
-  const keys = set.vars.filter((v) => v.secret).map((v) => `env:${set.id}:${v.name}`);
+  const keys = set.vars.filter((v) => v.secret).map((v) => secretKey(set.id, v.name));
   const secret = keys.length ? await main('main.envSecret.get', { keys }) : {};
   const env: Record<string, string> = {};
   const secrets: string[] = [];
   for (const v of set.vars) {
     if (!v.secret) env[v.name] = v.value;
     else {
-      const value = secret[`env:${set.id}:${v.name}`];
+      const value = secret[secretKey(set.id, v.name)];
       if (value !== undefined) {
         env[v.name] = value;
         secrets.push(value);
