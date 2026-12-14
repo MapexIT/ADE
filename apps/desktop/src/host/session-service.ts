@@ -943,6 +943,9 @@ export class SessionService {
     this.live.set(sessionId, live);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
     this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false });
+    // HI-02: the audit log records which agent and which version of it ran, each time it starts (a version can change
+    // between a session's start and its continuation).
+    this.audit(session, 'agent.started', { agent: session.agentId, version: agent.capabilities.agentVersion ?? null, resumed: !!resume });
     if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
     try {
       this.onAgentStarted?.(session, { models: agent.models.map((m) => ({ id: m.id, name: m.name })), modes: agent.modes.map((m) => ({ id: m.id, name: m.name })), version: agent.capabilities.agentVersion ?? null });
