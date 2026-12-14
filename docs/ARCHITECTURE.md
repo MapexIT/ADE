@@ -205,6 +205,17 @@ allow rule answers a multi-step command only when every step is allowed. The hos
   Worktrees live outside the repository folder.
 - Setup: run the workspace setup commands from `.ade/workspace.yaml` after creation, and copy the listed
   untracked files (for example a local env file).
+- Unfinished start (CN-02): the session service writes `setup.started` before the worktree is made and
+  `setup.finished { ok }` after setup, bring my changes and skills. An interrupted session with no `ok` finish, or
+  with no turn yet, boots again on its next message or on `sessions.retryStart` (Try again; the state-machine
+  trigger `retry`, interrupted to starting). That boot skips what exists (a worktree with its `.git`, a setup that
+  finished) and makes a missing worktree with `restoreWorktree` (prune, then check out the session branch if it
+  exists, otherwise `-b` from the base commit). Start options stay under the setting `session.boot:<id>` until the
+  start finishes.
+- Start timeout (PL-02): every `AgentRuntime.start` runs under `sessions.startTimeoutSeconds` (0 off, 30 to 1800,
+  default 180). The clock pauses while `AgentInstaller` installs that agent; when it expires the start's
+  `AbortController` aborts (`StartOptions.signal`, the process tree ends) and `StartTimeoutError` ("The agent did
+  not start within 3 min.") fails the boot, which moves the session to Interrupted with its queue kept.
 - Checkpoint (turn start and turn end): build a tree from the whole worktree with a temporary index file,
   `git commit-tree` it, and point `refs/ade/checkpoints/<session>/<n>` at it. The session branch and the
   user's index are never touched.
