@@ -35,14 +35,10 @@ test('HI-05: Settings Save also saves unsaved rules, closing warns about them, a
   await expect(limitsGroup.getByText(/do not count towards the sessions limit above/)).toBeVisible();
   await sessionsCap.fill('25');
   await reasoningCap.fill('7');
-  // The agent start timeout: 3 minutes by default; a value out of range is refused in words, a valid one is kept.
+  // The agent start timeout: 3 minutes by default, saved with the rest.
   const startTimeout = limitsGroup.getByLabel('Agent start timeout (seconds)');
   await expect(startTimeout).toHaveValue('180');
   await expect(limitsGroup.getByText(/first run of an agent can be slow because its adapter installs/)).toBeVisible();
-  await startTimeout.fill('10');
-  await save.click();
-  await expect(page.getByText(/The agent start timeout was not saved: Use 0 for no limit, or from 30 to 1800 seconds\./)).toBeVisible();
-  await expect(dialog).toBeVisible();
   await startTimeout.fill('45');
 
   // An unsaved rule: closing warns first.
@@ -77,5 +73,11 @@ test('HI-05: Settings Save also saves unsaved rules, closing warns about them, a
   // Each section's own Save button has its own name.
   await expect(dialog.getByRole('button', { name: 'Save Shortcut token' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Save bot token' })).toBeVisible();
+
+  // A start timeout out of range is not saved, says why, and the dialog stays open.
+  await dialog.getByLabel('Agent start timeout (seconds)').fill('10');
+  await save.click();
+  await expect(page.getByText(/The agent start timeout was not saved: Use 0 for no limit, or from 30 to 1800 seconds\./)).toBeVisible();
+  await expect(dialog).toBeVisible();
   await app.close();
 });
