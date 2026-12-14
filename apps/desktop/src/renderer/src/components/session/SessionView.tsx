@@ -523,9 +523,10 @@ export function Composer({ session }: { session: Session }) {
       return;
     }
     // An IME composition uses Enter to commit its text, not to send.
+    // While a reasoning method runs, Send is disabled ("Wait for reasoning to finish, or cancel it"); so is Enter.
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void send('send');
+      if (!waitForReasoning) void send('send');
     }
     if (e.key === 'Escape' && busy) void attempt(() => host.call('sessions.cancel', { sessionId: session.id }));
   };
