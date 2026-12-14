@@ -479,6 +479,8 @@ export function SettingsDialog() {
   // PL-02 and GN-01: how many agents may work at once, for the normal method and for reasoning helpers.
   const [cap, setCap] = useState(DEFAULT_CONCURRENCY_CAP);
   const [reasoningAgents, setReasoningAgents] = useState(DEFAULT_REASONING_AGENTS);
+  // The stored limits load after the dialog opens; a value the user already typed is never replaced by that load.
+  const limitTyped = useRef({ cap: false, reasoning: false });
   const [limits, setLimits] = useState<Limits>(DEFAULT_LIMITS);
   const [setupFile, setSetupFile] = useState<{ exists: boolean; content: string } | null>(null);
   const [creds, setCreds] = useState<{ available: boolean; backend: string; stored: string[] } | null>(null);
@@ -542,8 +544,12 @@ export function SettingsDialog() {
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
       setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
     );
-    void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => setCap(readAgentLimit(v.value, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP)));
-    void host.call('settings.get', { key: REASONING_AGENTS_SETTING }).then((v) => setReasoningAgents(readAgentLimit(v.value, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS)));
+    void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => {
+      if (!limitTyped.current.cap) setCap(readAgentLimit(v.value, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP));
+    });
+    void host.call('settings.get', { key: REASONING_AGENTS_SETTING }).then((v) => {
+      if (!limitTyped.current.reasoning) setReasoningAgents(readAgentLimit(v.value, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS));
+    });
     void host.call('settings.get', { key: 'limits' }).then((v) => setLimits(readLimits(v.value)));
     void host.call('settings.get', { key: 'loops' }).then((v) => {
       const parsed = LoopSettings.safeParse(v.value ?? {});
@@ -690,7 +696,10 @@ export function SettingsDialog() {
               htmlFor="set-cap"
               hint={`From 1 to ${MAX_CONCURRENCY_CAP}. Each session is one agent. More sessions than this wait as Queued and start when one finishes.`}
             >
-              <input id="set-cap" type="number" min={1} max={MAX_CONCURRENCY_CAP} value={cap} onChange={(e) => setCap(Number(e.target.value))} className={inputClass} />
+              <input id="set-cap" type="number" min={1} max={MAX_CONCURRENCY_CAP} value={cap} onChange={(e) => {
+                limitTyped.current.cap = true;
+                setCap(Number(e.target.value));
+              }} className={inputClass} />
             </Field>
             <Field
               label="Background agents for reasoning methods"
@@ -703,7 +712,10 @@ export function SettingsDialog() {
                 min={1}
                 max={MAX_REASONING_AGENTS}
                 value={reasoningAgents}
-                onChange={(e) => setReasoningAgents(Number(e.target.value))}
+                onChange={(e) => {
+                  limitTyped.current.reasoning = true;
+                  setReasoningAgents(Number(e.target.value));
+                }}
                 className={inputClass}
               />
             </Field>
