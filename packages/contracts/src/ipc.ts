@@ -1635,7 +1635,8 @@ export const mainApi = defineApi({
 export type MainApi = typeof mainApi;
 
 export const mainTopics = defineTopics({
-  'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']) }),
+  // `reason`: why the process could not start (its database could not be opened), while main keeps restarting it.
+  'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']), reason: z.string().max(2000).optional() }),
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
   'focus.inbox': z.object({}),

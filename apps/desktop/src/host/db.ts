@@ -21,7 +21,14 @@ export interface Database {
 export function openDatabase(path: string): Database {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  try {
+    // busy_timeout first, so a database another program holds for a moment is waited for.
+    db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  } catch (err) {
+    // Not a database, or locked: let go of the file (Windows keeps an open file from being moved or deleted).
+    db.close();
+    throw err;
+  }
   const cache = new Map<string, ReturnType<DatabaseSync['prepare']>>();
   const stmt = (sql: string) => {
     let s = cache.get(sql);
@@ -329,4 +336,24 @@ export function migrate(db: Database): number {
     });
   }
   return MIGRATIONS.length;
+}
+
+/**
+ * Opens and migrates ADE's database. A file that is not a database, is locked by another program or cannot be read
+ * fails with a sentence that names the file, which the host reports instead of restarting without a word.
+ */
+export function openStore(path: string): Database {
+  let db: Database | null = null;
+  try {
+    db = openDatabase(path);
+    migrate(db);
+    return db;
+  } catch (err) {
+    try {
+      db?.close();
+    } catch {
+      // already unusable
+    }
+    throw new Error(`ADE could not open its database ${path}: ${(err as Error).message}`, { cause: err });
+  }
 }

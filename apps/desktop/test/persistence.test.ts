@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { git } from '@ade/git';
 import { describe, expect, it } from 'vitest';
-import { migrate, openDatabase } from '../src/host/db.ts';
+import { migrate, openDatabase, openStore } from '../src/host/db.ts';
 import { exportAudit, searchSessions } from '../src/host/history-search.ts';
 import { Repositories } from '../src/host/repositories.ts';
 import { WorkspaceService, workspaceName } from '../src/host/services.ts';
@@ -55,6 +55,23 @@ describe('database transactions', () => {
     ).toThrow('the real cause');
     // And the connection is usable afterwards.
     expect(db.transaction(() => 7)).toBe(7);
+  });
+});
+
+describe('opening the database', () => {
+  it('a file that is not a database fails with a sentence naming the file', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ade-db-Máté '));
+    const file = join(root, 'ade.db');
+    try {
+      writeFileSync(file, 'this is not SQLite '.repeat(100));
+      expect(() => openStore(file)).toThrow(`ADE could not open its database ${file}: file is not a database`);
+      // A good file opens and is migrated.
+      const db = openStore(join(root, 'fresh.db'));
+      expect(db.get<{ v: number }>('SELECT MAX(version) AS v FROM schema_migrations')!.v).toBeGreaterThan(0);
+      db.close();
+    } finally {
+      removeTemp(root);
+    }
   });
 });
 
