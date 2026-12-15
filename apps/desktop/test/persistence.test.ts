@@ -127,6 +127,11 @@ describe('opening a workspace', () => {
     const { repos } = fixture();
     // Git's own switch for "this folder belongs to someone else" (setup.c), so no folder has to change owner.
     process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = '1';
+    // The machine's own Git settings may trust every folder (GitHub's Ubuntu runners do), so they are left out.
+    const saved = { GIT_CONFIG_NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL };
+    writeFileSync(join(root, 'gitconfig'), '');
+    process.env.GIT_CONFIG_NOSYSTEM = '1';
+    process.env.GIT_CONFIG_GLOBAL = join(root, 'gitconfig');
     try {
       const err = (await new WorkspaceService(repos).open(join(repo, 'src')).catch((e: unknown) => e)) as { code?: string; message?: string };
       expect(err.code).toBe('not_trusted');
@@ -135,6 +140,10 @@ describe('opening a workspace', () => {
       expect(err.message).toContain(`${realpathSync.native(repo).replace(/\\/g, '/')}"`);
     } finally {
       delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
       removeTemp(root);
     }
     expect(repos.workspaces.list()).toHaveLength(1);

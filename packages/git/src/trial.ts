@@ -156,7 +156,10 @@ export async function trialPreflight(checkout: string, from: string, to: string)
 
 /** Deletes a file and the folders it leaves empty, up to `root`. */
 async function removeFile(root: string, full: string): Promise<void> {
-  await rm(full, { force: true });
+  await rm(full, { force: true }).catch((err: NodeJS.ErrnoException) => {
+    // Linux: a file is where one of its folders would be, so there is no file at this path to delete.
+    if (err.code !== 'ENOTDIR') throw err;
+  });
   for (let dir = dirname(full); dir.startsWith(root + sep); dir = dirname(dir)) {
     if (!(await rmdir(dir).then(() => true, () => false))) break;
   }
