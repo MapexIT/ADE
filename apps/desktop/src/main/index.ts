@@ -13,6 +13,7 @@ import { ProcessSupervisor, type ProcessName } from './supervisor.ts';
 import { AwakeInput } from '@ade/contracts';
 import { awakeChipText } from '@ade/session-core';
 import { StayAwake, TestPowerSource, type Blocker, type PowerSource } from './awake.ts';
+import { userModelId, writeDevShortcut } from './windows-identity.ts';
 
 // Tests and screenshots can point ADE at a throwaway profile.
 if (process.env.ADE_USER_DATA_DIR) app.setPath('userData', process.env.ADE_USER_DATA_DIR);
@@ -24,15 +25,20 @@ if (!singleInstance) app.quit();
 const resources = app.isPackaged ? process.resourcesPath : join(__dirname, '../../resources');
 
 // PL-05: notifications and the tray carry the ADE icon. On Windows the toast belongs to the app's user model ID: the
-// installer's shortcut uses the appId from electron-builder.yml; in development Electron's own executable stands in.
-if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.mapexit.ade' : process.execPath);
+// installer's shortcut uses the appId from electron-builder.yml; in development ADE has an ID and a shortcut of its own,
+// because Electron's would show Electron's icon and name (windows-identity.ts).
+const windows = process.platform === 'win32';
+if (windows) app.setAppUserModelId(userModelId(app.isPackaged));
+/** Windows picks the size it needs from the .ico, so the small icons stay sharp; Linux takes the PNG. */
+const iconFile = join(resources, windows ? 'icon.ico' : 'icon.png');
 
 let iconCache: NativeImage | null = null;
 const appIcon = () => (iconCache ??= nativeImage.createFromPath(join(resources, 'icon.png')));
 
-/** The ADE icon sized for the tray (16 px on Windows, 22 px on Linux), with a sharp 2x version for HiDPI screens. */
-function trayIcon(): NativeImage {
-  const size = process.platform === 'win32' ? 16 : 22;
+/** The ADE icon for the tray: the .ico on Windows, 22 px on Linux with a sharp 2x version for HiDPI screens. */
+function trayIcon(): NativeImage | string {
+  if (windows) return iconFile;
+  const size = 22;
   const icon = appIcon();
   const image = nativeImage.createEmpty();
   for (const scaleFactor of [1, 2]) {
@@ -473,7 +479,7 @@ function createWindow() {
     backgroundColor: '#0F1318',
     title: 'ADE',
     autoHideMenuBar: true,
-    icon: join(resources, 'icon.png'),
+    icon: iconFile,
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       contextIsolation: true,
@@ -483,6 +489,8 @@ function createWindow() {
       spellcheck: false,
     },
   });
+  // The taskbar button takes its icon from here, also when ADE runs inside Electron's own program (development).
+  if (windows) window.setAppDetails({ appId: userModelId(app.isPackaged), appIconPath: iconFile, appIconIndex: 0 });
   const wc = window.webContents;
   // No remote content, no new windows, no navigation away from the app (rule 9).
   wc.setWindowOpenHandler(({ url }) => {
@@ -560,6 +568,10 @@ app.on('second-instance', () => showWindow());
 void app.whenReady().then(() => {
   if (!singleInstance) return;
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  // Notifications and a pinned button read the icon from this shortcut; test runs leave the Start menu alone.
+  if (windows && !app.isPackaged && !quiet && !smokeFile) {
+    writeDevShortcut(shell, { appData: app.getPath('appData'), exe: process.execPath, appPath: app.getAppPath(), icon: iconFile });
+  }
   if (smokeFile) {
     smoke = new SmokeRun({
       version: app.getVersion(),
