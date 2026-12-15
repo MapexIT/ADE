@@ -763,7 +763,9 @@ export class SessionService {
       await this.startAgent(sessionId, resume);
       if (opts.modeId) await this.setMode(sessionId, opts.modeId).catch(() => undefined);
       if (opts.modelId) {
-        await this.live.get(sessionId)!.agent.setModel(opts.modelId);
+        const { agent } = this.live.get(sessionId)!;
+        await agent.setModel(opts.modelId);
+        this.append(sessionId, { type: 'options.changed', options: agent.options ?? [], chosen: agent.options?.find((o) => o.category === 'model')?.id ?? null });
         this.append(sessionId, { type: 'notice', level: 'info', text: `Using the model ${opts.modelId}.` });
       }
       await this.sendNext(sessionId);
@@ -988,11 +990,13 @@ export class SessionService {
     const live: LiveSession = { agent, coalescer: new ChunkCoalescer(), turn: null, pending: new Map(), protocol, closing: false, turnTimer: null };
     this.live.set(sessionId, live);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
-    this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false });
+    this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false, images: agent.capabilities.promptImage });
     // HI-02: the audit log records which agent and which version of it ran, each time it starts (a version can change
     // between a session's start and its continuation).
     this.audit(session, 'agent.started', { agent: session.agentId, version: agent.capabilities.agentVersion ?? null, resumed: !!resume });
     if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
+    await this.restoreOptions(sessionId, agent);
+    if (agent.options?.length) this.append(sessionId, { type: 'options.changed', options: agent.options, chosen: null });
     try {
       this.onAgentStarted?.(session, { models: agent.models.map((m) => ({ id: m.id, name: m.name })), modes: agent.modes.map((m) => ({ id: m.id, name: m.name })), version: agent.capabilities.agentVersion ?? null });
     } catch {
@@ -1419,6 +1423,35 @@ export class SessionService {
     if (refusal) throw new RpcError('mode_refused', refusal);
     await live.agent.setMode(modeId);
     this.append(sessionId, { type: 'mode.changed', modeId, available: null });
+  }
+
+  /** WA-19: changes a setting the agent offers (model, effort, fast mode...). The agent's answer is what is shown. */
+  async setOption(sessionId: string, optionId: string, value: string | boolean): Promise<void> {
+    const { agent } = this.live.get(sessionId) ?? {};
+    if (!agent) throw new RpcError('not_live', 'The agent is not running. Send a message to start it, then change its settings.');
+    if (!agent.setOption || !agent.options?.some((o) => o.id === optionId)) throw new RpcError('unknown_option', 'The agent does not offer that setting.');
+    try {
+      await agent.setOption(optionId, value);
+    } catch (err) {
+      throw new RpcError('option_refused', (err as Error).message);
+    }
+    this.append(sessionId, { type: 'options.changed', options: agent.options ?? [], chosen: optionId });
+  }
+
+  /** WA-19: a restarted agent gets back what the user chose in this session, in the order it was chosen. */
+  private async restoreOptions(sessionId: string, agent: AgentSession): Promise<void> {
+    const chosen = new Map<string, string | boolean>();
+    for (const e of this.repos.events.listOfTypes(sessionId, ['options.changed'])) {
+      const option = e.type === 'options.changed' && e.chosen ? e.options.find((o) => o.id === e.chosen) : undefined;
+      if (option) {
+        chosen.delete(option.id);
+        chosen.set(option.id, option.value);
+      }
+    }
+    for (const [id, value] of chosen) {
+      const now = agent.options?.find((o) => o.id === id);
+      if (now && now.value !== value) await agent.setOption?.(id, value).catch(() => undefined);
+    }
   }
 
   // ---------------------------------------------------------------- parallel work (M7-T02)

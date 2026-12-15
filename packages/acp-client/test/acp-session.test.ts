@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildAgentEnv, createRuntimes, redactSecrets, type AdapterLocator, type AgentEvent, type AgentSession } from '../src/index.ts';
+import { readOptions } from '../src/mapping.ts';
 
 const locator: AdapterLocator = {
   adapterEntry: () => null,
@@ -134,6 +135,25 @@ describe('AcpAgentSession with the fake agent', () => {
     await session.setMode('plan');
     expect(session.currentModeId).toBe('plan');
     expect(events.some((e) => e.type === 'mode.changed' && e.modeId === 'plan')).toBe(true);
+  });
+
+  it('WA-19: offers the agent\'s settings and changes them, reading back what else changed', async () => {
+    const { session } = await start();
+    expect(session.options?.map((o) => [o.id, o.value])).toEqual([['model', 'fake-small'], ['fast', false]]);
+    await session.setOption?.('model', 'fake-large');
+    // The other model has effort levels, so a new setting appears.
+    expect(session.options?.map((o) => o.id)).toEqual(['model', 'effort', 'fast']);
+    expect(session.currentModelId).toBe('fake-large');
+    await session.setOption?.('fast', true);
+    expect(session.options?.find((o) => o.id === 'fast')?.value).toBe(true);
+    await expect(session.setOption?.('effort', 'extreme')).rejects.toThrow('does not offer that value');
+    await expect(session.setOption?.('mode', 'plan')).rejects.toThrow('does not offer the setting');
+  });
+
+  it('WA-19: leaves the mode out of the settings, in any shape, and flattens groups', () => {
+    const select = (over: object) => ({ id: 'x', name: 'X', type: 'select' as const, currentValue: 'a', options: [{ value: 'a', name: 'A' }], ...over });
+    expect(readOptions([select({ id: 'mode' }), select({ category: 'mode' })])).toEqual([]);
+    expect(readOptions([select({ options: [{ group: 'g', name: 'Fast ones', options: [{ value: 'a', name: 'A' }] }] })])[0]?.choices).toEqual([{ value: 'a', name: 'A', description: null, group: 'Fast ones' }]);
   });
 
   it('picks the read-only mode for the read-only profile', async () => {

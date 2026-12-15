@@ -22,6 +22,8 @@ interface FakeSession {
   cwd: string;
   modeId: string;
   modelId: string;
+  effort?: string;
+  fast?: boolean;
   history: SessionUpdate[];
   cancel: (() => void) | null;
   cancelled: boolean;
@@ -52,7 +54,16 @@ const MODELS = [
   { value: 'fake-small', name: 'Fake small' },
   { value: 'fake-large', name: 'Fake large' },
 ];
-const modelOption = (current: string) => [{ id: 'model', name: 'Model', category: 'model' as const, type: 'select' as const, currentValue: current, options: MODELS }];
+const EFFORTS = [
+  { value: 'low', name: 'Low', description: 'Quick answers' },
+  { value: 'high', name: 'High', description: 'Thinks longer before it answers' },
+];
+/** The session's settings, as Claude Code and Codex offer them. Only the large model has effort levels. */
+const modelOption = (s: Pick<FakeSession, 'modelId' | 'effort' | 'fast'>) => [
+  { id: 'model', name: 'Model', category: 'model' as const, type: 'select' as const, currentValue: s.modelId, options: MODELS },
+  ...(s.modelId === 'fake-large' ? [{ id: 'effort', name: 'Effort', description: 'How long the model thinks', category: 'thought_level' as const, type: 'select' as const, currentValue: s.effort ?? 'low', options: EFFORTS }] : []),
+  { id: 'fast', name: 'Fast mode', description: 'Answers sooner and costs more', category: 'speed' as const, type: 'boolean' as const, currentValue: s.fast ?? false },
+];
 
 const COMMANDS = [
   { name: 'review', description: 'Review the current changes' },
@@ -590,7 +601,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
           update: { sessionUpdate: 'available_commands_update', availableCommands: COMMANDS },
         });
       }, 0);
-      return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };
+      return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
     })
     .onRequest('session/load', async ({ params, client }) => {
       const p = transcriptPath(params.sessionId);
@@ -599,7 +610,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
       sessions.set(s.id, s);
       for (const update of saved.history) await send(client, s, update);
-      return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };
+      return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
     })
     // SR-12: the source session's transcript (from this process or the state folder) is copied into a new session.
     .onRequest<{ sessionId: string; cwd: string; mcpServers?: { name: string }[]; _meta?: unknown }, unknown>(
@@ -613,7 +624,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         const history = known ? [...known.history] : (JSON.parse(readFileSync(p!, 'utf8')) as { history: SessionUpdate[] }).history;
         const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: { ...((params._meta as object | null) ?? {}), forkedFrom: params.sessionId }, agents: [], background: new Map() };
         sessions.set(s.id, s);
-        return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s.modelId) };
+        return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
       },
     )
     .onRequest('session/list', async ({ params }) => {
@@ -640,9 +651,11 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     .onRequest('session/set_config_option', async ({ params }) => {
       const s = sessions.get(params.sessionId);
       if (!s) throw new RequestError(-32002, 'Unknown session');
-      if (params.configId !== 'model' || !MODELS.some((m) => m.value === params.value)) throw new RequestError(-32602, 'Unknown option value');
-      s.modelId = String(params.value);
-      return { configOptions: modelOption(s.modelId) };
+      if (params.configId === 'model' && MODELS.some((m) => m.value === params.value)) s.modelId = String(params.value);
+      else if (params.configId === 'effort' && EFFORTS.some((m) => m.value === params.value)) s.effort = String(params.value);
+      else if (params.configId === 'fast' && typeof params.value === 'boolean') s.fast = params.value;
+      else throw new RequestError(-32602, 'Unknown option value');
+      return { configOptions: modelOption(s) };
     })
     .onRequest('session/prompt', async ({ params, client }) => {
       const s = sessions.get(params.sessionId);

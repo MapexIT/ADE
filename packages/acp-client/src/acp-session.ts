@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
 import { dirname } from 'node:path';
 import { Readable, Writable } from 'node:stream';
-import type { AgentCapabilities, PermissionDecision, PromptBlock, SessionMode, TurnTokens } from '@ade/contracts';
+import type { AgentCapabilities, AgentOption, PermissionDecision, PromptBlock, SessionMode, TurnTokens } from '@ade/contracts';
 import {
   client as acpClient,
   ndJsonStream,
@@ -24,7 +24,7 @@ import type { AgentCapabilities as UnstableAgentCapabilities, ClientCapabilities
 import { redactSecrets } from './env.ts';
 import { insideRoot } from './inside.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
-import { formQuestions, mapSessionUpdate, permissionDetail, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
+import { formQuestions, mapSessionUpdate, permissionDetail, readOptions, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
 import type { AgentEvent, AgentSession, ChildLike, LaunchWrapper, McpServerSpec, PermissionHandler, QuestionHandler, StartOptions, StopReason } from './types.ts';
 
@@ -240,6 +240,10 @@ export class AcpAgentSession implements AgentSession {
           for (const l of this.usageListeners) l(usage);
         }
         if (update.sessionUpdate === 'current_mode_update') this.currentModeId = update.currentModeId;
+        if (update.sessionUpdate === 'config_option_update') {
+          this.readModels(update.configOptions);
+          this.emit({ type: 'options.changed', options: this.options, chosen: null });
+        }
         for (const e of mapSessionUpdate(update, this.currentMessage)) this.emit(e);
         if (update.sessionUpdate === 'tool_call') this.currentMessage = this.nextMessageId();
       })
@@ -395,7 +399,11 @@ export class AcpAgentSession implements AgentSession {
       terminal: true,
       // AP-10: form elicitations, so Claude Code may ask its questions (without this it disallows AskUserQuestion).
       elicitation: { form: {} },
-      ...(this.opts.promptSuggestions === false ? {} : { session: { promptSuggestions: {} } }),
+      session: {
+        ...(this.opts.promptSuggestions === false ? {} : { promptSuggestions: {} }),
+        // WA-19: on/off settings (fast mode) come as real toggles instead of a two-value list.
+        configOptions: { boolean: {} },
+      },
     };
     const init: InitializeResponse = await agent.request('initialize', {
       protocolVersion: 1,
@@ -521,7 +529,10 @@ export class AcpAgentSession implements AgentSession {
   models: { id: string; name: string }[] = [];
   currentModelId: string | null = null;
 
+  options: AgentOption[] = [];
+
   private readModels(options: SessionConfigOption[] | null | undefined) {
+    if (options) this.options = readOptions(options);
     const opt = options?.find((o) => o.category === 'model' && o.type === 'select');
     if (!opt || opt.type !== 'select') return;
     this.modelOptionId = opt.id;
@@ -534,6 +545,17 @@ export class AcpAgentSession implements AgentSession {
     const res = await this.connection.agent.request('session/set_config_option', { sessionId: this.agentSessionId, configId: this.modelOptionId, value: modelId });
     this.readModels(res?.configOptions);
     this.currentModelId = modelId;
+  }
+
+  async setOption(optionId: string, value: string | boolean): Promise<void> {
+    const option = this.options.find((o) => o.id === optionId);
+    if (!option) throw new Error(`The agent does not offer the setting ${optionId}.`);
+    const toggle = typeof option.value === 'boolean';
+    if (toggle ? typeof value !== 'boolean' : !option.choices.some((c) => c.value === value)) throw new Error(`The agent does not offer that value for ${option.name}.`);
+    const base = { sessionId: this.agentSessionId, configId: optionId };
+    const res = await this.connection.agent.request('session/set_config_option', typeof value === 'boolean' ? { ...base, type: 'boolean', value } : { ...base, value });
+    // Changing one can change the others (another model has other effort levels), so the agent's full answer is read.
+    this.readModels(res?.configOptions);
   }
 
   async close(): Promise<void> {

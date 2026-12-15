@@ -2,6 +2,7 @@ import type { Readable, Writable } from 'node:stream';
 import type {
   AgentCapabilities,
   AgentId,
+  AgentOption,
   AgentQuestion,
   QuestionAnswers,
   DistributiveOmit,
@@ -152,6 +153,8 @@ export interface AgentSession {
   /** Models from the agent's `model` config option (ACP session config options); empty when not offered. */
   readonly models: { id: string; name: string }[];
   readonly currentModelId: string | null;
+  /** WA-19: every setting the agent offers (ACP session config options) except its mode, which `modes` covers. */
+  readonly options?: AgentOption[];
   readonly pid: number | null;
   /** Latest usage the agent reported (HI-03, WA-13), or null when it reports none. */
   readonly usage: AgentUsage | null;
@@ -164,6 +167,8 @@ export interface AgentSession {
   setMode(modeId: string): Promise<void>;
   /** WF-09: picks a model through `session/set_config_option`. Throws when the agent does not offer it. */
   setModel(modelId: string): Promise<void>;
+  /** WA-19: changes one of `options` through `session/set_config_option`. Throws when the agent does not offer it. */
+  setOption?(optionId: string, value: string | boolean): Promise<void>;
   onEvent(listener: (event: AgentEvent) => void): () => void;
   onPermissionRequest(handler: PermissionHandler): void;
   /** AP-10: questions the agent asks in a form. Without a handler they are declined, as before ADE showed them. */
