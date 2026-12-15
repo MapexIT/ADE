@@ -9,9 +9,9 @@ type ButtonSize = Size | 'icon';
 
 const VARIANTS: Record<Variant, string> = {
   primary:
-    'bg-accent-strong text-accent-ink font-semibold border border-accent shadow-[0_1px_0_rgb(255_255_255/0.12)_inset,0_6px_18px_-6px_var(--accent-glow)] hover:bg-accent-hover hover:shadow-[0_1px_0_rgb(255_255_255/0.16)_inset,0_8px_24px_-6px_var(--accent-glow)]',
+    'bg-accent-strong bg-linear-to-b from-accent-strong to-accent-hover text-accent-ink font-semibold border border-accent shadow-[0_1px_0_rgb(255_255_255/0.22)_inset,0_0_18px_-4px_var(--accent-glow)] hover:bg-accent-hover hover:border-accent-soft hover:shadow-[0_1px_0_rgb(255_255_255/0.28)_inset,0_0_26px_-2px_var(--accent-glow)]',
   secondary:
-    'bg-surface-raised/60 text-ink border border-line hover:border-line-strong hover:bg-surface-raised',
+    'bg-surface-raised/60 text-ink border border-line shadow-[inset_0_1px_0_rgb(196_181_253/0.06)] hover:border-accent/60 hover:bg-surface-raised hover:shadow-[inset_0_1px_0_rgb(196_181_253/0.12),0_0_16px_-6px_var(--accent-glow)]',
   ghost: 'bg-transparent text-ink-muted border border-transparent hover:text-ink hover:bg-surface-raised',
   danger: 'bg-transparent text-danger font-semibold border border-danger-line hover:bg-danger-tint',
   attention:
@@ -153,7 +153,7 @@ export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
 export function SectionLabel({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cx('text-[11px] font-semibold tracking-[0.08em] uppercase text-ink-muted', className)}
+      className={cx('font-mono text-[11px] font-medium tracking-[0.1em] uppercase text-ink-muted', className)}
       {...rest}
     />
   );
@@ -186,9 +186,9 @@ export function EmptyState({
 }) {
   const Heading = `h${level}` as const;
   return (
-    <div className="flex h-full min-h-40 flex-col items-center justify-center gap-3 p-8 text-center">
+    <div className="ade-grid flex h-full min-h-40 flex-col items-center justify-center gap-3 p-8 text-center">
       {icon ? (
-        <div aria-hidden="true" className="flex size-11 items-center justify-center rounded-[var(--radius-card)] border border-line bg-accent-tint text-accent-soft">
+        <div aria-hidden="true" className="ade-corners ade-corners-small relative flex size-11 items-center justify-center rounded-[var(--radius-small)] border border-accent/30 bg-accent-tint text-accent-soft shadow-[0_0_28px_-6px_var(--accent-glow)]">
           {icon}
         </div>
       ) : null}
@@ -254,7 +254,7 @@ export function Tabs<T extends string>({
         <span
           aria-hidden="true"
           className={cx(
-            'pointer-events-none absolute left-0 h-0.5 rounded-full bg-accent',
+            'pointer-events-none absolute left-0 h-0.5 rounded-full bg-accent shadow-[0_0_10px_var(--accent)]',
             bar.ready && 'transition-[transform,width] duration-[var(--motion-slow)] ease-[var(--ease)]',
           )}
           style={{ top: bar.top, width: bar.width, transform: `translateX(${bar.left}px)` }}
@@ -287,7 +287,7 @@ export function PageHeader({
   return (
     <div
       className={cx(
-        'flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2',
+        'ade-beam ade-beam-start ade-grid ade-grid-start flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2',
         className,
       )}
     >

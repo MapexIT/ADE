@@ -91,7 +91,7 @@ export function TopBar() {
   const tabDescription = (t: (typeof TABS)[number]) => (t.tab === 'worktrees' && worktreeAttention.length ? `${t.description}. Needs attention: ${worktreeAttention.join(' ')}` : t.description);
 
   return (
-    <header ref={headerRef} data-fit="0" className="relative z-[35] flex h-13 shrink-0 flex-nowrap items-center gap-3 border-b border-line bg-[var(--surface-glass)] px-4 backdrop-blur-xl">
+    <header ref={headerRef} data-fit="0" className="ade-beam relative z-[35] flex h-13 shrink-0 flex-nowrap items-center gap-3 border-b border-line bg-[var(--surface-glass)] px-4 backdrop-blur-xl">
       <span className="flex shrink-0 items-center gap-2 font-semibold tracking-[0.12em]" aria-label="ADE">
         <Logo size={24} className="drop-shadow-[0_0_10px_var(--accent-glow)]" />
         <span aria-hidden="true" data-fit-hide="1" className="hidden lg:inline">
@@ -166,7 +166,7 @@ export function TopBar() {
                 layoutId="ade-nav-pill"
                 transition={layoutTransition}
                 aria-hidden="true"
-                className="absolute inset-0 rounded-[var(--radius-small)] bg-accent-tint shadow-[inset_0_0_0_1px_rgb(139_92_246/0.55)]"
+                className="absolute inset-0 rounded-[var(--radius-small)] bg-accent-tint shadow-[inset_0_0_0_1px_rgb(139_92_246/0.7),inset_0_-8px_14px_-8px_var(--accent),0_0_18px_-6px_var(--accent-glow)]"
               />
             ) : null}
             <t.Icon className="relative size-4" aria-hidden="true" />
