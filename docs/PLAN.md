@@ -770,3 +770,5 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **HI-18-T04** Renderer: the Git page with toolbar, lists, changes, dialogs and menus, and the selected commit
   beside the graph. Done when `apps/desktop/test/git-page.test.ts` and `e2e/git-operations.spec.ts` pass.
 - [x] **HI-18-T05** Feature row, DECISIONS, UI and this plan.
+- [x] **HI-12-T02** The graph is the page's largest part, with lights that climb its branches. Done when
+  `apps/desktop/test/graph-lights.test.ts` and `e2e/git.spec.ts` pass.
