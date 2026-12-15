@@ -25,6 +25,7 @@ import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, attempt as attemptOnce, useStore } from '../lib/store.ts';
 import { useTerminals } from '../lib/terminals.ts';
 import { AUTO_WATCH_SETTING, setAutoWatch } from '../lib/watch.ts';
+import { AnimationSettings } from './ambient/AnimationSettings.tsx';
 import { Field, inputClass, Modal } from './Modal.tsx';
 import { SettingsLayout, SettingsPart, type SettingsSection } from './SettingsNav.tsx';
 import { TelegramSettings } from './TelegramSettings.tsx';
@@ -717,6 +718,7 @@ export function SettingsDialog() {
       <SettingsLayout sections={settingsSections}>
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
+          <AnimationSettings />
         </SettingsPart>
         <SettingsPart id="settings-agent-limits">
           <section aria-label="Agent limits" className="flex flex-col gap-3">

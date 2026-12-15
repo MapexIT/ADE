@@ -1,0 +1,60 @@
+import { cx } from '@ade/ui';
+import { useEffect, useRef } from 'react';
+import { makePen, type Scene } from './pen.ts';
+
+/** 30 frames a second is smooth at these speeds and half the work. */
+const FRAME_MS = 1000 / 30 - 2;
+/** Soft shapes need no more pixels than this, whatever the screen has. */
+const MAX_SCALE = 1.5;
+const STILL = '(prefers-reduced-motion: reduce)';
+
+/**
+ * Plays a scene over its container for as long as it is mounted. Clicks go through it and a screen reader does not see
+ * it. It draws nothing under reduced motion, and no frames while the window or the container is hidden.
+ */
+export function SceneCanvas({ scene, testId, className }: { scene: Scene; testId: string; className?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const style = getComputedStyle(canvas);
+    const pen = makePen(ctx, { soft: style.getPropertyValue('--accent').trim(), ink: style.getPropertyValue('--ink').trim() });
+    const still = window.matchMedia(STILL);
+    const size = () => {
+      const scale = Math.min(MAX_SCALE, window.devicePixelRatio || 1);
+      pen.w = canvas.clientWidth;
+      pen.h = canvas.clientHeight;
+      canvas.width = Math.round(pen.w * scale);
+      canvas.height = Math.round(pen.h * scale);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    };
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      if (now - last < FRAME_MS || !pen.w || !pen.h) return;
+      last = now;
+      pen.t = now / 1000;
+      ctx.clearRect(0, 0, pen.w, pen.h);
+      scene(pen);
+    };
+    const start = () => {
+      cancelAnimationFrame(frame);
+      canvas.dataset.moving = String(!still.matches);
+      if (still.matches) ctx.clearRect(0, 0, pen.w, pen.h);
+      else frame = requestAnimationFrame(tick);
+    };
+    size();
+    start();
+    const observer = new ResizeObserver(size);
+    observer.observe(canvas);
+    still.addEventListener('change', start);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      still.removeEventListener('change', start);
+    };
+  }, [scene]);
+  return <canvas ref={ref} aria-hidden="true" data-testid={testId} className={cx('ade-fade-in pointer-events-none absolute inset-0 size-full', className)} />;
+}

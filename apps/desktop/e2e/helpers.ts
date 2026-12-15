@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 
 export function makeRepo(): string {
   const root = mkdtempSync(join(tmpdir(), 'ade-e2e-'));
@@ -52,6 +52,8 @@ export const userDataDir = () => mkdtempSync(join(tmpdir(), 'ade-e2e-data-'));
  */
 export async function openPage(page: Page, name: string | RegExp) {
   const nav = page.getByRole('navigation', { name: 'Main' });
+  // While a dialog is open or closing, the bar cannot be reached and no tab would be found.
+  await expect(nav.getByRole('button', { name: /^More pages/ })).toBeVisible();
   const exact = typeof name === 'string';
   const tab = nav.getByRole('button', { name, exact });
   if (await tab.count()) return tab.click();

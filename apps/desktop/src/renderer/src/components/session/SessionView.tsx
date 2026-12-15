@@ -3,6 +3,7 @@ import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { Badge, Button, cx, EmptyState } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
 import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
+import { WorkingLight } from '../ambient/Ambient.tsx';
 import { ActivityWave } from '../observe/Teams.tsx';
 import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -860,6 +861,7 @@ export function SessionView() {
     );
   }
   return (
+    <div className="relative h-full min-w-0">
     <main className="flex h-full min-w-0 flex-col overflow-y-auto" aria-label="Session">
       <SessionHeader session={memoSession} />
       <SessionWave session={memoSession} />
@@ -885,5 +887,7 @@ export function SessionView() {
         <AsidePane session={memoSession} />
       </div>
     </main>
+    <WorkingLight session={memoSession} />
+    </div>
   );
 }

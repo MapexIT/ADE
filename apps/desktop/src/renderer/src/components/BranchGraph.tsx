@@ -9,6 +9,7 @@ import { host } from '../lib/bridge.ts';
 import { layoutGraph, relativeTime, type GraphRow } from '../lib/git-graph.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { GraphLights } from './git/GraphLights.tsx';
+import { useAnimations } from '../lib/animations.ts';
 import { Modal } from './Modal.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
@@ -108,6 +109,8 @@ export function BranchGraph({
 }) {
   const size = main ? SIZES.main : SIZES.panel;
   const [lights, setLights] = useState(lightsOn);
+  // The switch in Settings stops every moving background, this one too (PL-17).
+  const animations = useAnimations((a) => a.on);
   const toggleLights = () => {
     setLights(!lights);
     try {
@@ -244,7 +247,7 @@ export function BranchGraph({
           Remote branches
         </label>
         <div className="ml-auto flex gap-1">
-          {main ? (
+          {main && animations ? (
             <Tooltip label={lights ? 'Pause the moving lights' : 'Play the moving lights'}>
               <Button size="icon" variant="ghost" aria-label={lights ? 'Pause the moving lights' : 'Play the moving lights'} onClick={toggleLights}>
                 {lights ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
@@ -312,7 +315,7 @@ export function BranchGraph({
         {!graph && failed ? <p className="m-3 text-ink-muted">The branch graph could not be loaded. Press Refresh branches to try again.</p> : null}
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {main && rows.length ? (
-            <GraphLights rows={rows} head={graph?.head ? index.get(graph.head) : undefined} scroller={parentRef} rowHeight={size.row} laneWidth={size.lane} width={width} playing={lights} />
+            <GraphLights rows={rows} head={graph?.head ? index.get(graph.head) : undefined} scroller={parentRef} rowHeight={size.row} laneWidth={size.lane} width={width} playing={lights && animations} />
           ) : null}
           {virtualizer.getVirtualItems().map((v) => {
             const row = rows[v.index]!;
