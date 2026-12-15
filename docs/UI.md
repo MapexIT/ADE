@@ -5,19 +5,19 @@ detail on demand, soft borders, short motion.
 
 ## Tokens (CSS custom properties in `packages/ui/tokens.css`)
 
-Three colours only: black, white and violet. Greys are mixes of black and white. "Needs you" is the violet at
+Three colours only: black, white and violet. Greys are mixes of black and white with a hint of violet. "Needs you" is the violet at
 its brightest on a filled tint; danger is white, bold and outlined. Canvas libraries (xterm.js, Monaco, React
 Flow) read the same values from `packages/ui/src/palette.ts`.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--bg` | `#09090B` | App ground |
-| `--surface` | `#111114` | Panels, bars, cards |
-| `--surface-raised` | `#1A1A1F` | Hover, raised controls |
-| `--surface-sunken` | `#050506` | Terminals, code, canvas, inputs |
-| `--line` | `#24242A` | Hairlines and borders |
-| `--line-strong` | `#3A3A42` | Hovered borders |
-| `--line-control` | `#6B6B76` | Borders that identify a control: inputs, text areas, selects (3.6 to 3.9:1, WCAG 1.4.11) |
+| `--bg` | `#07070B` | App ground |
+| `--surface` | `#0E0E14` | Panels, bars, cards |
+| `--surface-raised` | `#191922` | Hover, raised controls |
+| `--surface-sunken` | `#040407` | Terminals, code, canvas, inputs |
+| `--line` | `#272438` | Hairlines and borders |
+| `--line-strong` | `#443F5E` | Hovered borders |
+| `--line-control` | `#716C86` | Borders that identify a control: inputs, text areas, selects (3.6 to 3.9:1, WCAG 1.4.11) |
 | `--ink` | `#FAFAFA` | Primary text |
 | `--ink-muted` | `#A1A1AA` | Secondary text |
 | `--accent` | `#8B5CF6` | Selection, focus ring, indicators, fills (not text on a surface: 3.8 to 4.5:1) |
@@ -31,7 +31,14 @@ Flow) read the same values from `packages/ui/src/palette.ts`.
 | `--danger` | `#FFFFFF` | Failure text (bold) |
 | `--danger-tint` | `#1F1F24` | Failure backgrounds |
 | `--danger-line` | `#E4E4E7` | Failure borders |
-| `--radius` | `6px` (cards 8px, small 4px) | Corners |
+| `--radius` | `4px` (cards 6px, small 3px) | Corners |
+
+Futuristic layer (UI-F1): `apps/desktop/src/renderer/src/futuristic.css` holds the decoration. `ade-beam`: a violet
+line of light under the top bar and page headers. `ade-grid`: a fine grid that fades out behind empty states and page
+headers. `ade-corners`: corner marks on dialogs and empty-state tiles; a dialog's marks move out in 200 ms as it opens
+(still under reduced motion). Buttons, the selected tab and pop-ups carry a soft violet glow and a thin light along
+their top edge; section labels are in JetBrains Mono. It is decoration only: it takes no space, catches no clicks, says
+nothing, and never sits behind long text, code or terminals.
 
 Icons: lucide-react, next to the words of a control (never instead of them, except a labelled icon button). One
 scale (UI-R4, Fluent 2: use icons at their designed sizes): 16 px (`size-4`) in every button, menu, tab and list row;

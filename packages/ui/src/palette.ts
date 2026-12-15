@@ -3,13 +3,13 @@
  * (xterm.js, Monaco, React Flow). Black, white and violet only. Keep in step with tokens.css.
  */
 export const palette = {
-  bg: '#09090b',
-  surface: '#111114',
-  surfaceRaised: '#1a1a1f',
-  surfaceSunken: '#050506',
-  line: '#24242a',
-  lineStrong: '#3a3a42',
-  lineControl: '#6b6b76',
+  bg: '#07070b',
+  surface: '#0e0e14',
+  surfaceRaised: '#191922',
+  surfaceSunken: '#040407',
+  line: '#272438',
+  lineStrong: '#443f5e',
+  lineControl: '#716c86',
   ink: '#fafafa',
   inkMuted: '#a1a1aa',
   inkFaint: '#71717a',

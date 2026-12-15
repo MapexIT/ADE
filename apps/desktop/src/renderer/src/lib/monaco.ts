@@ -56,7 +56,7 @@ monaco.editor.defineTheme('ade-dark', {
     'diffEditor.insertedLineBackground': palette.accentTint,
     'diffEditor.removedTextBackground': '#ffffff26',
     'diffEditor.removedLineBackground': '#1c1c21',
-    'scrollbarSlider.background': '#3a3a4280',
+    'scrollbarSlider.background': '#443f5e80',
     'scrollbarSlider.hoverBackground': '#52525b99',
   },
 

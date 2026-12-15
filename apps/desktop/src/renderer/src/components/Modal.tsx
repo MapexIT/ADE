@@ -49,7 +49,7 @@ export function Modal({
             }
           }}
           className={cx(
-            'ade-dialog fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col',
+            'ade-dialog ade-corners fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col',
             'rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-pop)]',
             wide ? 'max-w-4xl' : 'max-w-xl',
           )}
