@@ -1,7 +1,7 @@
-import { ArrowLeftRight, Ban, Bot, Brain, Check, CheckCheck, FilePen, FileText, Globe, MessageSquareX, MoveRight, Pencil, Save, Search, SquareTerminal, Trash2, Wrench, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Ban, Bot, Brain, Check, CheckCheck, CornerDownLeft, FilePen, FileText, Globe, MessageSquareX, MoveRight, Pencil, Save, Search, SquareTerminal, Trash2, Wrench, X, type LucideIcon } from 'lucide-react';
 import { QuestionCard } from './QuestionCard.tsx';
 import { Badge, Button, cx } from '@ade/ui';
-import type { PermissionOption, ToolContent } from '@ade/contracts';
+import type { PermissionOption, PromptBlock, ToolContent } from '@ade/contracts';
 import { backgroundStatusText, type TimelineItem } from '@ade/session-core';
 import { memo, useId, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
@@ -11,6 +11,7 @@ import { hintFor } from '../../lib/rule-advice.ts';
 import { editedQueuedContent } from '../../lib/queued-edit.ts';
 import { inlineDiffLines } from '../../lib/inline-diff.ts';
 import { ScreenshotItem } from '../HistoryTools.tsx';
+import { Tooltip } from '../Tooltip.tsx';
 import { WaitingTime } from './WaitingTime.tsx';
 import { RuleHint } from '../RuleAdvice.tsx';
 import { LessonHintFor } from '../Lessons.tsx';
@@ -118,6 +119,23 @@ function TaskLink({ sessionId, toolCallId }: { sessionId: string; toolCallId: st
         Show background task · {backgroundStatusText(task)}
       </Button>
     </div>
+  );
+}
+
+/** WA-19: puts a sent message back in the box to edit and send again (Up in an empty box does the same). */
+function PromptActions({ sessionId, content }: { sessionId: string; content: PromptBlock[] }) {
+  const set = useStore((s) => s.set);
+  const ended = useStore((s) => ['landed', 'discarded'].includes(s.sessions[sessionId]?.state ?? ''));
+  const text = content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
+  if (ended || !text.trim()) return null;
+  return (
+    <span className="opacity-0 transition-opacity duration-[var(--motion)] group-hover:opacity-100 focus-within:opacity-100">
+      <Tooltip label="Use again" description="Puts this message back in the box.">
+        <Button size="icon" variant="ghost" aria-label="Use again" onClick={() => set({ composerDraft: { sessionId, text } })}>
+          <CornerDownLeft className="size-4" aria-hidden="true" />
+        </Button>
+      </Tooltip>
+    </span>
   );
 }
 
@@ -241,10 +259,12 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
   switch (item.kind) {
     case 'user':
       return (
-        <div className="flex flex-col gap-2">
+        <div className="group flex flex-col gap-2">
           {/* CO-16: a note another session's agent left, which the user delivered. */}
           {item.noteFrom ? <NoteFromLabel from={item.noteFrom} /> : null}
-          <div className="ml-auto max-w-[75%] rounded-[var(--radius)] bg-accent-tint px-3 py-2.5 whitespace-pre-wrap">
+          <div className="flex items-start justify-end gap-1.5">
+          <PromptActions sessionId={sessionId} content={item.content} />
+          <div className="max-w-[75%] rounded-[var(--radius)] bg-accent-tint px-3 py-2.5 whitespace-pre-wrap">
             {item.content.map((b, i) =>
               b.type === 'text' ? (
                 <span key={i}>{b.text}</span>
@@ -254,6 +274,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
                 </Badge>
               ),
             )}
+          </div>
           </div>
           {/* ED-05: a lesson suggestion under the user's newest correction in this session. */}
           <LessonHintFor sessionId={sessionId} itemKey={item.key} />

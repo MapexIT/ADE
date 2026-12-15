@@ -1,6 +1,6 @@
-import { ArrowRightLeft, CircleStop, Columns2, ExternalLink, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, ScrollText, SendHorizontal, Shield, ShieldCheck, ShieldOff, Zap } from 'lucide-react';
+import { ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
 import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
-import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
+import { Badge, Button, cx, EmptyState } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
 import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
 import { ActivityWave } from '../observe/Teams.tsx';
@@ -13,15 +13,21 @@ import { Tooltip } from '../Tooltip.tsx';
 import { agentLabel, attachmentText, elapsed, fileUri, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
-import { agentUiCommand } from '../../lib/agent-ui.ts';
-import { useTerminals } from '../../lib/terminals.ts';
+import { isToolCommand, sessionTools, toolCommands, type ToolCommand } from '../../lib/session-tools.ts';
+import { QUIET_WORDS, useQuietFacts, useQuietOnes, type QuietFact } from '../../lib/session-facts.ts';
+import { fileAttachment, withMention } from '../../lib/file-mention.ts';
+import { recall, sentPrompts } from '../../lib/prompt-history.ts';
+import { runInSession, shellCommand } from '../../lib/shell-command.ts';
 import { useReceipts } from '../../lib/receipts.ts';
 import { sendChecked } from '../../lib/guards.ts';
 import { FilePicker } from '../FilePicker.tsx';
 import { defaultComposer, useComposer } from '../../lib/composer.ts';
 import { boardPrompt } from '../../lib/prompt-board.ts';
 import { PromptBoard } from './PromptBoard.tsx';
-import { ReasoningPicker } from './ReasoningPicker.tsx';
+import { PlanPanel } from './PlanPanel.tsx';
+import { AgentSettings } from './AgentSettings.tsx';
+import { SessionMenu } from './SessionMenu.tsx';
+import { FileMenu, useFileMenu } from './FileMenu.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
 import { tailGrowth } from '../../lib/timeline-follow.ts';
@@ -46,16 +52,14 @@ import { useSessionIdentity } from '../../lib/session-identity.ts';
 // SR-12
 import { AsideButton } from './AsideButton.tsx';
 import { AsideBox, AsidePane, AsidesToggle } from './AsidePane.tsx';
-import { ReplyFormatToggle } from './ReplyText.tsx';
 import { AutoAnswersToggle } from './AutoAnswers.tsx';
-import { HeaderAction } from './HeaderAction.tsx';
 import { FoldToggle, HeaderIndicators } from './SessionFold.tsx';
 import { useSessionFold } from '../../lib/session-fold.ts';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
 import { usePanelSession } from '../../lib/panel-session.ts';
 import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
-import { inputHintText, useAgentCommands, withCommand, useKnownCommands } from '../../lib/agent-commands.ts';
+import { inputHintText, slashQuery, useAgentCommands, withCommand, useKnownCommands } from '../../lib/agent-commands.ts';
 import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './CommandPicker.tsx';
 
 function stateTone(s: Session['state']) {
@@ -68,7 +72,6 @@ export function SessionHeader({ session }: { session: Session }) {
   const agent = useStore((s) => s.agents.find((a) => a.id === session.agentId));
   const loop = useStore((s) => s.activity[session.id]?.loop ?? null);
   const { open: receiptOpen } = useReceipts(session.id);
-  const set = useStore((s) => s.set);
   const ended = session.state === 'landed' || session.state === 'discarded';
   const [, tick] = useState(0);
   useEffect(() => {
@@ -80,6 +83,9 @@ export function SessionHeader({ session }: { session: Session }) {
   // and cost. ACP usage reports carry no input or output token counts, so for ACP agents it is the cost alone.
   const usageText = usageLine(view?.usage ?? null);
   const open = useSessionFold((s) => s.open.header);
+  const quiet = useQuietOnes(session);
+  const allFacts = useQuietFacts((q) => q.shown);
+  const show = (fact: QuietFact) => allFacts || !quiet.has(fact);
   return (
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
     // Two tight rows: who and what state with the actions (icons with tooltips), then the facts as small chips.
@@ -116,25 +122,13 @@ export function SessionHeader({ session }: { session: Session }) {
         {open ? (
           <>
         <span className="ml-auto min-w-0 truncate text-[12px] text-ink-muted tabular-nums" data-testid="session-header-meta">
-          Turn {Math.max(1, view?.turnCount ?? 0)} · {elapsed(session.createdAt, session.endedAt)} · {usageText}
+          Turn {Math.max(1, view?.turnCount ?? 0)} · {elapsed(session.createdAt, session.endedAt)}{view?.usage ? ` · ${usageText}` : ''}
         </span>
         <div className="flex shrink-0 items-center gap-0.5" aria-label="Session actions" role="group">
-          {session.compareGroup ? (
-            <HeaderAction label="Compare" description="Compare this session with the others started from the same prompt" onClick={() => set({ compareGroup: session.compareGroup })} icon={<Columns2 className="size-4" aria-hidden="true" />} />
-          ) : null}
-          <HeaderAction
-            label="Hand off"
-            description={isLive(session.state) ? 'Wait for the turn to finish' : 'Continue this work with another agent'}
-            disabled={ended || isLive(session.state)}
-            onClick={() => set({ handOffSessionId: session.id })}
-            icon={<ArrowRightLeft className="size-4" aria-hidden="true" />}
-          />
           <IdentityPicker session={session} />
           <SubagentsToggle session={session} />
           <AsidesToggle session={session} />
-          <OpenInAgentUi session={session} ended={ended} />
-          <ReplyFormatToggle />
-          <HeaderAction label="Protocol" description="Every ACP message between ADE and the agent" onClick={() => set({ protocolSessionId: session.id })} icon={<ScrollText className="size-4" aria-hidden="true" />} />
+          <SessionMenu session={session} />
         </div>
         <AutoAnswersToggle sessionId={session.id} disabled={ended} />
           </>
@@ -168,13 +162,13 @@ export function SessionHeader({ session }: { session: Session }) {
           {SANDBOX_LABELS[session.sandboxState]}
           {session.containment === 'wsl' ? ' in WSL' : ''}
         </ExplainedBadge>
-        <FenceChip session={session} />
-        <ContextChip session={session} />
-        <UsageReadout agentId={session.agentId} />
+        {show('fence') ? <FenceChip session={session} /> : null}
+        {show('context') ? <ContextChip session={session} /> : null}
+        {show('usage') ? <UsageReadout agentId={session.agentId} /> : null}
         <StaleChip session={session} />
         <DriftChip session={session} />
         <QuotaChip session={session} />
-        <AcceptanceChip session={session} />
+        {show('acceptance') ? <AcceptanceChip session={session} /> : null}
         <ApprovedPlanChip session={session} />
         {/* UI-R3: a lasting risk uses the danger style with an icon and words; the attention tint is kept for what
             needs an answer now (approvals, questions, gates). */}
@@ -187,11 +181,34 @@ export function SessionHeader({ session }: { session: Session }) {
           <Badge>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
         )}
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
+        {quiet.size ? <QuietToggle quiet={quiet} /> : null}
       </div>
       </div>
       {/* WA-04: always in the top right corner, open or folded. */}
       <FoldToggle area="header" controls={`session-header-facts-${session.id}`} />
     </div>
+  );
+}
+
+/** WA-19: shows the chips that have nothing to say yet, or puts them away again. */
+function QuietToggle({ quiet }: { quiet: ReadonlySet<QuietFact> }) {
+  const shown = useQuietFacts((q) => q.shown);
+  const toggle = useQuietFacts((q) => q.toggle);
+  const names = [...quiet].map((q) => QUIET_WORDS[q]).join(', ');
+  return (
+    <Tooltip label={shown ? 'Show less' : `Not set or not reported: ${names}`}>
+      <button
+        type="button"
+        data-testid="quiet-facts"
+        aria-expanded={shown}
+        aria-label={shown ? 'Show fewer details' : `Show ${quiet.size} more: ${names}`}
+        onClick={toggle}
+        className="inline-flex items-center gap-1 rounded-[var(--radius-small)] border border-transparent px-2 text-[12px] text-ink-muted transition-[border-color,color] duration-[var(--motion)] ease-[var(--ease)] hover:border-line-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        {shown ? 'Less' : `${quiet.size} more`}
+        <ChevronRight className={cx('size-3.5', shown && 'rotate-180')} aria-hidden="true" />
+      </button>
+    </Tooltip>
   );
 }
 
@@ -222,56 +239,6 @@ export function usageLine(usage: { inputTokens: number | null; outputTokens: num
     usage.costUsd !== null ? `$${usage.costUsd.toFixed(2)}` : null,
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'usage not reported';
-}
-
-/** SR-08: continue the conversation in the agent's own terminal UI. ADE's connection stops first. */
-function OpenInAgentUi({ session, ended }: { session: Session; ended: boolean }) {
-  const agent = useStore((s) => s.agents.find((a) => a.id === session.agentId));
-  const ask = useStore((s) => s.ask);
-  const set = useStore((s) => s.set);
-  const createTerminal = useTerminals((t) => t.create);
-  const ui = agentUiCommand(session.agentId, session.agentSessionId);
-  if (!ui || !agent?.path || ended || !session.worktreePath) return null;
-  const wsl = session.containment === 'wsl';
-  return (
-    <HeaderAction
-      icon={<ExternalLink className="size-4" aria-hidden="true" />}
-      label={`Open in ${agent.label}`}
-      description={wsl ? 'This session runs inside WSL; open the agent from a WSL shell.' : isLive(session.state) ? 'Wait for the turn to finish' : "Continue this conversation in the agent's own terminal UI"}
-      disabled={wsl || isLive(session.state)}
-      onClick={() =>
-        ask({
-          title: `Open in ${agent.label}'s own UI?`,
-          body: `${ui.resumes ? `${agent.label} resumes this conversation` : `${agent.label} cannot resume this conversation from ADE, so its UI starts a new one`} in the session worktree. ADE stops its own connection first; sending a message here later reconnects.${session.containment !== 'none' ? " The agent's own UI runs outside ADE's sandbox." : ''}`,
-          confirmLabel: 'Open',
-          onConfirm: () =>
-            void attempt(async () => {
-              await host.call('sessions.detach', { sessionId: session.id });
-              await createTerminal({ kind: 'agent-ui', cwd: session.worktreePath!, sessionId: session.id, command: ui.command, title: `${agent.label} UI`, agentId: session.agentId });
-              set({ tab: 'terminals' });
-              return true;
-            }),
-        })
-      }
-    />
-  );
-}
-
-/** WA-03: the agent's plan, live. Hidden when no plan was sent. */
-function PlanPanel({ sessionId }: { sessionId: string }) {
-  const plan = useStore((s) => s.views[sessionId]?.plan ?? EMPTY);
-  if (!plan.length) return null;
-  return (
-    <section aria-label="Plan" className="mx-4 mt-3 flex max-h-32 shrink-0 flex-col gap-1.5 overflow-auto rounded-[var(--radius-card)] border border-line bg-surface p-3">
-      <SectionLabel>Plan</SectionLabel>
-      {plan.map((p, i) => (
-        <div key={i} className={cx(p.status === 'completed' && 'text-ink-muted line-through', p.status === 'in_progress' && 'font-semibold')}>
-          {p.content}
-          {p.status === 'in_progress' ? ' · in progress' : p.status === 'completed' ? ' · done' : ''}
-        </div>
-      ))}
-    </section>
-  );
 }
 
 /** Keeps whether the row was new when it mounted, so its fade-in runs once and is not cut short by the next render. */
@@ -353,7 +320,8 @@ function Timeline({ sessionId }: { sessionId: string }) {
   return (
     <div
       ref={parentRef}
-      className="min-h-40 flex-1 overflow-auto px-4"
+      // The scrollbar's own 10 px are part of the right margin, so both sides are 16 px with or without it.
+      className="min-h-40 flex-1 overflow-auto pl-4 pr-1.5 [scrollbar-gutter:stable]"
       onScroll={(e) => {
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -427,7 +395,52 @@ export function Composer({ session }: { session: Session }) {
     usedCommand(session.agentId, command.name);
     focusBox();
   };
-  const menu = useSlashMenu({ commands: board ? [] : offered.commands, recent: offered.recent, text, onPick: insertCommand });
+  // WA-19: the `/` menu also lists what ADE does itself (`/model`, `/rewind`...); picking one of those runs it.
+  const typingCommand = slashQuery(text) !== null;
+  const commands = useMemo(
+    () => (board ? [] : typingCommand ? [...offered.commands, ...toolCommands(sessionTools(session), offered.commands)] : offered.commands),
+    [board, typingCommand, offered.commands, session],
+  );
+  const runTool = (command: ToolCommand) => {
+    setText('');
+    guard.noteDraft(text, '');
+    command.tool.run();
+  };
+  const menu = useSlashMenu({ commands, recent: offered.recent, text, onPick: (c) => (isToolCommand(c) ? runTool(c) : insertCommand(c)) });
+  // WA-19: `@` completes a file of the worktree and attaches it.
+  const [caret, setCaret] = useState(0);
+  const fileMenu = useFileMenu({
+    root: board ? null : session.worktreePath,
+    text,
+    caret,
+    onPick: (path, mention) => {
+      const next = withMention(text, mention, path);
+      guard.noteDraft(text, next.text);
+      setText(next.text);
+      setCaret(next.caret);
+      requestAnimationFrame(() => {
+        const box = document.getElementById(`composer-${session.id}`);
+        if (box instanceof HTMLTextAreaElement) box.setSelectionRange(next.caret, next.caret);
+      });
+      void attachFile(path);
+    },
+  });
+  const attachFile = async (rel: string) => {
+    const path = joinPath(session.worktreePath!, rel);
+    const file = await attempt(() => host.call('files.read', { path }));
+    // The file's real place in the worktree, not `file:///<relative path>` (which named a file at the root).
+    if (file) attach(session.id, attachmentText(rel, file.content, fileUri(path)));
+  };
+  // WA-19: pictures and text files pasted or dropped on the box.
+  const attachOutside = (files: readonly File[]) =>
+    void attempt(async () => {
+      for (const f of files) attach(session.id, await fileAttachment(f, view?.images ?? null));
+      return true;
+    });
+  // WA-19: Up recalls what was sent before, as in a shell.
+  const [recalled, setRecalled] = useState(-1);
+  // WA-19: `!` runs a command in this session's terminal instead of asking the agent.
+  const shell = board ? null : shellCommand(text);
   // "Send" in the Commands browser puts the command in the box and sends it through the usual path (guards included).
   const [sendQueued, setSendQueued] = useState(false);
   // ST-11: the agent's suggested next prompt, offered while the chat box is empty.
@@ -477,6 +490,14 @@ export function Composer({ session }: { session: Session }) {
   }, [composerDraft, session.id, updateComposer, noteDraft]);
 
   const send = async (mode: 'send' | 'interrupt', confirmed = false) => {
+    if (shell) {
+      setText('');
+      noteDraft(text, '');
+      await runInSession(session, shell);
+      return;
+    }
+    const tool = board ? undefined : toolCommands(sessionTools(session), offered.commands).find((c) => text.trim() === `/${c.name}`);
+    if (tool) return runTool(tool);
     const content: PromptBlock[] = textPrompt(draft, attachments);
     if (!content.length) return;
     if (!confirmed && !guard.check(mode)) return;
@@ -526,7 +547,18 @@ export function Composer({ session }: { session: Session }) {
       return;
     }
     // ST-04: while the command menu is open, arrows, Enter, Tab and Escape are its keys.
-    if (menu.keyDown(e)) return;
+    if (menu.keyDown(e) || fileMenu.keyDown(e)) return;
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
+      const step = recall(sentPrompts(view?.items ?? []), recalled, text, e.key);
+      if (step) {
+        e.preventDefault();
+        guard.noteDraft(text, step.text);
+        setText(step.text);
+        setRecalled(step.at);
+        focusBox();
+        return;
+      }
+    }
     // ST-11: Tab in the empty box takes the agent's suggestion; otherwise Tab moves focus as usual.
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && suggestion) {
       e.preventDefault();
@@ -565,14 +597,35 @@ export function Composer({ session }: { session: Session }) {
           onChange={(e) => {
             guard.noteDraft(text, e.target.value);
             setText(e.target.value);
+            setCaret(e.target.selectionStart);
           }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKey}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.files];
+            // Text copied from an office app carries a picture of itself too; the words are what was meant.
+            if (!files.length || e.clipboardData.getData('text/plain')) return;
+            e.preventDefault();
+            attachOutside(files);
+          }}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes('Files')) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          }}
+          onDrop={(e) => {
+            if (!e.dataTransfer.files.length) return;
+            e.preventDefault();
+            attachOutside([...e.dataTransfer.files]);
+          }}
           {...menu.inputProps}
+          {...fileMenu.inputProps}
           aria-describedby={[suggestion ? `suggestion-${session.id}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}` : ''].filter(Boolean).join(' ') || undefined}
-          placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change, or type / for commands.')}
-          className="block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line-control bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none"
+          placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change. / for commands, @ for files, ! to run a command.')}
+          className={cx('block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line-control bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none', shell && 'border-accent font-mono')}
         />
         <SlashMenu menu={menu} agent={agentName} />
+        <FileMenu menu={fileMenu} />
       </div>
       )
   );
@@ -684,7 +737,8 @@ export function Composer({ session }: { session: Session }) {
         <div className="flex flex-wrap gap-1.5" aria-label="Attachments">
           {attachments.map((a, i) => (
             <span key={i} className="inline-flex items-center gap-1.5 rounded-[var(--radius-small)] border border-accent bg-accent-tint px-2 py-0.5 text-[12px] text-accent-soft">
-              {a.type === 'resource' ? a.name : a.type === 'image' ? 'Image' : 'Text'}
+              {a.type === 'image' ? <img src={`data:${a.mimeType};base64,${a.data}`} alt="" className="-ml-1 size-6 rounded-[var(--radius-small)] object-cover" /> : null}
+              {a.type === 'resource' ? a.name : a.type === 'image' ? 'Picture' : 'Text'}
               <button type="button" aria-label={`Remove ${a.type === 'resource' ? a.name : 'attachment'}`} onClick={() => detach(session.id, i)} className="min-h-6 min-w-6 rounded-full hover:bg-surface">
                 ×
               </button>
@@ -707,6 +761,12 @@ export function Composer({ session }: { session: Session }) {
       </div>
       {/* The agent's suggestion sits under the row, not inside it, so it never pushes Send and the fold button down. */}
       {!board && suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
+      {shell ? (
+        <p className="m-0 flex items-center gap-1.5 text-[12px] text-ink-muted" role="status">
+          <SquareTerminal className="size-3.5 text-accent" aria-hidden="true" />
+          Runs in this session&apos;s terminal. The agent does not see it.
+        </p>
+      ) : null}
       {board ? null : <CommandInputHint id={`command-hint-${session.id}`} text={text} commands={offered.commands} />}
       {open ? (
       <div className="flex flex-wrap items-center gap-2">
@@ -734,7 +794,7 @@ export function Composer({ session }: { session: Session }) {
         ) : (
           <span className="text-[12px] text-ink-muted">Modes: not supported</span>
         )}
-        <ReasoningPicker sessionId={session.id} agent={agentLabel(session.agentId)} />
+        <AgentSettings session={session} />
         {board ? null : (
           <CommandBrowser
             commands={offered.commands}
@@ -762,12 +822,9 @@ export function Composer({ session }: { session: Session }) {
         <FilePicker
           root={session.worktreePath}
           onClose={() => setPicker(false)}
-          onPick={async (rel) => {
-            const path = joinPath(session.worktreePath!, rel);
-            const file = await attempt(() => host.call('files.read', { path }));
-            // The file's real place in the worktree, not `file:///<relative path>` (which named a file at the root).
-            if (file) attach(session.id, attachmentText(rel, file.content, fileUri(path)));
+          onPick={(rel) => {
             setPicker(false);
+            void attachFile(rel);
           }}
         />
       ) : null}

@@ -141,10 +141,11 @@ function PlanAndUsage({ sessionId }: { sessionId: string }) {
   });
   const usage = useStore((s) => {
     const live = s.liveUsage[sessionId];
-    if (live) return usageWords(live);
+    const words = (u: Parameters<typeof usageWords>[0]) => (u && (u.used !== null || u.costUsd !== null) ? usageWords(u) : null);
+    if (live) return words(live);
     // Not reported live in this run: what the stored events say (the context fold and the last turn's cost).
     const v = s.views[sessionId];
-    return usageWords({
+    return words({
       used: v?.context.used ?? null,
       size: v?.context.size ?? null,
       costUsd: v?.usage?.costUsd ?? null,
@@ -157,10 +158,15 @@ function PlanAndUsage({ sessionId }: { sessionId: string }) {
           {plan}
         </span></Tooltip>
       ) : null}
-      {plan ? <span aria-hidden="true">·</span> : null}
-      <Tooltip label="As the agent last reported it."><span className="whitespace-nowrap" data-testid="now-usage">
-        {usage}
-      </span></Tooltip>
+      {/* Nothing reported takes no room here; the header and Usage say so. */}
+      {usage ? (
+        <>
+          {plan ? <span aria-hidden="true">·</span> : null}
+          <Tooltip label="As the agent last reported it."><span className="whitespace-nowrap" data-testid="now-usage">
+            {usage}
+          </span></Tooltip>
+        </>
+      ) : null}
     </span>
   );
 }
