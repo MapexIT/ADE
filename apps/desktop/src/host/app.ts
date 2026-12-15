@@ -2,10 +2,10 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { parseSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
-import { migrate, openDatabase } from './db.ts';
+import { openStore } from './db.ts';
 import { Repositories } from './repositories.ts';
 import { ReviewService } from './review-service.ts';
 import { sweepTrash } from './trash.ts';
@@ -167,8 +167,7 @@ export function createHost(config: HostConfig) {
   };
   for (const p of Object.values(paths)) mkdirSync(p, { recursive: true });
 
-  const db = openDatabase(config.databasePath ?? join(config.userData, 'ade.db'));
-  migrate(db);
+  const db = openStore(config.databasePath ?? join(config.userData, 'ade.db'));
   const repos = new Repositories(db);
   const bus = new EventBus();
   const runtimes = createRuntimes(
@@ -500,6 +499,7 @@ export function createHost(config: HostConfig) {
   // GN-01: a raised limit on background agents for reasoning methods applies to steps already waiting.
   bus.on('settings.changed', ({ key }) => {
     if (key === REASONING_AGENTS_SETTING) reasoning.limitChanged();
+    if (key === 'concurrencyCap') sessions.capChanged();
   });
   // SR-12: side questions to a session's own agent, read-only, in temporary worktrees outside every repository.
   const asides = new AsideService({
@@ -1091,6 +1091,7 @@ export function createHost(config: HostConfig) {
     },
     'sessions.detach': ({ sessionId }) => sessions.detach(sessionId),
     'sessions.retryStart': ({ sessionId }) => sessions.retryStart(sessionId),
+    'sessions.slots': () => sessions.slots(),
     'sessions.overlaps': ({ workspaceId }) => sessions.overlaps(workspaceId),
     'sessions.baseStatus': ({ sessionId }) => branches.baseStatus(sessionId),
     'sessions.rebase': ({ sessionId, askAgent }) => branches.rebase(sessionId, askAgent),
@@ -1736,7 +1737,8 @@ export function createHost(config: HostConfig) {
     for (const s of personal.skipped) {
       sessions.record(sessionId, { type: 'notice', level: 'warning', text: `Personal MCP server "${s.name}" was not passed to the agent: ${s.missing.join(', ')} is not set.` });
     }
-    if (repos.settings.get<boolean>('connectors.shareWithAgents', false)) {
+    // Only a stored true shares the token, as the Settings checkbox shows it.
+    if (readSetting('connectors.shareWithAgents', repos.settings.raw('connectors.shareWithAgents'), false)) {
       const token = credentials.get('shortcut');
       if (token) servers.push({ name: 'shortcut', url: ShortcutMcpProvider.URL, headers: { Authorization: `Bearer ${token}` } });
     }

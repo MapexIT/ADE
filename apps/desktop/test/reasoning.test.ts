@@ -140,6 +140,25 @@ describe('GN-01 reasoning methods', () => {
     expect(events(s.id).some((e) => e.type === 'notice' && e.text === 'Reasoning was cancelled. Nothing was sent.')).toBe(true);
     expect(sent(s.id)).toEqual(['say hi']);
   });
+
+  it('a cancel that arrives as the last call finishes still sends nothing', async () => {
+    const s = await start();
+    const ask = async () => 'FINAL APPROACH: patch the parser';
+    const service = new ReasoningService(host.repos, host.sessions, new Map([['fake', {} as AgentRuntime]]), join(root, 'lanes'), () => null, () => ({}), ask as never);
+    // The user presses Cancel as the method reports its last step: the result is in, the worktrees are still there.
+    const record = host.sessions.record.bind(host.sessions);
+    host.sessions.record = ((id: string, e: Parameters<typeof record>[1]) => {
+      const out = record(id, e);
+      if (e.type === 'reasoning.step' && e.phase === 'select' && e.status === 'done') service.cancel(s.id);
+      return out;
+    }) as typeof host.sessions.record;
+    await service.prompt(s.id, text('say go'), { ...DEFAULT_SETTINGS, method: 'cot-sc', samples: 2 });
+    expect(await finished(s.id)).toMatchObject({ outcome: 'cancelled' });
+    await waitFor(() => !service.isReasoning(s.id));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(sent(s.id)).toEqual(['say hi']);
+    expect(events(s.id).filter((e) => e.type === 'reasoning.finished')).toHaveLength(1);
+  });
 });
 
 describe('GN-01 background agent limit', () => {
@@ -168,6 +187,11 @@ describe('GN-01 background agent limit', () => {
     await host.handlers['settings.set']({ key: 'concurrencyCap', value: 20 });
     expect(host.sessions.concurrencyCap()).toBe(20);
     await expect(async () => host.handlers['settings.set']({ key: 'concurrencyCap', value: 21 })).rejects.toThrow();
+    // A cap stored before values were checked is not used: the default is, which is what Settings shows.
+    for (const old of [2.5, 25, '5', 'abc']) {
+      host.repos.settings.set('concurrencyCap', old);
+      expect(host.sessions.concurrencyCap()).toBe(3);
+    }
   });
 
   it('two reasoning runs at once share one limit, and it does not use the session cap', async () => {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { describe, expect, it } from 'vitest';
-import { AcpAgentSession, claudeSandbox, codexSandbox, createRuntimes, olderThan, pickModeForProfile, type AdapterLocator } from '../src/index.ts';
+import { AcpAgentSession, claudeSandbox, codexSandbox, createRuntimes, modeRefusal, olderThan, pickModeForProfile, type AdapterLocator } from '../src/index.ts';
 
 const PROFILES = ['ask', 'read-only', 'auto-edit', 'autonomous'] as const;
 
@@ -75,5 +75,22 @@ describe('agent sandbox pass-through (CN-04, CN-05)', () => {
       await session.close();
       rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
+  });
+});
+
+describe('modes picked during a session (AP-01, CN-12, rule 5)', () => {
+  it("refuses a mode that switches the agent's sandbox off, on every profile", () => {
+    for (const p of PROFILES) expect(modeRefusal(p, 'agent-full-access')).toMatch(/sandbox off/);
+  });
+
+  it('refuses an Autonomous mode unless the session started on Autonomous', () => {
+    for (const mode of ['bypassPermissions', 'agent', 'yolo']) {
+      for (const p of ['ask', 'read-only', 'auto-edit'] as const) expect(modeRefusal(p, mode), `${p} ${mode}`).toMatch(/without asking/);
+      expect(modeRefusal('autonomous', mode)).toBeNull();
+    }
+  });
+
+  it('allows the other modes', () => {
+    for (const p of PROFILES) for (const mode of ['default', 'acceptEdits', 'plan', 'read-only', 'workspace-write', 'build']) expect(modeRefusal(p, mode)).toBeNull();
   });
 });

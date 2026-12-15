@@ -56,6 +56,7 @@ export function NodeSettings({
   onTest,
   canStartHere,
   skillNames,
+  takenIds,
 }: {
   node: WorkflowNode;
   readOnly: boolean;
@@ -67,9 +68,12 @@ export function NodeSettings({
   canStartHere: boolean;
   /** Repository and personal skills that can be attached (SK-01). */
   skillNames: string[];
+  /** The ids of the other steps: a rename to one of them is refused. */
+  takenIds: string[];
 }) {
   const [id, setId] = useState(node.id);
   useEffect(() => setId(node.id), [node.id]);
+  const idTaken = id !== node.id && takenIds.includes(id);
   const set = (patch: Partial<WorkflowNode>) => onChange({ ...node, ...patch } as WorkflowNode);
   const f = (name: string) => `node-${name}`;
 
@@ -82,9 +86,16 @@ export function NodeSettings({
             id={f('id')}
             value={id}
             onChange={(e) => setId(e.target.value)}
-            onBlur={() => id !== node.id && set({ id })}
+            onBlur={() => id !== node.id && !idTaken && set({ id })}
+            aria-invalid={idTaken}
+            aria-describedby={idTaken ? f('id-taken') : undefined}
             className={`${inputClass} font-mono`}
           />
+          {idTaken ? (
+            <span id={f('id-taken')} role="alert" className="text-[12px] font-semibold text-ink">
+              Another step is already called {id}. The step keeps the id {node.id}.
+            </span>
+          ) : null}
         </Field>
         <Field id={f('title')} label="Title">
           <input

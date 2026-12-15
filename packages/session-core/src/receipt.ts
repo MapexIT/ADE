@@ -361,18 +361,31 @@ const DRIVE = /^[A-Za-z]:\//;
  */
 export function repoPath(reported: string, roots: string[]): string | null {
   const p = slashes(reported);
-  if (!p.startsWith('/') && !DRIVE.test(p)) {
-    const rel = p.replace(/^(?:\.\/)+/, '');
-    return rel === '..' || rel.startsWith('../') || !rel ? null : rel;
-  }
+  if (!p.startsWith('/') && !DRIVE.test(p)) return tidy(p);
   for (const root of roots) {
     const r = slashes(root).replace(/\/+$/, '');
     if (!r) continue;
     const insensitive = DRIVE.test(`${r}/`);
     const [a, b] = insensitive ? [p.toLowerCase(), r.toLowerCase()] : [p, r];
-    if (a.startsWith(`${b}/`)) return p.slice(r.length + 1) || null;
+    if (a.startsWith(`${b}/`)) return tidy(p.slice(r.length + 1));
   }
   return null;
+}
+
+/**
+ * A relative path with `.` and `..` segments worked out (`src/../lib/a.ts` is `lib/a.ts`), so a fence or a receipt
+ * judges the file really written; null when it climbs out of the worktree or names the worktree itself.
+ */
+function tidy(rel: string): string | null {
+  const out: string[] = [];
+  for (const part of rel.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!out.length) return null;
+      out.pop();
+    } else out.push(part);
+  }
+  return out.length ? out.join('/') : null;
 }
 
 /** Reported edits that changed content (by the agent's own report) inside the worktree and that Git does not show. */

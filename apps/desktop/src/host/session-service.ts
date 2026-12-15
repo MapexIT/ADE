@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
-import { AgentAuthRequiredError } from '@ade/acp-client';
-import { readLimits, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
+import { AgentAuthRequiredError, isWithin, modeRefusal } from '@ade/acp-client';
+import { DEFAULT_CONCURRENCY_CAP, readLimits, readSetting, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
   AGENT_LABELS,
@@ -168,8 +168,11 @@ type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 const PROTOCOL_RING = 2000;
 /** What a queued session starts with (bring my changes, mode, model, skills), kept so it survives a restart. */
 const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
-type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean };
+type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean; retry?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
+/** AP-01: whether a permission request names a file outside the worktree. A remote folder is not judged here. */
+export const namesOutside = (worktree: string | null, locations: readonly string[] | undefined): boolean =>
+  !!worktree && !remoteFor(worktree) && (locations ?? []).some((p) => p.trim() !== '' && !isWithin(worktree, resolve(worktree, p)));
 const titleFrom = (content: PromptBlock[]) => {
   const text = content.find((b) => b.type === 'text')?.text ?? 'New session';
   const line = text.split(/\r?\n/).find((l) => l.trim()) ?? 'New session';
@@ -293,7 +296,23 @@ export class SessionService {
   }
 
   concurrencyCap(): number {
-    return Math.max(1, this.repos.settings.get<number>('concurrencyCap', 3));
+    // A cap stored before values were checked (2.5, 25, a string) is not used: the default is, as Settings shows.
+    return readSetting('concurrencyCap', this.repos.settings.raw('concurrencyCap'), DEFAULT_CONCURRENCY_CAP);
+  }
+
+  /** PL-02: the cap and the sessions holding a slot, in every workspace. */
+  slots(): { cap: number; live: number } {
+    return { cap: this.concurrencyCap(), live: this.liveCount() };
+  }
+
+  /** PL-02: the sessions that hold a slot. */
+  private liveCount(): number {
+    return this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;
+  }
+
+  /** PL-02: the cap setting changed. A raised cap starts sessions waiting as Queued now; a lowered one stops nothing. */
+  capChanged(): void {
+    setImmediate(() => this.maybeDequeue());
   }
 
   // ---------------------------------------------------------------- queries
@@ -478,7 +497,12 @@ export class SessionService {
     return updated;
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string } = {}): Promise<Session> {
+  /**
+   * Everything a start checks before it creates anything: the agent can be launched here, the sandbox and profile fit,
+   * work in the checkout is allowed, and the base resolves to a commit. PL-03 runs it for every agent first, so a
+   * compare run never leaves some of its sessions behind when another agent cannot start.
+   */
+  private async startCheck(input: CreateSessionInput, extra: { isolatedRepo?: string } = {}) {
     const workspace = this.repos.workspaces.get(input.workspaceId);
     if (!workspace) throw new RpcError('not_found', 'Unknown workspace');
     const runtime = this.runtimes.get(input.agentId);
@@ -512,9 +536,24 @@ export class SessionService {
     }
     const inPlace = input.inPlace ?? false;
     if (inPlace) this.checkInPlace(workspace.id, input);
-    let baseCommit = await revParse(workspace.rootPath, input.baseRef ?? 'HEAD').catch(() => {
+    // ST-02: a base that is not a commit here says so; only a repository without commits gets the "first commit" message.
+    const baseRef = input.baseRef?.trim() || 'HEAD';
+    if (baseRef.startsWith('-')) throw new RpcError('bad_base', `"${baseRef}" is not a branch or commit in this repository.`);
+    let baseCommit: string;
+    try {
+      baseCommit = await revParse(workspace.rootPath, baseRef);
+    } catch {
+      const hasHead = baseRef !== 'HEAD' && (await revParse(workspace.rootPath, 'HEAD').then(() => true, () => false));
+      if (hasHead) throw new RpcError('bad_base', `"${baseRef}" is not a branch or commit in this repository.`);
       throw new RpcError('no_commit', 'The repository needs at least one commit before a session can start.');
-    });
+    }
+    return { workspace, runtime, remote, containment, sandboxState, fullAccess, inPlace, baseCommit };
+  }
+
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string } = {}): Promise<Session> {
+    const checked = await this.startCheck(input, extra);
+    const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
+    let baseCommit = checked.baseCommit;
 
     const id = randomUUID();
     const title = input.title?.trim() || (input.prompt.length ? titleFrom(input.prompt) : 'Continued conversation');
@@ -538,8 +577,7 @@ export class SessionService {
       branch = await currentBranch(workspace.rootPath);
       worktreePath = workspace.rootPath;
     }
-    const liveCount = this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;
-    const state: SessionState = liveCount >= this.concurrencyCap() ? 'queued' : 'starting';
+    const state: SessionState = this.liveCount() >= this.concurrencyCap() ? 'queued' : 'starting';
     const session: Session = {
       id,
       workspaceId: workspace.id,
@@ -642,7 +680,7 @@ export class SessionService {
   private maybeDequeue() {
     if (this.disposed) return;
     const cap = this.concurrencyCap();
-    let liveCount = this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;
+    let liveCount = this.liveCount();
     for (const s of this.repos.sessions.inStates(['queued'])) {
       if (liveCount >= cap) break;
       if (this.fire(s.id, 'dequeue')) {
@@ -657,10 +695,12 @@ export class SessionService {
    * the next message after a start that never finished) skips what already finished: a worktree that exists and a
    * workspace setup that ended well. The start options stay stored until the start has finished.
    */
-  private async boot(sessionId: string, retry = false): Promise<void> {
+  private async boot(sessionId: string, retryNow = false): Promise<void> {
     if (this.booting.has(sessionId)) return;
     this.booting.add(sessionId);
     const opts = this.bootOptions.get(sessionId) ?? this.repos.settings.get<BootOptions | null>(bootKey(sessionId), null) ?? { bringChanges: false };
+    // A Try again that waited in the queue is still a retry once it gets its slot.
+    const retry = retryNow || opts.retry === true;
     this.bootOptions.delete(sessionId);
     this.repos.settings.set(bootKey(sessionId), opts);
     try {
@@ -795,9 +835,15 @@ export class SessionService {
   }
 
   private restartBoot(sessionId: string): boolean {
-    if (!this.fire(sessionId, 'retry', 'Starting again')) return false;
-    this.audit(this.repos.sessions.require(sessionId), 'session.retryStart', {});
-    void this.boot(sessionId, true);
+    // PL-02: a start again is a start: while the cap is reached it waits as Queued, and boots as a retry once dequeued.
+    const full = this.liveCount() >= this.concurrencyCap();
+    if (!this.fire(sessionId, full ? 'requeue' : 'retry', full ? 'Waiting for a free slot' : 'Starting again')) return false;
+    this.audit(this.repos.sessions.require(sessionId), 'session.retryStart', full ? { queued: true } : {});
+    if (full) {
+      const opts = this.bootOptions.get(sessionId) ?? this.repos.settings.get<BootOptions | null>(bootKey(sessionId), null) ?? { bringChanges: false };
+      this.bootOptions.delete(sessionId);
+      this.repos.settings.set(bootKey(sessionId), { ...opts, retry: true });
+    } else void this.boot(sessionId, true);
     return true;
   }
 
@@ -943,6 +989,9 @@ export class SessionService {
     this.live.set(sessionId, live);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
     this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false });
+    // HI-02: the audit log records which agent and which version of it ran, each time it starts (a version can change
+    // between a session's start and its continuation).
+    this.audit(session, 'agent.started', { agent: session.agentId, version: agent.capabilities.agentVersion ?? null, resumed: !!resume });
     if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
     try {
       this.onAgentStarted?.(session, { models: agent.models.map((m) => ({ id: m.id, name: m.name })), modes: agent.modes.map((m) => ({ id: m.id, name: m.name })), version: agent.capabilities.agentVersion ?? null });
@@ -1035,7 +1084,7 @@ export class SessionService {
     // AP-06: workspace rules answer first; then the permission profile. Every automatic answer is logged.
     // AP-13: never a plan review: no rule answers one (and no profile does, see permission-policy.ts).
     const byRule = isPlanRequest(info) ? null : ruleAnswer(this.rules(session.workspaceId), info);
-    const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info);
+    const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info, { outsideWorktree: namesOutside(session.worktreePath, info.locations) });
     if (auto) {
       this.recordDecision(sessionId, info.requestId, auto.decision, auto.decidedBy, byRule ? `Workspace rule: ${byRule.rule.decision} "${byRule.rule.pattern}"` : null);
       this.audit(
@@ -1315,6 +1364,17 @@ export class SessionService {
     await live.agent.cancel();
   }
 
+  /**
+   * WF-02: a cancelled run's agent step does nothing more. A step still waiting for a slot (PL-02) is discarded before
+   * it starts; one still starting gets its messages dropped, so nothing is sent once the agent is up; a running turn is
+   * cancelled. `cancel` alone did nothing for the first two, so the agent ran later for a run that had ended.
+   */
+  async cancelStep(sessionId: string): Promise<void> {
+    if (this.cancelQueued(sessionId)) return;
+    if (!this.hasActiveTurn(sessionId)) for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
+    await this.cancel(sessionId);
+  }
+
   /** SR-03: cancel the turn and send `content` as soon as it has ended. */
   async interrupt(sessionId: string, content: PromptBlock[]): Promise<void> {
     this.origins.set(this.repos.queue.push(sessionId, content, true), 'interrupt');
@@ -1323,6 +1383,9 @@ export class SessionService {
   }
 
   answerPermission(sessionId: string, requestId: string, optionId: string | null, note?: string): void {
+    // AP-02: only an option the agent offered is sent back to it.
+    const offered = this.live.get(sessionId)?.pending.get(requestId)?.info.options;
+    if (optionId && offered && !offered.some((o) => o.optionId === optionId)) throw new RpcError('unknown_option', 'The agent did not offer that answer.');
     const decision: PermissionDecision = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
     if (!this.decide(sessionId, requestId, decision, 'user', note?.trim() || null)) {
       throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
@@ -1352,6 +1415,8 @@ export class SessionService {
     const live = this.live.get(sessionId);
     if (!live) throw new RpcError('not_live', 'The agent is not running.');
     if (!live.agent.modes.some((m) => m.id === modeId)) throw new RpcError('unknown_mode', 'The agent does not offer that mode.');
+    const refusal = modeRefusal(this.repos.sessions.require(sessionId).permissionProfile, modeId);
+    if (refusal) throw new RpcError('mode_refused', refusal);
     await live.agent.setMode(modeId);
     this.append(sessionId, { type: 'mode.changed', modeId, available: null });
   }
@@ -1365,6 +1430,7 @@ export class SessionService {
     const compareGroup = randomUUID();
     const title = input.title?.trim() || titleFrom(input.prompt);
     const { agentIds: _ignored, ...rest } = input;
+    for (const agentId of ids) await this.startCheck({ ...rest, agentId, inPlace: false });
     const created: Session[] = [];
     for (const agentId of ids) {
       created.push(await this.create({ ...rest, agentId, inPlace: false, title: `${title} (${AGENT_LABELS[agentId]})` }, { compareGroup }));
@@ -1583,6 +1649,14 @@ export class SessionService {
     if (!live) return;
     live.closing = true;
     if (live.turnTimer) clearTimeout(live.turnTimer);
+    // AP-02: an approval still waiting is withdrawn with an event, or the timeline and the pinned bar would show it
+    // as waiting after the agent is gone.
+    const cancelled: PermissionDecision = { outcome: 'cancelled' };
+    for (const [requestId, p] of live.pending) {
+      this.recordDecision(sessionId, requestId, cancelled, 'system', null);
+      p.resolve(cancelled);
+    }
+    live.pending.clear();
     this.live.delete(sessionId);
     this.questions.dropSession(sessionId);
     await live.agent.close();
@@ -1590,11 +1664,13 @@ export class SessionService {
 
   /**
    * CO-15: a session still waiting for a free slot is discarded before it starts. Nothing exists on disk yet (no
-   * worktree, no branch), so nothing is removed. Returns false when it already left the queue.
+   * worktree, no branch), so nothing is removed. Returns false when it already left the queue, or when it is a Try
+   * again waiting for a slot whose first start already made its worktree: that one is discarded as RV-08 does.
    */
   cancelQueued(sessionId: string): boolean {
     const session = this.repos.sessions.require(sessionId);
     if (session.state !== 'queued' || this.booting.has(sessionId)) return false;
+    if (this.setupProgress(sessionId) !== 'none') return false;
     this.bootOptions.delete(sessionId);
     this.repos.settings.delete(bootKey(sessionId));
     for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);

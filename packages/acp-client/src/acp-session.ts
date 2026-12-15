@@ -2,7 +2,7 @@ import { type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import type { AgentCapabilities, PermissionDecision, PromptBlock, SessionMode, TurnTokens } from '@ade/contracts';
 import {
@@ -22,6 +22,7 @@ import {
 // SR-12: `session/fork` is still unstable in ACP, so its types come from the SDK's unstable entry (types only).
 import type { AgentCapabilities as UnstableAgentCapabilities, ClientCapabilities as UnstableClientCapabilities, ForkSessionRequest, ForkSessionResponse } from '@agentclientprotocol/sdk/unstable';
 import { redactSecrets } from './env.ts';
+import { insideRoot } from './inside.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
 import { formQuestions, mapSessionUpdate, permissionDetail, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
@@ -206,11 +207,11 @@ export class AcpAgentSession implements AgentSession {
     return this.opts.wrapper?.toAgentPath(this.cwd) ?? this.cwd;
   }
 
-  private inside(agentPath: string): string {
+  /** CN-01: a path the agent names, refused unless it (and any link on the way) stays in the session worktree. */
+  private async inside(agentPath: string): Promise<string> {
     const path = this.opts.wrapper ? this.opts.wrapper.toHostPath(agentPath) : agentPath;
-    const full = isAbsolute(path) ? resolve(path) : resolve(this.cwd, path);
-    const rel = relative(this.cwd, full);
-    if (rel.startsWith('..') || isAbsolute(rel)) throw new RequestError(-32602, `Refused: ${path} is outside the session worktree`);
+    const full = await insideRoot(this.cwd, path, !remoteFor(this.cwd));
+    if (full === null) throw new RequestError(-32602, `Refused: ${path} is outside the session worktree`);
     return full;
   }
 
@@ -261,6 +262,7 @@ export class AcpAgentSession implements AgentSession {
                   title: params.toolCall.title ?? 'Permission requested',
                   kind: params.toolCall.kind ? toToolKind(params.toolCall.kind) : null,
                   detail,
+                  locations: (params.toolCall.locations ?? []).map((l) => l.path),
                   options: params.options.map((o) => ({ optionId: o.optionId, name: o.name, kind: o.kind })),
                 },
                 controller.signal,
@@ -295,7 +297,7 @@ export class AcpAgentSession implements AgentSession {
         }
       })
       .onRequest('fs/read_text_file', async ({ params }) => {
-        const full = this.inside(params.path);
+        const full = await this.inside(params.path);
         const text = (await fsOf(full).readFile(full)).toString('utf8');
         if (params.line == null && params.limit == null) return { content: text };
         const lines = text.split('\n');
@@ -303,13 +305,13 @@ export class AcpAgentSession implements AgentSession {
         return { content: lines.slice(start, params.limit != null ? start + params.limit : undefined).join('\n') };
       })
       .onRequest('fs/write_text_file', async ({ params }) => {
-        const full = this.inside(params.path);
+        const full = await this.inside(params.path);
         await fsOf(full).mkdir(dirname(full), { recursive: true });
         await fsOf(full).writeFile(full, params.content);
         return {};
       })
       .onRequest('terminal/create', async ({ params }) => {
-        const cwd = params.cwd ? this.inside(params.cwd) : this.cwd;
+        const cwd = params.cwd ? await this.inside(params.cwd) : this.cwd;
         const env = { ...this.env, ...Object.fromEntries((params.env ?? []).map((e) => [e.name, e.value])) };
         // Commands the agent asks ADE to run go through the same wrapper as the agent itself (CN-07).
         const raw = { command: params.command, args: params.args ?? [] };

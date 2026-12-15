@@ -88,7 +88,7 @@ export function NewSessionDialog() {
     if (!open) return;
     const item = prefill?.workItem;
     setPrompt(prefill?.prompt ?? (item ? `${item.title}\n\n${item.description}`.trim() : ''));
-    setTitle(prefill?.title ?? item?.title ?? '');
+    setTitle((prefill?.title ?? item?.title ?? '').slice(0, 200));
     setBaseRef(prefill?.baseRef ?? 'HEAD');
     setFenceText(prefill?.fence?.join(', ') ?? '');
     setCompareIds([]);
@@ -435,6 +435,8 @@ export function NewSessionDialog() {
               <input
                 id="ns-title"
                 value={title}
+                // The host takes at most 200 characters (CreateSessionInput.title); longer was refused on Start.
+                maxLength={200}
                 onChange={(e) => setTitle(e.target.value)}
                 className={inputClass}
               />
@@ -444,6 +446,8 @@ export function NewSessionDialog() {
                 <input
                   id="ns-base"
                   value={inPlace ? 'Your checkout' : baseRef}
+                  maxLength={200}
+                  spellCheck={false}
                   disabled={inPlace}
                   onChange={(e) => setBaseRef(e.target.value)}
                   className={cx(inputClass, 'font-mono')}

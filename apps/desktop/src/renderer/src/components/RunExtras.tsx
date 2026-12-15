@@ -10,6 +10,7 @@ import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { rerunCommand, splitFailure } from '../lib/runner.ts';
 import { beginStarting, startRun } from '../lib/runs.ts';
 import { attempt, useStore } from '../lib/store.ts';
+import { planSecretChanges, type SecretRow } from '../lib/env-secrets.ts';
 import { parseTestSummary } from '../lib/terminal-intel.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
 import { Tooltip } from './Tooltip.tsx';
@@ -149,19 +150,37 @@ const newId = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}`).slice
 export function EnvSetsDialog({ open, onClose, workspaceId }: { open: boolean; onClose: () => void; workspaceId: string }) {
   const toast = useStore((s) => s.toast);
   const [sets, setSets] = useState<EnvSet[]>([]);
+  /** A stable id per variable row (per set, in order), so a typed or stored secret follows its row when it is renamed. */
+  const [uids, setUids] = useState<Record<string, string[]>>({});
+  /** The secret rows as loaded: what the credential store holds. */
+  const [before, setBefore] = useState<SecretRow[]>([]);
+  /** Secret values typed in this dialog, by row id. */
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!open) return;
     setSecrets({});
-    void host.call('envSets.list', { workspaceId }).then(setSets);
+    void host.call('envSets.list', { workspaceId }).then((list) => {
+      const ids = Object.fromEntries(list.map((s) => [s.id, s.vars.map(() => newId())]));
+      setUids(ids);
+      setBefore(list.flatMap((s) => s.vars.map((v, i) => ({ uid: ids[s.id]![i]!, setId: s.id, name: v.name, secret: v.secret }))));
+      setSets(list);
+    });
   }, [open, workspaceId]);
   const patchSet = (id: string, change: Partial<EnvSet>) => setSets((all) => all.map((s) => (s.id === id ? { ...s, ...change } : s)));
   const save = async () => {
-    for (const [key, value] of Object.entries(secrets)) if (value) await attempt(() => main('main.envSecret.set', { key, value }));
-    if (await attempt(() => host.call('envSets.save', { workspaceId, sets }))) {
-      toast('Environment sets saved.');
-      onClose();
+    // The sets first: if they do not validate, nothing in the credential store has changed.
+    if (!(await attempt(() => host.call('envSets.save', { workspaceId, sets })))) return;
+    const rows = sets.flatMap((s) => s.vars.map((v, i) => ({ uid: uids[s.id]?.[i] ?? '', setId: s.id, name: v.name, secret: v.secret })));
+    for (const op of planSecretChanges(before, rows, secrets)) {
+      if (op.op === 'set') await attempt(() => main('main.envSecret.set', { key: op.key, value: op.value }));
+      else if (op.op === 'delete') await attempt(() => main('main.envSecret.delete', { key: op.key }));
+      else {
+        const value = (await attempt(() => main('main.envSecret.get', { keys: [op.from] })))?.[op.from];
+        if (value !== undefined) await attempt(() => main('main.envSecret.set', { key: op.to, value }));
+      }
     }
+    toast('Environment sets saved.');
+    onClose();
   };
   return (
     <Modal
@@ -191,10 +210,10 @@ export function EnvSetsDialog({ open, onClose, workspaceId }: { open: boolean; o
               </Button>
             </div>
             {set.vars.map((v, i) => {
-              const key = `env:${set.id}:${v.name}`;
+              const key = uids[set.id]?.[i] ?? `${set.id}:${i}`;
               const patchVar = (change: Partial<EnvSet['vars'][number]>) => patchSet(set.id, { vars: set.vars.map((x, j) => (j === i ? { ...x, ...change } : x)) });
               return (
-                <div key={i} className="flex flex-wrap items-center gap-2">
+                <div key={key} className="flex flex-wrap items-center gap-2">
                   <label htmlFor={`var-${set.id}-${i}`} className="sr-only">
                     Variable name
                   </label>
@@ -220,7 +239,8 @@ export function EnvSetsDialog({ open, onClose, workspaceId }: { open: boolean; o
                     variant="ghost"
                     aria-label={`Remove ${v.name || 'variable'}`}
                     onClick={() => {
-                      if (v.secret && v.name) void attempt(() => main('main.envSecret.delete', { key }));
+                      // Its stored secret is deleted on Save, so Cancel keeps it.
+                      setUids((all) => ({ ...all, [set.id]: (all[set.id] ?? []).filter((_, j) => j !== i) }));
                       patchSet(set.id, { vars: set.vars.filter((_, j) => j !== i) });
                     }}
                   >
@@ -229,12 +249,19 @@ export function EnvSetsDialog({ open, onClose, workspaceId }: { open: boolean; o
                 </div>
               );
             })}
-            <Button icon={<Plus className="size-4" aria-hidden="true" />} size="dense" className="self-start" onClick={() => patchSet(set.id, { vars: [...set.vars, { name: '', value: '', secret: false }] })}>
+            <Button icon={<Plus className="size-4" aria-hidden="true" />} size="dense" className="self-start" onClick={() => {
+                setUids((all) => ({ ...all, [set.id]: [...(all[set.id] ?? []), newId()] }));
+                patchSet(set.id, { vars: [...set.vars, { name: '', value: '', secret: false }] });
+              }}>
               Add variable
             </Button>
           </section>
         ))}
-        <Button icon={<Plus className="size-4" aria-hidden="true" />} size="dense" className="self-start" onClick={() => setSets((all) => [...all, { id: newId(), name: 'Local', vars: [] }])}>
+        <Button icon={<Plus className="size-4" aria-hidden="true" />} size="dense" className="self-start" onClick={() => {
+            const id = newId();
+            setUids((all) => ({ ...all, [id]: [] }));
+            setSets((all) => [...all, { id, name: 'Local', vars: [] }]);
+          }}>
           Add environment set
         </Button>
       </div>

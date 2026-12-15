@@ -5,7 +5,7 @@ import { rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import type { LaunchWrapper } from '@ade/acp-client';
-import type { AgentId, ContainmentStatus, Session } from '@ade/contracts';
+import { readSetting, type AgentId, type ContainmentStatus, type Session } from '@ade/contracts';
 import { gitCommonDir } from '@ade/git';
 
 /**
@@ -321,7 +321,7 @@ export class ContainmentService {
         kind: 'bubblewrap',
         available: probe.ok,
         reason: probe.reason,
-        defaultOn: probe.ok && this.settings.get<boolean>('sandbox.byDefault', true),
+        defaultOn: probe.ok && readSetting('sandbox.byDefault', this.settings.get<unknown>('sandbox.byDefault', true), true),
         agents: probe.ok ? this.agentIds() : [],
       };
     }

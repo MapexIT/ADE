@@ -65,7 +65,8 @@ export function rerunCommand(framework: TestSummary['framework'], base: string[]
   switch (framework) {
     case 'vitest':
     case 'jest':
-      if (scope.kind === 'test') return extra([...(scope.file ? [scope.file] : []), '-t', scope.name]);
+      // -t is a regular expression in both: a name with `(`, `+` or `[` must match itself.
+      if (scope.kind === 'test') return extra([...(scope.file ? [scope.file] : []), '-t', escapeRegex(scope.name)]);
       if (scope.kind === 'file') return extra([scope.file]);
       if (framework === 'jest') return extra(['--onlyFailures']);
       return extra([...new Set(scope.failures.map((f) => splitFailure(framework, f).file).filter((f): f is string => !!f))]);

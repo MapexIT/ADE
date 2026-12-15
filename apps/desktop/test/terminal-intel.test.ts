@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  commandLineAt,
   destructiveReason,
   draftedCommand,
   extractShellCommands,
@@ -72,5 +73,55 @@ describe('SM-12 inline viewers and test summaries', () => {
 describe('SM-12 JSON after a shell echo', () => {
   it('finds JSON on the last lines', () => {
     expect(inlineViewFor('node -e x', 'PS C:\repo> node -e x\n{"ok":true}')).toEqual({ kind: 'json', value: { ok: true } });
+  });
+});
+
+describe('CR-06 test summaries: more than one report', () => {
+  it('adds up every project of a dotnet test run, not just the first', () => {
+    const out = [
+      'Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total:     5, Duration: 40 ms - Core.Tests.dll (net8.0)',
+      '  Failed Api.Tests.Rejects [3 ms]',
+      'Failed!  - Failed:     2, Passed:     3, Skipped:     1, Total:     6, Duration: 50 ms - Api.Tests.dll (net8.0)',
+    ].join('\r\n');
+    expect(parseTestSummary(out)).toMatchObject({ framework: 'dotnet', failed: 2, passed: 8, skipped: 1, failures: ['Api.Tests.Rejects'] });
+  });
+
+  it('reads the summary of pytest -q, which has no rule around it', () => {
+    expect(parseTestSummary('..F.\r\nFAILED tests/test_a.py::test_x - assert 1 == 2\r\n1 failed, 3 passed in 0.12s\r\n')).toMatchObject({ framework: 'pytest', failed: 1, passed: 3, failures: ['tests/test_a.py::test_x'] });
+  });
+});
+
+describe('SM-14 guard rails: commands it missed', () => {
+  it.each(['rm --recursive --force build', 'rm --force notes.txt', 'rm -r --force build', 'git restore .', 'git restore -- .'])('asks before %j', (command) => {
+    expect(destructiveReason(command)).not.toBeNull();
+  });
+
+  it('still lets ordinary commands through', () => {
+    expect(destructiveReason('git restore --staged .')).toBeNull();
+    expect(destructiveReason('rm notes.txt')).toBeNull();
+  });
+
+  it('treats a paste with carriage returns only as several lines', () => {
+    expect(isMultiLinePaste('echo one\recho two')).toBe(true);
+    expect(isMultiLinePaste('echo one\r')).toBe(false);
+  });
+});
+
+describe('SM-14 guard rails: a command longer than the terminal is wide', () => {
+  /** A 20-column terminal: `$ git push --force origin main` wraps after `--f`. */
+  const buffer = (rows: string[], wrappedFrom: number) => ({
+    baseY: 0,
+    cursorY: rows.length - 1,
+    getLine: (y: number) => (rows[y] === undefined ? undefined : { isWrapped: y >= wrappedFrom, translateToString: (trim?: boolean) => (trim ? rows[y]!.trimEnd() : rows[y]!) }),
+  });
+
+  it('reads every row of the wrapped line, so the guard sees the whole command', () => {
+    const b = buffer(['$ ls', 'a.txt b.txt         ', '$ git push --force o', 'rigin main          '], 3);
+    expect(commandLineAt(b)).toBe('$ git push --force origin main');
+    expect(destructiveReason(commandLineAt(b))).not.toBeNull();
+  });
+
+  it('reads one row when the line fits', () => {
+    expect(commandLineAt(buffer(['$ ls', '$ rm -rf build      '], 9))).toBe('$ rm -rf build');
   });
 });

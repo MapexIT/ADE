@@ -19,12 +19,39 @@ export class WorkspaceService {
 
   async open(path: string): Promise<Workspace> {
     if (!isAbsolute(path) || !existsSync(path)) throw new RpcError('not_found', 'That folder does not exist.');
-    if (!(await isGitRepo(path))) throw new RpcError('not_a_repo', 'ADE works on Git repositories. Choose a folder that contains one.');
+    if (!(await isGitRepo(path))) throw await notARepository(path);
     const root = await repoRoot(path);
-    const ws = this.repos.workspaces.upsert(root, basename(root));
+    const ws = this.repos.workspaces.upsert(root, workspaceName(root));
     this.repos.settings.set('lastWorkspaceId', ws.id);
     return ws;
   }
+}
+
+/**
+ * The name a workspace is shown by: its folder's name, or the whole path for a repository at the top of a drive
+ * (`S:\`, a `subst` drive many Windows users map to a deep project folder), whose folder name is empty. Pure.
+ */
+export const workspaceName = (root: string): string => basename(root) || root;
+
+/**
+ * Why a folder cannot be opened when Git does not see a repository there. Git refuses a repository another user owns
+ * (a second drive, a network share, a folder an administrator made) with "dubious ownership"; telling the user to
+ * choose a Git repository then sends them away from the one they chose. ADE never changes Git's settings itself.
+ */
+async function notARepository(path: string): Promise<RpcError> {
+  const stderr = await git(['rev-parse', '--is-inside-work-tree'], { cwd: path }).then(
+    () => '',
+    (err: { stderr?: unknown }) => (typeof err.stderr === 'string' ? err.stderr : ''),
+  );
+  if (/dubious ownership/i.test(stderr)) {
+    // Git names the repository's top folder, which is what safe.directory needs (the chosen folder may be inside it).
+    const top = /repository at '([^'\n]+)'/.exec(stderr)?.[1] ?? path.replace(/\\/g, '/');
+    return new RpcError(
+      'not_trusted',
+      `Git does not trust this repository because another user owns its folder. If you trust it, run git config --global --add safe.directory "${top}" in a terminal, then open it again.`,
+    );
+  }
+  return new RpcError('not_a_repo', 'ADE works on Git repositories. Choose a folder that contains one.');
 }
 
 /** Agent detection and health (ST-01). Capabilities are read from `initialize` when a session starts. */

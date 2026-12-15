@@ -83,7 +83,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     name: 'host',
     entry: join(__dirname, 'host.js'),
     env: { ADE_USER_DATA: userData, ...(devFakeAgent ? { ADE_FAKE_AGENT_ENTRY: join(__dirname, 'fake-agent.js') } : {}) },
-    onStatus: (status) => publish('process.status', { which: 'host', status }),
+    onStatus: (status, reason) => publish('process.status', { which: 'host', status, ...(reason ? { reason } : {}) }),
     onReady: () => {
       void sendCredentials();
       supervisors.host.post({ type: 'background-query' });

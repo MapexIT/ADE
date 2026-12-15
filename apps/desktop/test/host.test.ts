@@ -231,6 +231,13 @@ describe('host with the fake agent', () => {
     expect(host.repos.audit.forSession(session.id, 'session.created')[0]?.detail).toMatchObject({ fullAccess: true });
   });
 
+  it('HI-02: the audit log records the agent and its version when it starts', async () => {
+    const { session } = await openAndStart('hello');
+    await waitFor(() => state(session.id) === 'ready');
+    // The fake agent reports agentInfo.version 0.1.0 in its initialize answer.
+    expect(host.repos.audit.forSession(session.id, 'agent.started').map((a) => a.detail)).toEqual([{ agent: 'fake', version: '0.1.0', resumed: false }]);
+  });
+
   it('a session that was running when ADE closed becomes Interrupted and can continue', async () => {
     const { session } = await openAndStart('hang');
     await waitFor(() => state(session.id) === 'working');

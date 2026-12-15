@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder';
 import { killTree, spawnCommand, type Command, type LaunchWrapper } from '@ade/acp-client';
 
 /** Resolves a command name on the PATH and how to spawn it without a shell (see `commandResolver`). */
@@ -23,12 +24,18 @@ export function runArgv(
   return new Promise((resolve) => {
     let out = '';
     const child = spawnCommand(spec.cmd, { cwd: spec.cwd, env: spec.env, stdio: ['ignore', 'pipe', 'pipe'] });
-    const add = (b: Buffer) => {
-      out += b.toString('utf8');
-      if (out.length > MAX_OUTPUT) out = out.slice(-MAX_OUTPUT / 2);
+    // One decoder per stream, so a character whose bytes arrive in two chunks is not turned into two U+FFFD.
+    const listen = (stream: NodeJS.ReadableStream | null) => {
+      const decoder = new StringDecoder('utf8');
+      const add = (text: string) => {
+        out += text;
+        if (out.length > MAX_OUTPUT) out = out.slice(-MAX_OUTPUT / 2);
+      };
+      stream?.on('data', (b: Buffer) => add(decoder.write(b)));
+      stream?.on('end', () => add(decoder.end()));
     };
-    child.stdout?.on('data', add);
-    child.stderr?.on('data', add);
+    listen(child.stdout);
+    listen(child.stderr);
     const abort = () => child.pid && void killTree(child.pid);
     opts.signal?.addEventListener('abort', abort);
     child.on('error', (err) => resolve({ code: null, output: `${out}\n${err.message}` }));
