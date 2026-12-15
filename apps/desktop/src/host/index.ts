@@ -112,6 +112,7 @@ host.bus.on('quota.changed', (e) => broadcast('quota.changed', e));
 host.bus.on('baseline.changed', (e) => broadcast('baseline.changed', e));
 host.bus.on('coverage.changed', (e) => broadcast('coverage.changed', e)); // RV-25
 host.bus.on('worktrees.changed', (e) => broadcast('worktrees.changed', e));
+host.bus.on('git.changed', (e) => broadcast('git.changed', e)); // HI-18
 host.bus.on('turnSearch.changed', (e) => broadcast('turnSearch.changed', e));
 host.bus.on('remote.status', (e) => broadcast('remote.status', e)); // HI-17: the connection control and banner follow it
 host.bus.on('staleReads.changed', (e) => broadcast('staleReads.changed', e));

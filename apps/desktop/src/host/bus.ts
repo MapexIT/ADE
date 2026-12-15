@@ -42,6 +42,7 @@ export interface HostEvents {
   'quota.changed': { sessionId: string };
   /** CN-11: a measurement finished or a worktree action ended; the page reloads. */
   'worktrees.changed': { workspaceId: string };
+  'git.changed': { workspaceId: string }; // HI-18
   /** PL-10: a session's stale reads changed; the chip, card and Review line reload them. */
   'staleReads.changed': StaleReadsChanged;
   /** CO-15: a bulk run changed; `run` is null once dismissed. */
