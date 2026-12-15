@@ -94,7 +94,9 @@ function start(leftover) {
   let closing = false;
 
   const send = (msg) => {
-    if (closing && msg.ev !== 'exit') return;
+    // Once closing (stdin closed, or the machine is shutting down and sent a signal), the processes end because the
+    // connection does. Reporting them as ordinary exits would hide that from ADE, which says it when the stream ends.
+    if (closing) return;
     try {
       process.stdout.write(`${JSON.stringify(msg)}\n`);
     } catch {
