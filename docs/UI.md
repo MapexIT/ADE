@@ -495,18 +495,32 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
   Row one: the `md` session label at 14 px, the state badge, any attention badges (May be looping, to check) and In your
-  checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line, the actions as 36 px icon buttons
-  (`HeaderAction.tsx`: Compare, Hand off, Rename, Background work and Asides with their count beside the icon, Open in
-  the agent's UI, Markdown or Plain text, Protocol) and Auto answers at the same height. Each icon button keeps its full
+  checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line (usage only when reported), four 36 px icon buttons
+  (`HeaderAction.tsx`: Rename, Background work and Asides with their count beside the icon, and the Session menu) and
+  Auto answers at the same height. Each icon button keeps its full
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
   facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission
-  profile, work item) as 24 px chips that wrap, 8 px apart between rows; chip buttons keep a 32 px hit area.
+  profile, work item) as 24 px chips that wrap, 8 px apart between rows; chip buttons keep a 32 px hit area. Fence,
+  context, usage and acceptance show only once they have something to say; until then they wait behind "4 more" at the
+  end of the row (`lib/session-facts.ts`). The sandbox and the permission profile always show (rule 5).
+- Session menu (WA-19, `SessionMenu.tsx`): two columns, four groups (Conversation, Agent, Project, View); each entry has
+  an icon, its name, one short line and its slash name in mono on the right. A blocked entry says why in that line.
+  `lib/session-tools.ts` is the one list behind the menu and the `/` menu: a new session action goes there, not in the
+  header.
+- Agent settings (WA-19, `AgentSettings.tsx`): one button that says what is set, opening a 24 rem popover with a row per
+  setting (a select, or a `Switch` for on and off) and the meaning of the chosen value under it, then Prompt preparation
+  (GN-01). Only what the agent offers shows.
+- Final answer (WA-17, `final-answer.css`): full width, a gradient violet frame, a lit header band with a filled icon,
+  and 14 px text. Only the newest one glows; earlier ones keep the frame. One lit thing in the timeline at a time.
+- Plan (WA-03, `PlanPanel.tsx`): "Plan · 2 of 5 done" with a thin bar; opened, each step has an icon and its state in
+  words.
+- The timeline is 16 px from both sides, with or without its scrollbar (the 10 px gutter is kept free).
 - New session layout: two balanced columns (3 : 2). On the left, the prompt box grows to the height of the settings
   beside it, with Title and Base branch side by side under it; on the right, the agents as 40 px rows, the sandbox (with
   "How to turn on the sandbox" folded under it when the sandbox is not available), the permission profile with the
   full access confirmation (CN-12) on the accent tint, and the checkboxes. No column ends with a large empty area.
 - Composer row (WA-04): the message box, Send (or the busy-turn buttons) and the fold button share one row, open or
-  folded; Attach file, Mode, Generation, Commands and Ask aside sit on the row under it.
+  folded; Attach file, Mode, Agent settings, Commands and Ask aside sit on the row under it, all 36 px high.
 - Slash commands (ST-04, `CommandPicker.tsx`), the same in the session composer and New session's first prompt:
   - Typing `/` opens a menu above the box: each row is `/name` in mono, the input it takes as `<hint>` in muted mono,
     and the agent's description under it. It matches the name first, then the description; recently used commands
@@ -517,7 +531,8 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
     last … session", or that none has been advertised yet). Picking puts `/name ` in front of what is already written.
     In a session, a command that takes no input also has "Send", which sends it through the usual send path and guards.
   - Once a command that takes input is picked, a line under the box says what it takes until something is typed.
-  - The commands are only those the agent advertised (rule 6). New session has no session yet, so it offers the list
+  - The agent's commands are only those it advertised (rule 6). In a session ADE's own follow them, each marked "in ADE"
+    (WA-19). New session has no session yet, so it offers the list
     that agent sent last time, kept in local storage (`ade.agent.commands`) with the recent ones.
 - Folding (WA-04): the session header and the message area under the timeline each have a chevron fold button in their
   top right corner (`SessionFold.tsx`). Both start open. The folded header is one row: the session label, the state and

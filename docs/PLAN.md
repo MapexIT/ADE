@@ -625,6 +625,15 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
       `components/session/FinalAnswer.tsx` with the copy icon button, wired into the timeline. Done when
       `apps/desktop/test/final-answer.test.ts` and `e2e/final-answer.spec.ts` pass.
 
+## What the CLI can do (WA-19)
+
+- [x] **WA19-T01** The settings an agent offers: `AgentOption`, `options.changed`, `sessions.setOption`, `readOptions` in
+      the ACP client (the mode left out), given back to a restarted agent. Done when `acp-session.test.ts` and
+      `apps/desktop/test/agent-options.test.ts` pass.
+- [x] **WA19-T02** The session tab: Agent settings, Session menu and `/` from one list (`lib/session-tools.ts`), `@` files,
+      earlier prompts, pasted files, `!` commands, the quieter header and the lit final answer. Done when
+      `session-composer.test.ts`, `session-tools.test.ts` and `e2e/session-tab.spec.ts` pass.
+
 ## Bench (HI-16)
 
 - [x] **HI16-T01** Contracts (`packages/contracts/src/bench.ts` with `BENCH_LIMITS`, the run, attempt and score schemas,
