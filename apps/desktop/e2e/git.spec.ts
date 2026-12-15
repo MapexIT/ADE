@@ -42,6 +42,27 @@ test('HI-12: the Git page is the branch graph; moving through it shows each comm
   await expect(details.getByRole('list', { name: 'Changed files' })).toContainText('login.ts');
   await expect(git.getByRole('list', { name: 'Branches' })).toContainText('feature/login');
 
+  // The graph is the largest part of the page. Lights climb its branches for as long as it is open, until paused.
+  expect((await graph.boundingBox())!.width).toBeGreaterThan((await details.boundingBox())!.width);
+  const lights = graph.getByTestId('graph-lights');
+  const picture = () => lights.evaluate((el) => (el as HTMLCanvasElement).toDataURL());
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(lights).toHaveAttribute('data-moving', 'true');
+  const before = await picture();
+  await expect.poll(picture).not.toBe(before);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(lights).toHaveAttribute('data-moving', 'false');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(lights).toHaveAttribute('data-moving', 'true');
+  await git.getByRole('button', { name: 'Pause the moving lights' }).click();
+  await expect(lights).toHaveAttribute('data-moving', 'false');
+  // The choice is remembered when the page opens again.
+  await page.keyboard.press('Control+1');
+  await page.keyboard.press('Control+9');
+  await expect(lights).toHaveAttribute('data-moving', 'false');
+  await git.getByRole('button', { name: 'Play the moving lights' }).click();
+  await expect(lights).toHaveAttribute('data-moving', 'true');
+
   // Arrow keys move through the graph; the details follow, with the message body and the diff.
   // (The two branch commits are parallel, so Git may list either first.)
   await graph.focus();
