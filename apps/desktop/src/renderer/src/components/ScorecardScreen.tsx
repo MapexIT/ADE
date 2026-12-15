@@ -34,6 +34,7 @@ import {
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 const SHADE: Record<0 | 20 | 40 | 60 | 80, string> = {
   0: '',
@@ -167,7 +168,7 @@ export function ScorecardScreen() {
   if (!workspace) {
     return (
       <main aria-label="Scorecard" className="flex h-full flex-col bg-surface">
-        <PageHeader title="Scorecard" icon={<Gauge className="size-5" />} description={SCORECARD_NOTE} />
+        <PageHeader title="Scorecard" icon={<PageEmblem tab="scorecard" icon={<Gauge className="size-5" />} />} description={SCORECARD_NOTE} />
         <EmptyState icon={<Gauge className="size-5" />} title="Open a repository to see its scorecard" body="The scorecard shows how each agent has done in one repository, from your own history." action={<OpenRepositoryButton />} />
       </main>
     );
@@ -175,7 +176,7 @@ export function ScorecardScreen() {
   if (!card) {
     return (
       <main aria-label="Scorecard" className="flex h-full flex-col bg-surface">
-        <PageHeader title={`Scorecard · ${workspace.name}`} icon={<Gauge className="size-5" />} description={SCORECARD_NOTE} />
+        <PageHeader title={`Scorecard · ${workspace.name}`} icon={<PageEmblem tab="scorecard" icon={<Gauge className="size-5" />} />} description={SCORECARD_NOTE} />
         <div className="flex min-h-0 flex-1 items-center justify-center">
           {failed ? <p className="m-0 text-ink-muted">The scorecard could not be read. It tries again when a session changes.</p> : <Waiting className="text-[13px]">Reading your history…</Waiting>}
         </div>
@@ -196,7 +197,7 @@ export function ScorecardScreen() {
     >
       <PageHeader
         title={`Scorecard · ${workspace.name}`}
-        icon={<Gauge className="size-5" />}
+        icon={<PageEmblem tab="scorecard" icon={<Gauge className="size-5" />} />}
         description={SCORECARD_NOTE}
         actions={
           <HeaderActions

@@ -39,6 +39,7 @@ import { isLiveRun, runLine } from '../../lib/run-progress.ts';
 import { StartRunDialog, type StartRequest } from './StartRunDialog.tsx';
 import { ExportWorkflowsButton, ImportButton } from '../Sharing.tsx';
 import { Tooltip } from '../Tooltip.tsx';
+import { PageEmblem } from '../ambient/PageEmblem.tsx';
 
 
 type View = { kind: 'workflow'; id: string } | { kind: 'run'; id: string } | null;
@@ -235,7 +236,7 @@ export function WorkflowsScreen() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        icon={<Workflow className="size-5" />}
+        icon={<PageEmblem tab="workflows" icon={<Workflow className="size-5" />} />}
         title={run ? run.workflowName : (draft?.name ?? summary?.name ?? 'Workflows')}
         meta={
           <>

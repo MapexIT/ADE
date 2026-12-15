@@ -3,7 +3,7 @@ import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { Badge, Button, cx, EmptyState } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
 import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
-import { WorkingLight } from '../ambient/Ambient.tsx';
+import { WorkingLight } from '../ambient/WorkingLight.tsx';
 import { ActivityWave } from '../observe/Teams.tsx';
 import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';

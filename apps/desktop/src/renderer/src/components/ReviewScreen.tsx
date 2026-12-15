@@ -37,6 +37,8 @@ import { coverageLandWarning, fileCountLabel, fromRanges, GUTTER_LABEL, ONLY_NEW
 // RV-26
 import { TryInCheckoutButton } from './TrialBanner.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { PageFrame } from './PageFrame.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -351,7 +353,12 @@ export function ReviewScreen() {
     editor.focus();
   }, [diff, mounted]);
 
-  if (!session) return <EmptyState icon={<GitCompareArrows className="size-5" />} title="Nothing to review" body="Select a session; its changes against the base commit appear here." action={<Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} onClick={() => set({ tab: 'sessions' })}>Go to sessions</Button>} />;
+  if (!session)
+    return (
+      <PageFrame tab="review" icon={<GitPullRequestArrow className="size-5" />}>
+        <EmptyState icon={<GitCompareArrows className="size-5" />} title="Nothing to review" body="Select a session; its changes against the base commit appear here." action={<Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} onClick={() => set({ tab: 'sessions' })}>Go to sessions</Button>} />
+      </PageFrame>
+    );
 
   const busy = isLive(session.state);
   const ended = session.state === 'landed' || session.state === 'discarded';
@@ -417,7 +424,7 @@ export function ReviewScreen() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        icon={<GitPullRequestArrow className="size-5" />}
+        icon={<PageEmblem tab="review" icon={<GitPullRequestArrow className="size-5" />} />}
         title={
           <span className="flex min-w-0 items-center gap-2">
             Review: <SessionLabel session={session} size="md" />

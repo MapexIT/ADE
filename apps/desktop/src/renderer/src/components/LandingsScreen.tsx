@@ -12,6 +12,7 @@ import { inputClass } from './Modal.tsx';
 import { SplitPane } from './SplitPane.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 /**
  * RV-22 Landings: everything that landed in the checkout from a session, what became of it, and a way to take one
@@ -74,7 +75,7 @@ export function LandingsScreen() {
 
   return (
     <main aria-label="Landings" className="flex h-full min-h-0 flex-col bg-bg">
-      <PageHeader title="Landings" icon={<History className="size-5" />} description="Everything that landed in your checkout, what became of it, and a way to take one back" />
+      <PageHeader title="Landings" icon={<PageEmblem tab="landings" icon={<History className="size-5" />} />} description="Everything that landed in your checkout, what became of it, and a way to take one back" />
       {!view ? (
         <div className="p-4">
           <Skeleton label="Loading landings" lines={5} />
