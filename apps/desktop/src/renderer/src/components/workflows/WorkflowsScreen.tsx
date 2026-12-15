@@ -155,6 +155,21 @@ export function WorkflowsScreen() {
     return () => clearTimeout(t);
   }, [stepCount, edgeCount, loops]);
   const node = draft?.nodes.find((n) => n.id === selectedNode) ?? null;
+  // The settings column is there only when it has something to show; the canvas has the width otherwise.
+  const panel = !!node || (selectedEdge !== null && !!draft?.edges[selectedEdge]) || problems.length > 0;
+  // When it opens, the canvas gets narrower from the right: move a selected step that would end up behind it back in view.
+  useEffect(() => {
+    if (!panel || !selectedNode) return;
+    const t = setTimeout(() => {
+      const step = document.querySelector(`.react-flow__node[data-id="${CSS.escape(selectedNode)}"]`);
+      const canvas = step?.closest('.react-flow');
+      if (!step || !canvas || !flow.current) return;
+      const hidden = step.getBoundingClientRect().right + 24 - canvas.getBoundingClientRect().right;
+      const view = flow.current.getViewport();
+      if (hidden > 0) void flow.current.setViewport({ ...view, x: view.x - hidden }, { duration: 150 });
+    }, 30);
+    return () => clearTimeout(t);
+  }, [panel, selectedNode]);
   const agentsUsed = useMemo<AgentId[]>(() => {
     const nodes = dialog === 'test' && node ? [node] : (draft?.nodes ?? []);
     return [...new Set(nodes.flatMap((n) => (n.type === 'agent' ? [n.agent] : [])))];
@@ -220,6 +235,7 @@ export function WorkflowsScreen() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
+        icon={<Workflow className="size-5" />}
         title={run ? run.workflowName : (draft?.name ?? summary?.name ?? 'Workflows')}
         meta={
           <>
@@ -291,7 +307,7 @@ export function WorkflowsScreen() {
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Workflows"
-          className="flex w-64 flex-col gap-3 overflow-auto border-r border-line bg-surface p-3"
+          className="flex w-(--rail) flex-col gap-3 overflow-auto border-r border-line bg-surface p-4"
         >
           <Button
             variant="primary"
@@ -468,10 +484,15 @@ export function WorkflowsScreen() {
                   />
                 )}
               </div>
+              {panel ? null : (
+                <p className="m-0 shrink-0 border-t border-line bg-surface px-4 py-2 text-center text-ink-muted">
+                  {summary?.description || 'Workflows chain agent sessions with checks and gates. A gate always comes before anything lands.'} Select a step or a connection to see its settings.
+                </p>
+              )}
             </div>
-            <aside
+            {panel ? <aside
               aria-label="Step settings"
-              className="flex w-96 flex-col gap-4 overflow-auto border-l border-line bg-surface p-4"
+              className="flex w-(--rail) flex-col gap-4 overflow-auto border-l border-line bg-surface p-4"
             >
               {selectedEdge !== null && draft?.edges[selectedEdge] ? (
                 <EdgeSettings
@@ -508,13 +529,7 @@ export function WorkflowsScreen() {
                       : null
                   }
                 />
-              ) : (
-                <p className="m-0 text-ink-muted">
-                  {summary?.description ||
-                    'Workflows chain agent sessions with checks and gates. A gate always comes before anything lands.'}{' '}
-                  Select a step or a connection to see its settings.
-                </p>
-              )}
+              ) : null}
               {problems.length ? (
                 <section aria-label="Problems" className="flex flex-col gap-2">
                   <SectionLabel>Problems</SectionLabel>
@@ -536,7 +551,7 @@ export function WorkflowsScreen() {
                   ))}
                 </section>
               ) : null}
-            </aside>
+            </aside> : null}
           </>
         )}
       </div>
