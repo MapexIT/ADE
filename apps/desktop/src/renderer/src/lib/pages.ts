@@ -14,7 +14,7 @@ export const PAGES: readonly { tab: Tab; title: string; description: string; shi
   { tab: 'observe', title: 'Observe', description: 'Watch every agent work, live, and see what it did', core: true },
   { tab: 'review', title: 'Review', description: 'Review the changes of a session and land them', core: true },
   { tab: 'run', title: 'Run', description: 'Run, test and build configurations' },
-  { tab: 'git', title: 'Git', description: 'Branches and commits as a graph, with each commit in full', core: true },
+  { tab: 'git', title: 'Git', description: 'Branches, commits and changes, with every Git action and undo', core: true },
   { tab: 'integrate', title: 'Integrate', description: 'See how finished sessions fit together and land them in order' },
   { tab: 'scorecard', title: 'Scorecard', description: 'How each agent has done in this repository, from your own history', shiftKey: 's' },
   { tab: 'plan', title: 'Plan', description: 'Split work into tasks, forecast collisions and start each task as a session', shiftKey: 'p', core: true },

@@ -1,5 +1,5 @@
 import { copyText } from '../lib/clipboard.ts';
-import { Check, Copy, GitBranch as GitBranchIcon, Maximize2, MessagesSquare, RefreshCw } from 'lucide-react';
+import { Check, Copy, Ellipsis, GitBranch as GitBranchIcon, Maximize2, MessagesSquare, RefreshCw } from 'lucide-react';
 import { Badge, Button, cx, Spinner, Waiting } from '@ade/ui';
 import type { GitBranch, GitCommit, GitGraph } from '@ade/contracts';
 import { STATE_LABELS } from '@ade/session-core';
@@ -48,7 +48,7 @@ function RefChip({ r, sessionTitle }: { r: GitCommit['refs'][number]; sessionTit
 
 /**
  * HI-12: the repository's branches as a commit graph: lanes and merges, branch, remote and tag labels, which session
- * owns a branch and how far each is ahead of or behind the checkout. Read-only.
+ * owns a branch and how far each is ahead of or behind the checkout. It only shows; what can be done is the page's (HI-18).
  */
 export function BranchGraph({
   workspaceId,
@@ -57,6 +57,12 @@ export function BranchGraph({
   details = true,
   selected: controlled,
   onSelect,
+  branchList = true,
+  remotesAtFirst = false,
+  onGraph,
+  target,
+  onMenu,
+  quiet = false,
 }: {
   workspaceId: string;
   highlight?: string | null | undefined;
@@ -66,8 +72,20 @@ export function BranchGraph({
   /** Controlled selection, for pages that show the selected commit elsewhere. */
   selected?: string | null;
   onSelect?: (hash: string | null) => void;
+  /** Off where the page lists the branches itself. */
+  branchList?: boolean;
+  /** Start with remote branches shown. */
+  remotesAtFirst?: boolean;
+  /** HI-18: called with each graph that loads, for a page that lists its branches elsewhere. */
+  onGraph?: (graph: GitGraph) => void;
+  /** HI-18: a commit to select and scroll to; a new `n` asks again. */
+  target?: { hash: string; n: number } | null;
+  /** HI-18: the page shows something other than a commit, so the graph selects nothing by itself. */
+  quiet?: boolean;
+  /** HI-18: the right-click menu of a commit; also the visible button on the selected row. */
+  onMenu?: (e: React.MouseEvent<HTMLElement>, commit: GitCommit) => void;
 }) {
-  const [remotes, setRemotes] = useState(false);
+  const [remotes, setRemotes] = useState(remotesAtFirst);
   const [graph, setGraph] = useState<GitGraph | null>(null);
   const [loading, setLoading] = useState(false);
   const [own, setOwn] = useState<string | null>(null);
@@ -98,8 +116,20 @@ export function BranchGraph({
     const g = await attempt(() => host.call('git.graph', { workspaceId, limit: 400, remotes }));
     setLoading(false);
     setFailed(!g);
-    if (g) setGraph(g);
-  }, [workspaceId, remotes]);
+    if (!g) return;
+    setGraph(g);
+    onGraph?.(g);
+  }, [workspaceId, remotes, onGraph]);
+  // HI-18: an action of the Git page moved a branch, or another tool did while the window was away.
+  useEffect(() => {
+    const off = host.on('git.changed', (e) => e.workspaceId === workspaceId && void load());
+    const back = () => void load();
+    window.addEventListener('focus', back);
+    return () => {
+      off();
+      window.removeEventListener('focus', back);
+    };
+  }, [load, workspaceId]);
   // Another repository waits for its own graph rather than showing the last one.
   useEffect(() => {
     setGraph(null);
@@ -122,23 +152,38 @@ export function BranchGraph({
     if (i !== undefined) virtualizer.scrollToIndex(i, { align: 'center' });
   };
   // Show the selected session's branch when it first appears.
+  // Asked for from elsewhere (a branch in the list, a parent link, a search result).
+  useEffect(() => {
+    const i = target ? index.get(target.hash) : undefined;
+    if (i !== undefined) virtualizer.scrollToIndex(i, { align: 'auto' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
   const highlightHead = highlight ? graph?.branches.find((b) => b.name === highlight)?.head : undefined;
   useEffect(() => {
-    if (highlightHead) jump(highlightHead);
+    if (highlightHead && !quiet) jump(highlightHead);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightHead]);
   // With nothing selected yet (or the selection gone after a reload), a controlled graph starts at HEAD.
   useEffect(() => {
     if (!onSelect || !graph?.commits.length) return;
-    if (selected && index.has(selected)) return;
+    // A stash or an old commit the page shows is not in the graph; it stays.
+    if (quiet || (selected && (index.has(selected) || onGraph))) return;
     if (highlightHead && index.has(highlightHead)) return;
     setSelected(graph.head && index.has(graph.head) ? graph.head : graph.commits[0]!.hash);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graph]);
 
-  // Keyboard: arrows move the selection, Page Up and Down by ten, Home and End to the ends.
+  // Keyboard: the menu key (or Shift F10) opens the selected commit's menu; arrows move the selection, Page Up and Down by ten, Home and End to the ends.
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!rows.length) return;
+    if (onMenu && selected && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
+      const button = parentRef.current?.querySelector<HTMLElement>(`#commit-${selected} button`);
+      if (button) {
+        e.preventDefault();
+        button.click();
+      }
+      return;
+    }
     const at = selected ? (index.get(selected) ?? -1) : -1;
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key];
     let next: number | null = null;
@@ -178,6 +223,7 @@ export function BranchGraph({
         </div>
       </div>
 
+      {branchList ? (
       <details open className="shrink-0">
         <summary className="cursor-pointer text-[12px] font-semibold text-ink-muted">Branches ({graph?.branches.length ?? 0})</summary>
         <ul className="m-0 mt-1 flex max-h-40 list-none flex-col gap-0.5 overflow-auto p-0" aria-label="Branches">
@@ -203,6 +249,7 @@ export function BranchGraph({
           ))}
         </ul>
       </details>
+      ) : null}
 
       <div
         ref={parentRef}
@@ -232,6 +279,14 @@ export function BranchGraph({
                 aria-label={`${c.subject}, ${c.hash.slice(0, 7)}`}
                 aria-selected={selected === c.hash}
                 onClick={() => setSelected(c.hash)}
+                onContextMenu={
+                  onMenu
+                    ? (e) => {
+                        setSelected(c.hash);
+                        onMenu(e, c);
+                      }
+                    : undefined
+                }
                 className={cx('absolute left-0 flex w-full cursor-pointer items-center gap-2 pr-2 pl-3.5 text-[12px] hover:bg-surface-raised', selected === c.hash && 'bg-accent-tint shadow-[inset_3px_0_0_var(--accent)]')}
                 style={{ height: ROW, transform: `translateY(${v.start}px)` }}
               >
@@ -243,6 +298,17 @@ export function BranchGraph({
                 </span>
                 <span className="min-w-0 flex-1 truncate">{c.subject}</span>
                 <span className="hidden shrink-0 text-ink-muted sm:inline">{relativeTime(c.time)}</span>
+                {onMenu && selected === c.hash ? (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={`Actions for ${c.hash.slice(0, 7)}`}
+                    className="flex size-6 shrink-0 items-center justify-center rounded-[var(--radius-small)] hover:bg-surface-raised"
+                    onClick={(e) => onMenu(e, c)}
+                  >
+                    <Ellipsis className="size-4" aria-hidden="true" />
+                  </button>
+                ) : null}
               </div>
             );
           })}
