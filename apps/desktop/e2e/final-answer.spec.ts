@@ -28,7 +28,7 @@ test('WA-17: a finished turn sets its final answer apart with a copy button', as
   await app.close();
 });
 
-test('WA-18: agent replies show as Markdown by default, and the header switches them to plain text', async () => {
+test('WA-18: agent replies show as Markdown by default, and the session menu switches them to plain text', async () => {
   const repo = makeRepo();
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();
@@ -46,12 +46,8 @@ test('WA-18: agent replies show as Markdown by default, and the header switches 
   await expect(answer.locator('strong')).toHaveText('two files');
   await expect(answer.locator('code')).toHaveText('src/a.ts');
   await expect(answer.getByRole('link', { name: 'the docs' })).toHaveAttribute('href', 'https://example.com');
-  const toggle = page.getByTestId('reply-format');
-  await expect(toggle).toHaveText('Markdown');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-
-  await toggle.click();
-  await expect(toggle).toHaveText('Plain text');
+  await page.getByRole('button', { name: 'Session menu' }).click();
+  await page.getByRole('menuitem', { name: /^Show plain text/ }).click();
   await expect(answer).toContainText('Changed **two files**: see `src/a.ts`');
   await expect(answer.locator('strong')).toHaveCount(0);
   // The copy button copies what the agent sent, whichever way it shows.

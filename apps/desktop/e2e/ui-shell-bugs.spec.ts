@@ -65,22 +65,32 @@ test('focus returns to the control that opened a dialog, and a disabled control 
   await page.waitForTimeout(600);
   await expect(openTip(page)).toHaveCount(0);
 
-  // Hand off is disabled while the turn runs, and only its tooltip says why: hover and keyboard both show it.
+  // Hand off is disabled while the turn runs, and the session menu says why.
   await startSession(page, 'Busy', 'sleep 60000\nsay done');
-  const handOff = page.getByRole('button', { name: 'Hand off' });
-  await expect(handOff).toBeDisabled();
-  await handOff.hover({ force: true });
-  await expect(openTip(page)).toContainText('Wait for the turn to finish');
+  await page.getByRole('button', { name: 'Session menu' }).click();
+  const item = page.getByRole('menuitem', { name: /^Hand off/ });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toContainText('Wait for the turn to finish');
+  await page.keyboard.press('Escape');
+
+  // A disabled button whose tooltip alone says why: hover and keyboard both show it.
+  await bar.getByRole('button', { name: 'Settings' }).click();
+  const why = 'Save the bot token and a password first';
+  const telegram = page.getByRole('switch', { name: 'Telegram notifications' });
+  await telegram.scrollIntoViewIfNeeded();
+  await expect(telegram).toBeDisabled();
+  await telegram.hover({ force: true });
+  await expect(openTip(page)).toContainText(why);
   // Radix keeps a tooltip open while the pointer heads for it, so leave in steps, as a hand would.
   await page.mouse.move(5, 700, { steps: 10 });
   await page.mouse.move(10, 710, { steps: 2 });
-  await expect(openTip(page).filter({ hasText: 'Wait for the turn to finish' })).toHaveCount(0);
-  const wrapper = page.locator('[data-disabled-trigger]').filter({ has: handOff });
+  await expect(openTip(page).filter({ hasText: why })).toHaveCount(0);
+  const wrapper = page.locator('[data-disabled-trigger]').filter({ has: telegram });
   await wrapper.focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await expect(wrapper).toBeFocused();
-  await expect(openTip(page)).toContainText('Wait for the turn to finish');
+  await expect(openTip(page)).toContainText(why);
   await app.close();
 });
 

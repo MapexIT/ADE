@@ -17,6 +17,8 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   await expect(session.getByText('Turn 1 · finished')).toBeVisible();
 
   // IO is the default. Leaving it asks first; keeping the current method changes nothing.
+  const settings = page.getByTestId('agent-settings');
+  await settings.click();
   const method = page.getByLabel('Generation method', { exact: true });
   await expect(method).toHaveValue('io');
   await method.selectOption('got');
@@ -42,9 +44,11 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   await expect(session.getByText('Turn 2 · finished')).toBeVisible({ timeout: 30_000 });
 
   // Back to IO needs no confirmation.
+  await settings.click();
   await method.selectOption('io');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(method).toHaveValue('io');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // The board: two boxes, only the selected one is sent.
   await page.getByRole('radio', { name: 'Board' }).click();
@@ -100,7 +104,9 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   await expect(page.getByLabel('Text of Goal')).toHaveValue('say from the goal box');
   await expect(page.getByRole('button', { name: 'Include Untitled box in the prompt' })).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('region', { name: 'Text box: Goal' })).toHaveAttribute('style', new RegExp(`top: ${top}`));
+  await page.getByTestId('agent-settings').click();
   await expect(page.getByLabel('Generation method', { exact: true })).toHaveValue('io');
+  await page.keyboard.press('Escape');
 
   // Rubber-band selection: drag on empty board space; boxes the band touches are selected on release.
   const board = page.getByRole('region', { name: 'Prompt board' });
@@ -153,6 +159,7 @@ test('generation methods need confirmation away from IO; the prompt board sends 
   if (process.env.ADE_SHOTS) {
     await page.getByRole('region', { name: 'Prompt board' }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${process.env.ADE_SHOTS}/board.png` });
+    await page.getByTestId('agent-settings').click();
     await page.getByLabel('Generation method', { exact: true }).selectOption('foa');
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${process.env.ADE_SHOTS}/dialog.png` });
