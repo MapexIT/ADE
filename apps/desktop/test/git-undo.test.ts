@@ -2,7 +2,7 @@ import { GitOp, type GitOp as Op, type Session } from '@ade/contracts';
 import { killTree } from '@ade/acp-client';
 import { partialPatch } from '@ade/git';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -204,7 +204,7 @@ describe('HI-18 undo touches only what the action did', () => {
   it.skipIf(process.platform === 'win32')('keeps the executable bit and symbolic links', async () => {
     write('run.sh', 'echo\n');
     chmodSync(join(repo, 'run.sh'), 0o755);
-    execFileSync('ln', ['-s', 'a.txt', join(repo, 'link')]);
+    symlinkSync('a.txt', join(repo, 'link'));
     await run({ kind: 'discard', paths: ['run.sh', 'link'] });
     await undo();
     sh('add', '-A');
