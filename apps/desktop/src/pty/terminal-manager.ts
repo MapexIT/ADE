@@ -23,6 +23,7 @@ import {
   type AlertEvent,
   type AlertState,
   type ShellEvent,
+  type ShellProbe,
   type WatchEvent,
   type WatchState,
 } from '@ade/shell-integration';
@@ -99,6 +100,27 @@ const PROMPT_SETTLE_MS = 200;
 export const KILL_WAIT_MS = 5000;
 
 /**
+ * CR-11: the variables a pty starts with, later layers winning. Windows names are not case sensitive, so there a later
+ * `PATH` replaces an inherited `Path` instead of sitting beside it (Windows would read only one of the two).
+ */
+export function mergeEnv(platform: NodeJS.Platform, ...layers: Record<string, string>[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const names = new Map<string, string>();
+  for (const layer of layers) {
+    for (const [name, value] of Object.entries(layer)) {
+      if (value === undefined) continue;
+      if (platform === 'win32') {
+        const known = names.get(name.toUpperCase());
+        if (known !== undefined && known !== name) delete out[known];
+        names.set(name.toUpperCase(), name);
+      }
+      out[name] = value;
+    }
+  }
+  return out;
+}
+
+/**
  * Owns every pty: tabs, smart blocks, agent awareness and runs (TM-01, SM-01 to SM-05, CR-02/03).
  * One instance lives in the pty utility process.
  */
@@ -116,10 +138,12 @@ export class TerminalManager {
     private readonly events: TerminalEvents,
     private readonly scriptsDir?: string,
     private readonly platform: NodeJS.Platform = process.platform,
+    /** Where to look for shells; tests pass a fake file system. */
+    private readonly shellProbe?: ShellProbe,
   ) {}
 
   shells() {
-    return detectShells(this.platform);
+    return detectShells(this.platform, ...(this.shellProbe ? [this.shellProbe] : []));
   }
 
   list(): TerminalInfo[] {
@@ -136,10 +160,11 @@ export class TerminalManager {
     return t.builder.running ? [...t.builder.blocks, t.builder.running] : t.builder.blocks;
   }
 
-  private defaultShell(): { id: ShellKind; path: string } {
+  /** The first shell found; with none, PowerShell from the PATH on Windows and `/bin/sh` (not bash, so plain) elsewhere. */
+  private defaultShell(): { id: ShellKind; path: string; plainOnly?: boolean } {
     const found = this.shells()[0];
     if (found) return found;
-    return this.platform === 'win32' ? { id: 'powershell', path: 'powershell.exe' } : { id: 'bash', path: '/bin/sh' };
+    return this.platform === 'win32' ? { id: 'powershell', path: 'powershell.exe' } : { id: 'bash', path: '/bin/sh', plainOnly: true };
   }
 
   /** Resolves a program so it can run without a shell (npm `.cmd` shims become `node script.js`). */
@@ -181,7 +206,8 @@ export class TerminalManager {
     let shellName: string;
     let spawnCwd = opts.cwd;
     const remote = this.remote ? parseVirtual(this.remote.base, opts.cwd) : null;
-    let remoteNote: string | null = null;
+    let note: string | null = null;
+    let shOnly = false;
 
     if (remote && !this.remote!.local) {
       const ssh = this.remote!.ssh();
@@ -192,22 +218,25 @@ export class TerminalManager {
       args = sshArgs({ destination, batch: false, tty: true, command: terminalCommand(remote.remotePath, opts.command) });
       shellName = opts.command?.[0] ?? 'ssh';
       spawnCwd = homedir();
-      if (opts.kind === 'smart') remoteNote = `Remote terminal on ${remote.destination}. Command blocks: ${REMOTE_UNSUPPORTED.toLowerCase()} yet.`;
+      if (opts.kind === 'smart') note = `Remote terminal on ${remote.destination}. Command blocks: ${REMOTE_UNSUPPORTED.toLowerCase()} yet.`;
     } else if (opts.command?.length) {
       ({ file, args } = this.resolveProgram(opts.command));
       shellName = opts.command[0]!;
     } else {
       const shells = this.shells();
-      const chosen = (opts.shell && shells.find((s) => s.id === opts.shell)) || this.defaultShell();
-      shellName = chosen.id;
-      const launch = opts.kind === 'smart' ? smartLaunch(chosen.id, chosen.path, this.scriptsDir) : plainLaunch(chosen.path);
+      const chosen: { id: ShellKind; path: string; plainOnly?: boolean } = (opts.shell && shells.find((s) => s.id === opts.shell)) || this.defaultShell();
+      // `/bin/sh` may be dash, which refuses bash's --init-file: it runs as a plain terminal and says so.
+      shellName = chosen.plainOnly ? 'sh' : chosen.id;
+      shOnly = !!chosen.plainOnly;
+      if (shOnly && opts.kind === 'smart') note = 'No bash, zsh or fish was found, so this terminal runs /bin/sh as a plain terminal.';
+      const launch = opts.kind === 'smart' && !chosen.plainOnly ? smartLaunch(chosen.id, chosen.path, this.scriptsDir) : plainLaunch(chosen.path);
       file = launch.file;
       args = launch.args;
       extraEnv = launch.env;
       smart = launch.integrated;
     }
 
-    const env = { ...(process.env as Record<string, string>), ...extraEnv, ...(opts.env ?? {}), TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' };
+    const env = mergeEnv(this.platform, process.env as Record<string, string>, extraEnv, opts.env ?? {}, { TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' });
     const pty = this.spawnPty(file, args, { cwd: remote && !this.remote!.local ? spawnCwd : remote ? remote.remotePath : opts.cwd, env, cols: opts.cols, rows: opts.rows, name: 'xterm-256color' });
     const info: TerminalInfo = {
       id,
@@ -221,7 +250,7 @@ export class TerminalManager {
           ? `${opts.kind === 'agent-ui' ? `${shellName} UI` : 'Remote'} · ${remote.destination}`
           : opts.kind === 'agent-ui'
             ? `${shellName} UI`
-            : `${opts.kind === 'smart' ? 'Smart' : 'Plain'} · ${shellName}`),
+            : `${opts.kind === 'smart' && !shOnly ? 'Smart' : 'Plain'} · ${shellName}`),
       pid: pty.pid,
       smart,
       agentState: opts.kind === 'agent-ui' ? 'working' : 'none',
@@ -250,8 +279,8 @@ export class TerminalManager {
       exitWaiters: [],
     };
     this.terminals.set(id, term);
-    // HI-17: say once, in the terminal, what a remote terminal does not have.
-    if (remoteNote) this.events.data(id, `\x1b[2m${remoteNote}\x1b[0m\r\n`);
+    // HI-17: say once, in the terminal, what a remote terminal (or a /bin/sh fallback) does not have.
+    if (note) this.events.data(id, `\x1b[2m${note}\x1b[0m\r\n`);
 
     if (smart) {
       // SM-02: a shell that never reports integration falls back to a plain terminal with a notice.
@@ -493,12 +522,18 @@ export class TerminalManager {
         resolve();
       });
     });
+    const hangUp = () => {
+      try {
+        t.pty.kill();
+      } catch {
+        // already gone
+      }
+    };
+    // Linux: hang up first (node-pty sends SIGHUP). An interactive shell ignores SIGTERM and runs each job in its own
+    // process group, out of reach of the group kill; on SIGHUP it ends its jobs itself. Then the tree kill.
+    if (this.platform !== 'win32') hangUp();
     await killTree(t.pty.pid, this.platform);
-    try {
-      t.pty.kill();
-    } catch {
-      // already gone
-    }
+    if (this.platform === 'win32') hangUp();
     await exited;
   }
 

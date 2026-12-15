@@ -68,8 +68,12 @@ export class BlockBuilder {
       case 'output-start': {
         this.integrated = true;
         const command = (this.commandLine ?? stripAnsi(this.typed)).trim();
+        // A second output start with no command end in between (PowerShell's Enter on an incomplete line, which only
+        // shows the continuation prompt) is the same command, now complete: it keeps its block instead of leaving one
+        // that runs for ever.
+        const again = this.current && this.current.endedAt === null ? this.current.id : null;
         this.current = {
-          id: `${this.idPrefix}${this.nextId++}`,
+          id: again ?? `${this.idPrefix}${this.nextId++}`,
           command,
           cwd: this.cwd,
           startedAt: this.now(),

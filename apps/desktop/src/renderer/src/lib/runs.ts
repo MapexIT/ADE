@@ -1,5 +1,6 @@
 import type { EnvSet } from '@ade/contracts';
 import { host, main, pty } from './bridge.ts';
+import { secretKey } from './env-secrets.ts';
 import { detectPreviewUrl, maskSecrets } from './runner.ts';
 import { attempt, useStore } from './store.ts';
 import { forget, onRunFinished, subscribeData, useTerminals } from './terminals.ts';
@@ -35,20 +36,26 @@ const dropListeners = (runId: string) => {
 /** Runs started from ADE that have not finished; their secrets are masked when the output is stored. */
 const pending = new Map<string, { run: ActiveRun; secrets: string[]; workspaceId: string | null }>();
 
+/** SM-13: true for the terminal of a run started from ADE that has not finished (it is a program, not a shell). */
+export function isRunTerminal(terminalId: string): boolean {
+  for (const { run } of pending.values()) if (run.terminalId === terminalId) return true;
+  return false;
+}
+
 /** CR-11: an environment set's variables, with secret values read from the OS credential store. */
 async function resolveEnv(workspaceId: string | null, envSetId: string | null): Promise<{ env: Record<string, string>; secrets: string[] }> {
   if (!workspaceId || !envSetId) return { env: {}, secrets: [] };
   const sets: EnvSet[] = await host.call('envSets.list', { workspaceId });
   const set = sets.find((s) => s.id === envSetId);
   if (!set) return { env: {}, secrets: [] };
-  const keys = set.vars.filter((v) => v.secret).map((v) => `env:${set.id}:${v.name}`);
+  const keys = set.vars.filter((v) => v.secret).map((v) => secretKey(set.id, v.name));
   const secret = keys.length ? await main('main.envSecret.get', { keys }) : {};
   const env: Record<string, string> = {};
   const secrets: string[] = [];
   for (const v of set.vars) {
     if (!v.secret) env[v.name] = v.value;
     else {
-      const value = secret[`env:${set.id}:${v.name}`];
+      const value = secret[secretKey(set.id, v.name)];
       if (value !== undefined) {
         env[v.name] = value;
         secrets.push(value);

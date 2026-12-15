@@ -973,6 +973,17 @@ Standing notes from the user:
 - **Self-update (PK-03).** electron-updater is not a dependency yet and the publish URL in `electron-builder.yml` is a
   placeholder, so no build updates itself or announces a new version. Needs the release host first.
 
+- **A smart shell whose integration starts late (SM-02, 2026-12-15).** A smart terminal falls back to plain when no
+  integration sequence arrives within 5 seconds, and stays plain. A PowerShell or bash profile that takes longer
+  (conda init, a slow network drive, a profile that asks a question) loses command blocks, watches and Telegram
+  alerts for the life of the terminal, even though the sequences arrive later. Open: switch smart mode back on when
+  integration arrives after the fallback (with a second notice), or make the grace period longer or a setting.
+- **Prompts that are rebuilt every time (SM-02, 2026-12-15).** ADE wraps PS1 once, after the user's config. zsh themes
+  that set PS1 in precmd (Powerlevel10k, many oh-my-zsh themes) and bash prompts built by PROMPT_COMMAND (starship)
+  replace it, so OSC 133;B is lost in zsh and both 133;A and B in bash. Blocks still form from 133;C and D, but SM-21's
+  "prompt ready" falls back to the 200 ms settle used for fish in zsh, and never comes in bash, so Run in other
+  worktrees says "Could not start" there. Open: re-wrap the prompt from a hook that runs after the user's own.
+
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 
 ### Groundwork (OB-T00)

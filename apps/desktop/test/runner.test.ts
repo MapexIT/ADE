@@ -40,3 +40,10 @@ describe('CR-10 preview and CR-11 secrets', () => {
     expect(maskSecrets('token=abcd1234 and abcd1234!', ['abcd1234', 'x'])).toBe('token=•••••• and ••••••!');
   });
 });
+
+describe('CR-06 run this test: names with regular expression characters', () => {
+  it('escapes the name for vitest and jest, which read -t as a regular expression', () => {
+    expect(rerunCommand('vitest', ['pnpm', 'vitest', 'run'], { kind: 'test', file: 'src/a.test.ts', name: 'adds (1 + 2) [x]' })).toEqual(['pnpm', 'vitest', 'run', 'src/a.test.ts', '-t', 'adds \\(1 \\+ 2\\) \\[x\\]']);
+    expect(new RegExp(rerunCommand('jest', ['npx', 'jest'], { kind: 'test', file: null, name: 'costs $5.00?' }).at(-1)!).test('costs $5.00?')).toBe(true);
+  });
+});

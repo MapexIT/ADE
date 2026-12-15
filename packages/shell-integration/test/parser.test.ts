@@ -177,3 +177,30 @@ describe('command line (OSC 633;E)', () => {
     expect(decodeCommandLine(out)).toBe(cmd);
   });
 });
+
+describe('broken and repeated sequences', () => {
+  it('an unterminated OSC in a command\'s output does not swallow the shell\'s command end', () => {
+    // A program that was stopped while it set the window title (or `cat` of a binary file) leaves `ESC ]` open.
+    // As in xterm, the next ESC ends it, so the shell's own OSC 133;D after it still closes the block.
+    const recording = `${OSC('133;A')}$ ${OSC('133;B')}${OSC('633;E;cat blob')}${OSC('133;C')}junk\x1b]0;half a title${OSC('133;D;0')}${OSC('133;A')}$ ${OSC('133;B')}`;
+    for (const size of [1, 5, 1000]) {
+      const { blocks, builder } = run(recording, size);
+      expect(blocks.map((b) => [b.command, b.exitCode])).toEqual([['cat blob', 0]]);
+      expect(builder.running).toBeNull();
+    }
+  });
+
+  it('a second output start without a command end keeps one block, not an orphan that runs for ever', () => {
+    // PowerShell: Enter on an incomplete line (`if ($x) {`) reports the line and its output start, then shows the
+    // continuation prompt; the next Enter reports the whole line again.
+    const opened: CommandBlock[] = [];
+    const builder = new BlockBuilder((b) => opened.push({ ...b }));
+    const parser = new ShellIntegrationParser();
+    const recording = `${OSC('133;A')}PS> ${OSC('133;B')}${OSC('633;E;if ($x) {')}${OSC('133;C')}\r\n>> ${OSC('633;E;if ($x) {\\x0a}')}${OSC('133;C')}${OSC('133;D;0')}`;
+    for (const e of parser.feed(recording)) builder.push(e);
+    const ids = new Set(opened.map((b) => b.id));
+    expect(ids.size).toBe(1);
+    expect(opened.at(-1)).toMatchObject({ command: 'if ($x) {\n}', exitCode: 0 });
+    expect(opened.at(-1)?.endedAt).not.toBeNull();
+  });
+});
