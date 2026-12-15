@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
@@ -182,6 +182,16 @@ test('HI-12: clicking a commit shows it beside the graph at every window size, a
     expect(f.y + f.height).toBeLessThanOrEqual(height);
     await shot(page, `git-commit-${width}`);
   }
+
+  // Its object is missing (a damaged repository): the page says so instead of waiting for ever, and tries again on a press.
+  const hash = execFileSync('git', ['rev-parse', 'HEAD~3'], { windowsHide: true, cwd: repo, encoding: 'utf8' }).trim();
+  const object = join(repo, '.git', 'objects', hash.slice(0, 2), hash.slice(2));
+  renameSync(object, `${object}.away`);
+  await graph.getByRole('option', { name: /^init,/ }).click();
+  await expect(details.getByRole('alert')).toContainText('could not be read');
+  renameSync(`${object}.away`, object);
+  await details.getByRole('button', { name: 'Try again' }).click();
+  await expect(details.getByRole('heading', { name: 'init' })).toBeVisible();
   expect(errors).toEqual([]);
   await app.close();
 });
