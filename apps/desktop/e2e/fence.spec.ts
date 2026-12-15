@@ -32,6 +32,8 @@ test('CN-10: a fence reports what crosses it, live and from Git, and Put back re
     await startSession(page, 'Fenced task', 'edit a/one.txt x');
     await expect(page.getByText('Turn 1 · finished')).toBeVisible();
 
+    // A chip with nothing to say waits behind the header's "more" button.
+    await page.getByTestId('quiet-facts').click();
     const chip = page.getByRole('button', { name: /^(No fence|Fence:)/ });
     await expect(chip).toHaveText('No fence');
     await chip.click();

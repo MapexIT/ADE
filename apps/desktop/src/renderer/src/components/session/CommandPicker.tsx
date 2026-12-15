@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { Button, cx } from '@ade/ui';
 import type { AvailableCommand } from '@ade/contracts';
 import { inputHintText, rankCommands, slashQuery, type CommandSource } from '../../lib/agent-commands.ts';
+import { isToolCommand } from '../../lib/session-tools.ts';
 import { Tooltip } from '../Tooltip.tsx';
 
 /**
@@ -65,8 +66,8 @@ export function useSlashMenu({
       }
       const chosen = items[current];
       if (!chosen) return false;
-      // Enter on a command already typed out in full sends it, as it would without the menu.
-      if (e.key === 'Enter' && !e.shiftKey && text.trim() === `/${chosen.name}`) return false;
+      // Enter on a command already typed out in full sends it, as it would without the menu. One of ADE's runs here.
+      if (e.key === 'Enter' && !e.shiftKey && text.trim() === `/${chosen.name}` && !isToolCommand(chosen)) return false;
       if ((e.key === 'Enter' && !e.shiftKey) || (e.key === 'Tab' && !e.shiftKey)) {
         e.preventDefault();
         setDismissed(null);
@@ -128,6 +129,7 @@ function CommandLine({ command }: { command: AvailableCommand }) {
       <span className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-mono font-semibold text-ink">/{command.name}</span>
         {command.hint ? <span className="font-mono text-[12px] text-ink-muted">&lt;{command.hint}&gt;</span> : null}
+        {isToolCommand(command) ? <span className="ml-auto text-[11px] text-ink-muted">in ADE</span> : null}
       </span>
       <span className="text-[12px] text-ink-muted">{command.description || 'No description from the agent.'}</span>
     </>
@@ -217,7 +219,7 @@ export function CommandBrowser({
             disabled={disabled}
             aria-label={`${agent} commands: ${commands.length ? `${commands.length} available` : 'none yet'}`}
             className={cx(
-              'inline-flex min-h-8 items-center gap-1.5 rounded-[var(--radius)] border px-2.5 text-[12px] transition-[border-color,background-color,color] duration-[var(--motion)] ease-[var(--ease)]',
+              'inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius)] border px-3 transition-[border-color,background-color,color] duration-[var(--motion)] ease-[var(--ease)]',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50',
               commands.length ? 'border-line text-ink hover:border-accent hover:bg-accent-tint' : 'border-line text-ink-muted hover:border-line-strong',
             )}

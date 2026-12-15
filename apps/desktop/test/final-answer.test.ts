@@ -11,7 +11,7 @@ describe('Final answer (WA-17)', () => {
   it('marks the last agent message of a finished turn, not the ones before a tool call', () => {
     const marks = finalAnswers([turn(0, 'end_turn'), msg('a', 'Let me look.'), tool('x'), msg('b', '  Done: fixed the bug.\n')]);
     expect([...marks.keys()]).toEqual(['agent-message:b']);
-    expect(marks.get('agent-message:b')).toEqual({ label: 'Final answer', text: 'Done: fixed the bug.' });
+    expect(marks.get('agent-message:b')).toEqual({ label: 'Final answer', text: 'Done: fixed the bug.', latest: true });
   });
 
   it('marks nothing while the turn runs or the reply still streams', () => {
@@ -22,6 +22,8 @@ describe('Final answer (WA-17)', () => {
   it('gives each ended turn its own answer and skips a turn with no message', () => {
     const marks = finalAnswers([turn(0, 'end_turn'), msg('a', 'First'), turn(1, 'end_turn'), tool('y'), turn(2, 'cancelled'), msg('c', 'Partial'), turn(3, null), msg('d', 'Now')]);
     expect([...marks.keys()]).toEqual(['agent-message:a', 'agent-message:c']);
+    // Only the newest one is lit.
+    expect([...marks.values()].map((m) => m.latest)).toEqual([false, true]);
     expect(marks.get('agent-message:c')?.label).toBe('Last answer · stopped: cancelled');
   });
 

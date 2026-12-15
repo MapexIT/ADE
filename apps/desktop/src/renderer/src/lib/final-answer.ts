@@ -6,6 +6,8 @@ export interface FinalAnswerMark {
   label: string;
   /** The text the copy button copies. */
   text: string;
+  /** The newest answer of the session; only this one is lit. */
+  latest: boolean;
 }
 
 const STOP_WORDS: Record<string, string> = {
@@ -30,7 +32,7 @@ export function finalAnswers(items: readonly TimelineItem[]): Map<string, FinalA
   let stopReason: string | null = null;
   let last: Extract<TimelineItem, { kind: 'agent-message' }> | null = null;
   const close = () => {
-    if (stopReason !== null && last && !last.streaming && last.text.trim()) marks.set(last.key, { label: finalAnswerLabel(stopReason), text: last.text.trim() });
+    if (stopReason !== null && last && !last.streaming && last.text.trim()) marks.set(last.key, { label: finalAnswerLabel(stopReason), text: last.text.trim(), latest: false });
   };
   for (const item of items) {
     if (item.kind === 'turn') {
@@ -47,5 +49,7 @@ export function finalAnswers(items: readonly TimelineItem[]): Map<string, FinalA
     }
   }
   close();
+  const newest = [...marks.keys()].at(-1);
+  if (newest !== undefined) marks.set(newest, { ...marks.get(newest)!, latest: true });
   return marks;
 }

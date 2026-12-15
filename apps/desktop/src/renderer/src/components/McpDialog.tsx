@@ -6,6 +6,7 @@ import { host, main } from '../lib/bridge.ts';
 import { configFrom, draftFrom, SOURCE_LABELS, statusOf, type McpDraft } from '../lib/mcp.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { Switch } from './Switch.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 type Filter = 'all' | McpServerEntry['source'];
@@ -224,7 +225,7 @@ export function McpDialog() {
                             </Tooltip>
                           </>
                         ) : null}
-                        <Switch on={e.enabled} label={e.perWorkspace ? `Pass ${e.name} to new sessions in this workspace` : `Pass ${e.name} to new sessions`} onClick={() => void toggle(e)} />
+                        <Switch className="ml-1" checked={e.enabled} aria-label={e.perWorkspace ? `Pass ${e.name} to new sessions in this workspace` : `Pass ${e.name} to new sessions`} onCheckedChange={() => void toggle(e)} />
                       </div>
                     </div>
                     {isOpen ? (
@@ -272,21 +273,6 @@ export function McpDialog() {
         </div>
       )}
     </Modal>
-  );
-}
-
-function Switch({ on, label, onClick }: { on: boolean; label: string; onClick(): void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={onClick}
-      className={cx('relative ml-1 h-6 w-11 shrink-0 rounded-full border transition-colors duration-150', on ? 'border-accent bg-accent' : 'border-line-strong bg-surface-sunken')}
-    >
-      <span aria-hidden="true" className={cx('absolute top-0.5 size-4.5 rounded-full bg-ink transition-[left] duration-150 motion-reduce:transition-none', on ? 'left-[22px]' : 'left-0.5')} />
-    </button>
   );
 }
 

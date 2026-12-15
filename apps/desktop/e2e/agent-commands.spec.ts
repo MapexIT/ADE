@@ -20,7 +20,7 @@ test("ST-04: the agent's slash commands in the composer, the Commands browser an
   const box = page.getByRole('textbox', { name: /^Message Fake agent/ });
   await box.fill('/');
   const menu = page.getByRole('listbox', { name: 'Fake agent commands' });
-  await expect(menu.getByRole('option')).toHaveCount(3);
+  await expect(menu.getByRole('option').filter({ hasNotText: 'in ADE' })).toHaveCount(3);
   await expect(menu.getByRole('option').first()).toContainText('Review the current changes');
   await expect(menu).toContainText('<file or symbol to explain>');
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/commands-menu.png` });
@@ -28,7 +28,7 @@ test("ST-04: the agent's slash commands in the composer, the Commands browser an
   // Matching by what it does, arrow keys and Enter pick it; the hint says what to type next.
   await box.fill('/plain words');
   await expect(menu).toHaveCount(0);
-  await box.fill('/ex');
+  await box.fill('/expl');
   await expect(menu.getByRole('option')).toHaveCount(1);
   await expect(menu.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
   await box.press('Enter');

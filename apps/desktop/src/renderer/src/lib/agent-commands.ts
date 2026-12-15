@@ -5,7 +5,8 @@ import { AvailableCommand, AgentId } from '@ade/contracts';
 /**
  * ST-04: the slash commands an agent advertised over ACP (`available_commands_update`), and what ADE remembers of them.
  *
- * The list always comes from the agent: ADE adds no commands of its own and never guesses one (rule 6). A new session
+ * The list here always comes from the agent and is never guessed (rule 6); ADE's own are added beside it, marked as
+ * such (`session-tools.ts`, WA-19). A new session
  * has none until the agent sends them, so the last list each agent sent is kept, to offer in New session and in a
  * session's first moments. It is labelled as remembered, because the agent may offer different ones next time.
  */

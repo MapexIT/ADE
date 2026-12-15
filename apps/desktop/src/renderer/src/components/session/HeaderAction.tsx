@@ -11,6 +11,8 @@ export interface HeaderActionProps extends Omit<ButtonHTMLAttributes<HTMLButtonE
   /** A short visible figure next to the icon, such as a count. The label already says it in words. */
   badge?: ReactNode;
   pressed?: boolean;
+  /** False while what the button opens is open, so the tooltip never sits under it. */
+  tip?: boolean;
 }
 
 /**
@@ -18,11 +20,11 @@ export interface HeaderActionProps extends Omit<ButtonHTMLAttributes<HTMLButtonE
  * header fits on one line without dropping any control.
  */
 export const HeaderAction = forwardRef<HTMLButtonElement, HeaderActionProps>(function HeaderAction(
-  { label, description, icon, badge, pressed, className, type = 'button', ...rest },
+  { label, description, icon, badge, pressed, tip = true, className, type = 'button', ...rest },
   ref,
 ) {
   return (
-    <Tooltip label={label} description={description}>
+    <Tooltip label={tip ? label : undefined} description={description}>
       <button
         ref={ref}
         type={type}

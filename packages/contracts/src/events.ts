@@ -38,6 +38,19 @@ export const PromptBlock = z.discriminatedUnion('type', [
 ]);
 export type PromptBlock = z.infer<typeof PromptBlock>;
 
+/** WA-19: one setting an agent offers for a session. A select has choices; a toggle is on or off. */
+export const AgentOption = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  /** ACP's category ("model", "thought_level", "speed"...): only a hint for where to show it. */
+  category: z.string().nullable(),
+  value: z.union([z.string(), z.boolean()]),
+  /** Empty for a toggle. */
+  choices: z.array(z.object({ value: z.string(), name: z.string(), description: z.string().nullable(), group: z.string().nullable() })),
+});
+export type AgentOption = z.infer<typeof AgentOption>;
+
 export const ToolKind = z.enum([
   'read',
   'edit',
@@ -323,6 +336,11 @@ export const SessionEvent = z.discriminatedUnion('type', [
     modeId: z.string(),
     available: z.array(SessionMode).nullable(),
   }),
+  /**
+   * WA-19: the settings the agent offers for this session (ACP session config options): model, effort, fast mode and so
+   * on, with their current values. `chosen` is the one the user just changed, or null when the agent reported them.
+   */
+  z.object({ ...base, type: z.literal('options.changed'), options: z.array(AgentOption), chosen: z.string().nullable() }),
   z.object({ ...base, type: z.literal('checkpoint.created'), turnId: z.string(), ref: z.string(), at: z.enum(['start', 'end']) }),
   z.object({
     ...base,
@@ -404,7 +422,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
    * WA-12: what the agent said about itself when it started (ACP `initialize`). `subagents` is true when it reports
    * which sub-agent each update comes from.
    */
-  z.object({ ...base, type: z.literal('agent.features'), subagents: z.boolean() }),
+  z.object({ ...base, type: z.literal('agent.features'), subagents: z.boolean(), /** WA-19: the agent takes pictures in a prompt; absent when not recorded. */ images: z.boolean().optional() }),
   /**
    * WA-12: news about background work (a shell command, a monitor, or a background sub-agent): it ended, or the
    * agent stopped it. Matched by the tool call that started it, or by the agent's task id.

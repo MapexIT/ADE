@@ -78,7 +78,9 @@ test('CO-16: crosstalk shows peers to an agent, claims are cards, and a note rea
     await expect(sent).toContainText('Delivered by you, edited');
 
     // In B: the message, labelled as delivered by the user.
-    await page.getByRole('complementary', { name: 'Sessions' }).getByText('Docs work', { exact: true }).click();
+    const card = page.getByRole('complementary', { name: 'Sessions' }).getByText('Docs work', { exact: true });
+    await expect(card).toHaveCount(1); // for a moment it is in two groups, while it moves from one to the other
+    await card.click();
     await expect(page.getByTestId('session-header-name')).toHaveText(/Docs work/);
     const label = page.getByTestId('note-from');
     await expect(label).toContainText('Note from');

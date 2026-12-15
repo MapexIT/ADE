@@ -953,6 +953,8 @@ export const hostApi = defineApi({
   /** AP-13: declines a plan with the agent's reject option and one note listing every comment, in document order. */
   'sessions.sendPlanComments': method(SendPlanComments, Ok),
   'sessions.setMode': method(z.object({ sessionId: Id, modeId: z.string().min(1) }), Ok),
+  /** WA-19: changes one of the settings the agent offers for the session (model, effort, fast mode...). */
+  'sessions.setOption': method(z.object({ sessionId: Id, optionId: z.string().min(1).max(200), value: z.union([z.string().max(500), z.boolean()]) }), Ok),
   /** PL-11: rename a session or change its mark. */
   'sessions.setIdentity': method(SetSessionIdentity, Session),
   'sessions.changes': method(z.object({ sessionId: Id, turnIndex: z.number().int().nullable() }), z.array(FileChange)),

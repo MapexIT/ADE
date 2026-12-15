@@ -19,3 +19,6 @@ export function agentUiCommand(agentId: AgentId, agentSessionId: string | null):
   if (agentSessionId && agentId === 'gemini') return { command: [bin, '--resume', agentSessionId], resumes: true };
   return { command: [bin], resumes: false };
 }
+
+/** WA-19: the file each agent reads its project instructions from, at the top of the repository. */
+export const INSTRUCTION_FILES: Record<AgentId, string> = { codex: 'AGENTS.md', 'claude-code': 'CLAUDE.md', opencode: 'AGENTS.md', gemini: 'GEMINI.md', fake: 'AGENTS.md' };

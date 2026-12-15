@@ -1,5 +1,5 @@
-import type { AgentQuestion, BackgroundStart, LimitWindow, PromptBlock, SubagentLaunch, ToolContent, ToolKind, TurnTokens } from '@ade/contracts';
-import type { ContentBlock, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk/unstable';
+import type { AgentOption, AgentQuestion, BackgroundStart, LimitWindow, PromptBlock, SubagentLaunch, ToolContent, ToolKind, TurnTokens } from '@ade/contracts';
+import type { ContentBlock, SessionConfigOption, SessionConfigSelectOption, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk/unstable';
 import type { AgentEvent } from './types.ts';
 
 const TOOL_KINDS: readonly ToolKind[] = ['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other'];
@@ -36,6 +36,18 @@ export function mapToolContent(content: ToolCallContent[] | null | undefined): T
 }
 
 /** Maps ADE prompt blocks to ACP content blocks. */
+/** WA-19: ACP's session config options as ADE shows them. The mode is left out: `modes` and the profile cover it (AP-01). */
+export function readOptions(options: readonly SessionConfigOption[]): AgentOption[] {
+  return options.flatMap((o): AgentOption[] => {
+    if (o.category === 'mode' || o.id === 'mode') return [];
+    const base = { id: o.id, name: o.name, description: o.description ?? null, category: o.category ?? null };
+    if (o.type === 'boolean') return [{ ...base, value: o.currentValue, choices: [] }];
+    if (o.type !== 'select') return [];
+    const choice = (c: SessionConfigSelectOption, group: string | null) => ({ value: c.value, name: c.name, description: c.description ?? null, group });
+    return [{ ...base, value: o.currentValue, choices: o.options.flatMap((c) => ('group' in c ? c.options.map((x) => choice(x, c.name)) : [choice(c, null)])) }];
+  });
+}
+
 export function toAcpContent(blocks: PromptBlock[], embeddedContext: boolean): ContentBlock[] {
   return blocks.map((b): ContentBlock => {
     switch (b.type) {

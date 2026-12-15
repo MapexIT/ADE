@@ -1,6 +1,7 @@
 import { TRANSIENT_EVENTS } from '@ade/contracts';
 import { sleptText } from './awake.ts'; // PL-16
 import type {
+  AgentOption,
   AgentQuestion,
   QuestionAnswers,
   AvailableCommand,
@@ -190,6 +191,10 @@ export interface SessionView {
   autoAnswers: boolean;
   modeId: string | null;
   modes: SessionMode[];
+  /** WA-19: the settings the agent offers for this session, with their current values. */
+  options: AgentOption[];
+  /** WA-19: the agent takes pictures in a prompt; null until it said. */
+  images: boolean | null;
   turnCount: number;
   activeTurnId: string | null;
   pendingPermissions: string[];
@@ -220,6 +225,8 @@ export const emptyView = (): SessionView => ({
   autoAnswers: false,
   modeId: null,
   modes: [],
+  options: [],
+  images: null,
   turnCount: 0,
   activeTurnId: null,
   pendingPermissions: [],
@@ -501,6 +508,12 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       v.modeId = event.modeId;
       if (event.available) v.modes = event.available;
       return v;
+    case 'agent.features':
+      if (event.images !== undefined) v.images = event.images;
+      return v;
+    case 'options.changed':
+      v.options = event.options;
+      return v;
     case 'notice':
       v.items = [...v.items, { kind: 'notice', key: `notice:${event.seq}`, level: event.level, text: event.text }];
       return v;
@@ -710,7 +723,6 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'baseline.checked':
     case 'turnsearch.probed':
     case 'turnsearch.finished':
-    case 'agent.features':
     case 'setup.started': // CN-11: the setup's commands, a rerun and failures show as notices of their own.
     case 'setup.finished':
     case 'background.task':

@@ -1,5 +1,3 @@
-import { Pilcrow } from 'lucide-react';
-import { HeaderAction } from './HeaderAction.tsx';
 import { useReplyFormat } from '../../lib/reply-format.ts';
 import { Markdown } from '../Markdown.tsx';
 
@@ -8,21 +6,4 @@ export function ReplyText({ text, className = '' }: { text: string; className?: 
   const format = useReplyFormat((s) => s.format);
   if (format === 'plain') return <div className={`whitespace-pre-wrap select-text ${className}`}>{text}</div>;
   return <Markdown source={text} className={className} />;
-}
-
-/** WA-18: the session header's switch between formatted and plain replies. Kept across sessions and restarts. */
-export function ReplyFormatToggle() {
-  const format = useReplyFormat((s) => s.format);
-  const setFormat = useReplyFormat((s) => s.setFormat);
-  const markdown = format === 'markdown';
-  return (
-    <HeaderAction
-      pressed={markdown}
-      data-testid="reply-format"
-      label={markdown ? 'Markdown' : 'Plain text'}
-      description={markdown ? 'Replies show formatted. Select to show the plain text the agent sent.' : 'Replies show as plain text. Select to format them as Markdown.'}
-      onClick={() => setFormat(markdown ? 'plain' : 'markdown')}
-      icon={<Pilcrow className="size-4" aria-hidden="true" />}
-    />
-  );
 }

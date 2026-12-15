@@ -1053,6 +1053,10 @@ export function createHost(config: HostConfig) {
       await sessions.setMode(sessionId, modeId);
       return { ok: true };
     },
+    'sessions.setOption': async ({ sessionId, optionId, value }) => {
+      await sessions.setOption(sessionId, optionId, value);
+      return { ok: true };
+    },
     'sessions.setIdentity': async (input) => sessions.setIdentity(input),
     'sessions.changes': ({ sessionId, turnIndex }) => review.changes(sessionId, turnIndex),
     'subagents.cliTranscript': ({ cwd }) => {
