@@ -209,9 +209,9 @@ export function ScorecardScreen() {
       />
       <div className="relative flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1 overflow-auto">
-          <div className="mx-auto flex max-w-[1400px] flex-col gap-5 p-5">
+          <div className="flex min-h-full flex-col gap-5 p-4">
             {card.sessions.length === 0 ? (
-              <EmptyState
+              <div className="flex flex-1 flex-col *:flex-1"><EmptyState
                 icon={<Gauge className="size-5" />}
                 title={card.days == null ? 'No finished sessions yet' : `No sessions ${periodPhrase(card.days)}`}
                 body={card.days == null ? 'Land or discard a session and it appears here.' : 'Sessions started earlier are in All history.'}
@@ -224,7 +224,7 @@ export function ScorecardScreen() {
                     <Button onClick={() => choosePeriod(null)}>Show all history</Button>
                   )
                 }
-              />
+              /></div>
             ) : (
               <>
                 <p className="m-0 text-[13px] text-ink-muted" aria-live="polite">
@@ -377,8 +377,8 @@ function AreaMatrix({ card, onOpen, openKey }: { card: Scorecard; onOpen: (t: Ev
   }
   return (
     <Section title="By area" hint="Landed out of ended, per part of the repository.">
-      <div className="w-fit max-w-full overflow-x-auto rounded-[var(--radius-card)] border border-line bg-surface-sunken/40">
-        <table className="border-collapse text-[13px]" onKeyDown={grid.onKeyDown}>
+      <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line bg-surface-sunken/40">
+        <table className="w-full border-collapse text-[13px]" onKeyDown={grid.onKeyDown}>
           <thead>
             <tr className="border-b border-line text-left">
               <th scope="col" className="px-3 py-2 font-semibold text-ink-muted">
@@ -524,7 +524,7 @@ function EvidencePanel({ evidence, onClose, onOpenSession }: { evidence: Evidenc
   return (
     <motion.aside
       aria-labelledby={id}
-      className="flex h-full w-[360px] max-w-[50%] shrink-0 flex-col border-l border-line bg-surface-raised/40 shadow-[var(--shadow-pop)]"
+      className="flex h-full w-(--rail) max-w-[50%] shrink-0 flex-col border-l border-line bg-surface-raised/40 shadow-[var(--shadow-pop)]"
       initial={reduce ? false : { x: 24, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { x: 24, opacity: 0 }}

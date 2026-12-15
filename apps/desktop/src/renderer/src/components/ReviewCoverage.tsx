@@ -120,7 +120,7 @@ export function ReviewCoverage({ session, view, onView, onOpen }: { session: Ses
             </div>
           ) : null}
           {live ? (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-col gap-2 [&_button]:w-full">
               {busy ? (
                 <Button size="dense" icon={<Square className="size-4" aria-hidden="true" />} onClick={() => void cancel()}>
                   Cancel

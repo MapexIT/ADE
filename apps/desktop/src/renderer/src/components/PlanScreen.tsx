@@ -306,7 +306,7 @@ export function PlanScreen() {
         }
       />
       <div className="flex min-h-0 flex-1">
-        <aside aria-label="Plans" className="flex w-60 shrink-0 flex-col gap-3 overflow-auto border-r border-line bg-surface p-3">
+        <aside aria-label="Plans" className="flex w-(--rail) shrink-0 flex-col gap-3 overflow-auto border-r border-line bg-surface p-4">
           <SectionLabel>Plans</SectionLabel>
           {list === null ? <Waiting>Reading .ade/plans…</Waiting> : null}
           {list?.length === 0 ? <p className="m-0 text-[12px] text-ink-muted">No plans in .ade/plans yet.</p> : null}
@@ -349,7 +349,7 @@ export function PlanScreen() {
             />
           ) : (
             <>
-              <header className="flex flex-col gap-2 border-b border-line bg-surface p-3">
+              <header className="flex flex-col gap-2 border-b border-line bg-surface px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor="plan-title" className="sr-only">
                     Plan title
@@ -450,7 +450,7 @@ export function PlanScreen() {
                 ) : null}
               </header>
 
-              <div className="min-h-0 flex-1 overflow-auto p-3">
+              <div className="min-h-0 flex-1 overflow-auto p-4">
                 {!draft.tasks.length ? (
                   <EmptyState
                     title="No tasks yet"

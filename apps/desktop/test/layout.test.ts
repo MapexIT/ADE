@@ -41,7 +41,7 @@ describe('panel placement', () => {
   });
 
   it('keeps split sizes only for splits', () => {
-    expect(placePanel('sessions', openSet('session'))).toMatchObject({ initialWidth: 280 });
+    expect(placePanel('sessions', openSet('session'))).toMatchObject({ initialWidth: 300 });
     expect(placePanel('terminal', openSet('session'))).toMatchObject({ initialHeight: 240 });
   });
 });

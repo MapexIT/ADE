@@ -107,8 +107,9 @@ export function WorkItemsScreen() {
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="flex items-center gap-3 border-b border-line bg-surface px-4 pt-2">
+      <div className="flex items-center gap-3 border-b border-line bg-surface px-1">
         <Tabs
+          line={false}
           label="View"
           value={view}
           onChange={setView}
@@ -167,7 +168,9 @@ export function WorkItemsScreen() {
             <EmptyState icon={<FolderGit2 className="size-5" />} title="Open a repository" body="The board shows which items have sessions in this repository." action={<OpenRepositoryButton />} />
           )
         ) : checked && !sourceConnected ? (
-          <ConnectionGuide key={source} source={source} onChecked={refresh} />
+          <div className="flex min-h-full">
+            <ConnectionGuide key={source} source={source} onChecked={refresh} />
+          </div>
         ) : (
           <div className="grid gap-4 lg:h-full lg:grid-cols-3">
             {ROLES.map(({ role, title, empty }) => (

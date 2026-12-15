@@ -1,6 +1,6 @@
 import { SessionLabel } from './SessionMark.tsx';
 import { sessionNameNow } from '../lib/session-identity.ts';
-import { Archive, Check, Columns2, ListChecks, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { Archive, Check, Columns2, ListChecks, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, GitPullRequestArrow, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, ToggleButton } from '@ade/ui';
 import { BENCH_NO_LAND, type DiffText, type PullRequestStatus, type ReviewAssessment, type TraceFile, type TraceLine } from '@ade/contracts';
@@ -417,6 +417,7 @@ export function ReviewScreen() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
+        icon={<GitPullRequestArrow className="size-5" />}
         title={
           <span className="flex min-w-0 items-center gap-2">
             Review: <SessionLabel session={session} size="md" />
@@ -435,7 +436,7 @@ export function ReviewScreen() {
         <EmptyState icon={<Archive className="size-5" />} title={`This session has ${session.state === 'landed' ? 'landed' : 'been discarded'}`} body="Its worktree is gone. The audit log records what landed and who decided." />
       ) : (
         <div className="flex min-h-0 flex-1 flex-wrap">
-          <aside aria-label="Changed files" className={cx('flex min-h-0 flex-col gap-2 overflow-auto border-r border-line bg-surface p-3', sensitive?.findings.length ? 'w-80' : 'w-72')}>
+          <aside aria-label="Changed files" className={"flex min-h-0 w-(--rail) flex-col gap-3 overflow-auto border-r border-line bg-surface p-4"}>
             <SensitiveSection
               session={session}
               view={sensitive}
@@ -710,26 +711,9 @@ export function ReviewScreen() {
                   </Button></Tooltip>
                 </>
               )}
-              <div className="ml-auto flex flex-wrap gap-2">
-                <TryInCheckoutButton session={session} turnIndex={turnIndex} />
-                {session.inPlace ? (
-                  <Button icon={<Check className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
-                    Keep changes
-                  </Button>
-                ) : (
-                  <>
-                    <Button icon={<FileInput className="size-4" aria-hidden="true" />} disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
-                      Apply to my checkout
-                    </Button>
-                    <Button icon={<GitCommitHorizontal className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('commit')}>
-                      Commit to branch
-                    </Button>
-                    {pr ? null : <PullRequestButton session={session} files={files} message={commitMessage} disabled={busy || !files.length || !!session.benchRunId} onOpened={loadPr} />}
-                  </>
-                )}
-                {/* UI-R6: Discard sits apart from the landing actions, behind a gap and a divider, so it is never hit
-                    on the way to Commit (it still asks first). */}
-                <span aria-hidden="true" className="mx-2 w-px self-stretch bg-line-strong" />
+              {/* UI-R6: Discard sits at the other end from the landing actions, so it is never hit on the way to Commit
+                  (it still asks first). */}
+              <div className="flex w-full flex-wrap justify-between gap-2">
                 <Button icon={<Trash2 className="size-4" aria-hidden="true" />}
                   variant="danger"
                   onClick={() =>
@@ -747,6 +731,24 @@ export function ReviewScreen() {
                 >
                   Discard session
                 </Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                <TryInCheckoutButton session={session} turnIndex={turnIndex} />
+                {session.inPlace ? (
+                  <Button icon={<Check className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
+                    Keep changes
+                  </Button>
+                ) : (
+                  <>
+                    <Button icon={<FileInput className="size-4" aria-hidden="true" />} disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
+                      Apply to my checkout
+                    </Button>
+                    <Button icon={<GitCommitHorizontal className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('commit')}>
+                      Commit to branch
+                    </Button>
+                    {pr ? null : <PullRequestButton session={session} files={files} message={commitMessage} disabled={busy || !files.length || !!session.benchRunId} onOpened={loadPr} />}
+                  </>
+                )}
+                </div>
               </div>
             </div>
           </main>

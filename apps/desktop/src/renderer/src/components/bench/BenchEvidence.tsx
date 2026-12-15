@@ -28,7 +28,7 @@ export function BenchEvidence({ run, cell, onClose }: { run: BenchRun; cell: Cel
       animate={{ opacity: 1, x: 0 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
       transition={{ duration: reduce ? 0 : 0.16, ease: 'easeOut' }}
-      className="flex w-[380px] shrink-0 flex-col border-l border-line bg-surface"
+      className="flex w-(--rail) shrink-0 flex-col border-l border-line bg-surface"
     >
       <div className="flex items-start gap-2 border-b border-line px-4 py-3">
         <div className="min-w-0 flex-1">
