@@ -56,7 +56,7 @@ export function partialPatch(patch: string, chosen: ReadonlySet<number>, reverse
   const out: string[] = [];
   let shift = 0;
   for (const h of hunks) {
-    const lines: string[] = [];
+    const kept: { mark: ' ' | '+' | '-'; text: string; noNewline: string | null }[] = [];
     let oldCount = 0;
     let newCount = 0;
     let changes = 0;
@@ -64,7 +64,8 @@ export function partialPatch(patch: string, chosen: ReadonlySet<number>, reverse
     for (const l of h.lines) {
       if (l.mark === '\\') {
         // "No newline" belongs to the line before it and goes when that line goes.
-        if (!dropped) lines.push(`\\${l.text}`);
+        const last = kept.at(-1);
+        if (!dropped && last) last.noNewline = `\\${l.text}`;
         continue;
       }
       const mark = l.mark === ' ' || chosen.has(l.index) ? l.mark : l.mark === matched ? ' ' : null;
@@ -73,9 +74,10 @@ export function partialPatch(patch: string, chosen: ReadonlySet<number>, reverse
       if (mark !== '+') oldCount++;
       if (mark !== '-') newCount++;
       if (mark !== ' ') changes++;
-      lines.push(mark + l.text);
+      kept.push({ mark, text: l.text, noNewline: null });
     }
     if (!changes) continue;
+    const lines = withEnds(kept);
     // The side Git matches keeps its place; the other moves by what earlier hunks of this patch add or remove.
     const oldStart = reverse ? h.newStart - shift : h.oldStart;
     const newStart = reverse ? h.newStart : h.oldStart + shift;
@@ -85,6 +87,22 @@ export function partialPatch(patch: string, chosen: ReadonlySet<number>, reverse
   if (!out.length) return null;
   const whole = hunks.every((h) => h.lines.every((l) => l.mark === ' ' || l.mark === '\\' || chosen.has(l.index)));
   return `${[...(whole ? head : partialHead(head)), ...out].join('\n')}\n`;
+}
+
+/**
+ * The file's last line may lack a newline on one side only: once lines follow it there, it needs one, or they join. A
+ * line both sides share is then written as its old form going and its new form coming.
+ */
+function withEnds(kept: readonly { mark: ' ' | '+' | '-'; text: string; noNewline: string | null }[]): string[] {
+  const lastOld = kept.findLastIndex((l) => l.mark !== '+');
+  const lastNew = kept.findLastIndex((l) => l.mark !== '-');
+  return kept.flatMap(({ mark, text, noNewline }, i) => {
+    if (noNewline === null) return [mark + text];
+    const [inOld, inNew] = [i === lastOld, i === lastNew];
+    if (mark !== ' ') return mark === '-' ? (inOld ? [`-${text}`, noNewline] : [`-${text}`]) : inNew ? [`+${text}`, noNewline] : [`+${text}`];
+    if (inOld === inNew) return inOld ? [` ${text}`, noNewline] : [` ${text}`];
+    return [`-${text}`, ...(inOld ? [noNewline] : []), `+${text}`, ...(inNew ? [noNewline] : [])];
+  });
 }
 
 const EXTENDED = /^(new file mode|deleted file mode|index |old mode|new mode|similarity index|dissimilarity index|rename (from|to)|copy (from|to))/;

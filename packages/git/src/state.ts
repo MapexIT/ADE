@@ -75,6 +75,27 @@ export async function currentOperation(cwd: string): Promise<GitOperation | null
   return null;
 }
 
+/**
+ * Names the operation in progress, the same at each of its steps, so the undo of the whole can tell it from another
+ * one begun since. Null when none is, or for a bisect.
+ */
+export async function operationMark(cwd: string): Promise<string | null> {
+  const dir = outputPath(cwd, (await git(['rev-parse', '--git-dir'], { cwd })).trim());
+  const text = (name: string) => readFile(join(dir, name)).then((b) => b.toString('utf8').trim(), () => '');
+  for (const d of ['rebase-merge', 'rebase-apply']) {
+    const orig = await text(`${d}/orig-head`);
+    if (orig) return `rebase ${orig} ${await text(`${d}/onto`)}`;
+  }
+  const sequence = await text('sequencer/head');
+  if (sequence) return `sequence ${sequence}`;
+  const head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd, okCodes: [1] })).trim();
+  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
+    const other = await text(name);
+    if (other) return `${name} ${head} ${other}`;
+  }
+  return null;
+}
+
 export interface WorktreeEntry {
   path: string;
   head: string | null;
@@ -83,10 +104,10 @@ export interface WorktreeEntry {
   missing: boolean;
 }
 
-/** Reads `git worktree list --porcelain -z`; the first entry is the main checkout. Pure. */
+/** Reads `git worktree list --porcelain`, with or without `-z`; the first entry is the main checkout. Pure. */
 export function parseWorktreeList(out: string): WorktreeEntry[] {
   const list: WorktreeEntry[] = [];
-  for (const t of out.split('\0')) {
+  for (const t of out.split(out.includes('\0') ? '\0' : /\r?\n/)) {
     const last = list.at(-1);
     if (t.startsWith('worktree ')) list.push({ path: t.slice(9), head: null, branch: null, locked: null, missing: false });
     else if (!last) continue;
@@ -99,7 +120,9 @@ export function parseWorktreeList(out: string): WorktreeEntry[] {
 }
 
 export async function listWorktrees(cwd: string): Promise<WorktreeEntry[]> {
-  return parseWorktreeList(await git(['worktree', 'list', '--porcelain', '-z'], { cwd }));
+  const list = ['worktree', 'list', '--porcelain'];
+  // `-z` came with Git 2.36; before that a path holding a line break cannot be read.
+  return parseWorktreeList(await git([...list, '-z'], { cwd }).catch(() => git(list, { cwd })));
 }
 
 /** Text with the user name and password some addresses carry left out. Pure. */

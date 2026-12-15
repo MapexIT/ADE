@@ -50,7 +50,7 @@ export const GitOp = z.discriminatedUnion('kind', [
   op('fast-forward', { branch: GitName }),
   op('merge', { rev: GitRev, mode: z.enum(['auto', 'no-ff', 'ff-only', 'squash']), message: Message.nullable() }),
   op('rebase', { onto: GitRev, autostash: z.boolean() }),
-  op('rebase-plan', { base: Hash.nullable(), steps: z.array(RebaseStep).min(1).max(500) }), // oldest first; null: from the root
+  op('rebase-plan', { head: Hash, base: Hash.nullable(), steps: z.array(RebaseStep).min(1).max(500) }), // oldest first; null: from the root
   // Commits
   op('cherry-pick', { hashes: z.array(Hash).min(1).max(200), recordOrigin: z.boolean(), noCommit: z.boolean() }), // oldest first
   op('revert', { hashes: z.array(Hash).min(1).max(200), noCommit: z.boolean() }), // newest first
@@ -232,6 +232,8 @@ export type GitWorkingDiff = z.infer<typeof GitWorkingDiff>;
 export const GitRebasePlan = z.object({
   /** The parent of the oldest commit; null when that is the root. */
   base: z.string().nullable(),
+  /** Where the branch was when this was read; the rewrite is refused when it has moved. */
+  head: z.string(),
   commits: z.array(GitListedCommit.extend({ message: z.string(), pushed: z.boolean() })), // oldest first
   /** Why these commits cannot be edited, in words; null when they can. */
   refused: z.string().nullable(),

@@ -5,3 +5,4 @@ export { outputPath } from './fs.ts'; // HI-18
 export * from './ops.ts';
 export * from './state.ts';
 export * from './lines.ts';
+export * from './folder.ts'; // HI-18

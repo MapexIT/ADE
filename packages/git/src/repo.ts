@@ -267,18 +267,18 @@ export const checkpointRef = (sessionId: string, n: number) => `refs/ade/checkpo
  * session branch or the worktree's index: build a tree with a temporary index, `commit-tree` it, and point
  * `ref` at the commit. Returns the commit id.
  */
-export async function snapshot(worktree: string, ref: string | null, message = 'ADE checkpoint', raw = false): Promise<string> {
+export async function snapshot(worktree: string, ref: string | null, message = 'ADE checkpoint', raw = false, skip: readonly string[] = []): Promise<string> {
   const dir = await tempDir(worktree, 'ade-index-');
   const index = join(dir, 'index');
   try {
     const realIndex = outputPath(worktree, (await git(['rev-parse', '--git-path', 'index'], { cwd: worktree })).trim());
     await copyIndex(realIndex, index);
     const env = { GIT_INDEX_FILE: index, ...(raw ? await rawEnv(worktree) : {}) };
-    await git([...(raw ? RAW_CONFIG : []), 'add', '-A', '--', '.'], { cwd: worktree, env });
+    await git([...(raw ? RAW_CONFIG : []), 'add', '-A', '--', '.', ...skip.map((p) => `:(exclude,literal)${p}`)], { cwd: worktree, env });
     const tree = (await git(['write-tree'], { cwd: worktree, env })).trim();
-    const head = (await git(['rev-parse', 'HEAD'], { cwd: worktree })).trim();
+    const head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: worktree, okCodes: [1] })).trim(); // none before the first commit
     const commit = (
-      await git(['commit-tree', tree, '-p', head, '-m', message], { cwd: worktree, env: { ...env, ...CHECKPOINT_IDENTITY } })
+      await git(['commit-tree', tree, ...(head ? ['-p', head] : []), '-m', message], { cwd: worktree, env: { ...env, ...CHECKPOINT_IDENTITY } })
     ).trim();
     if (ref) await git(['update-ref', ref, commit], { cwd: worktree });
     return commit;

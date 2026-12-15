@@ -49,6 +49,8 @@ export const showCommand = (args: readonly string[]) =>
 export interface OpContext {
   cwd: string;
   signal?: AbortSignal;
+  /** Ends a process and everything it started. */
+  kill?: (pid: number) => Promise<void>;
   timeoutMs?: number;
 }
 
@@ -73,7 +75,7 @@ export class OpFailed extends Error {
 const NO_EDITOR = { GIT_EDITOR: ':', GIT_SEQUENCE_EDITOR: ':', GIT_MERGE_AUTOEDIT: 'no', GIT_PAGER: 'cat' };
 const REBASE_DIR = 'ade-rebase';
 const s = (n: number) => (n === 1 ? '' : 's');
-const short = (rev: string) => (/^[0-9a-f]{40,64}$/.test(rev) ? rev.slice(0, 7) : rev);
+const short = (rev: string) => (/^[0-9a-f]{40,64}$/.test(rev) ? rev.slice(0, 7) : rev.replace(/^refs\/(heads|tags)\//, ''));
 const shortRef = (ref: string) => ref.replace(/^refs\/(remotes|heads)\//, '');
 
 /** Runs Git for one action, keeping the commands and what they printed. */
@@ -87,13 +89,19 @@ class Run {
 
   async git(args: string[], opts: { input?: string; env?: Record<string, string>; show?: string[] } = {}): Promise<string> {
     this.commands.push(showCommand(opts.show ?? args));
+    const lock = outputPath(this.ctx.cwd, (await this.ask(['rev-parse', '--git-path', 'index.lock'])).trim());
+    const locked = () => stat(lock).then(() => true, () => false);
+    const wasLocked = await locked();
     const r = await gitOutput(args, {
       cwd: this.ctx.cwd,
       env: { ...NO_EDITOR, ...opts.env },
       ...(opts.input !== undefined ? { input: opts.input } : {}),
       ...(this.ctx.signal ? { signal: this.ctx.signal } : {}),
+      ...(this.ctx.kill ? { kill: this.ctx.kill } : {}),
       timeoutMs: this.ctx.timeoutMs ?? 15 * 60_000,
     });
+    // A Git that was stopped cannot tidy up, and its lock would refuse every action after it.
+    if (r.code === null && !wasLocked && (await locked())) await rm(lock, { force: true });
     const text = [r.stdout.trimEnd(), r.stderr.trimEnd()].filter(Boolean).join('\n');
     if (text) this.printed.push(withoutCredentials(text));
     if (r.code !== 0) throw this.failed(firstReason(`${r.stderr}\n${r.stdout}`) || `git ${args[0]} did not finish.`);
@@ -157,11 +165,13 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
     }
     case 'ignore': {
       const file = op.where === 'gitignore' ? join(cwd, '.gitignore') : outputPath(cwd, (await r.ask(['rev-parse', '--git-path', 'info/exclude'])).trim());
-      const before = await readFile(file).then((b) => b.toString('utf8'), () => '');
+      // Added as bytes: the file may be in another encoding.
+      const bytes = await readFile(file).catch(() => Buffer.alloc(0));
+      const before = bytes.toString('utf8');
       const eol = before.includes('\r\n') ? '\r\n' : '\n';
       if (before.split(/\r?\n/).includes(op.pattern)) return r.done('It was ignored already.');
       if (op.where === 'exclude') await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, `${before}${before && !before.endsWith('\n') ? eol : ''}${op.pattern}${eol}`);
+      await writeFile(file, Buffer.concat([bytes, Buffer.from(`${before && !before.endsWith('\n') ? eol : ''}${op.pattern}${eol}`)]));
       r.commands.push(`(added ${op.pattern} to ${op.where === 'gitignore' ? '.gitignore' : '.git/info/exclude'})`);
       return r.done(`Git ignores ${op.pattern} now.`);
     }
@@ -224,6 +234,7 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
       await r.git(['rebase', ...(op.autostash ? ['--autostash'] : []), op.onto]);
       return r.done(`Moved this branch onto ${short(op.onto)}.`);
     case 'rebase-plan':
+      if ((await r.ask(['rev-parse', 'HEAD'])).trim() !== op.head) throw new GitRefused('There are newer commits than this list shows. Open it again, so they are not lost.');
       await rebasePlan(r, op.base, op.steps);
       return r.done('Rewrote the commits.');
 
@@ -283,9 +294,13 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
     case 'remote-rename':
       await r.git(['remote', 'rename', op.from, op.to]);
       return r.done(`Renamed ${op.from} to ${op.to}.`);
-    case 'remote-url':
+    case 'remote-url': {
+      // The page shows the address without its password, so saving it unchanged must not take the password away.
+      const now = (await r.ask(['config', '--get', `remote.${op.name}.url`], [1])).trim();
+      if (now !== op.url && withoutCredentials(now) === op.url) return r.done(`The address of ${op.name} is the same as before.`);
       await r.git(['remote', 'set-url', op.name, op.url]);
       return r.done(`Changed the address of ${op.name}.`);
+    }
     case 'remote-remove':
       await r.git(['remote', 'remove', op.name]);
       return r.done(`Removed ${op.name}. Nothing on the remote itself changed.`);
@@ -312,7 +327,7 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
         r.printed.push([first.stdout, first.stderr].join('\n').trim());
         throw r.failed('The stash conflicts with your files. The stash was kept.');
       } else await r.git(['stash', 'apply', name]);
-      if (op.pop) await r.git(['stash', 'drop', name]);
+      if (op.pop) await r.git(['stash', 'drop', await stashName(cwd, op.sha)]); // looked up again: another worktree may have stashed
       return r.done(op.pop ? 'Applied the stash and removed it from the list.' : 'Applied the stash. It is still in the list.');
     }
     case 'stash-drop':
@@ -330,9 +345,11 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
       await r.git(['worktree', 'add', ...args]);
       return r.done(`Added a worktree at ${op.path}.`);
     }
-    case 'worktree-remove':
+    case 'worktree-remove': {
+      const branch = (await listWorktrees(cwd)).find((w) => samePath(outputPath(cwd, w.path), op.path))?.branch;
       await r.git(['worktree', 'remove', ...(op.force ? ['--force'] : []), op.path]);
-      return r.done('Removed the worktree. Its branch stays.');
+      return r.done(`Removed the worktree.${branch ? ` Its branch ${branch} stays.` : ''}`);
+    }
     case 'worktree-move':
       await r.git(['worktree', 'move', op.path, op.to]);
       return r.done(`Moved the worktree to ${op.to}.`);
@@ -406,6 +423,8 @@ async function discard(r: Run, paths: readonly string[]): Promise<OpDone> {
   const wanted = paths.flatMap((p) => files.get(p) ?? []);
   const conflict = wanted.find((f) => f.conflict);
   if (conflict) throw new GitRefused(`${conflict.path} has a conflict. Resolve it, or abort the operation.`);
+  const submodule = wanted.find((f) => f.submodule);
+  if (submodule) throw new GitRefused(`${submodule.path} is a submodule. Use Update submodules, or discard inside that folder.`);
   const tracked = wanted.filter((f) => f.unstaged && f.unstaged !== '?').map((f) => f.path);
   const untracked = wanted.filter((f) => f.unstaged === '?').map((f) => f.path);
   const root = resolve(cwd);
