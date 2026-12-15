@@ -36,7 +36,8 @@ export function CompareDialog() {
           if (text) setLastMessage((cur) => ({ ...cur, [m.id]: text }));
         })
         .catch(() => undefined);
-      if (m.state === 'landed' || m.state === 'discarded') continue;
+      // A member still waiting for a slot (PL-02) has no worktree yet, so there is nothing to ask for.
+      if (m.state === 'landed' || m.state === 'discarded' || m.state === 'queued') continue;
       void host
         .call('sessions.changes', { sessionId: m.id, turnIndex: null })
         .then((c) => setChanges((cur) => ({ ...cur, [m.id]: c })))
@@ -65,7 +66,13 @@ export function CompareDialog() {
                 <Badge tone={isLive(s.state) ? 'accent' : s.state === 'ready' ? 'ok' : 'neutral'}>{STATE_LABELS[s.state]}</Badge>
               </div>
               <span className="text-[12px] text-ink-muted">
-                {files ? `${files.length} file(s) · +${added} −${removed}` : files === null ? 'Changes unavailable' : 'Loading changes…'}
+                {s.state === 'queued'
+                  ? 'Not started yet: waiting for a free slot'
+                  : files
+                    ? `${files.length} file(s) · +${added} −${removed}`
+                    : files === null
+                      ? 'Changes unavailable'
+                      : 'Loading changes…'}
               </span>
               <ul className="m-0 flex max-h-40 list-none flex-col gap-0.5 overflow-auto p-0 font-mono text-[12px]">
                 {(files ?? []).map((f) => (

@@ -131,7 +131,7 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
             if (state === 'discarded') finish({ failed: 'The session was discarded.' });
           };
           const abort = () => {
-            void this.deps.sessions.cancel(session.id).catch(() => undefined);
+            void this.deps.sessions.cancelStep(session.id).catch(() => undefined);
             finish({ failed: CANCELLED });
           };
           // Cancelled while the session was being created: the abort event has already fired, so stop the turn now.
