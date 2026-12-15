@@ -49,7 +49,7 @@ export function GitScreen() {
     <main aria-label="Git" className="flex h-full min-h-0 flex-col gap-3 bg-surface p-4">
       <GitToolbar sidebar={sidebar} onSidebar={setSidebar} />
       <GitBanners />
-      <div className={cx('grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4', sidebar ? 'grid-cols-[210px_minmax(0,1.3fr)_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1.5fr)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]')}>
+      <div className={cx('grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-3 xl:gap-4', sidebar ? 'grid-cols-[210px_minmax(0,1.3fr)_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1.5fr)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]')}>
         {sidebar ? <GitSidebar jump={jump} /> : null}
         <section aria-label="Branch graph" className="flex min-h-0 min-w-0 flex-col gap-2">
           <Button
