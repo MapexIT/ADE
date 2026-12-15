@@ -102,7 +102,7 @@ export function RunView({ run }: { run: WorkflowRunView }) {
       </div>
       <aside
         aria-label="Run details"
-        className="flex w-96 flex-col gap-4 overflow-auto border-l border-line bg-surface p-4"
+        className="flex w-(--rail) flex-col gap-4 overflow-auto border-l border-line bg-surface p-4"
       >
         <section className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">

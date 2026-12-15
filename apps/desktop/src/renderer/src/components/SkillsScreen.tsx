@@ -90,6 +90,7 @@ export function SkillsScreen() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title="Skills"
+        icon={<Sparkles className="size-5" />}
         description="Agent Skills folders you can attach to sessions and workflow steps."
         actions={
           <>
@@ -120,7 +121,7 @@ export function SkillsScreen() {
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Skill library"
-          className="flex w-80 flex-col gap-3 overflow-auto border-r border-line bg-surface p-3"
+          className="flex w-(--rail) flex-col gap-3 overflow-auto border-r border-line bg-surface p-4"
         >
           <label htmlFor="skill-search" className="sr-only">
             Search skills
@@ -243,7 +244,7 @@ function SkillDetail({
   const own = skill.location !== 'installed';
   const synced = skill.syncedTo.length > 0;
   return (
-    <div className="ade-fade-in flex max-w-3xl flex-col gap-3">
+    <div className="ade-fade-in mx-auto flex w-full max-w-5xl flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="m-0 text-[16px] font-semibold">{skill.name}</h2>
         <Badge>{LOCATIONS.find((l) => l.id === skill.location)?.label}</Badge>
@@ -341,7 +342,7 @@ function SkillBuilder({
   const preview = `---\nname: ${name || 'skill-name'}\ndescription: ${description || '…'}\n---\n\n${body.trim()}\n`;
   const disabled = !name || !!nameError || !description.trim() || (location === 'repository' && !workspaceId);
   return (
-    <div className="grid max-w-6xl gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 lg:grid-cols-2">
       <form
         className="flex flex-col gap-3"
         aria-label="Skill builder"
@@ -451,7 +452,7 @@ function SkillDraft({ workspaceId }: { workspaceId: string }) {
   const nameError = name && !NAME.test(name) ? 'Use lower-case letters, digits and single dashes.' : null;
   return (
     <form
-      className="flex max-w-2xl flex-col gap-3"
+      className="mx-auto flex w-full max-w-3xl flex-col gap-3"
       aria-label="Draft a skill"
       onSubmit={(e) => {
         e.preventDefault();

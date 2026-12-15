@@ -117,7 +117,7 @@ export function LandingsScreen() {
             </Button>
           </div>
           {!landings.length ? (
-            <div className="p-6">
+            <div className="min-h-0 flex-1 overflow-auto">
               <EmptyState
                 icon={<History className="size-5" aria-hidden="true" />}
                 title="Nothing has landed yet"

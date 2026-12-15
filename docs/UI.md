@@ -94,14 +94,24 @@ and do not add other loading animations.
 
 - `PageHeader` (`@ade/ui`): the bar at the top of a page, 56 px high with a 16 px gutter, the page title as `h1`
   (16 px semibold, truncated), an optional description (wraps to at most two lines), `meta` (badges and
-  pickers after the title) and `actions` (dense buttons on the right). Used by Skills, Workflows, Review and Pull
-  requests.
+  pickers after the title) and `actions` (dense buttons on the right). Every page has one, with the page's icon from the top bar (UI-L1).
 - `EmptyState` (`@ade/ui`): centred in its area, icon tile, title (an `h2`, or `level` 3 or 4), one sentence and the
   one next action. Every "no repository open" state offers "Open a repository" (`OpenRepositoryButton`); the empty
   Inspector reads "Select a session" (UI-R7).
 - `Skeleton` (`@ade/ui`): a still title bar and lines, for a pane that loads.
 - Scroll areas: rows in lists and trees (`treeitem`, `option`, `row`, `gridcell`) draw their focus ring inside
   (`outline-offset: -2px`), so a scroll area never clips it. A checkbox or radio never shrinks beside a long label.
+
+Layout rules (UI-L1), for every page:
+
+- **One side column width**, `--rail` (300 to 360 px, 21% of the window): left and right columns use it alike
+  (`w-(--rail)`), so a page with both is symmetrical. The Sessions page starts with equal Sessions and Inspector panels.
+- **One inset**, 16 px: pages, side columns, toolbars and tab rows (the first tab's words start at 16 px).
+- **Content fills the width.** No page caps its width; only running text does (a guide or a form, centred).
+- **A side column is there only when it has something to show.** In Workflows the settings column opens with a selected
+  step, connection or problem; until then one line under the canvas says what the workflow does.
+- **A row of tabs draws one line over its full width**, with the actions on the same row (`Tabs` with `line={false}`).
+- Buttons stacked in a side column are as wide as the column.
 
 ## Layout
 

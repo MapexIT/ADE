@@ -69,7 +69,7 @@ export const PANELS: readonly PanelSpec[] = [
       { ref: 'inspector', direction: 'left' },
       { ref: 'terminal', direction: 'above' },
     ],
-    size: { initialWidth: 280 },
+    size: { initialWidth: 300 },
   },
   {
     id: 'inspector',
@@ -80,7 +80,7 @@ export const PANELS: readonly PanelSpec[] = [
       { ref: 'sessions', direction: 'right' },
       { ref: 'terminal', direction: 'above' },
     ],
-    size: { initialWidth: 320 },
+    size: { initialWidth: 300 },
   },
   {
     id: 'terminal',

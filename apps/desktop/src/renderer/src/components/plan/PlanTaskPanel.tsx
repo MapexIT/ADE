@@ -51,7 +51,7 @@ export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable
   const retry = !!view && (view.state === 'to-review' || view.state === 'needs-you') && view.attempts.length > 0;
 
   return (
-    <aside aria-label={`Task ${task.id}`} className="flex w-[380px] shrink-0 flex-col overflow-auto border-l border-line bg-surface">
+    <aside aria-label={`Task ${task.id}`} className="flex w-(--rail) shrink-0 flex-col overflow-auto border-l border-line bg-surface">
       <div className="flex flex-col gap-3 border-b border-line p-4">
         <div className="flex items-center gap-2">
           <span className="font-mono text-[12px] text-ink-muted">{task.id}</span>

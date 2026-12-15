@@ -99,7 +99,7 @@ export function BenchScreen() {
           <Skeleton label="Loading benches" lines={4} />
         </div>
       ) : !runs.length ? (
-        <div className="p-6">
+        <div className="min-h-0 flex-1 overflow-auto">
           <EmptyState
             icon={<FlaskConical className="size-5" aria-hidden="true" />}
             title="No bench yet"
@@ -113,8 +113,8 @@ export function BenchScreen() {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          <nav aria-label="Bench runs" className="w-60 shrink-0 overflow-y-auto border-r border-line bg-surface">
-            <ul className="m-0 flex list-none flex-col gap-0.5 p-2">
+          <nav aria-label="Bench runs" className="w-(--rail) shrink-0 overflow-y-auto border-r border-line bg-surface">
+            <ul className="m-0 flex list-none flex-col gap-1 p-4">
               {runs.map((r) => {
                 const done = r.attempts.filter(attemptDone).length;
                 return (

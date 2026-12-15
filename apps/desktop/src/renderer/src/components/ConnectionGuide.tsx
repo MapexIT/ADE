@@ -79,7 +79,7 @@ function Step({ n, title, done, current, status, children }: { n: number; title:
 
 function Shell({ icon, title, body, checking, onCheck, children }: { icon: ReactNode; title: string; body: string; checking: boolean; onCheck: () => void; children: ReactNode }) {
   return (
-    <section aria-label={title} className="mx-auto flex w-full max-w-2xl flex-col gap-5 py-4">
+    <section aria-label={title} className="m-auto flex w-full max-w-2xl flex-col gap-5 rounded-[var(--radius-card)] border border-line bg-surface p-6">
       <header className="flex items-start gap-3">
         <div aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-[var(--radius-card)] border border-line bg-accent-tint text-accent-soft">
           {icon}

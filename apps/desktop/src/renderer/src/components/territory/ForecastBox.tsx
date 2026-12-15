@@ -57,7 +57,7 @@ export function ForecastBox({ view }: { view: TerritoryView }) {
           <p className="m-0 font-semibold text-accent-soft">Free ground</p>
         )}
       </div>
-      <Button size="dense" variant="primary" className="self-start" icon={<Play className="size-4" aria-hidden="true" />} disabled={!globs.length || !!error} onClick={() => useStore.getState().set({ newSession: { fence: globs } })}>
+      <Button size="dense" variant="primary" icon={<Play className="size-4" aria-hidden="true" />} disabled={!globs.length || !!error} onClick={() => useStore.getState().set({ newSession: { fence: globs } })}>
         Start session here
       </Button>
     </section>

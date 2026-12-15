@@ -110,6 +110,7 @@ export function PullRequestsScreen() {
     <main aria-label="Pull requests" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Pull requests"
+        icon={<GitPullRequest className="size-5" />}
         meta={
           <span className="text-ink-muted" role="status">
             {board ? checkedLine(board, now) : 'Not checked yet'}
@@ -129,16 +130,16 @@ export function PullRequestsScreen() {
         }
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4">
-        <div className="mx-auto flex max-w-5xl flex-col gap-5">
+        <div className="flex min-h-full flex-col gap-5">
           {guide ? (
-            <section aria-label="Connect to GitHub" className="flex flex-col gap-2">
-              <p className="m-0 mx-auto w-full max-w-2xl text-ink">{board.problemText}</p>
+            <section aria-label="Connect to GitHub" className="m-auto flex w-full max-w-2xl flex-col gap-3">
+              <p className="m-0 text-center text-ink">{board.problemText}</p>
               <ConnectionGuide source="github" purpose="pull-requests" onChecked={check} />
             </section>
           ) : null}
           {!board ? <Waiting>Reading your pull requests</Waiting> : null}
           {board && !board.rows.length && !guide ? (
-            <EmptyState
+            <div className="flex flex-1 flex-col *:flex-1"><EmptyState
               title="No pull requests yet. Open one from Review."
               body="When a session opens a pull request, it is listed here with its checks, its review and the one next step."
               icon={<GitPullRequest className="size-5" />}
@@ -147,7 +148,7 @@ export function PullRequestsScreen() {
                   Go to Review
                 </Button>
               }
-            />
+            /></div>
           ) : null}
           {active.length ? (
             <section aria-labelledby="pr-from-sessions" className="flex flex-col gap-2">

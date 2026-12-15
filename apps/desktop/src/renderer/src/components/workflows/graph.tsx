@@ -256,7 +256,7 @@ export function buildGraph(
     return {
       id: n.id,
       type: 'step',
-      position: opts.positions?.[n.id] ?? { x: col * 250, y: row * 140 },
+      position: opts.positions?.[n.id] ?? { x: col * 264, y: row * 140 },
       ...(size ? { measured: size } : {}),
       selected: opts.selected === n.id,
       ariaLabel: `${TYPE_LABELS[n.type] ?? n.type} step ${n.title}${n.status ? `, ${opts.run ? stepWord(n.status, n.type, opts.run.status) : status!.label}` : ''}${n.attempts && n.attempts > 1 ? `, attempt ${n.attempts}` : ''}`,

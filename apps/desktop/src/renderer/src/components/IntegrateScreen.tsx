@@ -224,7 +224,7 @@ export function IntegrateScreen() {
   const landable = !!trial && LANDABLE.includes(trial.status) && !trial.outOfDate;
 
   return (
-    <main aria-label="Integrate" className="grid h-full min-h-0 grid-cols-1 gap-3 overflow-auto bg-surface p-3 lg:grid-cols-[minmax(240px,22%)_minmax(380px,1fr)_minmax(280px,28%)] lg:overflow-hidden">
+    <main aria-label="Integrate" className="grid h-full min-h-0 grid-cols-1 gap-4 overflow-auto bg-surface p-4 lg:grid-cols-[minmax(260px,25%)_minmax(380px,1fr)_minmax(260px,25%)] lg:overflow-hidden">
       {/* Left: the order the sessions would land in. */}
       <section aria-label="Order" className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto">
         <p className="m-0 text-[12px] text-ink-muted">Order does not remove a conflict; it decides which session adapts to the ones before it.</p>

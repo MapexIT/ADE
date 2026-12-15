@@ -205,12 +205,15 @@ export function Tabs<T extends string>({
   items,
   label,
   size = 'normal',
+  line = true,
 }: {
   value: T;
   onChange: (v: T) => void;
   items: { value: T; label: ReactNode }[];
   label: string;
   size?: Size;
+  /** False when the row the tabs sit in draws the line, over its full width. */
+  line?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   // One underline that slides to the selected tab (200 ms, ease-out; it jumps under reduced motion, where the
@@ -233,7 +236,7 @@ export function Tabs<T extends string>({
     return () => observer.disconnect();
   }, [value, items.length]);
   return (
-    <div ref={list} role="tablist" aria-label={label} className="relative flex flex-wrap gap-1 border-b border-line">
+    <div ref={list} role="tablist" aria-label={label} className={cx('relative flex flex-wrap gap-1', line && 'border-b border-line')}>
       {items.map((it) => (
         <button
           key={it.value}

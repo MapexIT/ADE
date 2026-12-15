@@ -159,9 +159,9 @@ export function ObserveScreen() {
       <QuietAgents teams={teams} />
 
       {/* OB-T00: the view switch and the Stream toggle. */}
-      <div className="flex shrink-0 items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <Tabs label="Observe view" value={view} onChange={setView} items={OBSERVE_VIEWS} size="dense" />
+      <div className="flex shrink-0 items-center gap-2 border-b border-line">
+        <div className="-ml-3 min-w-0 flex-1">
+          <Tabs line={false} label="Observe view" value={view} onChange={setView} items={OBSERVE_VIEWS} size="dense" />
         </div>
         <Tooltip label="Stream" description={streamOpen ? 'Close the live list of what every agent did' : 'Open a live list of what every agent did, beside this view'}>
           <Button
@@ -170,7 +170,6 @@ export function ObserveScreen() {
             aria-pressed={streamOpen}
             icon={<ScrollText className="size-4" aria-hidden="true" />}
             onClick={() => setStreamOpen(!streamOpen)}
-            className="mb-1"
           >
             Stream
           </Button>
@@ -232,7 +231,7 @@ export function ObserveScreen() {
               transition={transition.slow}
               data-layout={overlay ? 'overlay' : 'beside'}
               className={cx(
-                'flex w-[380px] max-w-full shrink-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface',
+                'flex w-(--rail) max-w-full shrink-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface',
                 overlay && 'absolute inset-y-0 right-0 z-20 shadow-[0_8px_32px_rgb(0_0_0/0.6)]',
               )}
             >

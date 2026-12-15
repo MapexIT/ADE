@@ -201,7 +201,7 @@ export function TerritoryScreen() {
                 )}
               </div>
             </div>
-            <aside aria-label="Forecast and selection" className="flex w-[340px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-surface p-4">
+            <aside aria-label="Forecast and selection" className="flex w-(--rail) shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-surface p-4">
               <ForecastBox view={view} />
               {!view.liveSessions ? (
                 <p className="m-0 text-ink-muted" data-testid="territory-no-agents">
