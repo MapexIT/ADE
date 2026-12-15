@@ -4,8 +4,9 @@ import { makePen, type Scene } from './pen.ts';
 
 /** 30 frames a second is smooth at these speeds and half the work. */
 const FRAME_MS = 1000 / 30 - 2;
-/** Soft shapes need no more pixels than this, whatever the screen has. */
+/** A large canvas of soft shapes needs no more pixels than this, whatever the screen has. A small one is drawn sharp. */
 const MAX_SCALE = 1.5;
+const SMALL = 200;
 const STILL = '(prefers-reduced-motion: reduce)';
 
 /**
@@ -22,9 +23,10 @@ export function SceneCanvas({ scene, testId, className }: { scene: Scene; testId
     const pen = makePen(ctx, { soft: style.getPropertyValue('--accent').trim(), ink: style.getPropertyValue('--ink').trim() });
     const still = window.matchMedia(STILL);
     const size = () => {
-      const scale = Math.min(MAX_SCALE, window.devicePixelRatio || 1);
       pen.w = canvas.clientWidth;
       pen.h = canvas.clientHeight;
+      const screen = window.devicePixelRatio || 1;
+      const scale = pen.w <= SMALL ? Math.max(2, screen) : Math.min(MAX_SCALE, screen);
       canvas.width = Math.round(pen.w * scale);
       canvas.height = Math.round(pen.h * scale);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);

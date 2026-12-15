@@ -109,7 +109,7 @@ export function BranchGraph({
 }) {
   const size = main ? SIZES.main : SIZES.panel;
   const [lights, setLights] = useState(lightsOn);
-  // The switch in Settings stops every moving background, this one too (PL-17).
+  // The switch in Settings stops every lasting animation, this one too (PL-17).
   const animations = useAnimations((a) => a.on);
   const toggleLights = () => {
     setLights(!lights);

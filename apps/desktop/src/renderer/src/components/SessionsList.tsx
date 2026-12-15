@@ -22,6 +22,7 @@ import { useNearlyFull } from '../lib/context.ts';
 import { useArmedResumes, useNow } from '../lib/quota.ts';
 import { BulkRunCards, useBulkProgress } from './BulkStart.tsx';
 import { useBulk } from '../lib/bulk.ts';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 import type { BulkRun } from '@ade/contracts';
 
 /** HI-16: bench attempts are left out of the normal groups and sit under Bench. */
@@ -138,16 +139,21 @@ export function SessionsList() {
 
   return (
     <motion.aside layoutScroll aria-label="Sessions" className="flex h-full flex-col gap-3 overflow-auto bg-surface p-3">
-      <Tooltip label="New session" description="An agent at work in its own worktree" shortcut={shortcut('session.new').label}>
-        <Button
-          variant="primary"
-          onClick={() => set({ newSession: {} })}
-          aria-keyshortcuts={shortcut('session.new').aria}
-          icon={<Plus className="size-4" aria-hidden="true" />}
-        >
-          New session
-        </Button>
-      </Tooltip>
+      {/* PL-17: this page has no header, so its small animation sits beside its first action. */}
+      <div className="flex items-center gap-2">
+        <PageEmblem tab="sessions" />
+        <Tooltip label="New session" description="An agent at work in its own worktree" shortcut={shortcut('session.new').label}>
+          <Button
+            variant="primary"
+            className="min-w-0 flex-1"
+            onClick={() => set({ newSession: {} })}
+            aria-keyshortcuts={shortcut('session.new').aria}
+            icon={<Plus className="size-4" aria-hidden="true" />}
+          >
+            New session
+          </Button>
+        </Tooltip>
+      </div>
       <Button
         variant="ghost"
         className="justify-start!"

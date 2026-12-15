@@ -12,6 +12,7 @@ import { MergeDialog } from './pull-requests/MergeDialog.tsx';
 import { PullRequestRow, type RowActions } from './pull-requests/PullRequestRow.tsx';
 import { SendDialog, type SendRequest } from './pull-requests/SendDialog.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 /**
  * RV-19 Pull requests: every pull request opened from a session in this workspace, each with its one next step in
@@ -110,7 +111,7 @@ export function PullRequestsScreen() {
     <main aria-label="Pull requests" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Pull requests"
-        icon={<GitPullRequest className="size-5" />}
+        icon={<PageEmblem tab="pull-requests" icon={<GitPullRequest className="size-5" />} />}
         meta={
           <span className="text-ink-muted" role="status">
             {board ? checkedLine(board, now) : 'Not checked yet'}

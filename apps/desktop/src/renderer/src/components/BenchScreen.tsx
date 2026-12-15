@@ -12,6 +12,7 @@ import { BenchEvidence } from './bench/BenchEvidence.tsx';
 import { BenchMatrix, BenchTable, cellId, type CellKey } from './bench/BenchMatrix.tsx';
 import { NewBenchDialog } from './bench/NewBenchDialog.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 const STATUS_WORDS: Record<BenchRun['status'], string> = { running: 'Running', done: 'Done', stopped: 'Stopped', interrupted: 'Interrupted' };
 const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -70,7 +71,7 @@ export function BenchScreen() {
     <main aria-label="Bench" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Bench"
-        icon={<FlaskConical className="size-5" />}
+        icon={<PageEmblem tab="bench" icon={<FlaskConical className="size-5" />} />}
         description="Replay your landed work on other agents, models and modes, and compare them on the same tasks"
         actions={
           <>

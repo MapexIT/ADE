@@ -15,6 +15,8 @@ import { PlanStartDialog, type StartRequest } from './plan/PlanStartDialog.tsx';
 import { PlanTaskCard } from './plan/PlanTaskCard.tsx';
 import { PlanTaskPanel } from './plan/PlanTaskPanel.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
+import { PageFrame } from './PageFrame.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 type Layout = 'waves' | 'list';
 const FORECAST_DELAY_MS = 250;
@@ -267,7 +269,11 @@ export function PlanScreen() {
   };
 
   if (!workspace) {
-    return <EmptyState icon={<ListChecks className="size-5" />} title="Open a repository to plan work" body="A plan splits a goal into tasks and starts each one as its own session." action={<OpenRepositoryButton />} />;
+    return (
+      <PageFrame tab="plan" icon={<ListChecks className="size-5" />}>
+        <EmptyState icon={<ListChecks className="size-5" />} title="Open a repository to plan work" body="A plan splits a goal into tasks and starts each one as its own session." action={<OpenRepositoryButton />} />
+      </PageFrame>
+    );
   }
 
   const counts = view?.counts;
@@ -275,7 +281,7 @@ export function PlanScreen() {
     <main aria-label="Plan" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Plan"
-        icon={<ListChecks className="size-5" />}
+        icon={<PageEmblem tab="plan" icon={<ListChecks className="size-5" />} />}
         description="Split work into tasks, forecast collisions and start each task as a session"
         actions={
           <>

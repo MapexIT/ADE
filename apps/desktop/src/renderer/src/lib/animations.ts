@@ -10,7 +10,7 @@ function read(): boolean {
   }
 }
 
-/** PL-17: the moving backgrounds, all of them at once: one choice, on this computer, for every page. On by default. */
+/** PL-17: the lasting animations, all of them at once: one choice, on this computer, for every page. On by default. */
 export const useAnimations = create<{ on: boolean; set: (on: boolean) => void }>((set) => ({
   on: read(),
   set: (on) => {

@@ -1,7 +1,6 @@
 import { startLeaveGuard } from './lib/leave-guard.ts';
 import { UsagePanel } from './components/UsagePanel.tsx';
 import { Activity, GitFork, GitMerge, ListTodo, Play, SquareTerminal } from 'lucide-react';
-import { PageAmbient } from './components/ambient/Ambient.tsx';
 import { PageFrame } from './components/PageFrame.tsx';
 import { GitScreen } from './components/GitScreen.tsx';
 import { IntegrateScreen } from './components/IntegrateScreen.tsx';
@@ -324,7 +323,6 @@ export function App() {
             </ErrorBoundary>
           </motion.div>
         ) : null}
-        <PageAmbient />
       </div>
       <NewSessionDialog />
       <BulkStartDialog />

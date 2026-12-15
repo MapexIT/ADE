@@ -26,6 +26,7 @@ import { TerritoryTable } from './territory/TerritoryTable.tsx';
 import { TreemapView, type CellInfo } from './territory/TreemapView.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 /**
  * PL-15 Territory: a live map of who works where in the checkout, and a forecast of what a new session would run
@@ -113,7 +114,7 @@ export function TerritoryScreen() {
     <main aria-label="Territory" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Territory"
-        icon={<LandPlot className="size-5" />}
+        icon={<PageEmblem tab="territory" icon={<LandPlot className="size-5" />} />}
         description="Where in the repository each agent works, and what a new session would run into"
         actions={
           <Button size="dense" variant="ghost" busy={loading} aria-label="Refresh" icon={<RefreshCw className="size-4" aria-hidden="true" />} onClick={reload}>

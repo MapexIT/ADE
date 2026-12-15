@@ -7,6 +7,7 @@ import { attempt, useStore } from '../lib/store.ts';
 import { inputClass } from './Modal.tsx';
 import { ExportPickerButton, ImportButton } from './Sharing.tsx';
 import { preferredAgentId } from '../lib/default-agent.ts';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const LOCATIONS: { id: Skill['location']; label: string }[] = [
@@ -90,7 +91,7 @@ export function SkillsScreen() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title="Skills"
-        icon={<Sparkles className="size-5" />}
+        icon={<PageEmblem tab="skills" icon={<Sparkles className="size-5" />} />}
         description="Agent Skills folders you can attach to sessions and workflow steps."
         actions={
           <>
