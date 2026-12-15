@@ -18,7 +18,6 @@ import {
 } from '@ade/contracts';
 import {
   changedFiles,
-  CHECKPOINT_IDENTITY,
   currentOperation,
   deleteRefs,
   diffId,
@@ -27,15 +26,16 @@ import {
   GitError,
   gitOutput,
   GitRefused,
+  ignoredInTheWay,
   listStashes,
   listSubmodules,
   listTags,
   listWorktrees,
   looksBinary,
   OpFailed,
+  operationMark,
   outputPath,
   parseRemotes,
-  restorePaths,
   runGitOp,
   snapshot,
   withoutCredentials,
@@ -48,13 +48,15 @@ import { isTerminal } from '@ade/session-core';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { branchConfig, canGoBack, changedSomething, changeOf, checkedOutElsewhere, joinChanges, keepChange, movedSomething, onlyFiles, takeSnap, UNDO_REFS, undoChange, type Change } from './git-undo.ts';
 import type { Repositories } from './repositories.ts';
 
 const SEP = '\x1f';
 const MAX_FILES = 5000;
 const MAX_HISTORY = 60;
 const MAX_DIFF = 2_000_000;
-const UNDO_REFS = 'refs/ade/git-undo';
+/** What removed worktrees held that nothing else has. Never cleared: it is the only copy. */
+const REMOVED_REFS = 'refs/ade/removed-worktrees';
 
 /** Actions that leave the folder's files, index and HEAD alone, so a busy session or a trial there does not matter. */
 const OUTSIDE: ReadonlySet<GitOpKind> = new Set<GitOpKind>([
@@ -69,23 +71,8 @@ const NOT_RECORDED: ReadonlySet<GitOpKind> = new Set<GitOpKind>([
   'fetch', 'push', 'push-tag', 'remote-branch-delete', 'remote-tag-delete', 'remote-add', 'remote-rename', 'remote-url', 'remote-remove',
   'set-upstream', 'identity', 'gc', 'fsck', 'worktree-add', 'worktree-remove', 'worktree-move', 'worktree-lock', 'worktree-unlock', 'worktree-prune', 'worktree-repair',
   'submodule-update', 'submodule-sync', 'bisect-start', 'bisect-mark', 'bisect-reset', 'abort',
+  'resolve', // Git forgets the conflict itself, which undo could not bring back
 ]);
-
-/** What ADE can put back: where HEAD and the branches and tags were, the stashes, the index and the files. */
-interface Snap {
-  head: string | null;
-  headRef: string | null;
-  refs: Record<string, string>;
-  stashes: { sha: string; message: string }[];
-  /** A commit of every file in the folder that Git does not ignore; null when the action leaves files alone. */
-  files: string | null;
-  /** The tree of `files`: the same content has the same tree. */
-  tree: string | null;
-  /** False when only branches, tags and stashes were taken: an agent may be at work in the folder, so undo leaves it alone. */
-  folder: boolean;
-  /** A tree of what was staged; null while files are in conflict. */
-  index: string | null;
-}
 
 interface HistoryRecord {
   id: string;
@@ -95,11 +82,10 @@ interface HistoryRecord {
   commands: string[];
   worktree: string;
   status: GitHistoryEntry['status'];
-  /** Set when the action can be undone. */
-  before: Snap | null;
-  after: Snap | null;
-  /** While it has conflicts: everything as it was before, for the undo of the whole once it is continued to its end. */
-  start?: Snap;
+  /** What it did, when that can be undone. */
+  change: Change | null;
+  /** While it has stopped: the operation in progress, so the steps that finish it are undone together with it. */
+  mark?: string | null;
 }
 
 export interface GitOpsDeps {
@@ -107,6 +93,8 @@ export interface GitOpsDeps {
   /** One small JSON file per workspace: what was done, so it can be undone after a restart. No file content. */
   dir: string;
   hasActiveTurn(sessionId: string): boolean;
+  /** Ends a process and everything it started. */
+  kill?(pid: number): Promise<void>;
   /** Why the checkout must not change now (a trial shows in it, RV-26); null when it may. */
   trialReason(workspaceId: string): string | null;
   changed(workspaceId: string): void;
@@ -205,10 +193,12 @@ export class GitOpsService {
     ]);
     const history = this.history(workspaceId).filter((r) => samePath(r.worktree, cwd));
     // What changed nothing ADE could put back (a fetch, a push, `git log`) does not stand in the way of undoing what came before it.
-    const open = operation ? [] : history.filter(canUndo);
-    const undo = open.find((r) => r.kind !== 'undo');
+    const open = history.filter(canUndo);
+    // In the middle of a merge or rebase only files can be put back.
+    const now = (r: HistoryRecord | undefined) => (r && (!operation || onlyFiles(r.change!)) ? r : undefined);
+    const undo = now(open.find((r) => r.kind !== 'undo'));
     // After one redo, the undo before it can be redone too.
-    const redo = open.find((r) => !r.label.startsWith('Redo: '));
+    const redo = now(open.find((r) => !r.label.startsWith('Redo: ')));
     return {
       ...status,
       worktree: cwd,
@@ -262,154 +252,152 @@ export class GitOpsService {
     await checkNames(cwd, op);
     this.guard(workspaceId, cwd, op);
     const label = labelOf(op);
+    const here = this.sessionAt(workspaceId, cwd);
     return this.exclusively(workspaceId, label, async (signal) => {
       const id = randomUUID();
-      const recorded = !NOT_RECORDED.has(op.kind);
-      // A merge that stopped on conflicts and is now continued is one action: undo goes back to before the merge.
-      const started = op.kind === 'continue' || op.kind === 'skip' ? this.history(workspaceId).find((r) => r.status === 'conflicts' && !!r.start && samePath(r.worktree, cwd)) : undefined;
-      const before = recorded ? await this.snap(cwd, !outside(op), !indexOnly(op)) : null;
-      const others = new Set(this.liveSessions(workspaceId).filter((x) => !x.inPlace && x.branch).map((x) => `refs/heads/${x.branch}`));
-      let kept = '';
-      if (op.kind === 'worktree-remove' && op.force) kept = await this.keepFiles(op.path, id);
+      const own = here && !here.inPlace ? here : null;
+      const operation = await currentOperation(cwd);
+      const mark = operation && (await operationMark(cwd));
+      // One that ended in another tool: what it did since is not ADE's to undo.
+      for (const r of this.history(workspaceId)) if (r.mark && r.mark !== mark && samePath(r.worktree, cwd)) Object.assign(r, { mark: null, change: null });
+      const started = mark ? this.history(workspaceId).find((r) => r.mark === mark && samePath(r.worktree, cwd)) : undefined;
+      if (own && (op.kind === 'undo-commit' || (op.kind === 'commit' && op.amend)) && own.baseCommit === (await headOf(cwd))) throw new RpcError('refused', `The last commit here is where the session "${own.title}" started, and its review is measured from it.`);
+      await this.guardIgnored(cwd, op);
+      const kept = op.kind === 'worktree-remove' ? await this.keepRemoved(cwd, op.path, op.force, id) : '';
+      const folder = !outside(op);
+      const before = NOT_RECORDED.has(op.kind) ? null : await takeSnap(cwd, folder, !indexOnly(op));
+      const elsewhere = before ? await checkedOutElsewhere(cwd) : new Set<string>();
+      const config = before && (op.kind === 'branch-delete' || op.kind === 'command') ? await branchConfig(cwd, Object.keys(before.refs).filter((x) => x.startsWith('refs/heads/')).map((x) => x.slice(11))) : [];
 
       let done: OpDone;
       let status: GitOpResult['status'] = 'done';
       try {
-        done = await runGitOp(op, { cwd, signal });
+        done = await runGitOp(op, { cwd, signal, ...(this.deps.kill ? { kill: this.deps.kill } : {}) });
       } catch (err) {
+        if (kept) await deleteRefs(cwd, `${REMOVED_REFS}/${id}/`).catch(() => undefined);
         if (err instanceof GitRefused) throw new RpcError('refused', err.message);
         if (!(err instanceof OpFailed)) throw err;
         done = { message: err.message, commands: err.commands, output: err.output };
         status = 'failed';
       }
       const conflicts = (await workingStatus(cwd).catch(() => null))?.files.filter((f) => f.conflict).map((f) => f.path) ?? [];
-      const operation = await currentOperation(cwd).catch(() => null);
-      const wasInProgress = op.kind === 'continue' || op.kind === 'skip';
-      if (op.kind !== 'resolve' && op.kind !== 'stage' && !outside(op)) {
-        if (conflicts.length && (status === 'done' || !wasInProgress || operation)) status = 'conflicts';
-        else if (status === 'failed' && operation && operation.kind !== 'bisect' && !wasInProgress) status = 'conflicts';
+      const left = await currentOperation(cwd).catch(() => null);
+      const step = op.kind === 'continue' || op.kind === 'skip';
+      if (op.kind !== 'resolve' && op.kind !== 'stage' && folder) {
+        if (conflicts.length && (status === 'done' || !step || left)) status = 'conflicts';
+        else if (status === 'failed' && left && left.kind !== 'bisect' && !operation) status = 'conflicts';
       }
-      const message =
-        status === 'conflicts'
-          ? conflicts.length
-            ? `Git stopped: ${conflicts.length} file${conflicts.length === 1 ? ' has' : 's have'} conflicts. Resolve ${conflicts.length === 1 ? 'it' : 'them'}, then continue, or abort.`
-            : `Git stopped: ${done.message}`
-          : `${done.message}${kept}`;
+      const [have, them] = conflicts.length === 1 ? ['file has', 'it'] : ['files have', 'them'];
+      let message =
+        status !== 'conflicts'
+          ? `${done.message}${status === 'done' ? kept : ''}`
+          : !conflicts.length
+            ? `Git stopped: ${done.message}`
+            : left
+              ? `Git stopped: ${conflicts.length} ${have} conflicts. Resolve ${them}, then continue, or abort.`
+              : `${conflicts.length} ${have} conflicts. Resolve ${them}; there is nothing to continue afterwards.`;
+
+      let change = before && (await changeOf(cwd, op, operation, folder, before, await takeSnap(cwd, folder, !indexOnly(op)), elsewhere, config));
+      if (own && (await movedSession(cwd, own))) {
+        // A typed command can do what the buttons refuse. The session's review would no longer mean anything.
+        const back = await this.putSessionBack(cwd, change, !!left && !operation);
+        message = `This worktree belongs to the session "${own.title}" and must stay on its branch and after the commit it started at. ${back ? 'ADE put it back.' : 'ADE could not put it back: use the reflog.'}`;
+        status = 'failed';
+        change = null;
+      }
 
       let undoId: string | null = null;
-      if (before) {
-        const after = await this.snap(cwd, before.folder, !indexOnly(op));
-        const from = started?.start ?? before;
-        const trimmed = trimSnaps(from, after, others);
-        const finished = !!started && status === 'done' && !operation;
-        if (differs(trimmed) && (!wasInProgress || finished)) {
-          const record: HistoryRecord = { id, time: new Date().toISOString(), label: finished ? started.label : label, kind: finished ? started.kind : op.kind, commands: done.commands, worktree: cwd, status, ...trimmed, ...(status === 'conflicts' ? { start: before } : {}) };
-          await this.keep(cwd, record);
-          if (finished) this.drop(workspaceId, started.id);
-          this.add(workspaceId, record);
-          if (status !== 'failed') undoId = id;
-        } else this.add(workspaceId, plain(id, label, op.kind, done.commands, cwd, status));
+      const record = (more: Partial<HistoryRecord>): HistoryRecord => ({ id, time: new Date().toISOString(), label, kind: op.kind, commands: done.commands, worktree: cwd, status, change: null, ...more });
+      const finishes = step || (op.kind === 'commit' && !op.amend);
+      if (finishes && started?.change && change) {
+        const whole = joinChanges(started.change, change);
+        if (status === 'done' && !left) {
+          await keepChange(cwd, id, whole);
+          this.drop(workspaceId, started.id);
+          this.add(workspaceId, record({ label: started.label, kind: started.kind, change: whole }));
+          undoId = canGoBack(whole) ? id : null;
+        } else {
+          await keepChange(cwd, started.id, whole);
+          Object.assign(started, { change: whole, mark: left && (await operationMark(cwd)) });
+          this.add(workspaceId, record({}));
+        }
       } else {
-        if (op.kind === 'abort' && status === 'done') for (const r of this.history(workspaceId)) if (r.status === 'conflicts' && samePath(r.worktree, cwd)) this.update(workspaceId, r.id, { status: 'undone', before: null, after: null });
-        this.add(workspaceId, plain(id, label, op.kind, done.commands, cwd, status));
+        // A step of an operation ADE did not see begin cannot be undone by itself: Git has forgotten the rest of it.
+        const worth = change && (status === 'failed' ? movedSomething(change) : changedSomething(change)) && (!operation || onlyFiles(change));
+        if (change && worth) {
+          await keepChange(cwd, id, change);
+          if (status === 'failed') message += ' Part of it was done; Undo takes that back.';
+          if (canGoBack(change)) undoId = id;
+        }
+        if (op.kind === 'abort' && status === 'done') for (const r of this.history(workspaceId)) if (r.mark && samePath(r.worktree, cwd)) Object.assign(r, { status: 'undone', change: null, mark: null });
+        this.add(workspaceId, record(change && worth ? { change, mark: status === 'conflicts' && left ? await operationMark(cwd) : null } : {}));
       }
       this.deps.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: `git.${op.kind}`, detail: { commands: done.commands, worktree: cwd, status } });
       return { status, message, commands: done.commands, output: done.output, conflicts, undoId };
     });
   }
 
-  /** A worktree removed with changes in it keeps them as a commit, so they can be found again. */
-  private async keepFiles(path: string, id: string): Promise<string> {
-    const files = await snapshot(path, `${UNDO_REFS}/${id}/removed`, 'ADE: a worktree that was removed with changes').catch(() => null);
-    return files ? ` Its files were kept as commit ${files.slice(0, 7)}.` : '';
+  /** Git writes over a file it ignores without a word when the other side has one, and no snapshot holds it. */
+  private async guardIgnored(cwd: string, op: GitOp): Promise<void> {
+    const rev =
+      op.kind === 'switch' ? `refs/heads/${op.branch}`
+      : op.kind === 'checkout-remote' ? op.remoteBranch
+      : op.kind === 'branch-create' && op.checkout ? op.from
+      : op.kind === 'detach' || op.kind === 'merge' || op.kind === 'restore-file' || (op.kind === 'reset' && op.mode === 'hard') ? op.rev
+      : op.kind === 'rebase' ? op.onto
+      : null;
+    const path = rev && (await ignoredInTheWay(cwd, rev, op.kind === 'restore-file' ? op.path : null));
+    if (path) throw new RpcError('refused', `Git ignores ${path} here, but ${rev.replace(/^refs\/heads\//, '')} has its own version, which would replace yours for good. Move or rename your file first.`);
+  }
+
+  /** Keeps, under a ref that stays, what only the worktree has: changed files, and commits on no branch. Refuses when it cannot. */
+  private async keepRemoved(cwd: string, path: string, force: boolean, id: string): Promise<string> {
+    const w = (await listWorktrees(cwd)).find((x) => samePath(outputPath(cwd, x.path), path));
+    if (!w) return '';
+    let said = '';
+    if (force && !w.missing) {
+      const { files } = await workingStatus(path);
+      const own = files.find((f) => f.path.endsWith('/') || f.submodule);
+      if (own) throw new RpcError('refused', `${own.path} in that worktree is a Git repository of its own with work in it. Move it out first: ADE cannot keep a copy.`);
+      if (files.length) {
+        const kept = await snapshot(path, `${REMOVED_REFS}/${id}/files`, 'ADE: a worktree that was removed with changes').catch((err: unknown) => {
+          throw new RpcError('refused', `ADE could not keep a copy of the changed files, so the worktree stays: ${err instanceof GitError ? err.stderr.trim() : (err as Error).message}`);
+        });
+        said += ` Its files were kept as commit ${kept.slice(0, 7)}.`;
+      }
+    }
+    if (!w.branch && w.head && !(await git(['for-each-ref', '--count=1', `--contains=${w.head}`, 'refs/heads', 'refs/tags', 'refs/remotes'], { cwd })).trim()) {
+      await git(['update-ref', `${REMOVED_REFS}/${id}/head`, w.head], { cwd });
+      said += ` Its commits are on no branch; they were kept up to ${w.head.slice(0, 7)}.`;
+    }
+    return said;
+  }
+
+  private async putSessionBack(cwd: string, change: Change | null, abort: boolean): Promise<boolean> {
+    try {
+      if (abort) await runGitOp({ kind: 'abort' }, { cwd });
+      else if (change) await undoChange(cwd, change, true);
+      return abort || !!change;
+    } catch {
+      return false;
+    }
   }
 
   // ------------------------------------------------------------------------------------------------ undo
 
-  private async snap(cwd: string, folder: boolean, withFiles: boolean): Promise<Snap> {
-    const ask = (args: string[]) => git(args, { cwd, okCodes: [1, 128] }).then((o) => o.trim() || null, () => null);
-    const [head, headRef, refs, stashes, index] = await Promise.all([
-      ask(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']),
-      ask(['symbolic-ref', '-q', 'HEAD']),
-      git(['for-each-ref', `--format=%(refname)${SEP}%(objectname)`, 'refs/heads', 'refs/tags'], { cwd }),
-      listStashes(cwd),
-      folder ? git(['write-tree'], { cwd }).then((o) => o.trim(), () => null) : null, // fails while files are in conflict
-    ]);
-    const files = folder && withFiles && head ? await snapshot(cwd, null, 'ADE: before or after a Git action') : null;
-    return {
-      head,
-      headRef,
-      refs: Object.fromEntries(refs.split(/\r?\n/).filter(Boolean).map((l) => l.split(SEP) as [string, string])),
-      stashes: stashes.map(({ sha, message }) => ({ sha, message })),
-      files,
-      tree: files ? await ask(['rev-parse', `${files}^{tree}`]) : null,
-      folder,
-      index,
-    };
-  }
-
-  /** Points ADE's own refs at everything undo needs, so Git never clears it away. */
-  private async keep(cwd: string, r: HistoryRecord): Promise<void> {
-    const lines: string[] = [];
-    for (const [side, snap] of [['before', r.before], ['after', r.after]] as const) {
-      if (!snap) continue;
-      const add = (name: string, hash: string | null | undefined) => hash && lines.push(`update ${UNDO_REFS}/${r.id}/${side}/${name} ${hash}`);
-      add('files', snap.files);
-      add('head', snap.head);
-      Object.values(snap.refs).forEach((hash, i) => add(`ref-${i}`, hash));
-      snap.stashes.forEach((x, i) => add(`stash-${i}`, x.sha));
-      if (snap.index) add('index', (await git(['commit-tree', snap.index, '-m', 'ADE: what was staged'], { cwd, env: CHECKPOINT_IDENTITY })).trim());
-    }
-    if (lines.length) await git(['update-ref', '--stdin'], { cwd, input: `${lines.join('\n')}\n` });
-  }
-
   async undo(workspaceId: string, worktree: string | null, id: string): Promise<GitOpResult> {
     const record = this.history(workspaceId).find((r) => r.id === id);
     if (!record || !canUndo(record)) throw new RpcError('refused', 'That action cannot be undone any more.');
+    const change = record.change!;
     const cwd = await this.folder(workspaceId, worktree);
     if (!samePath(cwd, record.worktree)) throw new RpcError('refused', `That happened in ${record.worktree}. Choose that folder first.`);
-    const why = this.blocked(workspaceId, cwd);
+    const why = change.folder ? this.blocked(workspaceId, cwd) : null;
     if (why) throw new RpcError('refused', why);
-    const { before, after } = record as { before: Snap; after: Snap };
     return this.exclusively(workspaceId, 'undo', async () => {
-      if (await currentOperation(cwd)) throw new RpcError('refused', 'An operation is in progress. Finish or abort it first.');
-      const now = await this.snap(cwd, before.folder, !!after.files);
-      const paths = await this.changedPaths(cwd, before.files, after.files);
-      await this.checkUnchanged(cwd, after, now, paths);
-
-      const commands: string[] = [];
-      const output: string[] = [];
-      // Branches, tags and HEAD first, in one transaction that fails as a whole if something moved meanwhile.
-      const zero = '0'.repeat((before.head ?? after.head ?? '').length || 40);
-      const lines: string[] = [];
-      for (const ref of new Set([...Object.keys(before.refs), ...Object.keys(after.refs)])) {
-        const [to, from] = [before.refs[ref], after.refs[ref]];
-        if (to === from) continue;
-        lines.push(to ? `update ${ref} ${to} ${from ?? zero}` : `delete ${ref} ${from}`);
-        commands.push(to ? `git update-ref ${ref} ${to.slice(0, 7)}` : `git update-ref -d ${ref}`);
-      }
-      // HEAD moves off a branch before that branch can be deleted.
-      if (before.folder && (before.headRef !== after.headRef || (!before.headRef && before.head !== after.head))) {
-        if (before.headRef) await git(['symbolic-ref', '-m', 'ADE undo', 'HEAD', before.headRef], { cwd });
-        else if (before.head) await git(['update-ref', '--no-deref', 'HEAD', before.head], { cwd });
-        commands.push(before.headRef ? `git symbolic-ref HEAD ${before.headRef}` : `git checkout --detach ${before.head?.slice(0, 7)}`);
-      }
-      if (lines.length) await git(['update-ref', '-m', 'ADE undo', '--stdin'], { cwd, input: `${lines.join('\n')}\n` });
-
-      if (paths.length && before.files) {
-        const res = await restorePaths(cwd, before.files, paths);
-        commands.push(`(put back ${res.restored.length} file${res.restored.length === 1 ? '' : 's'})`);
-        for (const f of res.failed) output.push(`${f.path}: ${f.message}`);
-      }
-      if (before.index && before.index !== now.index) {
-        await git(['read-tree', before.index], { cwd });
-        await git(['update-index', '-q', '--refresh'], { cwd, okCodes: [1] });
-        commands.push('git read-tree (what was staged)');
-      } else if (before.folder && !before.index && before.head) await git(['read-tree', before.head], { cwd });
-      await this.putStashesBack(cwd, before, after, commands);
-
-      this.update(workspaceId, id, { status: 'undone' });
-      const back: HistoryRecord = {
+      const typed = record.kind === 'command' && !record.label.startsWith('Redo: ');
+      const { back, commands, failed, leftAlone } = await undoChange(cwd, change, typed);
+      this.update(workspaceId, id, { status: 'undone', mark: null });
+      const undone: HistoryRecord = {
         id: randomUUID(),
         time: new Date().toISOString(),
         label: record.kind === 'undo' ? record.label.replace(/^Undo: /, 'Redo: ') : `Undo: ${record.label.replace(/^Redo: /, '')}`,
@@ -417,51 +405,25 @@ export class GitOpsService {
         commands,
         worktree: cwd,
         status: 'done',
-        ...trimSnaps(now, await this.snap(cwd, before.folder, !!after.files), new Set()),
+        change: back,
       };
-      await this.keep(cwd, back);
-      this.add(workspaceId, back);
+      await keepChange(cwd, undone.id, back);
+      this.add(workspaceId, undone);
       this.deps.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: 'git.undo', detail: { of: record.label, commands, worktree: cwd } });
+      const what = record.label.replace(/^(Undo|Redo): /, '');
+      const notes = [
+        ...(leftAlone.length ? [`${leftAlone.slice(0, 3).join(', ')}${leftAlone.length > 3 ? ` and ${leftAlone.length - 3} more` : ''} stayed as ${leftAlone.length === 1 ? 'it is' : 'they are'}, because Git ignores ${leftAlone.length === 1 ? 'it' : 'them'}.`] : []),
+        ...(typed && change.stashes.added.length ? ['The stash it made is still in the list.'] : []),
+      ];
       return {
-        status: output.length ? 'failed' : 'done',
-        message: output.length ? `Undone, but ${output.length} file${output.length === 1 ? '' : 's'} could not be put back.` : record.kind === 'undo' ? `Did it again: ${record.label.replace(/^Undo: /, '')}.` : `Undone: ${record.label}.`,
+        status: failed.length ? 'failed' : 'done',
+        message: [failed.length ? 'Undone, but some files could not be put back.' : record.kind === 'undo' ? `Did it again: ${what}.` : `Undone: ${what}.`, ...notes].join(' '),
         commands,
-        output: output.join('\n'),
+        output: failed.join('\n'),
         conflicts: [],
-        undoId: back.id,
+        undoId: undone.id,
       };
     });
-  }
-
-  private async changedPaths(cwd: string, a: string | null, b: string | null): Promise<string[]> {
-    if (!a || !b || a === b) return [];
-    return (await git(['diff', '--name-only', '--no-renames', '-z', a, b], { cwd })).split('\0').filter(Boolean);
-  }
-
-  /** Undo never overwrites what came after the action: it says what changed since, and stops. */
-  private async checkUnchanged(cwd: string, after: Snap, now: Snap, paths: readonly string[]): Promise<void> {
-    const moved = Object.entries(after.refs).find(([ref, hash]) => now.refs[ref] !== hash);
-    const name = (ref: string) => ref.replace(/^refs\/(heads|tags)\//, '');
-    if (moved) throw new RpcError('refused', `${name(moved[0])} has changed since, so this cannot be undone without losing that. Undo the newer change first.`);
-    if (after.folder && (after.headRef !== now.headRef || after.head !== now.head)) throw new RpcError('refused', `This folder has moved on since (it is now on ${now.headRef ? name(now.headRef) : (now.head?.slice(0, 7) ?? 'nothing')}). Undo the newer change first.`);
-    const edited = new Set(await this.changedPaths(cwd, after.files, now.files));
-    const lost = paths.filter((p) => edited.has(p));
-    if (lost.length) throw new RpcError('refused', `${lost.slice(0, 3).join(', ')}${lost.length > 3 ? ` and ${lost.length - 3} more` : ''} changed since. Undoing would lose those edits; commit or stash them first.`);
-  }
-
-  private async putStashesBack(cwd: string, before: Snap, after: Snap, commands: string[]): Promise<void> {
-    const had = new Set(before.stashes.map((x) => x.sha));
-    const has = new Set(after.stashes.map((x) => x.sha));
-    for (const x of after.stashes.filter((y) => !had.has(y.sha))) {
-      const at = (await listStashes(cwd)).findIndex((y) => y.sha === x.sha);
-      if (at === -1) continue;
-      await git(['stash', 'drop', '-q', `stash@{${at}}`], { cwd });
-      commands.push(`git stash drop stash@{${at}}`);
-    }
-    for (const x of before.stashes.filter((y) => !has.has(y.sha)).reverse()) {
-      await git(['stash', 'store', '-q', '-m', x.message, x.sha], { cwd });
-      commands.push(`git stash store ${x.sha.slice(0, 7)}`);
-    }
   }
 
   // ------------------------------------------------------------------------------------------------ journal
@@ -556,7 +518,8 @@ export class GitOpsService {
 
   async rebasePlan(workspaceId: string, worktree: string | null, from: string): Promise<GitRebasePlan> {
     const cwd = await this.folder(workspaceId, worktree);
-    const refuse = (refused: string): GitRebasePlan => ({ base: null, commits: [], refused });
+    const head = await headOf(cwd);
+    const refuse = (refused: string): GitRebasePlan => ({ base: null, head, commits: [], refused });
     if ((await gitOutput(['merge-base', '--is-ancestor', from, 'HEAD'], { cwd })).code !== 0) return refuse('This commit is not part of the branch you are on. Switch to its branch first.');
     const base = (await git(['rev-parse', '--verify', '--quiet', `${from}^1`], { cwd, okCodes: [1] })).trim() || null;
     const range = base ? [`${base}..HEAD`] : ['HEAD'];
@@ -570,7 +533,7 @@ export class GitOpsService {
       return { hash: hash.trim(), author, time: Number(time) || 0, subject, message: message.join(SEP).trim(), pushed: !local.has(hash.trim()) };
     });
     if (commits.length > 500) return refuse('That is more than 500 commits. Choose a newer one.');
-    return { base, commits, refused: null };
+    return { base, head, commits, refused: null };
   }
 
   async reflog(workspaceId: string, worktree: string | null, ref: string): Promise<GitReflogEntry[]> {
@@ -639,24 +602,19 @@ export class GitOpsService {
 // -------------------------------------------------------------------------------------------------- pure parts
 
 const samePath = (a: string, b: string) => (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
-const canUndo = (r: HistoryRecord) => !!r.before && !!r.after && (r.status === 'done' || r.status === 'conflicts');
-const plain = (id: string, label: string, kind: GitOpKind, commands: string[], worktree: string, status: HistoryRecord['status']): HistoryRecord => ({ id, time: new Date().toISOString(), label, kind, commands, worktree, status, before: null, after: null });
-
+const canUndo = (r: HistoryRecord) => !!r.change && r.status !== 'undone' && canGoBack(r.change);
 /** Whether an action leaves the folder itself alone. */
 const outside = (op: GitOp) => OUTSIDE.has(op.kind) || op.kind === 'branch-rename' || (op.kind === 'branch-create' && !op.checkout);
 
 /** Staging changes the index and no file, so it needs no snapshot of the files and stays quick. */
 const indexOnly = (op: GitOp) => op.kind === 'stage' || op.kind === 'unstage' || (op.kind === 'lines' && op.action !== 'discard');
 
-const differs = ({ before: a, after: b }: { before: Snap; after: Snap }) =>
-  (a.folder && (a.head !== b.head || a.headRef !== b.headRef || a.tree !== b.tree || a.index !== b.index)) || Object.keys({ ...a.refs, ...b.refs }).length > 0 || a.stashes.length + b.stashes.length > 0;
+const headOf = (cwd: string) => git(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd, okCodes: [1] }).then((o) => o.trim());
 
-/** Keeps only the branches, tags and stashes that differ: that is all undo touches, and all it checks. `others` are sessions' branches, whose agents commit at any time. */
-function trimSnaps(before: Snap, after: Snap, others: ReadonlySet<string>): { before: Snap; after: Snap } {
-  const refs = new Set([...Object.keys(before.refs), ...Object.keys(after.refs)].filter((k) => before.refs[k] !== after.refs[k] && !others.has(k)));
-  const pick = (x: Snap) => Object.fromEntries(Object.entries(x.refs).filter(([k]) => refs.has(k)));
-  const only = (x: Snap, y: Snap) => x.stashes.filter((a) => !y.stashes.some((b) => b.sha === a.sha));
-  return { before: { ...before, refs: pick(before), stashes: only(before, after) }, after: { ...after, refs: pick(after), stashes: only(after, before) } };
+/** Whether a session's worktree has left its branch, or the commit its review is measured from. */
+async function movedSession(cwd: string, s: Session): Promise<boolean> {
+  if (s.branch && (await git(['symbolic-ref', '-q', 'HEAD'], { cwd, okCodes: [1] })).trim() !== `refs/heads/${s.branch}`) return true;
+  return !!s.baseCommit && (await gitOutput(['merge-base', '--is-ancestor', s.baseCommit, 'HEAD'], { cwd })).code === 1;
 }
 
 /** New names are checked by Git itself before anything runs. */
@@ -692,7 +650,7 @@ export function parseBlame(out: string): GitBlameLine[] {
 
 /** An action in a few words, for the Undo button and the history. Pure. */
 export function labelOf(op: GitOp): string {
-  const short = (r: string) => (/^[0-9a-f]{12,64}$/.test(r) ? r.slice(0, 7) : r);
+  const short = (r: string) => (/^[0-9a-f]{12,64}$/.test(r) ? r.slice(0, 7) : r.replace(/^refs\/(heads|tags)\//, ''));
   const files = (n: number) => (n === 0 ? 'everything' : n === 1 ? '1 file' : `${n} files`);
   switch (op.kind) {
     case 'stage': return `Stage ${files(op.paths.length)}`;

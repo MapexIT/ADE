@@ -215,6 +215,7 @@ export function createHost(config: HostConfig) {
     repos,
     dir: join(config.userData, 'git-ops'),
     hasActiveTurn: (sessionId) => sessions.hasActiveTurn(sessionId),
+    kill: (pid) => killTree(pid),
     trialReason: (workspaceId) => trial.inPlaceBlock(workspaceId) && 'Your checkout is showing a trial of a session. Stop the trial first.',
     changed: (workspaceId) => {
       if (disposed) return;

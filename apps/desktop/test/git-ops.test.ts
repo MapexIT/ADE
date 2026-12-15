@@ -4,9 +4,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GitOpsService, labelOf, parseBlame } from '../src/host/git-ops.ts';
 import type { Repositories } from '../src/host/repositories.ts';
+
+// Each test runs dozens of Git commands, which are slow to start on Windows while the whole suite runs.
+vi.setConfig({ testTimeout: 120_000 });
 
 /** HI-18 over real repositories in temporary folders. No network: the "remote" is a bare repository on disk. */
 let top: string;
@@ -241,6 +244,7 @@ describe('HI-18 commits', () => {
     expect(plan).toMatchObject({ refused: null, commits: [{ hash: b, pushed: false }, { hash: c }, { hash: d }, { hash: e }] });
     const res = await run({
       kind: 'rebase-plan',
+      head: plan.head,
       base: plan.base,
       steps: [
         { hash: d, action: 'pick', message: null },
@@ -258,14 +262,14 @@ describe('HI-18 commits', () => {
     expect(sh('rev-parse', 'HEAD')).toBe(e);
     expect(read('a.txt')).toBe('still mine\n');
     // The new message goes in as it was typed: no shell reads it.
-    await run({ kind: 'rebase-plan', base: plan.base, steps: [b, c, d, e].map((hash) => ({ hash, action: hash === b ? ('reword' as const) : ('pick' as const), message: hash === b ? 'Add "b" & $HOME `x` %PATH%' : null })) });
+    await run({ kind: 'rebase-plan', head: plan.head, base: plan.base, steps: [b, c, d, e].map((hash) => ({ hash, action: hash === b ? ('reword' as const) : ('pick' as const), message: hash === b ? 'Add "b" & $HOME `x` %PATH%' : null })) });
     expect(subjects().at(-2)).toBe('Add "b" & $HOME `x` %PATH%');
   });
 
   it('edits the root commit, and refuses a range with a merge or a commit of another branch', async () => {
     const first = sh('rev-parse', 'HEAD');
     const second = commit('b.txt', 'b\n', 'second');
-    await run({ kind: 'rebase-plan', base: null, steps: [{ hash: first, action: 'reword', message: 'the beginning' }, { hash: second, action: 'pick', message: null }] });
+    await run({ kind: 'rebase-plan', head: second, base: null, steps: [{ hash: first, action: 'reword', message: 'the beginning' }, { hash: second, action: 'pick', message: null }] });
     expect(subjects()).toEqual(['second', 'the beginning']);
     sh('switch', '-q', '-c', 'side');
     const side = commit('s.txt', 's\n', 'side');
