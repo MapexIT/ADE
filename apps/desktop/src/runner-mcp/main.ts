@@ -6,9 +6,10 @@
  */
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { findOnPath, spawnCommand, toSpawnable } from '@ade/acp-client';
+import { findOnPath, killTree, spawnCommand, toSpawnable } from '@ade/acp-client';
 import { z } from 'zod';
 
 interface RunnerConfig {
@@ -37,22 +38,40 @@ function run(config: RunnerConfig, timeoutSeconds: number): Promise<{ exitCode: 
       env: { ...process.env, CI: '1', FORCE_COLOR: '0' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const add = (b: Buffer) => {
-      out = (out + b.toString('utf8')).slice(-TAIL * 4);
+    // One decoder per stream, so a character whose bytes arrive in two chunks is not turned into two U+FFFD.
+    const listen = (stream: NodeJS.ReadableStream | null) => {
+      const decoder = new StringDecoder('utf8');
+      stream?.on('data', (b: Buffer) => {
+        out = (out + decoder.write(b)).slice(-TAIL * 4);
+      });
+      stream?.on('end', () => {
+        out += decoder.end();
+      });
     };
-    child.stdout?.on('data', add);
-    child.stderr?.on('data', add);
+    listen(child.stdout);
+    listen(child.stderr);
+    let settled = false;
+    const finish = (exitCode: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ exitCode, durationMs: Date.now() - started, output: out.slice(-TAIL), timedOut });
+    };
+    // The whole tree: `npm test` runs the test runner as a child, which would otherwise keep running (and keep the
+    // output open, so the call would never return).
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      if (child.pid) void killTree(child.pid);
+      else child.kill();
     }, timeoutSeconds * 1000);
     child.on('error', (err) => {
-      clearTimeout(timer);
-      resolve({ exitCode: null, durationMs: Date.now() - started, output: `${out}\n${err.message}`, timedOut });
+      out += `\n${err.message}`;
+      finish(null);
     });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ exitCode: code, durationMs: Date.now() - started, output: out.slice(-TAIL), timedOut });
+    child.on('close', (code) => finish(code));
+    // A child that outlives the program and holds its output open must not hold the result back for ever.
+    child.on('exit', (code) => {
+      setTimeout(() => finish(code), 2000).unref();
     });
   });
 }

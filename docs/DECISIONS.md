@@ -969,6 +969,27 @@ Standing notes from the user:
   decision on how a Ready session waits.
 - **Interrupted sessions on the fleet board (WA-15).** An Interrupted lane sorts with the finished ones and the
   summary counts it as idle, although the sessions list puts it under Needs you. Default: keep until decided.
+- **A database ADE cannot open (persistence).** A corrupt or locked `ade.db` stops the host from starting; main keeps
+  restarting it (up to every 10 s) and the banner now names the file and SQLite's reason. ADE does not move the file
+  aside or offer to start empty. Default: report only; recovery needs a decision.
+- **A database from a newer ADE (persistence).** An older ADE opening a database migrated by a newer one runs with
+  the newer schema and does not say so. Default: keep until a migration adds a column older code cannot write.
+- **A workspace whose folder was moved or deleted (persistence).** It stays in the workspace switcher and is opened
+  as before; Git calls then fail one by one. Opening the new location makes a second workspace, without the old
+  sessions. Default: keep; a "folder missing" state, Remove from list and Relocate need a decision.
+- **Self-update (PK-03).** electron-updater is not a dependency yet and the publish URL in `electron-builder.yml` is a
+  placeholder, so no build updates itself or announces a new version. Needs the release host first.
+
+- **A smart shell whose integration starts late (SM-02, 2026-12-15).** A smart terminal falls back to plain when no
+  integration sequence arrives within 5 seconds, and stays plain. A PowerShell or bash profile that takes longer
+  (conda init, a slow network drive, a profile that asks a question) loses command blocks, watches and Telegram
+  alerts for the life of the terminal, even though the sequences arrive later. Open: switch smart mode back on when
+  integration arrives after the fallback (with a second notice), or make the grace period longer or a setting.
+- **Prompts that are rebuilt every time (SM-02, 2026-12-15).** ADE wraps PS1 once, after the user's config. zsh themes
+  that set PS1 in precmd (Powerlevel10k, many oh-my-zsh themes) and bash prompts built by PROMPT_COMMAND (starship)
+  replace it, so OSC 133;B is lost in zsh and both 133;A and B in bash. Blocks still form from 133;C and D, but SM-21's
+  "prompt ready" falls back to the 200 ms settle used for fish in zsh, and never comes in bash, so Run in other
+  worktrees says "Could not start" there. Open: re-wrap the prompt from a hook that runs after the user's own.
 
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 

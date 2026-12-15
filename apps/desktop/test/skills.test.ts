@@ -5,7 +5,7 @@ import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
-import { isInside, parseSkillMd, renderSkillMd } from '../src/host/skills.ts';
+import { excludePaths, isInside, parseSkillMd, renderSkillMd } from '../src/host/skills.ts';
 import { removeTemp } from './cleanup.ts';
 
 let root: string;
@@ -70,6 +70,11 @@ describe('SKILL.md', () => {
     expect(parseSkillMd(text, 'release-notes')).toMatchObject({ name: 'release-notes', problems: [] });
     expect(parseSkillMd('no frontmatter', 'x').problems[0]).toContain('no frontmatter');
     expect(parseSkillMd('---\nname: other\n---\nbody', 'x').problems).toHaveLength(2);
+  });
+
+  it('reads a SKILL.md saved with a byte order mark, as Windows editors do', () => {
+    const text = `\uFEFF${renderSkillMd('notes', 'Use for notes.', 'Body.')}`.replace(/\n/g, '\r\n');
+    expect(parseSkillMd(text, 'notes')).toMatchObject({ name: 'notes', description: 'Use for notes.', problems: [] });
   });
 });
 
@@ -271,6 +276,17 @@ describe('skills (SK-01 to SK-05)', () => {
     );
   });
 
+  it('syncs to no folder when one of them holds a hand-installed skill of the same name (SK-05)', async () => {
+    await host.handlers['skills.save']({ workspaceId: null, location: 'personal', name: 'clash', description: 'Mine.', body: 'Notes.', overwrite: false });
+    // Only the second folder (~/.agents/skills) holds a skill ADE did not install.
+    mkdirSync(join(home, '.agents', 'skills', 'clash'), { recursive: true });
+    writeFileSync(join(home, '.agents', 'skills', 'clash', 'SKILL.md'), renderSkillMd('clash', 'By hand.', 'x'));
+    await expect(host.handlers['skills.sync']({ workspaceId: null, id: 'personal:clash', enabled: true })).rejects.toMatchObject({ code: 'exists' });
+    expect(existsSync(join(home, '.claude', 'skills', 'clash'))).toBe(false);
+    const listed = (await host.handlers['skills.list']({ workspaceId: null })).find((s) => s.id === 'personal:clash');
+    expect(listed?.syncedTo).toEqual([]);
+  });
+
   it('drafts a skill with an agent in a normal session (SK-04)', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     const session = await host.handlers['skills.draft']({
@@ -286,6 +302,25 @@ describe('skills (SK-01 to SK-05)', () => {
     expect(
       first?.type === 'user.message' && first.content[0]?.type === 'text' && first.content[0].text,
     ).toContain('.ade/skills/triage/SKILL.md');
+  });
+});
+
+describe('excludePaths (SK-01)', () => {
+  it('keeps one ADE block in the exclude file however many sessions load skills', async () => {
+    await excludePaths(repo, ['.claude/skills/a']);
+    await excludePaths(repo, ['.claude/skills/b']);
+    await excludePaths(repo, ['.claude/skills/a']);
+    const exclude = readFileSync(join(repo, '.git', 'info', 'exclude'), 'utf8');
+    expect(exclude.split('# >>> ADE skills').length - 1).toBe(1);
+    expect(exclude).toContain('/.claude/skills/a/\n/.claude/skills/b/\n# <<< ADE skills');
+  });
+
+  it('merges the copies earlier versions appended into one block', async () => {
+    const file = join(repo, '.git', 'info', 'exclude');
+    const old = (p: string) => `# >>> ADE skills (copied into session worktrees)\n/${p}/\n# <<< ADE skills\n`;
+    writeFileSync(file, `# mine\n*.log\n${old('.claude/skills/a')}${old('.agents/skills/b')}`);
+    await excludePaths(repo, ['.claude/skills/c']);
+    expect(readFileSync(file, 'utf8')).toBe('# mine\n*.log\n# >>> ADE skills (copied into session worktrees)\n/.agents/skills/b/\n/.claude/skills/a/\n/.claude/skills/c/\n# <<< ADE skills\n');
   });
 });
 

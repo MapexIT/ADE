@@ -117,6 +117,14 @@ export class ShellIntegrationParser {
         end = st;
         termLen = 2;
       }
+      // As in xterm, an ESC that does not start the ST ends an unterminated OSC (a program stopped mid-sequence, or
+      // binary output): what follows is parsed afresh, so the shell's own sequences after it are not swallowed.
+      const esc = data.indexOf(ESC, start + 2);
+      if (esc !== -1 && (end === -1 || esc < end) && esc + 1 < data.length && data[esc + 1] !== '\\') {
+        text += data.slice(start, esc);
+        i = esc;
+        continue;
+      }
       if (end === -1) {
         if (data.length - start > MAX_OSC) {
           text += data.slice(start);

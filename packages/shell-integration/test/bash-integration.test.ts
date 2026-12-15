@@ -57,4 +57,11 @@ describe.skipIf(!bash)('bash integration (SM-02)', () => {
     const { out: counted } = runBash(['echo "traps=$ADE_TEST_TRAPS pc=$ADE_TEST_PC"'], { bashrc: "trap 'ADE_TEST_TRAPS=$((ADE_TEST_TRAPS+1))' DEBUG\nPROMPT_COMMAND='ADE_TEST_PC=1;'\n" });
     expect(counted).toMatch(/traps=[1-9]\d* pc=1/);
   });
+
+  it('keeps a PROMPT_COMMAND array (bash 5.1 and later) out of the commands it reports', () => {
+    const bashrc = "PROMPT_COMMAND=('ADE_TEST_PC1=1' 'ADE_TEST_PC2=1')\n";
+    const { commands, out } = runBash(['echo one', 'echo "pc=$ADE_TEST_PC1$ADE_TEST_PC2"'], { bashrc });
+    expect(commands).toEqual(['echo one', 'echo "pc=$ADE_TEST_PC1$ADE_TEST_PC2"']);
+    expect(out).toContain('pc=11');
+  });
 });

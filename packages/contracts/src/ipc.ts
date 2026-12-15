@@ -946,7 +946,7 @@ export const hostApi = defineApi({
   /** AP-11: Auto Answers for a session: questions are answered with the recommended option and the turn goes on. */
   'sessions.setAutoAnswers': method(z.object({ sessionId: Id, enabled: z.boolean() }), Ok),
   'sessions.answerPermission': method(
-    z.object({ sessionId: Id, requestId: Id, optionId: z.string().nullable(), note: z.string().max(10_000).optional() }),
+    z.object({ sessionId: Id, requestId: Id, optionId: z.string().min(1).max(500).nullable(), note: z.string().max(10_000).optional() }),
     Ok,
   ),
   /** AP-13: declines a plan with the agent's reject option and one note listing every comment, in document order. */
@@ -1637,7 +1637,8 @@ export const mainApi = defineApi({
 export type MainApi = typeof mainApi;
 
 export const mainTopics = defineTopics({
-  'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']) }),
+  // `reason`: why the process could not start (its database could not be opened), while main keeps restarting it.
+  'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']), reason: z.string().max(2000).optional() }),
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
   'focus.inbox': z.object({}),

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ShellKind } from '@ade/contracts';
 
@@ -56,25 +56,61 @@ export function plainLaunch(file: string): ShellLaunch {
   return { file, args: [], env: {}, integrated: false };
 }
 
-const CANDIDATES: Record<'win32' | 'posix', { kind: ShellKind; label: string; paths: string[] }[]> = {
-  win32: [
-    { kind: 'pwsh', label: 'PowerShell 7', paths: ['C:\\Program Files\\PowerShell\\7\\pwsh.exe'] },
-    { kind: 'powershell', label: 'Windows PowerShell', paths: ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'] },
-    { kind: 'git-bash', label: 'Git Bash', paths: ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe'] },
-  ],
-  posix: [
-    { kind: 'bash', label: 'bash', paths: ['/bin/bash', '/usr/bin/bash'] },
-    { kind: 'zsh', label: 'zsh', paths: ['/bin/zsh', '/usr/bin/zsh'] },
-    { kind: 'fish', label: 'fish', paths: ['/usr/bin/fish', '/usr/local/bin/fish', '/bin/fish'] },
-  ],
-};
+export interface ShellProbe {
+  exists: (path: string) => boolean;
+  env: NodeJS.ProcessEnv;
+}
+
+/** Every folder on the PATH joined with `name` (with `.exe` on Windows), in PATH order. */
+function onPath(name: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string[] {
+  const p = platform === 'win32' ? win32 : posix;
+  const raw = (platform === 'win32' ? (env.Path ?? env.PATH ?? env.path) : env.PATH) ?? '';
+  const file = platform === 'win32' ? `${name}.exe` : name;
+  return raw
+    .split(platform === 'win32' ? ';' : ':')
+    .map((d) => d.trim().replace(/^"(.*)"$/, '$1'))
+    .filter((d) => d && p.isAbsolute(d))
+    .map((d) => p.join(d, file));
+}
+
+/**
+ * Where each shell may be. Windows: the usual install folders under the system's own Program Files and Windows
+ * folders (not always on C:), Git for Windows installed for one user, and PowerShell 7 or Git found on the PATH.
+ * `bash.exe` itself is never taken from the PATH there: System32's is WSL's launcher, not Git Bash. Linux: the usual
+ * folders, then the PATH (NixOS, Homebrew on Linux, a shell built into /usr/local or ~/.local).
+ */
+function candidates(platform: NodeJS.Platform, { env, exists }: ShellProbe): { kind: ShellKind; label: string; paths: string[] }[] {
+  if (platform === 'win32') {
+    const programFiles = [...new Set([env.ProgramW6432, env.ProgramFiles, 'C:\\Program Files'].filter((d): d is string => !!d))];
+    const programFiles86 = [...new Set([env['ProgramFiles(x86)'], 'C:\\Program Files (x86)'].filter((d): d is string => !!d))];
+    const systemRoot = env.SystemRoot ?? env.windir ?? 'C:\\Windows';
+    const gitOnPath = onPath('git', platform, env).filter((g) => exists(g));
+    const gitRoots = [
+      ...programFiles.map((d) => win32.join(d, 'Git')),
+      ...programFiles86.map((d) => win32.join(d, 'Git')),
+      ...(env.LOCALAPPDATA ? [win32.join(env.LOCALAPPDATA, 'Programs', 'Git')] : []),
+      // git.exe on the PATH lives in <Git>\cmd (or <Git>\bin, or <Git>\mingw64\bin).
+      ...gitOnPath.map((g) => win32.dirname(win32.dirname(g))),
+      ...gitOnPath.map((g) => win32.dirname(win32.dirname(win32.dirname(g)))),
+    ];
+    return [
+      { kind: 'pwsh', label: 'PowerShell 7', paths: [...programFiles.map((d) => win32.join(d, 'PowerShell', '7', 'pwsh.exe')), ...onPath('pwsh', platform, env)] },
+      { kind: 'powershell', label: 'Windows PowerShell', paths: [win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')] },
+      { kind: 'git-bash', label: 'Git Bash', paths: gitRoots.map((r) => win32.join(r, 'bin', 'bash.exe')) },
+    ];
+  }
+  return [
+    { kind: 'bash', label: 'bash', paths: ['/bin/bash', '/usr/bin/bash', ...onPath('bash', platform, env)] },
+    { kind: 'zsh', label: 'zsh', paths: ['/bin/zsh', '/usr/bin/zsh', ...onPath('zsh', platform, env)] },
+    { kind: 'fish', label: 'fish', paths: ['/usr/bin/fish', '/usr/local/bin/fish', '/bin/fish', ...onPath('fish', platform, env)] },
+  ];
+}
 
 /** Shells available on this machine (PowerShell and Git Bash on Windows; bash, zsh, fish on Linux). */
-export function detectShells(platform: NodeJS.Platform = process.platform): { id: ShellKind; label: string; path: string }[] {
-  const list = CANDIDATES[platform === 'win32' ? 'win32' : 'posix'];
+export function detectShells(platform: NodeJS.Platform = process.platform, probe: ShellProbe = { exists: existsSync, env: process.env }): { id: ShellKind; label: string; path: string }[] {
   const out: { id: ShellKind; label: string; path: string }[] = [];
-  for (const c of list) {
-    const found = c.paths.find((p) => existsSync(p));
+  for (const c of candidates(platform, probe)) {
+    const found = c.paths.find((p) => probe.exists(p));
     if (found) out.push({ id: c.kind, label: c.label, path: found });
   }
   return out;

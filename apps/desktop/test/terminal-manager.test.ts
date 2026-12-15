@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { TerminalManager, type PtyLike } from '../src/pty/terminal-manager.ts';
+import { mergeEnv, TerminalManager, type PtyLike } from '../src/pty/terminal-manager.ts';
 
 class FakePty implements PtyLike {
   static last: FakePty;
@@ -376,6 +376,68 @@ describe('TerminalManager: Telegram alerts for agent CLIs (SM-22)', () => {
       expect(finished).toEqual([]);
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe('TerminalManager: variables on Windows (CR-11)', () => {
+  it('gives a run one PATH, the environment set\'s, however the inherited name is cased', () => {
+    // Started from Explorer, Windows hands ADE `Path`; an environment set names it `PATH`. Windows reads the first.
+    const env = mergeEnv('win32', { Path: 'C:\\inherited', windir: 'C:\\Windows' }, { PATH: 'C:\\mine', Foo: 'bar' }, { TERM_PROGRAM: 'ADE' });
+    expect(Object.keys(env).filter((k) => k.toLowerCase() === 'path').map((k) => env[k])).toEqual(['C:\\mine']);
+    expect(env).toMatchObject({ windir: 'C:\\Windows', Foo: 'bar', TERM_PROGRAM: 'ADE' });
+  });
+
+  it('keeps names that differ only in case apart on Linux', () => {
+    expect(mergeEnv('linux', { Path: 'a' }, { PATH: 'b' })).toEqual({ Path: 'a', PATH: 'b' });
+  });
+});
+
+describe('TerminalManager: no shell found on Linux (TM-01)', () => {
+  it('runs /bin/sh as a plain terminal and says so, instead of handing it bash\'s options', () => {
+    const data: string[] = [];
+    const manager = new TerminalManager(
+      (file, args) => new FakePty(file, args),
+      { data: (_id, d) => data.push(d), block: () => undefined, exit: () => undefined, changed: () => undefined, runFinished: () => undefined },
+      undefined,
+      'linux',
+      { exists: () => false, env: { PATH: '/usr/bin' } },
+    );
+    const info = manager.create({ kind: 'smart', cwd: '/repo', cols: 80, rows: 24, sessionId: null });
+    expect([FakePty.last.file, FakePty.last.args]).toEqual(['/bin/sh', []]);
+    expect(info).toMatchObject({ smart: false, shell: 'sh', title: 'Plain · sh' });
+    expect(data.join('')).toContain('runs /bin/sh as a plain terminal');
+  });
+});
+
+describe('TerminalManager: closing a terminal on Linux (TM-06)', () => {
+  it('hangs up the shell before the tree kill, so bash ends its background jobs too', async () => {
+    // Checked with bash 5 on Ubuntu: SIGTERM and SIGKILL to the shell's process group leave `sleep 100 &` running
+    // (an interactive bash ignores SIGTERM and puts each job in its own group); SIGHUP first makes bash end them.
+    const order: string[] = [];
+    class HupPty extends FakePty {
+      readonly child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+      override readonly pid = this.child.pid!;
+      constructor(file: string, args: string[]) {
+        super(file, args);
+        this.child.on('exit', () => {
+          order.push('tree killed');
+          this.exit(1);
+        });
+      }
+      override kill(signal?: string) {
+        order.push(`pty.kill(${signal ?? 'SIGHUP'})`);
+      }
+    }
+    let pty: HupPty | null = null;
+    const manager = new TerminalManager((file, args) => (pty = new HupPty(file, args)), { data: () => undefined, block: () => undefined, exit: () => undefined, changed: () => undefined, runFinished: () => undefined }, undefined, 'linux', { exists: (p) => p === '/bin/bash', env: {} });
+    const info = manager.create({ kind: 'plain', shell: 'bash', cwd: tmpdir(), cols: 80, rows: 24, sessionId: null });
+    try {
+      await manager.kill(info.id);
+      expect(order[0]).toBe('pty.kill(SIGHUP)');
+      expect(order).toContain('tree killed');
+    } finally {
+      pty!.child.kill();
     }
   });
 });

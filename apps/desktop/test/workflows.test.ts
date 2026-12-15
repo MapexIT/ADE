@@ -404,6 +404,9 @@ edges:
     await waitFor(() => host.repos.sessions.require(quiet.id).state === 'ready');
     await new Promise((r) => setTimeout(r, 200));
     expect(host.workflows.list(ws.id)).toHaveLength(0);
+    // A value stored before settings were checked is not a yes: Settings shows the box unticked.
+    host.repos.settings.set('workflows.autoTriggers', 'yes');
+    expect(await host.workflows.fire('ready-session', ws.id, { sessionId: null, title: 'Old setting' })).toEqual([]);
 
     host.repos.settings.set('workflows.autoTriggers', true);
     const session = await start('edit notes.txt hello\nsay Wrote the notes.');

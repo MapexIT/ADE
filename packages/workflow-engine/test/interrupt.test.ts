@@ -215,4 +215,40 @@ nodes:
     await new Promise((r) => setTimeout(r, 20));
     expect(calls).toHaveLength(1);
   });
+
+  it('a gate rejection that ends the run stops the running step and never starts the one waiting its turn', async () => {
+    const wf = parseWorkflow(`
+name: reject
+nodes:
+  - { id: left, type: agent, agent: codex, prompt: left }
+  - { id: right, type: agent, agent: codex, prompt: right }
+  - { id: check, type: gate }
+`);
+    const calls: string[] = [];
+    let aborted = 0;
+    const agent: NodeExecutor = {
+      type: 'agent',
+      execute(node, _packet, ctx) {
+        calls.push(node.id);
+        return new Promise((resolve) => {
+          const stop = () => {
+            aborted++;
+            resolve({ outcome: 'fail', packet: { summary: 'cancelled' } });
+          };
+          if (ctx.signal.aborted) stop();
+          ctx.signal.addEventListener('abort', stop);
+        });
+      },
+    };
+    const runner = new WorkflowRunner(wf, 'g', new MemoryRunStore(), [agent], {}, undefined, { exclusive: ['agent'] });
+    void runner.start();
+    await expect.poll(() => runner.current.nodes.check!.status).toBe('waiting');
+    await expect.poll(() => calls.length).toBe(1);
+    // Rejected, and the gate has no fail connection: the whole run stops.
+    await runner.decideGate('check', false);
+    expect(runner.current.status).toBe('cancelled');
+    expect(aborted).toBe(1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toHaveLength(1);
+  });
 });

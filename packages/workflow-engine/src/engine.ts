@@ -333,7 +333,9 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
       const logged = { ...s, nodes, log: [...s.log, `${e.nodeId}: ${e.approved ? 'approved' : 'rejected'}`] };
       // Rejecting a gate that has nowhere to go stops the whole run.
       if (rejectedEnd) return { state: { ...withActive(logged, []), status: 'cancelled', blocked: [] }, effects: [{ type: 'finished', status: 'cancelled' }] };
-      return settle(propagate(wf, withActive({ ...logged, status: 'running' }, s.active.filter((x) => x !== e.nodeId)), e.nodeId, { packet, outcome }, e.at));
+      // A run another branch paused stays paused: the gate's next steps are held back with the rest until resume.
+      const status: RunStatus = s.status === 'paused' ? 'paused' : 'running';
+      return settle(propagate(wf, withActive({ ...logged, status }, s.active.filter((x) => x !== e.nodeId)), e.nodeId, { packet, outcome }, e.at));
     }
     case 'tick': {
       const used = { ...s.used, minutes: s.used.minutes + e.minutes };
@@ -381,7 +383,15 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
       }
       const packet = s.nodes[target.id]?.input ?? s.packet;
       const fresh = withActive({ ...s, nodes, inbox, status: 'running', pauseReason: null, blocked: [], failedBranch: false, log: [...s.log, `retry from ${target.id}`] }, s.active.filter((x) => !reset.has(x)));
-      return settle(enter(wf, fresh, target.id, { packet, outcome: 'pass' }, e.at));
+      // Steps a pause held back outside the retried part start too: the run is no longer paused, and nothing else
+      // would ever start them. Those inside it run again when the retried step reaches them.
+      let step = enter(wf, fresh, target.id, { packet, outcome: 'pass' }, e.at);
+      for (const b of s.blocked) {
+        if (reset.has(b.nodeId)) continue;
+        const next = enter(wf, step.state, b.nodeId, b.token, e.at);
+        step = { state: next.state, effects: [...step.effects, ...next.effects] };
+      }
+      return settle(step);
     }
     case 'interrupt': {
       if (ended(s)) return { state: s, effects: [] };

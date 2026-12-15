@@ -86,9 +86,15 @@ __ade_arm() {
   __ade_armed=1
 }
 
-# Newlines, not `;`, around the user's own prompt command: it may end with a `;` of its own.
-if [[ "$PROMPT_COMMAND" != *__ade_prompt_command* ]]; then
-  PROMPT_COMMAND="__ade_prompt_command"$'\n'"${PROMPT_COMMAND:-}"$'\n'"__ade_arm"
+# Newlines, not `;`, around the user's own prompt command: it may end with a `;` of its own. Bash 5.1 and later also
+# take an array and run every element: ADE's go first and last, or the trap would take a later element for the user's
+# command.
+if [[ "${PROMPT_COMMAND[*]}" != *__ade_prompt_command* ]]; then
+  if (( ${#PROMPT_COMMAND[@]} > 1 )); then
+    PROMPT_COMMAND=(__ade_prompt_command "${PROMPT_COMMAND[@]}" __ade_arm)
+  else
+    PROMPT_COMMAND="__ade_prompt_command"$'\n'"${PROMPT_COMMAND:-}"$'\n'"__ade_arm"
+  fi
 fi
 # A DEBUG trap the user's config set keeps running, after ADE's.
 eval "set -- $(trap -p DEBUG)"

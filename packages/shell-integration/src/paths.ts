@@ -8,7 +8,8 @@
  */
 export function normaliseShellPath(path: string, platform: string): string {
   if (platform !== 'win32' || !path) return path;
-  let p = path;
+  // PowerShell reports a UNC folder as `file://localhost///server/share`, which arrives as `///server/share`.
+  let p = path.replace(/^\/{3,}(?=[^/])/, '//');
   const cygdrive = /^\/cygdrive\/([A-Za-z])(?=\/|$)/.exec(p);
   const msys = /^\/([A-Za-z])(?=\/|$)/.exec(p);
   if (cygdrive) p = `${cygdrive[1]!}:${p.slice(cygdrive[0].length)}`;
