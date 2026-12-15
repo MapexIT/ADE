@@ -61,6 +61,46 @@ export function git(args: string[], opts: RunOptions): Promise<string | Buffer> 
   });
 }
 
+/**
+ * HI-18: runs Git and returns everything it printed, whatever its exit code. Used by the Git page's actions, which show
+ * Git's own words. `signal` stops a local run; a run on a remote machine ends at its time limit.
+ */
+export async function gitOutput(args: string[], opts: RunOptions & { signal?: AbortSignal }): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  const full = ['-c', 'core.quotepath=false', ...args];
+  const remote = remoteFor(opts.cwd);
+  if (remote) {
+    const r = await remote.exec('git', full, {
+      cwd: opts.cwd,
+      env: { GIT_TERMINAL_PROMPT: '0', ...opts.env },
+      ...(opts.input !== undefined ? { input: opts.input } : {}),
+      ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+    });
+    return { code: r.error ? null : r.code, stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8') || r.error?.message || '' };
+  }
+  return new Promise((resolve) => {
+    const child = execFile(
+      'git',
+      full,
+      {
+        cwd: opts.cwd,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...opts.env },
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        windowsHide: true,
+        ...(opts.timeoutMs ? { timeout: opts.timeoutMs } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      },
+      (err, stdout, stderr) => {
+        const code = !err ? 0 : typeof (err as { code?: unknown }).code === 'number' ? (err as unknown as { code: number }).code : null;
+        const why = code === null ? (opts.signal?.aborted ? 'Stopped by you.' : (err?.message ?? '')) : '';
+        resolve({ code, stdout, stderr: [stderr.trimEnd(), why].filter(Boolean).join('\n') });
+      },
+    );
+    child.stdin?.on('error', () => undefined); // Git may exit before it has read everything
+    child.stdin?.end(opts.input ?? '');
+  });
+}
+
 /** Same contract as the local run: argument array, no prompts, the same errors. Host paths are mapped by the target. */
 async function remoteGit(remote: RemoteTarget, args: string[], opts: RunOptions): Promise<string | Buffer> {
   const r = await remote.exec('git', ['-c', 'core.quotepath=false', ...args], {
