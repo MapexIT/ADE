@@ -238,10 +238,20 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - Every shortcut has a visible control; the shortcut is an accelerator, never the only way in.
 - Motion: 120 to 200 ms ease-out for panels, cards and rings (see Motion presets); none for streaming text. Respect
   `prefers-reduced-motion`.
-- Ambient (HI-12): the one animation that never ends is on the Git page's graph. Violet lights with a fading tail climb
+- Ambient on the Git graph (HI-12): Violet lights with a fading tail climb
   the lines at 38 px a second, 460 px apart, leave the trunk, follow the branch and come in at its merge; at a branch
   tip one opens into a faint ring. HEAD glows over 4.8 s. The lines are drawn at 70% so the lights read. A Pause or
-  Play button sits above the graph; under reduced motion nothing is drawn. Do not add ambient motion elsewhere.
+  Play button sits above the graph; under reduced motion nothing is drawn.
+- Ambient on every page (PL-17, `components/ambient/`): each page has one slow scene that says what the page is about
+  (tracks of light for Sessions, a radar for Observe, streams that join for Integrate, contour lines for Territory...).
+  `scenes.ts` has one pure function of time per page; a new page does not compile without one. `SceneCanvas` plays it on
+  one canvas over the page at 55% opacity: violet, thin lines, about 46 px a second, 30 frames a second, clicks go
+  through, hidden from screen readers. Nothing is ever said by it alone.
+- An agent works (WA-20): on top of the page's scene, two lights run round the edge of the session and signals jump down
+  strands inside its 16 px side margins, never over words. Only while the agent or a reasoning run works; it stops when
+  the agent waits for the user.
+- One switch, Settings > General > Moving backgrounds, stops and starts all of them, the Git graph's lights included.
+  On by default, kept on this computer. Under reduced motion nothing is drawn.
 - Waiting (WA-11): `Button busy` swaps the icon for `Spinner` (an arc in the text colour, 0.9 s a turn);
   loading lines use `Waiting` (three breathing violet dots, fading in after 150 ms). Both stand still under
   reduced motion. Do not add other loading animations.
