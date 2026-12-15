@@ -1,6 +1,6 @@
 /*
  * ADE design tokens (docs/UI.md). One dark theme, no theme switch.
- * Three colours only: black, white and violet. Greys are mixes of black and white.
+ * Three colours only: black, white and violet. Greys are mixes of black and white with a hint of violet.
  * - Violet (accent): actions, selection, focus, success, and (brighter, filled) "needs you".
  * - White: text, and danger as a strong white outline.
  * Colour never carries meaning alone: every state also has a word.
@@ -9,15 +9,15 @@
 :root {
   color-scheme: dark;
 
-  --bg: #09090b;
-  --surface: #111114;
-  --surface-raised: #1a1a1f;
-  --surface-sunken: #050506;
-  --surface-glass: rgb(17 17 20 / 0.78);
-  --line: #24242a;
-  --line-strong: #3a3a42;
+  --bg: #07070b;
+  --surface: #0e0e14;
+  --surface-raised: #191922;
+  --surface-sunken: #040407;
+  --surface-glass: rgb(14 14 20 / 0.74);
+  --line: #272438;
+  --line-strong: #443f5e;
   /* Borders that identify a control (inputs, text areas, selects): 3.6 to 3.9:1 against the surfaces (WCAG 1.4.11). */
-  --line-control: #6b6b76;
+  --line-control: #716c86;
   --ink: #fafafa;
   --ink-muted: #a1a1aa;
 
@@ -44,12 +44,13 @@
   --ok: var(--accent-soft);
   --ok-tint: var(--accent-tint);
 
-  --radius: 6px;
-  --radius-card: 8px;
-  --radius-small: 4px;
+  --radius: 4px;
+  --radius-card: 6px;
+  --radius-small: 3px;
 
-  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.25);
-  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.5), 0 18px 48px rgb(0 0 0 / 0.55);
+  /* A thin line of light along the top edge, then the shadow. */
+  --shadow-soft: inset 0 1px 0 rgb(196 181 253 / 0.07), 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.25);
+  --shadow-pop: inset 0 1px 0 rgb(196 181 253 / 0.16), 0 2px 6px rgb(0 0 0 / 0.5), 0 18px 48px rgb(0 0 0 / 0.55), 0 0 40px -12px rgb(139 92 246 / 0.35);
 
   --font-ui: 'Inter Variable', Inter, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
