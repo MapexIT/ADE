@@ -88,6 +88,7 @@ import { BulkStartService } from './bulk-start.ts';
 // RV-22
 import { LandingsService } from './landings.ts';
 import { TrialService } from './trial.ts'; // RV-26
+import { GitOpsService } from './git-ops.ts'; // HI-18
 import { TerritoryService } from './territory.ts';
 import { BenchService } from './bench.ts';
 import { createProbe, type SystemProbe } from './system-probe.ts';
@@ -209,6 +210,19 @@ export function createHost(config: HostConfig) {
   review.trialGuard = { session: (sessionId) => trial.guardSession(sessionId), checkout: (workspaceId) => trial.guardCheckout(workspaceId) };
   sessions.trialBlocks = (workspaceId) => trial.inPlaceBlock(workspaceId);
   trial.recover();
+  // HI-18
+  const gitOps = new GitOpsService({
+    repos,
+    dir: join(config.userData, 'git-ops'),
+    hasActiveTurn: (sessionId) => sessions.hasActiveTurn(sessionId),
+    kill: (pid) => killTree(pid),
+    trialReason: (workspaceId) => trial.inPlaceBlock(workspaceId) && 'Your checkout is showing a trial of a session. Stop the trial first.',
+    changed: (workspaceId) => {
+      if (disposed) return;
+      bus.emit('git.changed', { workspaceId });
+      bus.emit('worktrees.changed', { workspaceId });
+    },
+  });
   const trace = new TraceService(repos);
   const workspaces = new WorkspaceService(repos);
   const agents = new AgentService(runtimes);
@@ -1293,6 +1307,21 @@ export function createHost(config: HostConfig) {
     'git.graph': ({ workspaceId, limit, remotes }) => gitGraph(workspaceRoot(workspaceId), repos.sessions.list(workspaceId), { limit, remotes }),
     'git.commit': ({ workspaceId, hash }) => commitDetail(workspaceRoot(workspaceId), hash),
     'git.commitDiff': ({ workspaceId, hash, path, oldPath }) => commitDiff(workspaceRoot(workspaceId), hash, path, oldPath),
+    // HI-18
+    'git.state': ({ workspaceId, worktree }) => gitOps.state(workspaceId, worktree),
+    'git.run': ({ workspaceId, worktree, op }) => gitOps.run(workspaceId, worktree, op),
+    'git.cancel': async ({ workspaceId }) => gitOps.cancel(workspaceId),
+    'git.undo': ({ workspaceId, worktree, id }) => gitOps.undo(workspaceId, worktree, id),
+    'git.history': async ({ workspaceId }) => gitOps.listHistory(workspaceId),
+    'git.workingDiff': ({ workspaceId, worktree, path, oldPath, staged }) => gitOps.workingDiff(workspaceId, worktree, path, oldPath, staged),
+    'git.forecast': ({ workspaceId, worktree, action, rev }) => gitOps.forecast(workspaceId, worktree, action, rev),
+    'git.rebasePlan': ({ workspaceId, worktree, from }) => gitOps.rebasePlan(workspaceId, worktree, from),
+    'git.reflog': ({ workspaceId, worktree, ref }) => gitOps.reflog(workspaceId, worktree, ref),
+    'git.search': ({ workspaceId, worktree, text, by }) => gitOps.search(workspaceId, worktree, text, by),
+    'git.compare': ({ workspaceId, worktree, from, to }) => gitOps.compare(workspaceId, worktree, from, to),
+    'git.rangeDiff': ({ workspaceId, worktree, from, to, path, oldPath }) => gitOps.rangeDiff(workspaceId, worktree, from, to, path, oldPath),
+    'git.blame': ({ workspaceId, worktree, rev, path }) => gitOps.blame(workspaceId, worktree, rev, path),
+    'git.patch': ({ workspaceId, worktree, hash }) => gitOps.patch(workspaceId, worktree, hash),
     'telegram.status': () => telegram.status(),
     'telegram.setEnabled': ({ enabled }) => {
       const st = telegram.status();
@@ -1833,6 +1862,7 @@ export function createHost(config: HostConfig) {
       await baseline.dispose();
       await coverage.dispose(); // RV-25
       worktrees.dispose();
+      gitOps.dispose(); // HI-18
       checks.dispose();
       await turnSearch.dispose();
       await landings.dispose(); // RV-22

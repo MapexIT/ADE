@@ -761,4 +761,12 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   a trial left by an earlier run).
 - [x] **RV-26-T04** Renderer: the banner on every page, the Stop dialog and Try in checkout with its preflight in Review.
 - [x] **RV-26-T05** `e2e/try-in-checkout.spec.ts` against the production build.
+## Git operations (HI-18)
 
+- [x] **HI-18-T01** Contract: `packages/contracts/src/git-ops.ts`, the `git.*` methods and `git.changed`.
+- [x] **HI-18-T02** Engine: `packages/git/src/{state,lines,ops}.ts`, one function per action over argument arrays.
+- [x] **HI-18-T03** Host: `GitOpsService` with guards, undo and redo, forecasts and lookups. Done when
+  `apps/desktop/test/git-ops.test.ts` passes on real repositories.
+- [x] **HI-18-T04** Renderer: the Git page with toolbar, lists, changes, dialogs and menus, and the selected commit
+  beside the graph. Done when `apps/desktop/test/git-page.test.ts` and `e2e/git-operations.spec.ts` pass.
+- [x] **HI-18-T05** Feature row, DECISIONS, UI and this plan.

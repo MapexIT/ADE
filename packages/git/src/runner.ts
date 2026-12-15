@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { remoteFor, type RemoteTarget } from '@ade/remote';
 
 export class GitError extends Error {
@@ -58,6 +58,73 @@ export function git(args: string[], opts: RunOptions): Promise<string | Buffer> 
       },
     );
     if (opts.input !== undefined) child.stdin?.end(opts.input);
+  });
+}
+
+const MAX_OUTPUT = 64 * 1024 * 1024;
+
+/**
+ * HI-18: runs Git and returns everything it printed, whatever its exit code. Used by the Git page's actions, which show
+ * Git's own words. `signal` stops a local run, with `kill` the hooks and helpers Git started too (rule 10); a run on a
+ * remote machine ends at its time limit.
+ */
+export async function gitOutput(args: string[], opts: RunOptions & { signal?: AbortSignal; kill?: (pid: number) => Promise<void> }): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  const full = ['-c', 'core.quotepath=false', ...args];
+  const remote = remoteFor(opts.cwd);
+  if (remote) {
+    const r = await remote.exec('git', full, {
+      cwd: opts.cwd,
+      env: { GIT_TERMINAL_PROMPT: '0', ...opts.env },
+      ...(opts.input !== undefined ? { input: opts.input } : {}),
+      ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+    });
+    return { code: r.error ? null : r.code, stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8') || r.error?.message || '' };
+  }
+  if (opts.signal?.aborted) return { code: null, stdout: '', stderr: 'Stopped by you.' };
+  return new Promise((resolve) => {
+    const child = spawn('git', full, {
+      cwd: opts.cwd,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...opts.env },
+      windowsHide: true,
+      // Its own process group, so that `kill` can end all of it.
+      detached: !!opts.kill && process.platform !== 'win32',
+    });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let size = 0;
+    const take = (to: Buffer[]) => (b: Buffer) => {
+      if ((size += b.length) <= MAX_OUTPUT) to.push(b);
+    };
+    child.stdout.on('data', take(out));
+    child.stderr.on('data', take(err));
+    let why = '';
+    let killed: Promise<void> | undefined;
+    const stop = (reason: string) => {
+      if (why) return;
+      why = reason;
+      if (opts.kill && child.pid) killed = opts.kill(child.pid);
+      else child.kill();
+    };
+    const aborted = () => stop('Stopped by you.');
+    opts.signal?.addEventListener('abort', aborted, { once: true });
+    const timer = opts.timeoutMs ? setTimeout(() => stop('Git took too long and was stopped.'), opts.timeoutMs) : undefined;
+    const end = async (code: number | null) => {
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', aborted);
+      await killed;
+      resolve({ code: why ? null : code, stdout: Buffer.concat(out).toString('utf8'), stderr: [Buffer.concat(err).toString('utf8').trimEnd(), why].filter(Boolean).join('\n') });
+    };
+    child.on('error', (e) => {
+      why ||= e.message;
+      if (!child.pid) void end(null);
+    });
+    child.on('close', (code) => void end(code));
+    // Once stopped, a program a hook left behind must not keep the page waiting for its output.
+    child.on('exit', (code) => {
+      if (why) void end(code);
+    });
+    child.stdin.on('error', () => undefined); // Git may exit before it has read everything
+    child.stdin.end(opts.input ?? '');
   });
 }
 

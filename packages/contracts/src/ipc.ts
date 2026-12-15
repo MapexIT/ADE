@@ -61,6 +61,7 @@ import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from '.
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 import { SendPlanComments } from './plan-review.ts'; // AP-13
 // RV-26
+import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
 
 const Id = z.string().min(1).max(200);
@@ -1115,6 +1116,21 @@ export const hostApi = defineApi({
   'git.commit': method(z.object({ workspaceId: Id, hash: CommitHash }), GitCommitDetail),
   /** One file of a commit, before and after (the first parent's version on the left). */
   'git.commitDiff': method(z.object({ workspaceId: Id, hash: CommitHash, path: z.string().min(1).max(4096), oldPath: z.string().max(4096).nullable() }), DiffText),
+  // HI-18: the Git page's actions
+  'git.state': method(GitOpsInputs.state, GitState),
+  'git.run': method(GitOpsInputs.run, GitOpResult),
+  'git.cancel': method(GitOpsInputs.cancel, z.object({ cancelled: z.boolean() })),
+  'git.undo': method(GitOpsInputs.undo, GitOpResult),
+  'git.history': method(GitOpsInputs.history, z.array(GitHistoryEntry)),
+  'git.workingDiff': method(GitOpsInputs.workingDiff, GitWorkingDiff),
+  'git.forecast': method(GitOpsInputs.forecast, GitForecast),
+  'git.rebasePlan': method(GitOpsInputs.rebasePlan, GitRebasePlan),
+  'git.reflog': method(GitOpsInputs.reflog, z.array(GitReflogEntry)),
+  'git.search': method(GitOpsInputs.search, z.array(GitListedCommit)),
+  'git.compare': method(GitOpsInputs.compare, GitComparison),
+  'git.rangeDiff': method(GitOpsInputs.rangeDiff, DiffText),
+  'git.blame': method(GitOpsInputs.blame, z.array(GitBlameLine)),
+  'git.patch': method(GitOpsInputs.patch, z.object({ patch: z.string() })),
   'telegram.status': method(z.object({}), TelegramStatus),
   'telegram.setEnabled': method(z.object({ enabled: z.boolean() }), TelegramStatus),
   /** Sends a test message to every signed-in chat. */
@@ -1441,6 +1457,8 @@ export const hostTopics = defineTopics({
   'baseline.changed': BaselineChanged,
   'coverage.changed': CoverageChanged, // RV-25
   'worktrees.changed': WorktreesChanged,
+  /** HI-18: a Git action finished in this workspace; the graph and lists reload. */
+  'git.changed': z.object({ workspaceId: z.string() }),
   'turnSearch.changed': TurnSearchChanged,
   'staleReads.changed': StaleReadsChanged,
   /** CO-15: a bulk run changed (an item started, failed, was retried or cancelled); `run` is null once dismissed. */
