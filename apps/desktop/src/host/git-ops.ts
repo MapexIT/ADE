@@ -204,8 +204,11 @@ export class GitOpsService {
       git(['config', 'user.email'], { cwd, okCodes: [1] }),
     ]);
     const history = this.history(workspaceId).filter((r) => samePath(r.worktree, cwd));
-    const undo = history.find((r) => r.kind !== 'undo' && r.status !== 'undone' && r.status !== 'failed');
-    const newest = history[0];
+    // What changed nothing ADE could put back (a fetch, a push, `git log`) does not stand in the way of undoing what came before it.
+    const open = operation ? [] : history.filter(canUndo);
+    const undo = open.find((r) => r.kind !== 'undo');
+    // After one redo, the undo before it can be redone too.
+    const redo = open.find((r) => !r.label.startsWith('Redo: '));
     return {
       ...status,
       worktree: cwd,
@@ -219,8 +222,8 @@ export class GitOpsService {
       submodules,
       identity: { name: name.trim(), email: email.trim() },
       blocked: this.blocked(workspaceId, cwd),
-      undo: undo && canUndo(undo) && !operation ? { id: undo.id, label: undo.label } : null,
-      redo: newest?.kind === 'undo' && canUndo(newest) && !operation ? { id: newest.id, label: newest.label.replace(/^Undo: /, '') } : null,
+      undo: undo ? { id: undo.id, label: undo.label } : null,
+      redo: redo?.kind === 'undo' ? { id: redo.id, label: redo.label.replace(/^Undo: /, '') } : null,
     };
   }
 

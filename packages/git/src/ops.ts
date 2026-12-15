@@ -501,10 +501,13 @@ export function firstReason(text: string): string {
   return withoutCredentials(line.replace(/^(fatal|error): /, '')).slice(0, 500);
 }
 
-/** Git's diff of one working file: the index against HEAD, or the file against the index (all of it when untracked). */
+/**
+ * Git's diff of one working file: the index against HEAD, or the file against the index (all of it when untracked). A
+ * file in conflict is compared with this side (`--ours`), so the markers and the other side show as added lines.
+ */
 export async function workingDiffText(cwd: string, path: string, staged: boolean, oldPath: string | null = null): Promise<string> {
   const base = ['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/'];
-  const r = await gitOutput([...base, ...(staged ? ['--cached', '-M'] : []), '--', ...(oldPath ? [oldPath] : []), path], { cwd });
+  const r = await gitOutput([...base, ...(staged ? ['--cached', '-M'] : ['--ours']), '--', ...(oldPath ? [oldPath] : []), path], { cwd });
   if (r.code !== 0) throw new GitError(['diff'], r.stderr, r.code);
   if (r.stdout || staged) return r.stdout;
   const tracked = (await gitOutput(['--literal-pathspecs', 'ls-files', '--', path], { cwd })).stdout.trim();

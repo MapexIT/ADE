@@ -156,6 +156,24 @@ describe('HI-18 branches and undo', () => {
     expect(existsSync(join(repo, 'b.txt'))).toBe(false);
   });
 
+  it('undoes and redoes several actions in a row, past a fetch and a command that only looks', async () => {
+    await run({ ...COMMIT, message: 'A', allowEmpty: true });
+    await run({ ...COMMIT, message: 'B', allowEmpty: true });
+    await run({ kind: 'command', line: 'log -1' });
+    await undoLast();
+    expect(subjects()).toEqual(['A', 'first']);
+    await undoLast();
+    expect(subjects()).toEqual(['first']);
+    const redo = async () => service.undo('ws', null, (await state()).redo!.id);
+    await redo();
+    expect(subjects()).toEqual(['A', 'first']);
+    await redo();
+    expect(subjects()).toEqual(['B', 'A', 'first']);
+    expect((await state()).redo).toBeNull();
+    await undoLast();
+    expect(subjects()).toEqual(['A', 'first']);
+  });
+
   it('refuses to undo over newer work, and still can after a restart', async () => {
     await run({ ...COMMIT, message: 'empty', allowEmpty: true });
     const { undo } = await state();
@@ -176,6 +194,7 @@ describe('HI-18 branches and undo', () => {
     const res = await run({ kind: 'merge', rev: 'topic', mode: 'auto', message: null });
     expect(res).toMatchObject({ status: 'conflicts', conflicts: ['a.txt'] });
     expect(await state()).toMatchObject({ operation: { kind: 'merge' }, files: [{ path: 'a.txt', conflict: 'Changed on both sides' }], undo: null });
+    expect((await service.workingDiff('ws', null, 'a.txt', null, false)).patch).toContain('\n@@ -1,3 +1,7 @@\n one\n+<<<<<<< HEAD\n ours\n+=======\n+theirs\n');
     await expect(run({ kind: 'resolve', paths: ['a.txt'], side: 'as-is' })).rejects.toThrow(/conflict markers/);
     await run({ kind: 'resolve', paths: ['a.txt'], side: 'theirs' });
     expect(await run({ kind: 'continue' })).toMatchObject({ status: 'done', message: 'Finished the merge.' });
