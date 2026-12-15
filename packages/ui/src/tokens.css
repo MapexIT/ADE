@@ -44,6 +44,9 @@
   --ok: var(--accent-soft);
   --ok-tint: var(--accent-tint);
 
+  /* The side columns of a page, left and right alike, so a page with both is symmetrical (UI-L1). */
+  --rail: clamp(300px, 21vw, 360px);
+
   --radius: 4px;
   --radius-card: 6px;
   --radius-small: 3px;
