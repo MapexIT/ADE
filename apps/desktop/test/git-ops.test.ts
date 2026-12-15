@@ -101,6 +101,17 @@ describe('HI-18 working files', () => {
     expect(read('new.txt')).toBe('mine\n');
   });
 
+  it('undoes staging without touching files edited since', async () => {
+    write('a.txt', 'staged\n');
+    await run({ kind: 'stage', paths: [] });
+    write('a.txt', 'edited after\n');
+    await undoLast();
+    expect(sh('diff', '--cached')).toBe('');
+    expect(read('a.txt')).toBe('edited after\n');
+    await service.undo('ws', null, (await state()).redo!.id);
+    expect(sh('show', ':a.txt')).toBe('staged');
+  });
+
   it('stages and discards single lines, and refuses when the diff is out of date', async () => {
     write('a.txt', 'one\nTWO\nthree\nfour\n');
     const diff = await service.workingDiff('ws', null, 'a.txt', null, false);

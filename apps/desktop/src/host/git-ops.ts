@@ -77,7 +77,7 @@ interface Snap {
   headRef: string | null;
   refs: Record<string, string>;
   stashes: { sha: string; message: string }[];
-  /** A commit of every file in the folder that Git does not ignore. */
+  /** A commit of every file in the folder that Git does not ignore; null when the action leaves files alone. */
   files: string | null;
   /** The tree of `files`: the same content has the same tree. */
   tree: string | null;
@@ -267,7 +267,7 @@ export class GitOpsService {
       const recorded = !NOT_RECORDED.has(op.kind);
       // A merge that stopped on conflicts and is now continued is one action: undo goes back to before the merge.
       const started = op.kind === 'continue' || op.kind === 'skip' ? this.history(workspaceId).find((r) => r.status === 'conflicts' && !!r.start && samePath(r.worktree, cwd)) : undefined;
-      const before = recorded ? await this.snap(cwd, !outside(op)) : null;
+      const before = recorded ? await this.snap(cwd, !outside(op), !indexOnly(op)) : null;
       const others = new Set(this.liveSessions(workspaceId).filter((x) => !x.inPlace && x.branch).map((x) => `refs/heads/${x.branch}`));
       let kept = '';
       if (op.kind === 'worktree-remove' && op.force) kept = await this.keepFiles(op.path, id);
@@ -298,7 +298,7 @@ export class GitOpsService {
 
       let undoId: string | null = null;
       if (before) {
-        const after = await this.snap(cwd, before.folder);
+        const after = await this.snap(cwd, before.folder, !indexOnly(op));
         const from = started?.start ?? before;
         const trimmed = trimSnaps(from, after, others);
         const finished = !!started && status === 'done' && !operation;
@@ -326,7 +326,7 @@ export class GitOpsService {
 
   // ------------------------------------------------------------------------------------------------ undo
 
-  private async snap(cwd: string, folder: boolean): Promise<Snap> {
+  private async snap(cwd: string, folder: boolean, withFiles: boolean): Promise<Snap> {
     const ask = (args: string[]) => git(args, { cwd, okCodes: [1, 128] }).then((o) => o.trim() || null, () => null);
     const [head, headRef, refs, stashes, index] = await Promise.all([
       ask(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']),
@@ -335,7 +335,7 @@ export class GitOpsService {
       listStashes(cwd),
       folder ? git(['write-tree'], { cwd }).then((o) => o.trim(), () => null) : null, // fails while files are in conflict
     ]);
-    const files = folder && head ? await snapshot(cwd, null, 'ADE: before or after a Git action') : null;
+    const files = folder && withFiles && head ? await snapshot(cwd, null, 'ADE: before or after a Git action') : null;
     return {
       head,
       headRef,
@@ -373,7 +373,7 @@ export class GitOpsService {
     const { before, after } = record as { before: Snap; after: Snap };
     return this.exclusively(workspaceId, 'undo', async () => {
       if (await currentOperation(cwd)) throw new RpcError('refused', 'An operation is in progress. Finish or abort it first.');
-      const now = await this.snap(cwd, before.folder);
+      const now = await this.snap(cwd, before.folder, !!after.files);
       const paths = await this.changedPaths(cwd, before.files, after.files);
       await this.checkUnchanged(cwd, after, now, paths);
 
@@ -417,7 +417,7 @@ export class GitOpsService {
         commands,
         worktree: cwd,
         status: 'done',
-        ...trimSnaps(now, await this.snap(cwd, before.folder), new Set()),
+        ...trimSnaps(now, await this.snap(cwd, before.folder, !!after.files), new Set()),
       };
       await this.keep(cwd, back);
       this.add(workspaceId, back);
@@ -644,6 +644,9 @@ const plain = (id: string, label: string, kind: GitOpKind, commands: string[], w
 
 /** Whether an action leaves the folder itself alone. */
 const outside = (op: GitOp) => OUTSIDE.has(op.kind) || op.kind === 'branch-rename' || (op.kind === 'branch-create' && !op.checkout);
+
+/** Staging changes the index and no file, so it needs no snapshot of the files and stays quick. */
+const indexOnly = (op: GitOp) => op.kind === 'stage' || op.kind === 'unstage' || (op.kind === 'lines' && op.action !== 'discard');
 
 const differs = ({ before: a, after: b }: { before: Snap; after: Snap }) =>
   (a.folder && (a.head !== b.head || a.headRef !== b.headRef || a.tree !== b.tree || a.index !== b.index)) || Object.keys({ ...a.refs, ...b.refs }).length > 0 || a.stashes.length + b.stashes.length > 0;
