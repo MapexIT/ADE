@@ -45,7 +45,7 @@ test('RV-21: Find the turn names the turn that broke a check, drafts a message a
   await sendTurn(page, 'edit bad.txt oops\nsay I added bad.txt.', 3);
   await sendTurn(page, 'edit four.txt four\nsay Turn four done.', 4);
 
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   const checks = page.getByRole('region', { name: 'Checks' });
   await checks.getByRole('button', { name: 'Choose checks' }).click();
   await checks.getByRole('checkbox', { name: /^check/ }).check();

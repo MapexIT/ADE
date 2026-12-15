@@ -47,7 +47,7 @@ test('RV-20: Check the base sorts failures into new and failed before, and tests
   const receipt = page.getByRole('region', { name: 'Turn receipt' });
   await expect(receipt).toContainText('The agent says a failure was there before the session');
 
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   const checks = page.getByRole('region', { name: 'Checks' });
   await checks.getByRole('button', { name: 'Choose checks' }).click();
   await checks.getByRole('checkbox', { name: /^lint/ }).check();

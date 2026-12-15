@@ -117,14 +117,14 @@ test('PL-09: peek at a session from another page, answer it, message it, pin it'
   await expect(button).toHaveAttribute('aria-expanded', 'true');
   await region.getByRole('button', { name: 'Pin', exact: true }).click();
   await expect(region.getByRole('button', { name: 'Pinned' })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   await expect(nav.getByRole('button', { name: 'Review' })).toHaveAttribute('aria-current', 'page');
   await expect(region).toBeVisible();
   if (process.env.ADE_SHOTS) await page.screenshot({ path: `${process.env.ADE_SHOTS}/peek-pinned.png` });
   await expectNoStatusColour(region);
   await page.reload();
   await expect(region).toBeVisible();
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   await expect(region.getByRole('region', { name: 'Latest' })).toContainText('again');
 
   // Unpin, then show Session B on the Sessions page: the peek closes.

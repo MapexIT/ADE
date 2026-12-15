@@ -15,7 +15,7 @@ async function startSession(page: Page, title: string, prompt: string) {
 }
 
 async function landNow(page: Page) {
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   await page.getByRole('button', { name: 'Apply to my checkout' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Apply to my checkout' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();

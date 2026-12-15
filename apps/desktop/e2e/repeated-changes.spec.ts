@@ -47,7 +47,7 @@ test('RV-23: Review groups a rename, lists the odd one and what was left behind,
     await expect(page.getByRole('heading', { name: 'Rename task' })).toBeVisible();
     await expect(page.getByText('Turn 1 · finished')).toBeVisible();
 
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     const files = page.getByRole('complementary', { name: 'Changed files' });
     const section = files.getByRole('region', { name: 'Repeated changes' });
     await expect(section).toContainText('Repeated changes: 8 of 12 changed lines are in 1 group');

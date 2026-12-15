@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { removeTemp } from '../test/cleanup.ts';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, makeRepo, openPage, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
 test('PL-10: a file the agent read changes in the checkout; the chip, card, difference, drafted message and Seen', async () => {
   const repo = makeRepo();
@@ -58,7 +58,7 @@ test('PL-10: a file the agent read changes in the checkout; the chip, card, diff
     await expect(diff).toBeHidden();
 
     // Review warns before landing, without blocking it.
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Review' }).click();
+    await openPage(page, 'Review');
     await expect(page.getByText('1 file this agent read has changed since.')).toBeVisible();
     await page.getByRole('button', { name: 'See stale reads' }).click();
     await expect(page.getByRole('dialog', { name: 'Stale reads' })).toBeVisible();
@@ -77,7 +77,7 @@ test('PL-10: a file the agent read changes in the checkout; the chip, card, diff
     await expect(chip).toHaveCount(0);
     await expect(card).toContainText('Seen');
 
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Review' }).click();
+    await openPage(page, 'Review');
     await expect(page.getByRole('heading', { name: /Review: Reader/ })).toBeVisible();
     await expect(page.getByText('has changed since.')).toHaveCount(0);
   } finally {

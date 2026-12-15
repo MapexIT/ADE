@@ -43,7 +43,7 @@ test('HI-17: add a remote workspace, run a session there, land a file into the r
   await page.screenshot({ path: process.env.ADE_REMOTE_SHOTS ? join(process.env.ADE_REMOTE_SHOTS, 'remote-session.png') : join(tmpdir(), 'ade-remote-session.png') });
 
   // Review and land: the file goes into the checkout on the remote computer, only on this explicit action.
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   const files = page.getByRole('complementary', { name: 'Changed files' });
   await expect(files.getByRole('button', { name: 'one.txt' })).toBeVisible();
   expect(existsSync(join(repo, 'one.txt'))).toBe(false);

@@ -39,7 +39,7 @@ test('RV-24: the header chip counts criteria, Review shows the evidence section,
     // The second visible control: the chip in the session header.
     await expect(page.getByRole('button', { name: 'Acceptance evidence: Acceptance: 0 of 2 shown' })).toBeVisible();
 
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     const files = page.getByRole('complementary', { name: 'Changed files' });
     const section = files.getByRole('region', { name: 'Acceptance evidence' });
     await expect(section).toContainText('Acceptance evidence · Acceptance: 0 of 2 shown');

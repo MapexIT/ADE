@@ -26,7 +26,7 @@ test('RV-18: sensitive changes list a new dependency and an AGENTS.md edit; Seen
   await expect(page.getByRole('heading', { name: 'Sensitive task' })).toBeVisible();
   await expect(page.getByText('Turn 1 · finished')).toBeVisible();
 
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   const section = page.getByRole('region', { name: 'Sensitive changes' });
   await expect(section).toBeVisible();
   await expect(section.getByText('2 to look at')).toBeVisible();

@@ -73,7 +73,7 @@ test('the top bar shows every page tab and control at every width, with the peek
     await expectWholeBar(page, `Sessions at ${width} px`);
   }
 
-  await nav.getByRole('button', { name: 'Review' }).click();
+  await openPage(page, 'Review');
   await page.getByRole('button', { name: 'Peek at a session' }).click();
   const peek = page.getByRole('complementary', { name: /^Peek: / });
   await expect(peek).toBeVisible();

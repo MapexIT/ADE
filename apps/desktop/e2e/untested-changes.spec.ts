@@ -73,7 +73,7 @@ test('RV-25: Run coverage counts 6 untested lines, a later test brings it to 0, 
     await expect(page.getByRole('heading', { name: 'Coverage task' })).toBeVisible();
     await expect(page.getByText(/^Turn 1 finished/)).toBeVisible({ timeout: 30_000 });
 
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     const files = page.getByRole('complementary', { name: 'Changed files' });
     const section = files.getByRole('region', { name: 'Untested changes' });
     const summary = section.getByTestId('coverage-summary');
@@ -103,7 +103,7 @@ test('RV-25: Run coverage counts 6 untested lines, a later test brings it to 0, 
     await box.fill('edit test/mul.test.js // covers src/math.js:4-9\\n\nsay Added a test.');
     await box.press('Enter');
     await expect(page.getByText(/^Turn 2 finished/)).toBeVisible({ timeout: 30_000 });
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     await expect(section.getByText('Out of date', { exact: true })).toBeVisible();
     await section.getByRole('button', { name: 'Run coverage again' }).click();
     await expect(summary).toHaveText('Added lines run by tests: 6 of 6 · every added line ran', { timeout: 60_000 });
