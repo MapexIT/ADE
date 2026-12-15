@@ -1,5 +1,5 @@
 import { copyText } from '../lib/clipboard.ts';
-import { Check, Copy, Ellipsis, GitBranch as GitBranchIcon, Maximize2, MessagesSquare, RefreshCw } from 'lucide-react';
+import { Check, Copy, Ellipsis, GitBranch as GitBranchIcon, Maximize2, MessagesSquare, Pause, Play, RefreshCw } from 'lucide-react';
 import { Badge, Button, cx, Spinner, Waiting } from '@ade/ui';
 import type { GitBranch, GitCommit, GitGraph } from '@ade/contracts';
 import { STATE_LABELS } from '@ade/session-core';
@@ -8,38 +8,56 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { layoutGraph, relativeTime, type GraphRow } from '../lib/git-graph.ts';
 import { attempt, useStore } from '../lib/store.ts';
+import { GraphLights } from './git/GraphLights.tsx';
 import { Modal } from './Modal.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
-const ROW = 28;
-const LANE = 14;
+/** Row height and lane width: in a side panel, and where the graph is the page's main part. */
+const SIZES = { panel: { row: 28, lane: 14, dot: 4, line: 1 }, main: { row: 34, lane: 18, dot: 5, line: 0.7 } };
+/** Labels shown on one row of the large graph; the rest are counted and named in a tooltip. */
+const MAX_REFS = 3;
+type Size = (typeof SIZES)['panel'];
+const LIGHTS_KEY = 'ade.git.lights';
+function lightsOn(): boolean {
+  try {
+    return localStorage.getItem(LIGHTS_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
 /** Lane colours within the three-colour palette: violet, white and their softer tones. */
 const LANE_COLOURS = ['var(--accent)', 'var(--ink)', 'var(--accent-soft)', 'var(--ink-muted)'];
 const colour = (lane: number) => LANE_COLOURS[lane % LANE_COLOURS.length]!;
 
-function Lanes({ row, width }: { row: GraphRow; width: number }) {
+function Lanes({ row, width, size }: { row: GraphRow; width: number; size: Size }) {
+  const { row: ROW, lane: LANE, dot, line } = size;
   const x = (lane: number) => lane * LANE + LANE / 2;
   const mid = ROW / 2;
+  // A curve with nothing to bend is drawn as a line, so it looks the same as the lines that pass by.
+  const bend = (from: number, to: number, y: number) => (from === to ? `M ${x(from)} ${y} V ${y + mid}` : `M ${x(from)} ${y} C ${x(from)} ${y + mid / 2}, ${x(to)} ${y + mid / 2}, ${x(to)} ${y + mid}`);
   return (
     <svg width={width * LANE} height={ROW} aria-hidden="true" className="shrink-0 overflow-visible">
+      {/* Quieter lines where lights run along them. */}
+      <g opacity={line}>
       {row.through.map((l) => (
         <line key={`t${l}`} x1={x(l)} y1={0} x2={x(l)} y2={ROW} stroke={colour(l)} strokeWidth={1.5} />
       ))}
       {row.into.map((l) => (
-        <path key={`i${l}`} d={`M ${x(l)} 0 C ${x(l)} ${mid / 2}, ${x(row.lane)} ${mid / 2}, ${x(row.lane)} ${mid}`} fill="none" stroke={colour(l)} strokeWidth={1.5} />
+        <path key={`i${l}`} d={bend(l, row.lane, 0)} fill="none" stroke={colour(l)} strokeWidth={1.5} />
       ))}
       {row.out.map((l) => (
-        <path key={`o${l}`} d={`M ${x(row.lane)} ${mid} C ${x(row.lane)} ${mid + mid / 2}, ${x(l)} ${mid + mid / 2}, ${x(l)} ${ROW}`} fill="none" stroke={colour(l)} strokeWidth={1.5} />
+        <path key={`o${l}`} d={bend(row.lane, l, mid)} fill="none" stroke={colour(l)} strokeWidth={1.5} />
       ))}
-      <circle cx={x(row.lane)} cy={mid} r={row.commit.parents.length > 1 ? 3 : 4} fill={row.commit.parents.length > 1 ? 'var(--bg)' : colour(row.lane)} stroke={colour(row.lane)} strokeWidth={2} />
+      </g>
+      <circle cx={x(row.lane)} cy={mid} r={row.commit.parents.length > 1 ? dot - 1 : dot} fill={row.commit.parents.length > 1 ? 'var(--bg)' : colour(row.lane)} stroke={colour(row.lane)} strokeWidth={2} />
     </svg>
   );
 }
 
 function RefChip({ r, sessionTitle }: { r: GitCommit['refs'][number]; sessionTitle?: string | undefined }) {
-  if (r.kind === 'head') return <Badge tone="accent" className="font-semibold">HEAD</Badge>;
+  if (r.kind === 'head') return <Badge tone="accent" className="shrink-0 font-semibold">HEAD</Badge>;
   return (
-    <Tooltip label={sessionTitle ? `${r.name} · session: ${sessionTitle}` : r.name}><Badge tone={r.kind === 'local' ? 'accent' : 'neutral'} className={cx('max-w-48 font-mono text-[11px]', r.kind === 'remote' && 'border-dashed')}>
+    <Tooltip label={sessionTitle ? `${r.name} · session: ${sessionTitle}` : r.name}><Badge tone={r.kind === 'local' ? 'accent' : 'neutral'} className={cx('max-w-48 min-w-0 font-mono text-[11px]', r.kind === 'remote' && 'border-dashed')}>
       {r.kind === 'tag' ? 'tag ' : ''}
       <span className="truncate">{r.name}</span>
     </Badge></Tooltip>
@@ -63,6 +81,7 @@ export function BranchGraph({
   target,
   onMenu,
   quiet = false,
+  main = false,
 }: {
   workspaceId: string;
   highlight?: string | null | undefined;
@@ -82,9 +101,21 @@ export function BranchGraph({
   target?: { hash: string; n: number } | null;
   /** HI-18: the page shows something other than a commit, so the graph selects nothing by itself. */
   quiet?: boolean;
+  /** The graph is the page's main part: larger, with lights that climb its branches (HI-12). */
+  main?: boolean;
   /** HI-18: the right-click menu of a commit; also the visible button on the selected row. */
   onMenu?: (e: React.MouseEvent<HTMLElement>, commit: GitCommit) => void;
 }) {
+  const size = main ? SIZES.main : SIZES.panel;
+  const [lights, setLights] = useState(lightsOn);
+  const toggleLights = () => {
+    setLights(!lights);
+    try {
+      localStorage.setItem(LIGHTS_KEY, lights ? 'off' : 'on');
+    } catch {
+      // Storage can be unavailable; the choice then lasts until the page closes.
+    }
+  };
   const [remotes, setRemotes] = useState(remotesAtFirst);
   const [graph, setGraph] = useState<GitGraph | null>(null);
   const [loading, setLoading] = useState(false);
@@ -149,7 +180,7 @@ export function BranchGraph({
   const { rows, width } = useMemo(() => layoutGraph(graph?.commits ?? []), [graph]);
   const index = useMemo(() => new Map(rows.map((r, i) => [r.commit.hash, i])), [rows]);
   const sessionByBranch = useMemo(() => new Map((graph?.branches ?? []).filter((b) => b.session).map((b) => [b.name, b.session!])), [graph]);
-  const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => parentRef.current, estimateSize: () => ROW, overscan: 12, getItemKey: (i) => rows[i]?.commit.hash ?? i });
+  const virtualizer = useVirtualizer({ count: rows.length, getScrollElement: () => parentRef.current, estimateSize: () => size.row, overscan: 12, getItemKey: (i) => rows[i]?.commit.hash ?? i });
 
   const jump = (hash: string) => {
     const i = index.get(hash);
@@ -213,6 +244,13 @@ export function BranchGraph({
           Remote branches
         </label>
         <div className="ml-auto flex gap-1">
+          {main ? (
+            <Tooltip label={lights ? 'Pause the moving lights' : 'Play the moving lights'}>
+              <Button size="icon" variant="ghost" aria-label={lights ? 'Pause the moving lights' : 'Play the moving lights'} onClick={toggleLights}>
+                {lights ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
+              </Button>
+            </Tooltip>
+          ) : null}
           <Tooltip label="Refresh branches">
             <Button size="icon" variant="ghost" aria-label="Refresh branches" onClick={() => void load()}>
               {loading ? <Spinner /> : <RefreshCw className="size-4" aria-hidden="true" />}
@@ -273,6 +311,9 @@ export function BranchGraph({
         ) : null}
         {!graph && failed ? <p className="m-3 text-ink-muted">The branch graph could not be loaded. Press Refresh branches to try again.</p> : null}
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+          {main && rows.length ? (
+            <GraphLights rows={rows} head={graph?.head ? index.get(graph.head) : undefined} scroller={parentRef} rowHeight={size.row} laneWidth={size.lane} width={width} playing={lights} />
+          ) : null}
           {virtualizer.getVirtualItems().map((v) => {
             const row = rows[v.index]!;
             const c = row.commit;
@@ -292,15 +333,23 @@ export function BranchGraph({
                       }
                     : undefined
                 }
-                className={cx('absolute left-0 flex w-full cursor-pointer items-center gap-2 pr-2 pl-3.5 text-[12px] hover:bg-surface-raised', selected === c.hash && 'bg-accent-tint shadow-[inset_3px_0_0_var(--accent)]')}
-                style={{ height: ROW, transform: `translateY(${v.start}px)` }}
+                className={cx('absolute left-0 flex w-full cursor-pointer items-center gap-2 pr-2 pl-3.5 hover:bg-surface-raised', main ? 'text-[13px]' : 'text-[12px]', selected === c.hash && 'bg-accent-tint shadow-[inset_3px_0_0_var(--accent)]')}
+                style={{ height: size.row, transform: `translateY(${v.start}px)` }}
               >
-                <Lanes row={row} width={width} />
-                <span className="flex shrink-0 gap-1">
-                  {c.refs.map((r) => (
-                    <RefChip key={`${r.kind}:${r.name}`} r={r} sessionTitle={sessionByBranch.get(r.name)?.title} />
-                  ))}
-                </span>
+                {/* The text follows the lines of its own row, so one wide stretch does not push every row aside. */}
+                <Lanes row={row} width={main ? Math.max(2, row.lane + 1, ...[...row.through, ...row.into, ...row.out].map((l) => l + 1)) : width} size={size} />
+                {c.refs.length ? (
+                  <span className={cx('flex gap-1', main ? 'max-w-[55%] min-w-0 overflow-hidden' : 'shrink-0')}>
+                    {(main ? c.refs.slice(0, MAX_REFS) : c.refs).map((r) => (
+                      <RefChip key={`${r.kind}:${r.name}`} r={r} sessionTitle={sessionByBranch.get(r.name)?.title} />
+                    ))}
+                  </span>
+                ) : null}
+                {main && c.refs.length > MAX_REFS ? (
+                  <Tooltip label={c.refs.slice(MAX_REFS).map((r) => r.name).join(', ')}>
+                    <span className="shrink-0 text-[12px] text-ink-muted">+{c.refs.length - MAX_REFS} more</span>
+                  </Tooltip>
+                ) : null}
                 <span className="min-w-0 flex-1 truncate">{c.subject}</span>
                 <span className="hidden shrink-0 text-ink-muted sm:inline">{relativeTime(c.time)}</span>
                 {onMenu && selected === c.hash ? (
