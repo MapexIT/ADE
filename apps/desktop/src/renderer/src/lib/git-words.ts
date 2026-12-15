@@ -7,7 +7,7 @@ export interface LastResult {
   result: GitOpResult;
 }
 
-export const shortHash = (rev: string) => (/^[0-9a-f]{12,64}$/.test(rev) ? rev.slice(0, 7) : rev);
+export const shortHash = (rev: string) => (/^[0-9a-f]{12,64}$/.test(rev) ? rev.slice(0, 7) : rev.replace(/^refs\/(heads|tags)\//, ''));
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** `origin/feature/x` as remote and branch, with the remote names the repository has (one may contain a slash). Pure. */

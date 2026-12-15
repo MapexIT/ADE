@@ -151,7 +151,7 @@ function RebasePlan({ plan, onClose }: { plan: GitRebasePlan; onClose(): void })
               disabled={!!why}
               onClick={() => {
                 onClose();
-                void run({ kind: 'rebase-plan', base: plan.base, steps: rows.map((r) => ({ hash: r.hash, action: r.action, message: r.action === 'reword' || r.action === 'squash' ? r.text : null })) }, 'Rewriting the commits');
+                void run({ kind: 'rebase-plan', head: plan.head, base: plan.base, steps: rows.map((r) => ({ hash: r.hash, action: r.action, message: r.action === 'reword' || r.action === 'squash' ? r.text : null })) }, 'Rewriting the commits');
               }}
             >
               Rewrite {plural(rows.length, 'commit')}

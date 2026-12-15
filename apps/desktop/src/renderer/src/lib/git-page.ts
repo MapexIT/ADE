@@ -92,7 +92,9 @@ export const useGitPage = create<GitPage>((set, get) => {
       void get().load();
     },
     workIn(worktree) {
-      set({ worktree, state: null, error: null, last: null });
+      // An action, its dialog and its next steps belong to the folder they were opened in.
+      if (get().running) return useStore.getState().toast('Git is still busy here. Wait for it, or press Stop, then change folder.', 'danger');
+      set({ worktree, state: null, error: null, last: null, tool: null });
       void get().load();
     },
     async load() {

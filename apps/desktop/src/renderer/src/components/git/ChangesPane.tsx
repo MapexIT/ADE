@@ -221,7 +221,7 @@ function CommitBox({ staged, changed, conflicts, off }: { staged: number; change
     if (why || off) return;
     const r = await run({ kind: 'commit', message, amend, all, ...extra }, amend ? 'Amending' : 'Committing');
     if (r?.status !== 'done') return;
-    write('');
+    if (drafts.get(state.worktree) === message || !drafts.has(state.worktree)) write(''); // unless the next one was begun meanwhile
     setAmend(false);
     setExtra({ signoff: false, noVerify: false, allowEmpty: false });
   };

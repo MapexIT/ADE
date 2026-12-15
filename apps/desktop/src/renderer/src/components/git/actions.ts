@@ -91,6 +91,8 @@ export function branchEntries(b: GitBranch): MenuEntry[] {
       { label: `Delete on ${at.remote}…`, danger: true, onSelect: () => openForm(form.deleteOnRemoteForm('branch', at.remote, at.branch)) },
     ];
   }
+  // With a tag of the same name, the bare name means the tag to Git.
+  const rev = state?.tags.some((t) => t.name === b.name) ? `refs/heads/${b.name}` : b.name;
   const elsewhere = state?.worktrees.find((w) => w.branch === b.name && w.path !== state.worktree);
   const owned = b.session ? `Belongs to the session "${b.session.title}"` : null;
   return [
@@ -99,18 +101,18 @@ export function branchEntries(b: GitBranch): MenuEntry[] {
       ? { label: 'Work in its worktree', hint: elsewhere.path, onSelect: () => page().workIn(elsewhere.main ? null : elsewhere.path) }
       : { label: 'Switch to it', disabled: blocked || (current && 'You are on it'), onSelect: () => run({ kind: 'switch', branch: b.name }) },
     ...(b.session ? [{ label: 'Open its session', onSelect: () => openSession(b.session!.id) }] : []),
-    { label: 'New branch from it…', onSelect: () => openForm(form.newBranchForm(b.name, branch)) },
+    { label: 'New branch from it…', onSelect: () => openForm(form.newBranchForm(rev, branch)) },
     ...(elsewhere || current ? [] : [{ label: 'Check out in a new worktree…', onSelect: () => openForm(form.worktreeForm(rootPath(), { branch: b.name, from: null })) }]),
     null,
-    { label: `Merge into ${branch ?? 'HEAD'}…`, disabled: blocked || (current && 'You are on it'), onSelect: () => openForm(form.mergeForm(b.name, branch)) },
-    { label: `Rebase ${branch ?? 'HEAD'} onto it…`, disabled: blocked || (current && 'You are on it'), onSelect: () => openForm(form.rebaseForm(b.name, branch)) },
+    { label: `Merge into ${branch ?? 'HEAD'}…`, disabled: blocked || (current && 'You are on it'), onSelect: () => openForm(form.mergeForm(rev, branch)) },
+    { label: `Rebase ${branch ?? 'HEAD'} onto it…`, disabled: blocked || (current && 'You are on it'), onSelect: () => openForm(form.rebaseForm(rev, branch)) },
     null,
     { label: 'Push…', disabled: !remotes.length && 'Add a remote first', onSelect: () => state && openForm(form.pushForm(state, b.name, b.upstream)) },
     { label: 'Update from its remote branch', hint: b.upstream ?? undefined, disabled: b.upstream ? null : 'It follows no remote branch', onSelect: () => run({ kind: 'fast-forward', branch: b.name }) } as MenuEntry,
     { label: 'Which remote branch it follows…', disabled: !remotes.length && 'Add a remote first', onSelect: () => openForm(form.upstreamForm(b, (page().graph?.branches ?? []).filter((x) => x.kind === 'remote').map((x) => x.name))) },
     null,
-    ...compareEntries(b.name),
-    { label: 'Where it has been', hint: 'Every position it had (reflog)', onSelect: () => openTool({ kind: 'reflog', ref: b.name }) },
+    ...compareEntries(rev),
+    { label: 'Where it has been', hint: 'Every position it had (reflog)', onSelect: () => openTool({ kind: 'reflog', ref: rev }) },
     { label: 'Copy name', onSelect: () => void copyText(b.name, 'Branch name copied.') },
     null,
     { label: 'Rename…', disabled: owned, onSelect: () => openForm(form.renameBranchForm(b.name)) },
@@ -120,11 +122,12 @@ export function branchEntries(b: GitBranch): MenuEntry[] {
 
 export function tagEntries(t: GitState['tags'][number]): MenuEntry[] {
   const remotes = page().state?.remotes ?? [];
+  const rev = page().graph?.branches.some((b) => b.name === t.name) ? `refs/tags/${t.name}` : t.name;
   return [
     t.name,
-    { label: 'Check out', hint: 'Without a branch', disabled: held(), onSelect: () => run({ kind: 'detach', rev: t.name }) },
-    { label: 'New branch from it…', onSelect: () => openForm(form.newBranchForm(t.name, here())) },
-    ...compareEntries(t.name),
+    { label: 'Check out', hint: 'Without a branch', disabled: held(), onSelect: () => run({ kind: 'detach', rev }) },
+    { label: 'New branch from it…', onSelect: () => openForm(form.newBranchForm(rev, here())) },
+    ...compareEntries(rev),
     { label: 'Copy name', onSelect: () => void copyText(t.name, 'Tag name copied.') },
     null,
     ...remotes.map((r) => ({ label: `Push to ${r.name}`, onSelect: () => run({ kind: 'push-tag', remote: r.name, tag: t.name }, `Pushing ${t.name}`) })),

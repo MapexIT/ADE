@@ -245,7 +245,7 @@ export const addRemoteForm = (first: boolean): FormSpec => ({
   build: (v) => ({ kind: 'remote-add', name: str(v, 'name'), url: str(v, 'url') }),
 });
 
-export const remoteUrlForm = (name: string, url: string): FormSpec => ({ title: `Address of ${name}`, fields: [text('url', 'Address', url)], confirm: 'Save', build: (v) => ({ kind: 'remote-url', name, url: str(v, 'url') }) });
+export const remoteUrlForm = (name: string, url: string): FormSpec => ({ title: `Address of ${name}`, fields: [text('url', 'Address', url, { hint: 'A user name or token in the saved address is not shown. Saving the address as it is here keeps it.' })], confirm: 'Save', build: (v) => ({ kind: 'remote-url', name, url: str(v, 'url') }) });
 
 export const renameRemoteForm = (from: string): FormSpec => ({ title: `Rename ${from}`, fields: [text('to', 'New name', from)], confirm: 'Rename', build: (v) => ({ kind: 'remote-rename', from, to: str(v, 'to') }) });
 
@@ -292,7 +292,7 @@ export const lockWorktreeForm = (path: string): FormSpec => ({
 
 export const removeWorktreeForm = (path: string): FormSpec => ({
   title: 'Remove the worktree?',
-  description: `Deletes the folder ${path}. Its branch and commits stay.`,
+  description: `Deletes the folder ${path}, files Git ignores in it included. Its branch and commits stay.`,
   fields: [check('force', 'Remove it even if it has uncommitted changes', false, 'ADE keeps those files as a commit and tells you its hash. Ignored files are lost.')],
   confirm: 'Remove worktree',
   danger: true,

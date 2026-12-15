@@ -111,9 +111,13 @@ export function BranchGraph({
 
   /** The first load failed; the graph area says so instead of waiting for ever. */
   const [failed, setFailed] = useState(false);
+  /** Only the newest request counts: a slow answer may be for the repository shown before. */
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++asked.current;
     setLoading(true);
     const g = await attempt(() => host.call('git.graph', { workspaceId, limit: 400, remotes }));
+    if (mine !== asked.current) return;
     setLoading(false);
     setFailed(!g);
     if (!g) return;
@@ -132,6 +136,7 @@ export function BranchGraph({
   }, [load, workspaceId]);
   // Another repository waits for its own graph rather than showing the last one.
   useEffect(() => {
+    asked.current++;
     setGraph(null);
     setFailed(false);
   }, [workspaceId]);
