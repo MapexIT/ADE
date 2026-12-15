@@ -4,7 +4,7 @@ import { launch, userDataDir } from './helpers.ts';
 test('CO-14: an unconnected source explains, step by step, how to connect it', async () => {
   const { app, page } = await launch(userDataDir());
   await page.getByRole('button', { name: 'Done' }).click();
-  await page.keyboard.press('Control+2');
+  await page.keyboard.press('Control+7');
 
   // A fresh profile has no Shortcut token, so the Shortcut tab shows the guide instead of an empty list.
   const guide = page.getByRole('region', { name: 'Connect Shortcut' });

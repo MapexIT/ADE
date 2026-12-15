@@ -22,16 +22,17 @@ test('page tabs show a tooltip with name, description and shortcut; Ctrl 1 to 7 
   await expect(tip).toContainText('Ctrl 6');
   await expect(tip).toContainText('Watch every agent work');
 
-  // Keyboard focus shows it too (Tab from Run to Review); focus that is not from the keyboard does not.
+  // Keyboard focus shows it too (Tab from Observe to Work items); focus that is not from the keyboard does not.
   await run.focus();
   await page.keyboard.press('Tab');
-  await expect(nav.getByRole('button', { name: 'Review' })).toBeFocused();
+  await expect(nav.getByRole('button', { name: 'Work items' })).toBeFocused();
   await expect(tip).toContainText('Ctrl 7');
 
   await page.locator('body').click({ position: { x: 600, y: 500 } });
   for (const [key, name] of [
     ['4', 'Skills'],
-    ['7', 'Review'],
+    ['2', 'Review'],
+    ['7', 'Work items'],
     ['1', 'Sessions'],
   ] as const) {
     await page.keyboard.press(`Control+${key}`);

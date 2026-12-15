@@ -79,7 +79,7 @@ const START_STEPS = [
   },
   {
     title: 'Review and land',
-    body: 'The Review tab shows the diff against the base. Nothing lands until you choose to.',
+    body: 'The Review page shows the diff against the base. Nothing lands until you choose to.',
   },
   {
     title: 'Learn from your history',

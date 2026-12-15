@@ -7,12 +7,12 @@ import type { Tab } from './store.ts';
  */
 export const PAGES: readonly { tab: Tab; title: string; description: string; shiftKey?: string; core?: true }[] = [
   { tab: 'sessions', title: 'Sessions', description: 'Agents at work, each in its own worktree', core: true },
-  { tab: 'work-items', title: 'Work items', description: 'Shortcut stories and GitHub issues assigned to you' },
+  { tab: 'review', title: 'Review', description: 'Review the changes of a session and land them' },
   { tab: 'workflows', title: 'Workflows', description: 'Multi-step agent workflows with gates' },
   { tab: 'skills', title: 'Skills', description: 'Agent Skills for Codex, Claude Code, OpenCode and Gemini CLI' },
   { tab: 'terminals', title: 'Terminals', description: 'Smart and plain terminals in your worktrees' },
   { tab: 'observe', title: 'Observe', description: 'Watch every agent work, live, and see what it did', core: true },
-  { tab: 'review', title: 'Review', description: 'Review the changes of a session and land them', core: true },
+  { tab: 'work-items', title: 'Work items', description: 'Shortcut stories and GitHub issues assigned to you', core: true },
   { tab: 'run', title: 'Run', description: 'Run, test and build configurations' },
   { tab: 'git', title: 'Git', description: 'Branches, commits and changes, with every Git action and undo', core: true },
   { tab: 'integrate', title: 'Integrate', description: 'See how finished sessions fit together and land them in order' },

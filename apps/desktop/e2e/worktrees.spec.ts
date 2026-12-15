@@ -120,7 +120,7 @@ test('CN-11: measure, slim with setup before the next prompt, a port from anothe
 
     // Land Add export, then remove its worktree: the history stays in the Sessions list.
     await page.getByLabel('Message Fake agent').fill('');
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     await page.getByRole('button', { name: 'Apply to my checkout' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Apply to my checkout' }).click();
     await expect.poll(() => existsSync(join(repo, 'export.txt'))).toBe(true);

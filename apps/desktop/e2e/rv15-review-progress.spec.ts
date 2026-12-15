@@ -29,7 +29,7 @@ test('RV-15: mark files as reviewed, warn before landing unreviewed files, notic
   await expect(page.getByText('Turn 1 · finished')).toBeVisible();
   await followUp(page, 'edit two.txt second', 2);
 
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   const files = page.getByRole('complementary', { name: 'Changed files' });
   const row = (path: string) => files.getByRole('button', { name: path }).locator('xpath=../..');
   await expect(files).toContainText('2 files · 0 reviewed');
@@ -61,7 +61,7 @@ test('RV-15: mark files as reviewed, warn before landing unreviewed files, notic
   // A later turn changes a reviewed file.
   await page.keyboard.press('Control+1');
   await followUp(page, 'edit one.txt changed', 3);
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   await expect(row('one.txt').getByText('Changed since review', { exact: true })).toBeVisible();
   await files.getByRole('button', { name: 'one.txt' }).click();
   const since = page.getByRole('button', { name: 'Since my review' });
@@ -75,7 +75,7 @@ test('RV-15: mark files as reviewed, warn before landing unreviewed files, notic
   await app.close();
   ({ app, page } = await launch(data));
   await expect(page.getByRole('heading', { name: 'Review progress' })).toBeVisible();
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   const after = page.getByRole('complementary', { name: 'Changed files' });
   await expect(after.getByRole('button', { name: 'one.txt' }).locator('xpath=../..').getByText('Reviewed', { exact: true })).toBeVisible();
   await expect(after).toContainText('2 files · 1 reviewed');

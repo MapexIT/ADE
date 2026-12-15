@@ -36,7 +36,7 @@ test('RV-16: unproven claims are flagged, proven or marked as checked, and named
   }
 
   // The land confirmation names the open items; landing stays possible.
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   await expect(page.getByRole('region', { name: 'Receipts to check' })).toContainText('Says the build succeeds. ADE saw no build command in this turn.');
   await page.getByRole('button', { name: 'Apply to my checkout' }).click();
   const dialog = page.getByRole('dialog');

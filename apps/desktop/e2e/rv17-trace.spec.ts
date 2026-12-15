@@ -34,7 +34,7 @@ test('RV-17: trace a line to its turn, prompt and approval; unreported files and
   await page.getByRole('region', { name: 'Approval request' }).getByRole('button', { name: 'Allow once' }).click();
   await expect(page.getByText('Turn 2 · finished')).toBeVisible();
 
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   const files = page.getByRole('complementary', { name: 'Changed files' });
   await files.getByRole('button', { name: 'app.txt' }).click();
   await traceLine(page, 'beta');

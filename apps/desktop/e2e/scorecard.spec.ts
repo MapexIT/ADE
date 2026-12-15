@@ -33,14 +33,14 @@ test('HI-14: the Scorecard counts a landed and a discarded session and opens the
 
     // Session A is landed.
     await startSession(page, 'Session A', 'edit a.txt one');
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     await page.getByRole('button', { name: 'Apply to my checkout' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Apply to my checkout' }).click();
     await expect(page.getByText('This session has landed', { exact: true })).toBeVisible();
 
     // Session B is discarded.
     await startSession(page, 'Session B', 'edit b.txt two');
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     await page.getByRole('button', { name: 'Discard session' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Discard session' }).click();
     await expect(page.getByText('This session has been discarded', { exact: true })).toBeVisible();

@@ -45,7 +45,7 @@ test('RV-26: try a session in the checkout, edit there, stop and keep the edit i
     const worktree = worktreeWith(data, 'feature.txt')!;
 
     // 2. Try in checkout from Review: the preflight lists the file, and only its confirm writes.
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     const tryButton = page.getByRole('main').getByRole('button', { name: 'Try in checkout' });
     await expect(tryButton).toBeEnabled();
     await tryButton.click();
@@ -63,7 +63,7 @@ test('RV-26: try a session in the checkout, edit there, stop and keep the edit i
     await expect(banner.getByRole('button', { name: /Update to turn/ })).toHaveCount(0);
     await page.keyboard.press('Control+1');
     await expect(banner).toBeVisible();
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     await expect(page.getByTestId('trial-reason')).toContainText('Your checkout already shows this session');
 
     // 4. An edit to a second file, made in the checkout during the trial.
@@ -113,7 +113,7 @@ test('RV-26: Throw away refuses a file changed after the list was made, then thr
     await page.getByRole('button', { name: 'Start session' }).click();
     await expect(page.getByText('Turn 1 · finished')).toBeVisible();
 
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     await page.getByRole('main').getByRole('button', { name: 'Try in checkout' }).click();
     const preflight = page.getByRole('dialog', { name: 'Try Trial run at turn 1 in your checkout?' });
     await preflight.getByRole('button', { name: 'Try in checkout' }).click();

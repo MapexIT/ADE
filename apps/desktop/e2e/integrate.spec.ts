@@ -36,7 +36,7 @@ test('PL-06: fit matrix, a check that passes alone and fails together, and landi
   await page.getByRole('button', { name: 'Save configuration' }).click();
   await page.keyboard.press('Control+1');
   await startSession(page, 'Session A', 'edit a.txt one');
-  await page.keyboard.press('Control+7');
+  await page.keyboard.press('Control+2');
   const checks = page.getByRole('region', { name: 'Checks' });
   await checks.getByRole('button', { name: 'Choose checks' }).click();
   await checks.getByRole('checkbox', { name: /^both/ }).check();

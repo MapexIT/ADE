@@ -49,7 +49,7 @@ test('RV-19: a pull request from a session, its checks and comments, and sending
     await page.getByRole('radio', { name: /Fake agent/ }).check();
     await page.getByRole('button', { name: 'Start session' }).click();
     await expect(page.getByText('Turn 1 · finished')).toBeVisible();
-    await page.keyboard.press('Control+7');
+    await page.keyboard.press('Control+2');
     await page.getByRole('button', { name: 'Open pull request' }).click();
     await page.getByRole('dialog', { name: 'Open a pull request' }).getByRole('button', { name: 'Push and open' }).click();
     await expect(page.getByText('Opened https://github.com/acme/demo/pull/1')).toBeVisible();
