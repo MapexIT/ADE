@@ -1,5 +1,6 @@
-import { Check, Copy } from 'lucide-react';
-import { Button } from '@ade/ui';
+import './final-answer.css';
+import { Check, CircleSlash, Copy, Sparkles } from 'lucide-react';
+import { Button, cx } from '@ade/ui';
 import { useEffect, useState } from 'react';
 import { copyText } from '../../lib/clipboard.ts';
 import type { FinalAnswerMark } from '../../lib/final-answer.ts';
@@ -7,8 +8,9 @@ import { ReplyText } from './ReplyText.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 
 /**
- * WA-17: a turn's final answer, set apart from the agent's working messages: a violet edge, a labelled header and a
- * copy icon button. The label says in words why it is the last one, so the colour is never the only signal.
+ * WA-17: a turn's final answer, set apart from the agent's working messages: a lit frame over the full width, a larger
+ * labelled header and a copy button. The label says in words why it is the last one, so the light is never the only
+ * signal. Only the newest answer glows.
  */
 export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
   const [copied, setCopied] = useState(false);
@@ -17,10 +19,15 @@ export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
     const timer = setTimeout(() => setCopied(false), 1500);
     return () => clearTimeout(timer);
   }, [copied]);
+  const finished = mark.label === 'Final answer';
+  const Icon = finished ? Sparkles : CircleSlash;
   return (
-    <section aria-label={mark.label} className="flex max-w-[85%] flex-col gap-1.5 rounded-[var(--radius)] border border-line border-l-[3px] border-l-accent bg-surface px-3 py-2.5">
-      <div className="flex items-center gap-2">
-        <span className="text-[12px] font-semibold text-accent-soft">{mark.label}</span>
+    <section aria-label={mark.label} data-latest={mark.latest || undefined} className={cx('ade-answer flex flex-col gap-3 rounded-[var(--radius-card)] px-4 pb-4 pt-2', mark.latest && 'ade-answer-latest')}>
+      <div className="relative flex items-center gap-2.5">
+        <span className={cx('flex size-6 items-center justify-center rounded-[var(--radius-small)]', mark.latest ? 'bg-accent text-accent-ink' : 'bg-accent-tint text-accent-soft')}>
+          <Icon className="size-3.5" aria-hidden="true" />
+        </span>
+        <span className="text-[13px] font-semibold text-ink">{mark.label}</span>
         <span className="ml-auto text-[12px] text-ink-muted" aria-live="polite">
           {copied ? 'Copied' : ''}
         </span>
@@ -28,14 +35,14 @@ export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
           <Button
             size="icon"
             variant="ghost"
-            aria-label={`Copy ${mark.label === 'Final answer' ? 'final answer' : 'last answer'}`}
+            aria-label={`Copy ${finished ? 'final answer' : 'last answer'}`}
             onClick={() => void copyText(mark.text, 'Answer copied.').then((ok) => ok && setCopied(true))}
           >
             {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
           </Button>
         </Tooltip>
       </div>
-      <ReplyText text={mark.text} />
+      <ReplyText text={mark.text} className={cx('relative', mark.latest && 'text-[14px] leading-6')} />
     </section>
   );
 }
