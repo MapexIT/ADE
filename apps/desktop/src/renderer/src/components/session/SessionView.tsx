@@ -10,7 +10,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type 
 import { host } from '../../lib/bridge.ts';
 import { PendingApprovals } from './PendingApprovals.tsx';
 import { Tooltip } from '../Tooltip.tsx';
-import { agentLabel, attachmentText, elapsed, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
+import { agentLabel, attachmentText, elapsed, fileUri, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
 import { agentUiCommand } from '../../lib/agent-ui.ts';
@@ -24,6 +24,7 @@ import { PromptBoard } from './PromptBoard.tsx';
 import { ReasoningPicker } from './ReasoningPicker.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
+import { tailGrowth } from '../../lib/timeline-follow.ts';
 import { FenceChip } from './FenceChip.tsx';
 import { ContextChip } from './ContextChip.tsx';
 import { UsageReadout } from '../UsagePanel.tsx';
@@ -282,6 +283,7 @@ function TimelineEntry({ fresh, children }: { fresh: boolean; children: ReactNod
 /** WA-01: virtualised, streaming appends only touch the last row. */
 function Timeline({ sessionId }: { sessionId: string }) {
   const items = useStore((s) => s.views[sessionId]?.items ?? EMPTY);
+  const waitingForSlot = useStore((s) => s.sessions[sessionId]?.state === 'queued');
   // WA-17: each ended turn's final answer is set apart with a copy button.
   const finals = useMemo(() => finalAnswers(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
@@ -301,10 +303,11 @@ function Timeline({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     for (const i of items) seenKeys.add(i.key);
   }, [items, seenKeys]);
-  const lastText = items.at(-1)?.kind === 'agent-message' ? (items.at(-1) as { text: string }).text.length : 0;
+  // A reply, thought, command output or tool call growing in place keeps the end in view too, not only a new item.
+  const growth = tailGrowth(items.at(-1));
   useEffect(() => {
     if (stick.current && items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
-  }, [items.length, lastText, virtualizer]);
+  }, [items.length, growth, virtualizer]);
   // RV-17: Open in timeline scrolls to a tool call and marks it for a moment.
   const focus = useStore((s) => s.timelineFocus);
   const [marked, setMarked] = useState<string | null>(null);
@@ -332,9 +335,18 @@ function Timeline({ sessionId }: { sessionId: string }) {
   }, [followRequest]);
 
   if (!items.length) {
+    // SR-02: a message waiting while the session starts (or waits for a free slot) shows, and can be edited or
+    // removed, before anything else arrived.
     return (
-      <div className="flex-1">
-        <EmptyState icon={<LoaderCircle className="size-5" />} title="Waiting for the agent" body="The worktree is being prepared. Messages, tool calls and approvals appear here." />
+      <div className="flex-1 overflow-auto px-4">
+        <EmptyState
+          icon={<LoaderCircle className="size-5" />}
+          title={waitingForSlot ? 'Waiting for a free slot' : 'Waiting for the agent'}
+          body={waitingForSlot ? 'This session starts when another one finishes. Messages, tool calls and approvals appear here.' : 'The worktree is being prepared. Messages, tool calls and approvals appear here.'}
+        />
+        <div className="pb-3">
+          <QueuedMessages sessionId={sessionId} />
+        </div>
       </div>
     );
   }
@@ -479,10 +491,11 @@ export function Composer({ session }: { session: Session }) {
             : host.call('sessions.promptReasoned', { sessionId: session.id, content, settings: composer.reasoning }),
       );
       if (ok) {
-        // The board stays as it is so it can be reused; the chat box is cleared.
-        if (!board) setText('');
+        // The board stays as it is so it can be reused; the chat box is cleared, unless something new was typed in
+        // it while the message was on its way. Only the attachments that went with it are removed.
+        if (!board) setText((now) => (now === draft ? '' : now));
         guard.sent();
-        takeAttachments(session.id);
+        takeAttachments(session.id, attachments);
       }
     });
   };
@@ -521,9 +534,10 @@ export function Composer({ session }: { session: Session }) {
       return;
     }
     // An IME composition uses Enter to commit its text, not to send.
+    // While a reasoning method runs, Send is disabled ("Wait for reasoning to finish, or cancel it"); so is Enter.
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void send('send');
+      if (!waitForReasoning) void send('send');
     }
     if (e.key === 'Escape' && busy) void attempt(() => host.call('sessions.cancel', { sessionId: session.id }));
   };
@@ -749,8 +763,10 @@ export function Composer({ session }: { session: Session }) {
           root={session.worktreePath}
           onClose={() => setPicker(false)}
           onPick={async (rel) => {
-            const file = await attempt(() => host.call('files.read', { path: joinPath(session.worktreePath!, rel) }));
-            if (file) attach(session.id, attachmentText(rel, file.content, `file:///${rel}`));
+            const path = joinPath(session.worktreePath!, rel);
+            const file = await attempt(() => host.call('files.read', { path }));
+            // The file's real place in the worktree, not `file:///<relative path>` (which named a file at the root).
+            if (file) attach(session.id, attachmentText(rel, file.content, fileUri(path)));
             setPicker(false);
           }}
         />

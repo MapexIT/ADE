@@ -252,6 +252,26 @@ describe('GN-01 outcomes and recovery', () => {
     expect(sent(s.id)).toEqual(['say hi']);
   });
 
+  it('a cancel that comes after the method chose, while its worktrees are removed, still sends nothing', async () => {
+    const s = await start();
+    const sessions = Object.create(host.sessions) as typeof host.sessions;
+    const ask = async () => 'FINAL APPROACH: patch the parser';
+    let service: ReasoningService | null = null;
+    // The user presses Cancel reasoning the moment the choice is recorded: the card still offers it then.
+    sessions.record = (id, event, turnId) => {
+      const stored = host.sessions.record(id, event, turnId);
+      if (event.type === 'reasoning.step' && event.phase === 'select') expect(service!.cancel(id)).toBe(true);
+      return stored;
+    };
+    service = new ReasoningService(host.repos, sessions, new Map([['fake', {} as AgentRuntime]]), join(root, 'lanes'), () => null, () => ({}), ask as never);
+    await service.prompt(s.id, text('say go'), { ...DEFAULT_SETTINGS, method: 'cot-sc', samples: 2 });
+    await waitFor(() => !service.isReasoning(s.id));
+    expect(events(s.id).flatMap((e) => (e.type === 'reasoning.finished' ? [e.outcome] : []))).toEqual(['cancelled']);
+    expect(events(s.id).some((e) => e.type === 'notice' && e.text === 'Reasoning was cancelled. Nothing was sent.')).toBe(true);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(sent(s.id)).toEqual(['say hi']);
+  });
+
   it('recover closes a run ADE quit during and removes the worktrees it left registered in the repository', async () => {
     const s = await start();
     const before = (await git(['worktree', 'list'], { cwd: repo })).split('\n').filter(Boolean).length;

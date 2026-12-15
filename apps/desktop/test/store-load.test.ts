@@ -50,9 +50,40 @@ describe('session loading (partial views)', () => {
     expect(useStore.getState().activity.s1?.counts.messages).toBe(3);
   });
 
+  it('does not add streamed chunks a second time to a message the load already holds whole', async () => {
+    const detail = deferred<unknown>();
+    call.mockImplementation(() => detail.promise);
+    const loading = useStore.getState().loadSession('s1');
+    // The chunks arrive while the load runs; the host stored the whole message before it answered.
+    const chunk = (text: string): SessionEvent => ({ sessionId: 's1', seq: 1, ts: '', type: 'agent.message.chunk', messageId: 'm2', text });
+    useStore.getState().onEvent(chunk('Hello '));
+    useStore.getState().onEvent(chunk('world'));
+    const thought: SessionEvent = { sessionId: 's1', seq: 1, ts: '', type: 'agent.thought.chunk', messageId: 'm3', text: 'still thinking' };
+    useStore.getState().onEvent(thought);
+    detail.resolve({ session, events: [message(1, 'first'), message(2, 'Hello world')], turns: [], queued: [] });
+    await loading;
+    expect(texts()).toEqual(['first', 'Hello world', 'still thinking']);
+    expect(useStore.getState().views.s1?.items[1]).toMatchObject({ streaming: false });
+  });
+
   it('shares one load between callers', async () => {
     call.mockResolvedValue({ session, events: [message(1, 'first')], turns: [], queued: [] });
     await Promise.all([useStore.getState().loadSession('s1'), useStore.getState().loadSession('s1')]);
     expect(call.mock.calls.filter(([m]) => m === 'sessions.get')).toHaveLength(1);
+  });
+});
+
+describe('ST-03 attachments after a send', () => {
+  it('removes only the attachments that were sent; one added while the message was on its way stays', () => {
+    useStore.setState({ attachments: {} });
+    const a = { type: 'resource' as const, uri: 'file:///a.ts', name: 'a.ts', text: 'a', mimeType: null };
+    const b = { type: 'resource' as const, uri: 'file:///b.ts', name: 'b.ts', text: 'b', mimeType: null };
+    useStore.getState().attach('s1', a);
+    const sent = useStore.getState().attachments.s1!;
+    useStore.getState().attach('s1', b);
+    expect(useStore.getState().takeAttachments('s1', sent)).toEqual([a]);
+    expect(useStore.getState().attachments.s1).toEqual([b]);
+    expect(useStore.getState().takeAttachments('s1')).toEqual([b]);
+    expect(useStore.getState().attachments.s1).toEqual([]);
   });
 });

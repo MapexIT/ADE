@@ -175,7 +175,8 @@ interface Actions {
   setTab(tab: Tab): void;
   attach(sessionId: string, block: PromptBlock): void;
   detach(sessionId: string, index: number): void;
-  takeAttachments(sessionId: string): PromptBlock[];
+  /** Removes the attachments that were sent (`sent`, by identity), or all of them; one added meanwhile stays. */
+  takeAttachments(sessionId: string, sent?: readonly PromptBlock[]): PromptBlock[];
   openEditor(path: string, sessionId: string | null, line?: number): void;
   set(patch: Partial<State>): void;
   toast(text: string, tone?: Toast['tone']): void;
@@ -482,7 +483,12 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
       try {
         const detail = await host.call('sessions.get', { sessionId: id });
         const lastSeq = detail.events.reduce((max, ev) => Math.max(max, ev.seq), -1);
-        const later = entry.buffer.filter((ev) => TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq);
+        // A chunk of a message the host stored whole before it answered is already in the load; folding it again
+        // would repeat the text.
+        const whole = new Set(detail.events.flatMap((ev) => (ev.type === 'agent.message' || ev.type === 'agent.thought' ? [`${ev.type}.chunk\u0000${ev.messageId}`] : [])));
+        const later = entry.buffer.filter((ev) =>
+          ev.type === 'agent.message.chunk' || ev.type === 'agent.thought.chunk' ? !whole.has(`${ev.type}\u0000${ev.messageId}`) : TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq,
+        );
         set((s) => ({
           sessions: { ...s.sessions, [id]: detail.session },
           views: { ...s.views, [id]: later.reduce(applyEvent, projectSession(detail.events)) },
@@ -554,9 +560,10 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     set((s) => ({ attachments: { ...s.attachments, [sessionId]: (s.attachments[sessionId] ?? []).filter((_, i) => i !== index) } }));
   },
 
-  takeAttachments(sessionId) {
-    const taken = get().attachments[sessionId] ?? [];
-    set((s) => ({ attachments: { ...s.attachments, [sessionId]: [] } }));
+  takeAttachments(sessionId, sent) {
+    const all = get().attachments[sessionId] ?? [];
+    const taken = sent ? all.filter((b) => sent.includes(b)) : all;
+    set((s) => ({ attachments: { ...s.attachments, [sessionId]: (s.attachments[sessionId] ?? []).filter((b) => !taken.includes(b)) } }));
     return taken;
   },
 

@@ -86,6 +86,17 @@ describe('ChunkCoalescer', () => {
     expect(c.size).toBe(0);
   });
 
+  it('keeps a thought and a message apart when they share a message id (Claude Code stamps both with the API id)', () => {
+    const c = new ChunkCoalescer();
+    c.push('thought', 'msg_01', 'Let me check. ');
+    c.push('message', 'msg_01', 'The answer');
+    c.push('message', 'msg_01', ' is 42.');
+    expect(c.flush()).toEqual([
+      { kind: 'thought', messageId: 'msg_01', text: 'Let me check. ', parentToolCallId: null, startedAt: null },
+      { kind: 'message', messageId: 'msg_01', text: 'The answer is 42.', parentToolCallId: null, startedAt: null },
+    ]);
+  });
+
   it('keeps when the first chunk of each message arrived (WA-14)', () => {
     const c = new ChunkCoalescer();
     c.push('message', 'm', 'a', null, '2026-12-01T10:00:01.000Z');

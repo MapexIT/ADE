@@ -114,6 +114,13 @@ export class AcpAgentSession implements AgentSession {
   private readonly terminals = new Map<string, LocalTerminal>();
   private connection!: ClientConnection;
   private messageCounter = 0;
+  /**
+   * Fallback message ids, for agents that send none (ACP makes `messageId` optional). Unique per process, so a
+   * restarted agent's messages never join ones stored before, and renewed at every prompt, tool call and (when a
+   * conversation is replayed) user message, so one turn's reply never joins another's.
+   */
+  private readonly messagePrefix = randomUUID().slice(0, 8);
+  private currentMessage = '';
   private lastUsage: UsageSnapshot | null = null;
   private closed = false;
   /** Set by `cancel` until the next prompt: requests the agent sends after it was told to stop are answered cancelled. */
@@ -192,7 +199,7 @@ export class AcpAgentSession implements AgentSession {
   }
 
   private nextMessageId() {
-    return `m${++this.messageCounter}`;
+    return `${this.messagePrefix}-m${++this.messageCounter}`;
   }
 
   /** The worktree as the agent sees it (a Linux path for WSL sessions). */
@@ -216,7 +223,7 @@ export class AcpAgentSession implements AgentSession {
       ),
       this.opts.onProtocolMessage,
     );
-    let currentMessage = this.nextMessageId();
+    this.currentMessage = this.nextMessageId();
 
     const app = acpClient({ name: 'ade' })
       .onNotification('session/update', ({ params }) => {
@@ -224,7 +231,7 @@ export class AcpAgentSession implements AgentSession {
         const expected = this.agentSessionId || this.loadingSessionId;
         if (expected && params.sessionId !== expected) return;
         const update = params.update;
-        if (update.sessionUpdate === 'tool_call') currentMessage = this.nextMessageId();
+        if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'user_message_chunk') this.currentMessage = this.nextMessageId();
         const read = readUsage(update);
         if (read) {
           // The cost is cumulative per conversation; an update without one (Claude Code's mid-turn reports) keeps it.
@@ -233,8 +240,8 @@ export class AcpAgentSession implements AgentSession {
           for (const l of this.usageListeners) l(usage);
         }
         if (update.sessionUpdate === 'current_mode_update') this.currentModeId = update.currentModeId;
-        for (const e of mapSessionUpdate(update, currentMessage)) this.emit(e);
-        if (update.sessionUpdate === 'tool_call') currentMessage = this.nextMessageId();
+        for (const e of mapSessionUpdate(update, this.currentMessage)) this.emit(e);
+        if (update.sessionUpdate === 'tool_call') this.currentMessage = this.nextMessageId();
       })
       .onRequest('session/request_permission', async ({ params, signal }) => {
         // ACP: after session/cancel the agent should stop asking; one that asks anyway is answered cancelled at once.
@@ -489,6 +496,7 @@ export class AcpAgentSession implements AgentSession {
   async prompt(content: PromptBlock[]): Promise<StopReason> {
     this.lastTokens = null;
     this.cancelRequested = false;
+    this.currentMessage = this.nextMessageId();
     const res = await this.connection.agent.request('session/prompt', {
       sessionId: this.agentSessionId,
       prompt: toAcpContent(content, this.capabilities.promptEmbeddedContext),

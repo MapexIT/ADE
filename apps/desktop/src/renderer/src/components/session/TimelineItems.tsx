@@ -9,6 +9,7 @@ import { agentLabel, promptPreview, TOOL_STATUS_LABELS } from '../../lib/format.
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { hintFor } from '../../lib/rule-advice.ts';
 import { editedQueuedContent } from '../../lib/queued-edit.ts';
+import { inlineDiffLines } from '../../lib/inline-diff.ts';
 import { ScreenshotItem } from '../HistoryTools.tsx';
 import { WaitingTime } from './WaitingTime.tsx';
 import { RuleHint } from '../RuleAdvice.tsx';
@@ -65,33 +66,21 @@ export const TOOL_KIND_ICONS: Record<string, LucideIcon> = {
 
 /** WA-02: an inline unified diff for edit tool calls. */
 export function InlineDiff({ oldText, newText }: { oldText: string | null; newText: string }) {
-  const oldLines = (oldText ?? '').split('\n');
-  const newLines = newText.split('\n');
-  // Trim the common prefix and suffix so the card shows only what changed.
-  let start = 0;
-  while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) start++;
-  let endOld = oldLines.length - 1;
-  let endNew = newLines.length - 1;
-  while (endOld >= start && endNew >= start && oldLines[endOld] === newLines[endNew]) {
-    endOld--;
-    endNew--;
-  }
-  const removed = oldText === null ? [] : oldLines.slice(start, endOld + 1);
-  const added = newLines.slice(start, endNew + 1);
-  const shown = 40;
+  // Only what changed: the common prefix and suffix are trimmed, and each side is capped with the rest counted.
+  const { removed, added, hidden } = inlineDiffLines(oldText, newText);
   return (
     <div className="overflow-x-auto rounded-[var(--radius-small)] border border-line font-mono text-[12px]">
-      {removed.slice(0, shown).map((l, i) => (
+      {removed.map((l, i) => (
         <div key={`r${i}`} className="bg-danger-tint px-2 py-px whitespace-pre text-danger">
           - {l}
         </div>
       ))}
-      {added.slice(0, shown).map((l, i) => (
+      {added.map((l, i) => (
         <div key={`a${i}`} className="bg-accent-tint px-2 py-px whitespace-pre text-accent-soft">
           + {l}
         </div>
       ))}
-      {removed.length + added.length > shown * 2 ? <div className="px-2 py-1 text-ink-muted">More changes in the review view.</div> : null}
+      {hidden ? <div className="px-2 py-1 text-ink-muted">{hidden === 1 ? '1 more changed line' : `${hidden} more changed lines`} in the review view.</div> : null}
       {removed.length + added.length === 0 ? <div className="px-2 py-1 text-ink-muted">No textual change.</div> : null}
     </div>
   );

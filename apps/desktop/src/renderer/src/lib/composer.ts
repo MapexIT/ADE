@@ -9,6 +9,9 @@ const SAVE_DELAY_MS = 400;
 /** Pending saves, keyed `composer:<sessionId>` or `board:<workspaceId>`. */
 const timers = new Map<string, { timer: ReturnType<typeof setTimeout>; save: () => void }>();
 
+/** Board loads in flight, by workspace, so every caller waits for the same one. */
+const boardLoads = new Map<string, Promise<void>>();
+
 function schedule(key: string, save: () => void) {
   clearTimeout(timers.get(key)?.timer);
   const timer = setTimeout(() => {
@@ -51,12 +54,25 @@ export const useComposer = create<ComposerStore>((set, get) => ({
       if (state) void host.call('composer.save', { sessionId, state }).catch(() => undefined);
     });
   },
-  async loadBoard(workspaceId) {
-    if (get().boards[workspaceId]) return;
-    const stored = await host.call('promptBoard.get', { workspaceId }).catch(() => [] as PromptBox[]);
-    if (!get().boards[workspaceId]) set((s) => ({ boards: { ...s.boards, [workspaceId]: stored } }));
+  loadBoard(workspaceId) {
+    if (get().boards[workspaceId]) return Promise.resolve();
+    let running = boardLoads.get(workspaceId);
+    if (!running) {
+      running = (async () => {
+        const stored = await host.call('promptBoard.get', { workspaceId }).catch(() => [] as PromptBox[]);
+        if (!get().boards[workspaceId]) set((s) => ({ boards: { ...s.boards, [workspaceId]: stored } }));
+      })().finally(() => boardLoads.delete(workspaceId));
+      boardLoads.set(workspaceId, running);
+    }
+    return running;
   },
   updateBoard(workspaceId, change) {
+    // A change made before the stored board arrived waits for it: applied to an empty board and saved, it would
+    // replace every box the workspace had.
+    if (!get().boards[workspaceId]) {
+      void get().loadBoard(workspaceId).then(() => get().updateBoard(workspaceId, change));
+      return;
+    }
     const next = change(get().boards[workspaceId] ?? []);
     set((s) => ({ boards: { ...s.boards, [workspaceId]: next } }));
     schedule(`board:${workspaceId}`, () => {

@@ -133,12 +133,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     return full;
   };
 
-  async function stream(client: AgentContext, s: FakeSession, kind: 'agent_message_chunk' | 'agent_thought_chunk', text: string) {
-    const messageId = randomUUID();
+  /** `messageId`: a fresh one by default; null sends none (ACP makes it optional). */
+  async function stream(client: AgentContext, s: FakeSession, kind: 'agent_message_chunk' | 'agent_thought_chunk', text: string, messageId: string | null = randomUUID()) {
     const parts = text.match(/.{1,8}/gs) ?? [text];
     for (const part of parts) {
       if (s.cancelled) return;
-      await send(client, s, { sessionUpdate: kind, messageId, content: { type: 'text', text: part } });
+      await send(client, s, { sessionUpdate: kind, ...(messageId === null ? {} : { messageId }), content: { type: 'text', text: part } });
       if (chunkDelay) await sleep(s, chunkDelay);
     }
   }
@@ -168,6 +168,15 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         case 'think':
           await stream(client, s, 'agent_thought_chunk', step.text);
           break;
+        case 'sayanon':
+          await stream(client, s, 'agent_message_chunk', step.text, null);
+          break;
+        case 'reply': {
+          const messageId = randomUUID();
+          await stream(client, s, 'agent_thought_chunk', step.thought, messageId);
+          await stream(client, s, 'agent_message_chunk', step.text, messageId);
+          break;
+        }
         case 'read': {
           const toolCallId = randomUUID();
           await send(client, s, { sessionUpdate: 'tool_call', toolCallId, title: `Read ${step.path}`, kind: 'read', status: 'pending', locations: [{ path: step.path }] });

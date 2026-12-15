@@ -95,6 +95,21 @@ export function joinPath(root: string, rel: string): string {
   return `${root.replace(/[\\/]+$/, '')}${sep}${rel.replace(/^[\\/]+/, '').split('/').join(sep)}`;
 }
 
+/**
+ * ST-03: the `file:` URI of an absolute path on Windows (`C:\x`, `\\server\share\x`) or Linux (`/x`), every segment
+ * percent-encoded, so an attached file names where it really is (agents show and follow it, e.g. Claude Code's
+ * `<context ref>`). Pure.
+ */
+export function fileUri(path: string): string {
+  const p = path.replace(/\\/g, '/');
+  const encode = (rest: string) => rest.split('/').map(encodeURIComponent).join('/');
+  const unc = /^\/\/([^/]+)(\/.*)?$/.exec(p);
+  if (unc) return `file://${unc[1]}${encode(unc[2] ?? '/')}`;
+  const drive = /^([A-Za-z]):(\/.*)?$/.exec(p);
+  if (drive) return `file:///${drive[1]}:${encode(drive[2] ?? '/')}`;
+  return `file://${encode(p.startsWith('/') ? p : `/${p}`)}`;
+}
+
 /** Monaco language id from a file name. */
 export function languageOf(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase() ?? '';

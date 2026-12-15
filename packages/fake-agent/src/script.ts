@@ -61,6 +61,9 @@
  *   garbage                         write a line that is not JSON to stdout
  *   stray <text>                    send a message update for a session id the client never opened
  *   flood <n>                       stream an agent message of <n> characters
+ *   sayanon <text>                  stream an agent message with no message id (ACP makes `messageId` optional)
+ *   reply <thought> | <text>        a thought then a message under one message id, as Claude Code stamps the API
+ *                                   message id on both the thinking and the text of a reply
  *
  * With `ADE_FAKE_FORK=1` the agent advertises ACP's unstable `session/fork` (SR-12) and answers it with a copy of the
  * source session in the new cwd; its `meta` then names the session it was forked from.
@@ -132,6 +135,8 @@ type StepBody =
   | { op: 'garbage' }
   | { op: 'stray'; text: string }
   | { op: 'flood'; size: number }
+  | { op: 'sayanon'; text: string }
+  | { op: 'reply'; thought: string; text: string }
   /** CO-16: an MCP tool call over HTTP. */
   | { op: 'mcptool'; server: string; tool: string; args: Record<string, unknown> };
 
@@ -276,6 +281,14 @@ export function parseScript(text: string): Step[] {
       case 'flood':
         steps.push({ op: 'flood', size: Math.max(0, Number(arg) || 0) });
         break;
+      case 'sayanon':
+        steps.push({ op: 'sayanon', text: arg });
+        break;
+      case 'reply': {
+        const [thought = '', text = ''] = arg.split('|').map((x) => x.trim());
+        steps.push({ op: 'reply', thought, text });
+        break;
+      }
       case 'sleep':
         steps.push({ op: 'sleep', ms: Number(arg) || 0 });
         break;

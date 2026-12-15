@@ -8,23 +8,35 @@ export interface CoalescedMessage {
   startedAt: string | null;
 }
 
+interface Buffer {
+  kind: 'message' | 'thought';
+  messageId: string;
+  text: string;
+  parentToolCallId: string | null;
+  startedAt: string | null;
+}
+
 /**
  * Collects streamed message chunks per message id so only the completed text is persisted
  * (docs/ARCHITECTURE.md: "raw chunks are coalesced into the completed message before storage").
+ *
+ * Thoughts and messages are kept apart even when they share a message id: Claude Code stamps the API message id
+ * on both the thinking and the text of one reply, and the timeline shows them as two items.
  */
 export class ChunkCoalescer {
-  private readonly buffers = new Map<string, { kind: 'message' | 'thought'; text: string; parentToolCallId: string | null; startedAt: string | null }>();
+  private readonly buffers = new Map<string, Buffer>();
   private order: string[] = [];
 
   /** `at` (WA-14) is when this chunk arrived; the first one per message is kept as its start. */
   push(kind: 'message' | 'thought', messageId: string, text: string, parentToolCallId: string | null = null, at?: string): void {
-    const existing = this.buffers.get(messageId);
+    const key = `${kind}\u0000${messageId}`;
+    const existing = this.buffers.get(key);
     if (existing) {
       existing.text += text;
       existing.startedAt ??= at ?? null;
     } else {
-      this.buffers.set(messageId, { kind, text, parentToolCallId, startedAt: at ?? null });
-      this.order.push(messageId);
+      this.buffers.set(key, { kind, messageId, text, parentToolCallId, startedAt: at ?? null });
+      this.order.push(key);
     }
   }
 
@@ -35,7 +47,7 @@ export class ChunkCoalescer {
 
   /** Flushes every message except `keepId` (used when another message or a tool call starts). */
   flushExcept(keepId: string | null): CoalescedMessage[] {
-    return this.take((id) => id !== keepId);
+    return this.take((key) => this.buffers.get(key)!.messageId !== keepId);
   }
 
   /**
@@ -43,19 +55,20 @@ export class ChunkCoalescer {
    * sub-agent running alongside does not cut another stream's message in two.
    */
   flushStream(parentToolCallId: string | null): CoalescedMessage[] {
-    return this.take((id) => this.buffers.get(id)!.parentToolCallId === parentToolCallId);
+    return this.take((key) => this.buffers.get(key)!.parentToolCallId === parentToolCallId);
   }
 
   private take(pick: (id: string) => boolean): CoalescedMessage[] {
     const out: CoalescedMessage[] = [];
     const keep: string[] = [];
-    for (const id of this.order) {
-      if (!pick(id)) {
-        keep.push(id);
+    for (const key of this.order) {
+      if (!pick(key)) {
+        keep.push(key);
         continue;
       }
-      out.push({ messageId: id, ...this.buffers.get(id)! });
-      this.buffers.delete(id);
+      const { kind, messageId, text, parentToolCallId, startedAt } = this.buffers.get(key)!;
+      out.push({ kind, messageId, text, parentToolCallId, startedAt });
+      this.buffers.delete(key);
     }
     this.order = keep;
     return out;
