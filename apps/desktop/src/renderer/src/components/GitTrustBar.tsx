@@ -55,7 +55,7 @@ export function GitTrustBar() {
         title="Git settings and hooks that run programs"
         description="Git starts these by itself, outside any sandbox. Trust the ones you or your tools added (husky, Git LFS). If an agent added one you do not know, turn it off."
         footer={
-          <Button variant="primary" busy={busy} onClick={() => void answer(items.map((i) => i.id), 'trust')} icon={<ShieldCheck className="size-4" aria-hidden="true" />}>
+          <Button busy={busy} onClick={() => void answer(items.map((i) => i.id), 'trust')} icon={<ShieldCheck className="size-4" aria-hidden="true" />}>
             Trust {items.length === 1 ? 'it' : `all ${items.length}`}
           </Button>
         }
@@ -68,6 +68,7 @@ export function GitTrustBar() {
                   <Badge>{i.kind === 'hook' ? 'Hook' : 'Setting'}</Badge>
                   <span className="min-w-0 break-all font-mono text-[12.5px]">{i.name}</span>
                 </span>
+                {i.runs ? <pre className="m-0 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-[12px] text-ink">{i.runs}</pre> : null}
                 <span className="break-all font-mono text-[11px] text-ink-muted">{i.file}</span>
                 {i.canTurnOff ? null : <span className="text-[12px] text-ink-muted">A file of the project. To undo it, change the file in its session.</span>}
               </div>

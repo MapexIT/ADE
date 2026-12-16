@@ -19,6 +19,8 @@ export interface UntrustedGitItem {
   name: string;
   /** The file it is in. */
   file: string;
+  /** What it runs: the setting's value, or the start of the hook. To show only; mask secrets first. */
+  runs: string;
   /** False for a hook that is a file of the project: switching it off would change the work itself. */
   canTurnOff: boolean;
 }
@@ -153,7 +155,7 @@ async function readSettings(place: GitPlace): Promise<Settings> {
   const own = entries.filter((e) => e.scope === 'local' || e.scope === 'worktree');
   const hooks = entries.filter((e) => e.key.toLowerCase() === 'core.hookspath').at(-1);
   return {
-    items: own.flatMap((e) => (runsProgram(e.key, e.value) ? [{ id: `setting:${e.key}:${hash(e.value)}`, kind: 'setting' as const, name: e.key, file: e.file, canTurnOff: inside(realFolder(e.file), place.commonDir) }] : [])),
+    items: own.flatMap((e) => (runsProgram(e.key, e.value) ? [{ id: `setting:${e.key}:${hash(e.value)}`, kind: 'setting' as const, name: e.key, file: e.file, runs: e.value.slice(0, 500), canTurnOff: inside(realFolder(e.file), place.commonDir) }] : [])),
     hooksPath: hooks ? { value: hooks.value, own: own.includes(hooks) } : null,
     files: [...new Set(own.map((e) => e.file).filter(Boolean))],
   };
@@ -178,6 +180,10 @@ async function settingsOf(place: GitPlace): Promise<Settings> {
 const isHook = (name: string) => !/\.(sample|ade-off(-\d+)?|md|gitignore)$/i.test(name) && !name.startsWith('.');
 
 /** The hooks in one folder. husky keeps the scripts it calls next to its own `_` folder, so those count as well. */
+/** The start of a script without its `#!` line; a compiled hook has nothing to read. */
+const firstLines = (text: string): string =>
+  text.includes('\0') ? '' : text.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('#!')).slice(0, 4).join('\n').slice(0, 500);
+
 async function hooksIn(folder: string, canTurnOff: boolean): Promise<UntrustedGitItem[]> {
   const folders = basename(folder) === '_' ? [folder, dirname(folder)] : [folder];
   const out: UntrustedGitItem[] = [];
@@ -186,7 +192,7 @@ async function hooksIn(folder: string, canTurnOff: boolean): Promise<UntrustedGi
       if (e.isDirectory() || !isHook(e.name)) continue;
       const content = await readFile(join(f, e.name)).catch(() => null);
       // Git may have written the same hook with other line endings in another worktree.
-      if (content) out.push({ id: `hook:${e.name}:${hash(content.toString('latin1').replace(/\r\n/g, '\n'))}`, kind: 'hook', name: e.name, file: join(f, e.name), canTurnOff });
+      if (content) out.push({ id: `hook:${e.name}:${hash(content.toString('latin1').replace(/\r\n/g, '\n'))}`, kind: 'hook', name: e.name, file: join(f, e.name), runs: firstLines(content.toString('utf8')), canTurnOff });
     }
   }
   return out;

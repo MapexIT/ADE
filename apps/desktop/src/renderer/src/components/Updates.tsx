@@ -59,7 +59,8 @@ export function UpdateSettings() {
       <SectionLabel>Updates</SectionLabel>
       <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius)] border border-line bg-surface px-3 py-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="font-semibold">ADE {state.current}</span>
+          {/* A development build has Electron's version number, not ADE's. */}
+          <span className="font-semibold">{state.status === 'off' && !state.message ? 'ADE' : `ADE ${state.current}`}</span>
           <span role="status" className="break-words text-[12px] text-ink-muted">
             {words(state)}
           </span>

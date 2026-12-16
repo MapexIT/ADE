@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
-import { RpcError, type GitTrustItem, type Session, type Workspace } from '@ade/contracts';
+import { redactCommand, RpcError, type GitTrustItem, type Session, type Workspace } from '@ade/contracts';
 import { gitPlace, gitPrograms, realFolder, setGitGuard, turnOffGitItem, type GitGuard, type GitPlace, type UntrustedGitItem } from '@ade/git';
 import { remoteFor } from '@ade/remote';
 import { isTerminal } from '@ade/session-core';
@@ -142,7 +142,7 @@ export class GitTrust implements GitGuard {
 
   /** What waits for the user in a workspace. */
   async list(workspaceId: string): Promise<GitTrustItem[]> {
-    return [...(await this.items(workspaceId)).values()].map(({ item }) => ({ id: item.id, kind: item.kind, name: item.name, file: item.file, canTurnOff: item.canTurnOff }));
+    return [...(await this.items(workspaceId)).values()].map(({ item }) => ({ id: item.id, kind: item.kind, name: item.name, file: item.file, runs: redactCommand(item.runs), canTurnOff: item.canTurnOff }));
   }
 
   /** The user accepts the listed items, or has them switched off. Anything that appeared since stays waiting. */

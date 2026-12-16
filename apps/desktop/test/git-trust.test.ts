@@ -92,6 +92,7 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
 
     const [item] = await waiting();
     expect(item).toMatchObject({ kind: 'setting', name: 'filter.x.clean', canTurnOff: true });
+    expect(item!.runs).toContain('echo ran');
     expect(await answer([item!.id], 'trust')).toEqual([]);
     await expect(git(['status'], { cwd: repo })).resolves.toContain('main');
 
@@ -130,6 +131,7 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
     await git(['status'], { cwd: repo });
     const [item] = await waiting();
     expect(item).toMatchObject({ kind: 'hook', name: 'pre-commit', canTurnOff: true });
+    expect(item!.runs).toMatch(/^echo ran/);
     expect(await answer([item!.id], 'turn-off')).toEqual([]);
     await git(['commit', '--allow-empty', '-m', 'x'], { cwd: repo });
     expect(existsSync(proof)).toBe(false);

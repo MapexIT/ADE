@@ -199,6 +199,7 @@ export class FileService {
 
   async list(root: string): Promise<FileEntry[]> {
     const base = this.assertAllowed(root);
+    if (!remoteFor(base) && !existsSync(base)) return []; // HI-19: the bar at the top says that the folder is gone
     let files: string[];
     if (await isGitRepo(base)) {
       const out = await git(['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: base });

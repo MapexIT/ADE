@@ -42,7 +42,7 @@ test('CN-13: a Git setting added behind ADE waits in a bar until it is turned of
   const bar = page.getByTestId('git-trust-bar');
   await expect(bar).toContainText('1 Git setting or hook that can run programs was added', { timeout: 30_000 });
   await bar.getByRole('button', { name: 'Look at it' }).click();
-  await expect(page.getByRole('list', { name: 'Waiting for you' })).toContainText('filter.x.clean');
+  await expect(page.getByRole('list', { name: 'Waiting for you' })).toContainText('evil-program');
   await page.getByRole('button', { name: 'Turn off' }).click();
   await expect(bar).toBeHidden();
   expect(readFileSync(join(repo, '.git', 'config'), 'utf8')).not.toContain('evil-program');
