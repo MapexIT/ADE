@@ -111,11 +111,14 @@ export function PullRequestsScreen() {
     <main aria-label="Pull requests" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Pull requests"
-        icon={<PageEmblem tab="pull-requests" icon={<GitPullRequest className="size-5" />} />}
+        icon={<GitPullRequest className="size-5" />}
         meta={
-          <span className="text-ink-muted" role="status">
-            {board ? checkedLine(board, now) : 'Not checked yet'}
-          </span>
+          <>
+            <span className="text-ink-muted" role="status">
+              {board ? checkedLine(board, now) : 'Not checked yet'}
+            </span>
+            <PageEmblem tab="pull-requests" />
+          </>
         }
         actions={
           <>

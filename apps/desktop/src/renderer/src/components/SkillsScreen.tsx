@@ -91,7 +91,7 @@ export function SkillsScreen() {
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
         title="Skills"
-        icon={<PageEmblem tab="skills" icon={<Sparkles className="size-5" />} />}
+        icon={<PageEmblem tab="skills" framed icon={<Sparkles className="size-5" />} />}
         description="Agent Skills folders you can attach to sessions and workflow steps."
         actions={
           <>

@@ -11,6 +11,7 @@ import { isTerminal } from '@ade/session-core';
 import { clickItem, columnState, emptySelection, keepListed, toggleColumn, type Selection } from '../lib/bulk-select.ts';
 import { ItemTick, SelectionBar } from './BulkStart.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 type Column = { items: WorkItem[] | null; error: string | null };
 const ROLES: { role: WorkItemRole; title: string; empty: string }[] = [
@@ -118,6 +119,7 @@ export function WorkItemsScreen() {
             { value: 'board', label: 'Board' },
           ]}
         />
+        <PageEmblem tab="work-items" className="mx-auto" />
       </div>
       {view === 'list' ? (
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-2">

@@ -1,6 +1,6 @@
 import type { Session } from '@ade/contracts';
-import { isBusy } from '@ade/session-core';
 import { useAnimations } from '../../lib/animations.ts';
+import { phaseAtWork } from '../../lib/at-work.ts';
 import { useStore } from '../../lib/store.ts';
 import { SceneCanvas } from './SceneCanvas.tsx';
 import { working } from './working.ts';
@@ -11,9 +11,6 @@ import { working } from './working.ts';
  */
 export function WorkingLight({ session }: { session: Session }) {
   const on = useAnimations((a) => a.on);
-  const busy = useStore((s) => {
-    const phase = s.activity[session.id]?.phase;
-    return (session.state === 'working' && !!phase && isBusy(phase)) || !!s.views[session.id]?.reasoningRunId;
-  });
+  const busy = useStore((s) => phaseAtWork(s, session) !== null);
   return on && busy ? <SceneCanvas scene={working} testId="working-light" className="z-10 opacity-90" /> : null;
 }

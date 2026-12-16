@@ -355,7 +355,7 @@ export function ReviewScreen() {
 
   if (!session)
     return (
-      <PageFrame tab="review" icon={<GitPullRequestArrow className="size-5" />}>
+      <PageFrame tab="review" emblem="end" icon={<GitPullRequestArrow className="size-5" />}>
         <EmptyState icon={<GitCompareArrows className="size-5" />} title="Nothing to review" body="Select a session; its changes against the base commit appear here." action={<Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} onClick={() => set({ tab: 'sessions' })}>Go to sessions</Button>} />
       </PageFrame>
     );
@@ -424,7 +424,7 @@ export function ReviewScreen() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        icon={<PageEmblem tab="review" icon={<GitPullRequestArrow className="size-5" />} />}
+        icon={<GitPullRequestArrow className="size-5" />}
         title={
           <span className="flex min-w-0 items-center gap-2">
             Review: <SessionLabel session={session} size="md" />
@@ -435,6 +435,7 @@ export function ReviewScreen() {
             <Badge>{agentLabel(session.agentId)}</Badge>
             {session.branch ? <Badge className="font-mono text-[12px]">{session.branch}</Badge> : null}
             <TurnPicker sessionId={session.id} value={turnIndex} onChange={setTurnIndex} />
+            <PageEmblem tab="review" />
           </>
         }
       />

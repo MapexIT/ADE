@@ -75,7 +75,7 @@ export function LandingsScreen() {
 
   return (
     <main aria-label="Landings" className="flex h-full min-h-0 flex-col bg-bg">
-      <PageHeader title="Landings" icon={<PageEmblem tab="landings" icon={<History className="size-5" />} />} description="Everything that landed in your checkout, what became of it, and a way to take one back" />
+      <PageHeader title="Landings" icon={<History className="size-5" />} description="Everything that landed in your checkout, what became of it, and a way to take one back" />
       {!view ? (
         <div className="p-4">
           <Skeleton label="Loading landings" lines={5} />
@@ -83,7 +83,7 @@ export function LandingsScreen() {
       ) : (
         <>
           <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-1.5">
-            <p className="m-0 min-w-0 flex-1 text-ink" data-testid="landings-summary">
+            <p className="m-0 min-w-0 text-ink" data-testid="landings-summary">
               {summaryLine(view.summary)}
               {view.branch ? (
                 <span className="ml-3 text-ink-muted">
@@ -93,7 +93,9 @@ export function LandingsScreen() {
                 <span className="ml-3 text-ink-muted">No branch checked out</span>
               )}
             </p>
-            <label className="flex items-center gap-2 text-[12px] text-ink-muted">
+            {/* A light that lands, right after the branch that landings go to. */}
+            <PageEmblem tab="landings" />
+            <label className="ml-auto flex items-center gap-2 text-[12px] text-ink-muted">
               Keep patches for
               <select value={view.settings.retentionDays} onChange={(e) => saveRetention(Number(e.target.value) as LandingsSettings['retentionDays'])} className={`${inputClass} min-h-9`}>
                 <option value={7}>7 days</option>

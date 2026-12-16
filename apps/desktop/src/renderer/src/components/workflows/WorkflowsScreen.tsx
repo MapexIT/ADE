@@ -3,7 +3,7 @@ import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 
 const FINISHED = new Set(['succeeded', 'failed', 'cancelled']);
 import { Copy, FilePlus2, ListChecks, Play, Plus, Save, Undo2, Workflow } from 'lucide-react';
-import { Background, Controls, ReactFlow, type ReactFlowInstance } from '@xyflow/react';
+import { Background, Controls, Panel, ReactFlow, type ReactFlowInstance } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Badge, Button, cx, EmptyState, PageHeader, palette, SectionLabel } from '@ade/ui';
 import type { AgentId, WorkflowRunView, WorkflowSummary } from '@ade/contracts';
@@ -236,7 +236,7 @@ export function WorkflowsScreen() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        icon={<PageEmblem tab="workflows" icon={<Workflow className="size-5" />} />}
+        icon={<Workflow className="size-5" />}
         title={run ? run.workflowName : (draft?.name ?? summary?.name ?? 'Workflows')}
         meta={
           <>
@@ -476,6 +476,9 @@ export function WorkflowsScreen() {
                   >
                     <Background color={palette.lineStrong} gap={22} size={1.2} />
                     <Controls showInteractive={false} />
+                    <Panel position="bottom-right" className="pointer-events-none">
+                      <PageEmblem tab="workflows" />
+                    </Panel>
                   </ReactFlow>
                 ) : (
                   <EmptyState

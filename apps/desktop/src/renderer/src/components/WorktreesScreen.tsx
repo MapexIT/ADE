@@ -18,7 +18,6 @@ import { WorktreeDetails } from './worktrees/WorktreeDetails.tsx';
 import { WorktreeTableRow, type RowActions } from './worktrees/WorktreeRow.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
-import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 /**
  * CN-11 Worktrees: the physical side of every session of the workspace. Sizes are measured on demand; processes
@@ -119,7 +118,7 @@ export function WorktreesScreen() {
     <main aria-label="Worktrees" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Worktrees"
-        icon={<PageEmblem tab="worktrees" icon={<HardDrive className="size-5" />} />}
+        icon={<HardDrive className="size-5" />}
         description="What each worktree costs, what runs in it and what is safe to remove"
         actions={
           <>

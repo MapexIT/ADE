@@ -22,7 +22,7 @@ import { useNearlyFull } from '../lib/context.ts';
 import { useArmedResumes, useNow } from '../lib/quota.ts';
 import { BulkRunCards, useBulkProgress } from './BulkStart.tsx';
 import { useBulk } from '../lib/bulk.ts';
-import { PageEmblem } from './ambient/PageEmblem.tsx';
+import { SessionMinds, useMindsShown } from './ambient/SessionMinds.tsx';
 import type { BulkRun } from '@ade/contracts';
 
 /** HI-16: bench attempts are left out of the normal groups and sit under Bench. */
@@ -107,6 +107,7 @@ export function SessionsList() {
     return out;
   }, [sessions, waitingTerminals, inbox, armed, onlyIds]);
 
+  const mindsShown = useMindsShown();
   const detail = (s: Session) => {
     // WA-10: a loop warning is shown only when nothing else needs the user; the session stays under Working.
     const pending = inbox
@@ -138,22 +139,18 @@ export function SessionsList() {
   };
 
   return (
-    <motion.aside layoutScroll aria-label="Sessions" className="flex h-full flex-col gap-3 overflow-auto bg-surface p-3">
-      {/* PL-17: this page has no header, so its small animation sits beside its first action. */}
-      <div className="flex items-center gap-2">
-        <PageEmblem tab="sessions" />
-        <Tooltip label="New session" description="An agent at work in its own worktree" shortcut={shortcut('session.new').label}>
-          <Button
-            variant="primary"
-            className="min-w-0 flex-1"
-            onClick={() => set({ newSession: {} })}
-            aria-keyshortcuts={shortcut('session.new').aria}
-            icon={<Plus className="size-4" aria-hidden="true" />}
-          >
-            New session
-          </Button>
-        </Tooltip>
-      </div>
+    <div className="flex h-full flex-col">
+    <motion.aside layoutScroll aria-label="Sessions" className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto bg-surface p-3">
+      <Tooltip label="New session" description="An agent at work in its own worktree" shortcut={shortcut('session.new').label}>
+        <Button
+          variant="primary"
+          onClick={() => set({ newSession: {} })}
+          aria-keyshortcuts={shortcut('session.new').aria}
+          icon={<Plus className="size-4" aria-hidden="true" />}
+        >
+          New session
+        </Button>
+      </Tooltip>
       <Button
         variant="ghost"
         className="justify-start!"
@@ -184,9 +181,9 @@ export function SessionsList() {
       {Object.keys(sessions).length ? <CatchUpButton /> : null}
       {Object.keys(sessions).length === 0 ? (
         // Bottom padding equals the three buttons above (3 × 44 px + 2 × 12 px gaps) plus the gap below them, so the empty state
-        // sits at the same height as the Inspector's on the other side.
+        // sits at the same height as the Inspector's on the other side. The animation below the list takes 112 px of that.
         <div
-          className="flex min-h-0 flex-1 pb-[168px] [&>*]:w-full [&>*]:px-2 [&_p]:max-w-none"
+          className={cx('flex min-h-0 flex-1 [&>*]:w-full [&>*]:px-2 [&_p]:max-w-none', mindsShown ? 'pb-14' : 'pb-[168px]')}
           data-testid="sessions-empty"
         >
           <EmptyState
@@ -295,6 +292,8 @@ export function SessionsList() {
         );
       })}
     </motion.aside>
+    {mindsShown ? <SessionMinds /> : null}
+    </div>
   );
 }
 

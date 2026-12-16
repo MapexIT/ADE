@@ -71,10 +71,11 @@ export function BenchScreen() {
     <main aria-label="Bench" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Bench"
-        icon={<PageEmblem tab="bench" icon={<FlaskConical className="size-5" />} />}
+        icon={<FlaskConical className="size-5" />}
         description="Replay your landed work on other agents, models and modes, and compare them on the same tasks"
         actions={
           <>
+            <PageEmblem tab="bench" />
             <Button size="dense" variant="primary" icon={<Plus className="size-4" aria-hidden="true" />} onClick={() => setDialog(true)}>
               New bench
             </Button>

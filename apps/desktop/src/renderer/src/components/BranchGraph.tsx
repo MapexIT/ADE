@@ -12,6 +12,7 @@ import { GraphLights } from './git/GraphLights.tsx';
 import { useAnimations } from '../lib/animations.ts';
 import { Modal } from './Modal.tsx';
 import { Tooltip } from './Tooltip.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 /** Row height and lane width: in a side panel, and where the graph is the page's main part. */
 const SIZES = { panel: { row: 28, lane: 14, dot: 4, line: 1 }, main: { row: 34, lane: 18, dot: 5, line: 0.7 } };
@@ -246,6 +247,7 @@ export function BranchGraph({
           <input type="checkbox" checked={remotes} onChange={(e) => setRemotes(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
           Remote branches
         </label>
+        {main ? <PageEmblem tab="git" className="ml-auto" /> : null}
         <div className="ml-auto flex gap-1">
           {main && animations ? (
             <Tooltip label={lights ? 'Pause the moving lights' : 'Play the moving lights'}>

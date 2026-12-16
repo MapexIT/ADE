@@ -28,16 +28,6 @@ function light(pen: Pen, path: (k: number) => Point, k: number, tail = 0.28) {
   pen.dot(p.x, p.y, 1.5, show);
 }
 
-/** Sessions: three agents at work side by side, each on a track of its own. */
-const sessions: Scene = (pen) => {
-  for (const i of range(3)) {
-    const y = 10 + i * 10;
-    pen.line([{ x: 8, y }, { x: 56, y }], 0.35);
-    pen.dot(8, y, 1.5, 0.7);
-    light(pen, (k) => ({ x: 8 + k * 48, y }), loop(pen.t, [3.4, 4.6, 3.9][i] ?? 4, pick(i)));
-  }
-};
-
 /** Review: a scan line reads down a page of changed lines and lights what it passes. */
 const review: Scene = (pen) => {
   const scan = 4 + wave(pen.t, 6) * 32;
@@ -272,9 +262,11 @@ const territory: Scene = (pen) => {
   }
 };
 
-/** One emblem per page. A page without one would not compile. */
-export const EMBLEMS: Record<Tab, Scene> = {
-  sessions,
+/** Sessions has an animation that follows its agents instead (`minds.ts`). */
+export type EmblemTab = Exclude<Tab, 'sessions'>;
+
+/** One emblem for every other page. A page without one would not compile. */
+export const EMBLEMS: Record<EmblemTab, Scene> = {
   review,
   workflows,
   skills,

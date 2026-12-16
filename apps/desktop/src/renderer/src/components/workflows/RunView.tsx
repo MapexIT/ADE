@@ -1,5 +1,5 @@
 import { Check, MessagesSquare, Play, RotateCcw, X } from 'lucide-react';
-import { Background, Controls, ReactFlow } from '@xyflow/react';
+import { Background, Controls, Panel, ReactFlow } from '@xyflow/react';
 import { Badge, Button, palette, SectionLabel } from '@ade/ui';
 import type { WorkflowRunView } from '@ade/contracts';
 import { useMemo, useState } from 'react';
@@ -9,6 +9,7 @@ import { runProgress, stepWord } from '../../lib/run-progress.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { EDGE_TYPES, NODE_KINDS, buildGraph, fitOptions, hasLoops, useCanvasState } from './graph.tsx';
 import { FollowActive, RunStrip, useRunClock } from './RunProgress.tsx';
+import { PageEmblem } from '../ambient/PageEmblem.tsx';
 
 export const RUN_STATUS: Record<
   WorkflowRunView['status'],
@@ -96,6 +97,9 @@ export function RunView({ run }: { run: WorkflowRunView }) {
         >
           <Background color={palette.lineStrong} gap={22} size={1.2} />
           <Controls showInteractive={false} />
+          <Panel position="bottom-right" className="pointer-events-none">
+            <PageEmblem tab="workflows" />
+          </Panel>
           <FollowActive nodeId={follow && live(run.status) ? (progress.current?.id ?? null) : null} />
         </ReactFlow>
       </div>
