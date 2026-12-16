@@ -11,7 +11,12 @@ interface Options {
   onStatus: (status: ProcessStatus, reason?: string) => void;
   onMessage?: (message: unknown) => void;
   onReady?: () => void;
+  /** HI-20: the process ended by itself: how, and the last it wrote to its error stream. */
+  onCrash?: (code: number, output: string) => void;
 }
+
+/** How much of a process's last error output is kept for a crash report. */
+const OUTPUT_TAIL = 4000;
 
 /**
  * Supervises one utility process (M1-T02). When it dies, it is restarted with backoff and every attached
@@ -24,6 +29,8 @@ export class ProcessSupervisor {
   private stopping = false;
   /** What the process said when it could not start; cleared once it is ready. */
   private failure: string | undefined;
+  /** The process was killed on purpose (`restart`): its end is not a crash. */
+  private killed = false;
 
   constructor(private readonly opts: Options) {}
 
@@ -34,6 +41,8 @@ export class ProcessSupervisor {
   start(): void {
     this.stopping = false;
     this.failure = undefined;
+    this.killed = false;
+    let output = '';
     const child = utilityProcess.fork(this.opts.entry, [], {
       serviceName: `ADE ${this.opts.name}`,
       env: { ...process.env, ...this.opts.env } as Record<string, string>,
@@ -42,7 +51,10 @@ export class ProcessSupervisor {
     });
     this.child = child;
     child.stdout?.on('data', (d: Buffer) => process.stdout.write(d));
-    child.stderr?.on('data', (d: Buffer) => process.stderr.write(d));
+    child.stderr?.on('data', (d: Buffer) => {
+      output = (output + d.toString('utf8')).slice(-OUTPUT_TAIL);
+      process.stderr.write(d);
+    });
     child.on('message', (msg: unknown) => {
       const m = msg as { type?: string; reason?: unknown } | null;
       if (m?.type === 'start-failed') {
@@ -61,6 +73,8 @@ export class ProcessSupervisor {
         return;
       }
       console.error(`[main] ${this.opts.name} process exited with code ${code}; restarting`);
+      // A start that failed has said why itself.
+      if (!this.killed && !this.failure) this.opts.onCrash?.(code, output);
       this.opts.onStatus('restarting', this.failure);
       const now = Date.now();
       this.restarts = [...this.restarts.filter((t) => now - t < 60_000), now];
@@ -90,6 +104,7 @@ export class ProcessSupervisor {
 
   /** Kills the process on purpose (used by "restart" and by tests of the reconnect path). */
   restart(): void {
+    this.killed = true;
     this.child?.kill();
   }
 

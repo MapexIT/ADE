@@ -1,15 +1,15 @@
 import type { Workspace } from '@ade/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { CredentialCache, type Runner } from '../src/host/connectors.ts';
-import { fromPullsQuery, fromSearchItems, GH_CALL_TIMEOUT_MS, latestReviewsFrom, pullOf, PULLS_QUERY, repoOf, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
+import { fromPullsQuery, fromSearchItems, GH_CALL_TIMEOUT_MS, latestReviewsFrom, pullOf, PULLS_QUERY, repoOf, reviewOutcome, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
 
 const ws = (id: string): Workspace => ({ id, rootPath: `/repos/${id}`, name: id, createdAt: '', lastOpenedAt: '', remote: null });
 const pr = (n: number, repo = 'acme/web'): GhPullRequest => ({ number: n, title: `Change ${n}`, url: `https://github.com/${repo}/pull/${n}`, createdAt: '2026-11-26T10:00:00Z', author: { login: 'octocat' } });
-const mine = (n: number, reviews: { login: string; state: string; at: string }[], extra: Partial<GhPullRequest> = {}): GhPullRequest => ({
+const mine = (n: number, reviews: { login: string; state: string; at: string; by?: 'person' | 'bot' }[], extra: Partial<GhPullRequest> = {}): GhPullRequest => ({
   ...pr(n),
   author: { login: 'me' },
   headRefOid: `sha${n}`,
-  latestReviews: reviews.map((r) => ({ author: { login: r.login }, state: r.state, submittedAt: r.at })),
+  latestReviews: reviews.map((r) => ({ author: { login: r.login }, by: r.by ?? 'person', state: r.state, submittedAt: r.at })),
   ...extra,
 });
 
@@ -206,7 +206,7 @@ describe('AP-08: your pull requests once reviewed', () => {
       },
     ]);
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ kind: 'reviewed', title: '#3 Change 3', sessionTitle: 'acme/web · Approved by bob, alice', reviewKey: 'https://github.com/acme/web/pull/3@2026-11-26T10:00:00Z' });
+    expect(items[0]).toMatchObject({ kind: 'reviewed', title: '#3 Change 3', sessionTitle: 'acme/web · Approved by alice', outcome: 'approved', reviewKey: 'https://github.com/acme/web/pull/3@2026-11-26T10:00:00Z' });
   });
 
   it('words the summary from the review when no decision is required', () => {
@@ -222,7 +222,7 @@ describe('AP-08: your pull requests once reviewed', () => {
     state.mine = { '/repos/a': [mine(5, [{ login: 'alice', state: 'APPROVED', at: '2026-11-26T11:00:00Z' }], { reviewDecision: 'APPROVED' })] };
     await w.poll();
     expect(calls.some((c) => c.args[1] === 'merge')).toBe(false);
-    expect(notify).toHaveBeenCalledWith('Your pull request was reviewed', '#5 Change 5 (acme/web · Approved by alice)');
+    expect(notify).toHaveBeenCalledWith('Your pull request was approved', '#5 Change 5 (acme/web · Approved by alice)');
     await w.squashMerge('https://github.com/acme/web/pull/5');
     const merge = calls.find((c) => c.args[1] === 'merge');
     expect(merge?.args).toEqual(['pr', 'merge', 'https://github.com/acme/web/pull/5', '--squash', '--match-head-commit', 'sha5']);
@@ -250,6 +250,55 @@ describe('AP-08: your pull requests once reviewed', () => {
     state.mine = { '/repos/a': [mine(7, [{ login: 'alice', state: 'APPROVED', at: 't2' }])] };
     await w.poll();
     expect(w.inbox()).toHaveLength(1);
+  });
+});
+
+describe('AP-08: what counts as a review', () => {
+  const at = '2026-12-16T08:00:00Z';
+  const shown = (p: GhPullRequest) => toInboxItems([{ workspace: null, requested: [], mine: [p] }]).map((i) => [i.outcome, i.sessionTitle]);
+
+  it('does not call a pull request reviewed when only a bot commented on it', () => {
+    expect(shown(mine(1, [{ login: 'claude', state: 'COMMENTED', at, by: 'bot' }], { reviewDecision: 'REVIEW_REQUIRED' }))).toEqual([]);
+    expect(shown(mine(1, [{ login: 'renovate-approve[bot]', state: 'APPROVED', at }]))).toEqual([]);
+    expect(reviewSummary(mine(1, [{ login: 'claude', state: 'COMMENTED', at, by: 'bot' }]))).toBe('Not reviewed');
+  });
+
+  it("says Commented, not reviewed, for a person's comment, and leaves out a comment of unknown origin", () => {
+    expect(shown(mine(2, [{ login: 'alice', state: 'COMMENTED', at }], { reviewDecision: 'REVIEW_REQUIRED' }))).toEqual([['commented', 'acme/web · Commented by alice, not approved yet']]);
+    const unknown = mine(2, []);
+    unknown.latestReviews = [{ author: { login: 'claude' }, state: 'COMMENTED', submittedAt: at }];
+    expect(shown(unknown)).toEqual([]);
+  });
+
+  it('leaves out dismissed reviews and people whose review is asked for again', () => {
+    expect(shown(mine(3, [{ login: 'alice', state: 'DISMISSED', at }]))).toEqual([]);
+    expect(shown(mine(3, [{ login: 'alice', state: 'CHANGES_REQUESTED', at }], { reviewRequests: [{ login: 'alice' }] }))).toEqual([]);
+  });
+
+  it('puts requested changes before approvals, names only who did it, and says when more approvals are needed', () => {
+    const both = mine(4, [{ login: 'alice', state: 'APPROVED', at }, { login: 'bob', state: 'CHANGES_REQUESTED', at }]);
+    expect(reviewOutcome(both)).toBe('changes-requested');
+    expect(reviewSummary(both)).toBe('Changes requested by bob');
+    expect(reviewSummary(mine(4, [{ login: 'alice', state: 'APPROVED', at }], { reviewDecision: 'REVIEW_REQUIRED' }))).toBe('Approved by alice, more approvals needed');
+  });
+
+  it('tells bots from people in GraphQL and REST answers', () => {
+    const node = { number: 5, title: 'x', url: 'https://github.com/acme/web/pull/5', reviewRequests: { nodes: [{ requestedReviewer: { login: 'carol' } }, { requestedReviewer: {} }] }, latestReviews: { nodes: [{ author: { __typename: 'Bot', login: 'claude' }, state: 'COMMENTED', submittedAt: at }, { author: { __typename: 'User', login: 'alice' }, state: 'COMMENTED', submittedAt: at }] } };
+    const found = fromPullsQuery({ data: { viewer: { login: 'me', pullRequests: { nodes: [node] } }, search: { nodes: [] } } });
+    expect(found?.mine[0]?.latestReviews?.map((r) => r.by)).toEqual(['bot', 'person']);
+    expect(found?.mine[0]?.reviewRequests).toEqual([{ login: 'carol' }]);
+    expect(latestReviewsFrom([{ user: { login: 'claude[bot]', type: 'Bot' }, state: 'COMMENTED', submitted_at: at }])[0]?.by).toBe('bot');
+  });
+
+  it('does not notify or show again when the latest review that counts is older than one already seen', async () => {
+    const url = 'https://github.com/acme/web/pull/6';
+    const settings = memory();
+    settings.set('github.notified', [`reviewed:${url}@2026-12-16T09:00:00Z`]);
+    const { w, notify } = watch(fakeGh({ mine: { '/repos/a': [mine(6, [{ login: 'alice', state: 'APPROVED', at }])] }, requested: { '/repos/a': [pr(1)] } }).run, { workspaces: [ws('a')], settings });
+    await w.poll();
+    expect(w.inbox()).toHaveLength(2);
+    // Only the new review request is news.
+    expect(notify.mock.calls.map((c) => c[0])).toEqual(['A pull request needs your review']);
   });
 });
 
@@ -357,7 +406,7 @@ describe('AP-07, AP-08 without the GitHub CLI: the stored token', () => {
       expect.objectContaining({ kind: 'reviewed', title: '#5 Change 5', sessionTitle: 'acme/web · Approved by alice', reviewKey: 'https://github.com/acme/web/pull/5@2026-12-03T09:00:00Z' }),
     ]);
     expect(calls.filter((c) => /\/pulls\/\d+$/.test(c.url)).map((c) => c.url)).toEqual(['http://stand-in/repos/acme/web/pulls/5']);
-    expect(notify).toHaveBeenCalledWith('Your pull request was reviewed', '#5 Change 5 (acme/web · Approved by alice)');
+    expect(notify).toHaveBeenCalledWith('Your pull request was approved', '#5 Change 5 (acme/web · Approved by alice)');
   });
 
   it('squash merges with the token only on request, pinned to the head it showed', async () => {

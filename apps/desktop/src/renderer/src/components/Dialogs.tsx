@@ -6,13 +6,14 @@ import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
 import { permissionItemKey } from '@ade/session-core';
-import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
-import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_START_TIMEOUT_SECONDS, MAX_START_TIMEOUT_SECONDS, MIN_START_TIMEOUT_SECONDS, readStartTimeout, START_TIMEOUT_SETTING, StartTimeoutSeconds, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
+import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_START_TIMEOUT_SECONDS, MAX_START_TIMEOUT_SECONDS, MIN_START_TIMEOUT_SECONDS, readStartTimeout, START_TIMEOUT_SETTING, StartTimeoutSeconds, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type NeedsYouItem, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
+import { copyText } from '../lib/clipboard.ts';
 import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
 import { useQuota } from '../lib/quota.ts';
@@ -182,6 +183,13 @@ const KINDS: Record<string, { label: string; icon: LucideIcon }> = {
 
 const PR_KINDS = new Set(['review', 'reviewed']);
 
+/** AP-08: what people said about the user's pull request; a comment alone is not a review that decides anything. */
+export const REVIEW_OUTCOMES: Record<NonNullable<NeedsYouItem['outcome']>, { label: string; icon: LucideIcon }> = {
+  approved: { label: 'Approved', icon: GitMerge },
+  'changes-requested': { label: 'Changes requested', icon: FilePen },
+  commented: { label: 'Commented', icon: MessageSquareText },
+};
+
 /**
  * AP-08: Squash and merge for one of your reviewed pull requests. Two presses, like GitHub: the first arms the
  * button for a few seconds, the second merges. Dismiss hides the item until someone reviews it again.
@@ -260,8 +268,8 @@ export function InboxDialog() {
     const item = sessionId && requestId ? views[sessionId]?.items.find((i) => i.kind === 'permission' && i.requestId === requestId) : undefined;
     return item?.kind === 'permission' && isPlanItem(item);
   };
-  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string; retry?: boolean }[] = [
-    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
+  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; outcome?: NeedsYouItem['outcome']; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string; retry?: boolean }[] = [
+    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, outcome: i.outcome, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
@@ -377,7 +385,7 @@ export function InboxDialog() {
         <AnimatePresence initial={false}>
         {list.map((it, j) => {
           const i = g === 0 ? j : blocking.length + j;
-          const kind = KINDS[it.kind] ?? { label: it.kind, icon: Info };
+          const kind = (it.outcome && REVIEW_OUTCOMES[it.outcome]) ?? KINDS[it.kind] ?? { label: it.kind, icon: Info };
           const Icon = kind.icon;
           return (
             <motion.div key={it.key} role="option" aria-selected={i === selected} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
@@ -1237,6 +1245,14 @@ export function Toasts() {
               >
                 {t.action.label}
               </Button>
+            ) : null}
+            {/* HI-20: what failed can be copied as it is. */}
+            {t.tone === 'danger' ? (
+              <Tooltip label="Copy this message">
+                <Button size="icon" variant="ghost" className="-my-1.5 shrink-0" aria-label="Copy this message" onClick={() => void copyText(t.text)}>
+                  <Copy className="size-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             ) : null}
           </motion.div>
         ))}

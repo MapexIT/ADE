@@ -6,13 +6,26 @@ import { createPublisher, emitterPort, ptyApi, ptyTopics, RpcError, serveApi, ty
 import { TerminalManager } from './terminal-manager.ts';
 import { join } from 'node:path';
 import { findSsh, REMOTE_HOSTS_FOLDER } from '@ade/remote';
+import { ErrorRelay, isUnexpected, toErrorReport } from '@ade/contracts'; // HI-20
+import { guardProcess } from '../main/process-guard.ts'; // HI-20
 
 const parent = process.parentPort;
+
+// HI-20: an error nothing caught must not end the process: every open terminal would go with it.
+let started = false;
+const errors = new ErrorRelay((report) => parent.postMessage({ type: 'app-error', report }));
+guardProcess({ source: 'terminals', report: (r) => errors.push(r), starting: () => void (started || setTimeout(() => process.exit(1), 100)) });
 
 type Publish = ReturnType<typeof createPublisher<typeof ptyTopics>>;
 const publishers = new Set<Publish>();
 const broadcast: Publish = (topic, payload) => {
-  for (const p of publishers) p(topic, payload);
+  for (const p of publishers) {
+    try {
+      p(topic, payload);
+    } catch (err) {
+      errors.push(toErrorReport(err, { source: 'terminals', where: `Sending ${topic} to the window` }));
+    }
+  }
 };
 
 const manager = new TerminalManager(
@@ -81,7 +94,9 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   if (msg?.type === 'renderer-port' && event.ports[0]) {
     const raw = event.ports[0];
     const port = emitterPort(raw);
-    const stop = serveApi(ptyApi, handlers, port);
+    const stop = serveApi(ptyApi, handlers, port, (err, method) => {
+      if (isUnexpected(err)) errors.push(toErrorReport(err, { source: 'terminals', where: `Answering ${method}`, quiet: true }));
+    });
     const publish = createPublisher(ptyTopics, port);
     publishers.add(publish);
     raw.on('close', () => {
@@ -134,4 +149,7 @@ async function smokeShell(): Promise<{ name: string; ok: boolean; detail: string
   }
 }
 
+started = true;
 parent.postMessage({ type: 'ready', pid: process.pid });
+// HI-20: end-to-end runs check that an error nothing caught does not end this process (fake agent only).
+if (process.env.ADE_ENABLE_FAKE_AGENT === '1' && process.env.ADE_TEST_THROW?.includes('terminals')) setTimeout(() => void Promise.reject(new Error('Test error in the terminals')), 500);

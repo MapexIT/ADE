@@ -578,6 +578,16 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`
   (`ade.session.fold`) and applies to every session.
 
+## Errors in ADE (HI-20)
+
+- Top bar: a warning icon with the number of new errors, violet like Needs you while there are new ones, plain once
+  looked at, gone when the list is cleared or has none. It never uses red: the palette has none.
+- A failed page or panel shows its error centred in its own place. A failed dialog or bar has no place, so it shows a card
+  in the bottom left corner (toasts are on the right), above any open dialog. Buttons: Try again (or Close it), Copy
+  details.
+- The dialog shows a row per error: message, where, when and how often, New, Copy, and Details with the same text Copy
+  takes. Footer: Clear, Copy all.
+
 ## Keyboard shortcuts
 
 Every shortcut lives in one registry, `apps/desktop/src/renderer/src/lib/shortcuts.ts`. Each entry names its action,
