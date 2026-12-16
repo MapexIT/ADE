@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTopBarFit } from '../lib/topbar-fit.ts';
 import { motion } from 'motion/react';
 import { layoutTransition } from '../lib/motion.ts';
+import { AppErrorsButton } from './AppErrors.tsx'; // HI-20
 import { AgentPulse } from './observe/Teams.tsx';
 import { CliStatus } from './CliStatus.tsx';
 import { StayAwakeChip } from './awake/StayAwakeChip.tsx'; // PL-16
@@ -240,6 +241,7 @@ export function TopBar() {
 
       <div ref={rightRef} data-fit-tight="" data-fit-right="" className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
         <AgentPulse />
+        <AppErrorsButton /> {/* HI-20: only while there is an error to look at */}
         <StayAwakeChip /> {/* PL-16 */}
         {tab === 'sessions' ? <PanelsMenu /> : null}
         {/* UI-R5: three groups (status, what waits on you, the app), split by a hairline that goes first when space is short. */}

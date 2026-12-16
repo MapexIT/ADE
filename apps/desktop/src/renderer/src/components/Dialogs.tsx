@@ -6,13 +6,14 @@ import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
 import { permissionItemKey } from '@ade/session-core';
-import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
 import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_START_TIMEOUT_SECONDS, MAX_START_TIMEOUT_SECONDS, MIN_START_TIMEOUT_SECONDS, readStartTimeout, START_TIMEOUT_SETTING, StartTimeoutSeconds, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type NeedsYouItem, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
+import { copyText } from '../lib/clipboard.ts';
 import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
 import { useQuota } from '../lib/quota.ts';
@@ -1244,6 +1245,14 @@ export function Toasts() {
               >
                 {t.action.label}
               </Button>
+            ) : null}
+            {/* HI-20: what failed can be copied as it is. */}
+            {t.tone === 'danger' ? (
+              <Tooltip label="Copy this message">
+                <Button size="icon" variant="ghost" className="-my-1.5 shrink-0" aria-label="Copy this message" onClick={() => void copyText(t.text)}>
+                  <Copy className="size-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             ) : null}
           </motion.div>
         ))}

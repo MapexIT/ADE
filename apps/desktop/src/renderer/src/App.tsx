@@ -14,7 +14,7 @@ import { TerritoryScreen } from './components/TerritoryScreen.tsx';
 import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
 import { pageIn } from './lib/motion.ts';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ConfirmDialog } from './components/Modal.tsx';
 import { SubagentDialog } from './components/session/SubagentPanel.tsx';
 import {
@@ -54,7 +54,9 @@ import { foldFrom, SESSION_FOLD_SETTING, useSessionFold } from './lib/session-fo
 import { draftsFrom, PLAN_DRAFTS_SETTING, usePlanDrafts } from './lib/plan-review.ts';
 import { buildCommands } from './lib/commands.ts';
 import { runTerminalShortcut, terminalShortcut } from './lib/terminal-shortcuts.ts';
-import { pageForKey, pageForShiftKey } from './lib/pages.ts';
+import { pageForKey, pageForShiftKey, PAGES } from './lib/pages.ts';
+import { closeAppErrors, followAppErrors } from './lib/app-errors.ts'; // HI-20
+import { AppErrorsDialog } from './components/AppErrors.tsx'; // HI-20
 import { TooltipProvider } from './components/Tooltip.tsx';
 import { useStore } from './lib/store.ts';
 import { streamIntake } from './lib/stream.ts';
@@ -202,6 +204,8 @@ function useWiring() {
       followRemote(),
       // PL-05: closing or quitting with unsaved editor text or an unsaved plan asks first.
       startLeaveGuard(),
+      // HI-20: errors caught anywhere in ADE, for the top bar and the toasts.
+      followAppErrors(),
     ];
     if (host.connected) void s.init();
     return () => offs.forEach((off) => off());
@@ -253,6 +257,40 @@ import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
 import { followRemote } from './lib/remote.ts';
 
+/** Closes what the store keeps open, so a dialog that failed does not fail again at once. */
+const shut = (patch: Parameters<ReturnType<typeof useStore.getState>['set']>[0]) => () => useStore.getState().set(patch);
+
+/** HI-20: everything drawn over the pages. Each has a boundary of its own: one that fails leaves the rest usable. */
+const OVERLAYS: [where: string, Overlay: () => ReactNode, close?: () => void][] = [
+  ['New session', NewSessionDialog, shut({ newSession: null })],
+  ['Start several sessions', BulkStartDialog],
+  ['Continue a CLI session', ContinueCliDialog, shut({ cliSessionsOpen: false })],
+  ['Add remote workspace', AddRemoteWorkspaceDialog],
+  ['Compare', CompareDialog],
+  ['Search sessions', SessionSearchDialog, shut({ sessionSearchOpen: false })],
+  ['Hand off', HandOffDialog],
+  ['Fresh start', FreshStartDialog],
+  ['Switch agent', SwitchAgentDialog],
+  ['Usage limit', MarkQuotaDialog],
+  ['Search and commands', CommandPalette, shut({ paletteOpen: false })],
+  ['Help centre', HelpCenter, shut({ helpOpen: false })],
+  ['Needs you', InboxDialog, shut({ inboxOpen: false })],
+  ['Review a pull request', ReviewPullDialog, shut({ reviewPullUrl: null })],
+  ['Run on several', FanOutDialog],
+  ['Settings', SettingsDialog, shut({ settingsOpen: false })],
+  ['Rule suggestions', RuleSuggestionDialog],
+  ['Lessons', LessonDialog],
+  ['MCP servers', McpDialog, shut({ mcpOpen: false })],
+  ['Welcome', FirstRunDialog, shut({ firstRunOpen: false })],
+  ['Protocol log', ProtocolDialog],
+  ['Subagent', SubagentDialog],
+  ['Peek', PeekRoot],
+  ['Confirm', ConfirmDialog, shut({ confirm: null })],
+  ['Usage', UsagePanel],
+  ['Errors in ADE', AppErrorsDialog, closeAppErrors],
+  ['Messages', Toasts],
+];
+
 export function App() {
   useWiring();
   useShortcuts();
@@ -265,14 +303,18 @@ export function App() {
   return (
     <TooltipProvider delayDuration={300} skipDelayDuration={200}>
     <div className="flex h-full flex-col">
-      <TopBar />
-      <ReconnectBanner />
-      <RemoteBanner />
-      <TrialBanner />
+      <ErrorBoundary where="The top bar" kind="part">
+        <TopBar />
+      </ErrorBoundary>
+      <ErrorBoundary where="A banner" kind="part">
+        <ReconnectBanner />
+        <RemoteBanner />
+        <TrialBanner />
+      </ErrorBoundary>
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}
         <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions'}>
-          <ErrorBoundary>
+          <ErrorBoundary where="Sessions">
             <SessionsWorkspace />
           </ErrorBoundary>
         </div>
@@ -284,7 +326,7 @@ export function App() {
             initial="initial"
             animate="animate"
           >
-            <ErrorBoundary>
+            <ErrorBoundary where={PAGES.find((p) => p.tab === tab)?.title ?? tab}>
               {gated ? <RemoteUnsupported feature={gated} hostName={remoteHost!} /> : null}
               {!gated && tab === 'work-items' ? (
                 <PageFrame tab="work-items" icon={<ListTodo className="size-5" />}>
@@ -330,32 +372,11 @@ export function App() {
           </motion.div>
         ) : null}
       </div>
-      <NewSessionDialog />
-      <BulkStartDialog />
-      <ContinueCliDialog />
-      <AddRemoteWorkspaceDialog />
-      <CompareDialog />
-      <SessionSearchDialog />
-      <HandOffDialog />
-      <FreshStartDialog />
-      <SwitchAgentDialog />
-      <MarkQuotaDialog />
-      <CommandPalette />
-      <HelpCenter />
-      <InboxDialog />
-      <ReviewPullDialog />
-      <FanOutDialog />
-      <SettingsDialog />
-      <RuleSuggestionDialog />
-      <LessonDialog />
-      <McpDialog />
-      <FirstRunDialog />
-      <ProtocolDialog />
-      <SubagentDialog />
-      <PeekRoot />
-      <ConfirmDialog />
-      <UsagePanel />
-      <Toasts />
+      {OVERLAYS.map(([where, Overlay, close]) => (
+        <ErrorBoundary key={where} where={where} kind="part" {...(close ? { onRetry: close } : {})}>
+          <Overlay />
+        </ErrorBoundary>
+      ))}
     </div>
     </TooltipProvider>
   );

@@ -1,5 +1,6 @@
 import { givenTitle } from '@ade/session-core';
 import { LayoutDashboard, Plus, RotateCcw } from 'lucide-react';
+import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { DockviewReact, themeDark, type DockviewApi, type DockviewReadyEvent, type IDockviewPanelProps, type IWatermarkPanelProps } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import { Button } from '@ade/ui';
@@ -62,12 +63,23 @@ function SessionsPanel({ api }: IDockviewPanelProps) {
 }
 
 const components: Record<string, React.FunctionComponent<IDockviewPanelProps>> = {
-  sessions: SessionsPanel,
-  session: SessionPanel,
-  inspector: InspectorPanel,
-  terminal: TerminalPanelBound,
-  editor: () => <EditorPanel />,
+  sessions: guarded('The sessions list', SessionsPanel),
+  session: guarded('The session panel', SessionPanel),
+  inspector: guarded('The inspector', InspectorPanel),
+  terminal: guarded('The terminal panel', TerminalPanelBound),
+  editor: guarded('The editor', () => <EditorPanel />),
 };
+
+/** HI-20: a panel that fails shows its error in its own place; the other panels go on. */
+function guarded(where: string, Panel: React.FunctionComponent<IDockviewPanelProps>): React.FunctionComponent<IDockviewPanelProps> {
+  return function GuardedPanel(props) {
+    return (
+      <ErrorBoundary where={where}>
+        <Panel {...props} />
+      </ErrorBoundary>
+    );
+  };
+}
 
 const theme = { ...themeDark, name: 'ade', className: `${themeDark.className} dockview-theme-ade` };
 
