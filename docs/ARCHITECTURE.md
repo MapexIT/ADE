@@ -16,6 +16,9 @@ Requests go renderer -> main -> host/pty with `invoke`-style calls. High-volume 
 terminal bytes) use `MessagePort`s between the renderer and the host or pty process so they bypass main.
 `VERIFY` the current Electron guidance for `utilityProcess` and `MessagePortMain` before wiring this.
 
+An error nothing caught does not end a process (HI-20): `main/process-guard.ts` reports it to main, whose `ErrorLog`
+keeps it in `errors.json` (not in SQLite, which may be what failed) and publishes `errors.changed`.
+
 If the host or pty process dies, main restarts it and the renderer shows a reconnect banner. Sessions that
 were mid-turn become `Interrupted`. A host that cannot start (its database is not a database, or is locked) posts
 `{ type: 'start-failed', reason }` before it exits; main passes the reason on with `process.status` and the banner
