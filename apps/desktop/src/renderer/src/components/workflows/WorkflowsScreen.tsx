@@ -36,6 +36,7 @@ import { NewWorkflowDialog } from './NewWorkflowDialog.tsx';
 import { RUN_STATUS, RunView } from './RunView.tsx';
 import { useRunClock } from './RunProgress.tsx';
 import { isLiveRun, runLine } from '../../lib/run-progress.ts';
+import { setUnsaved } from '../../lib/unsaved.ts';
 import { StartRunDialog, type StartRequest } from './StartRunDialog.tsx';
 import { ExportWorkflowsButton, ImportButton } from '../Sharing.tsx';
 import { Tooltip } from '../Tooltip.tsx';
@@ -66,6 +67,25 @@ export function WorkflowsScreen() {
   const [view, setView] = useState<View>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState<Draft | null>(null);
+  const dirty = !!draft && draft !== saved;
+  const latest = useRef({ draft, dirty });
+  useEffect(() => {
+    latest.current = { draft, dirty };
+  });
+  /** Shows another workflow or a run; asks first when this one has edits that are not saved. */
+  const show = useCallback(
+    (next: View) => {
+      if (!latest.current.dirty) return setView(next);
+      useStore.getState().ask({
+        title: 'Discard unsaved changes?',
+        body: `The changes to "${latest.current.draft?.name ?? 'this workflow'}" have not been saved and will be lost.`,
+        confirmLabel: 'Discard changes',
+        danger: true,
+        onConfirm: () => setView(next),
+      });
+    },
+    [setView],
+  );
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
@@ -98,13 +118,13 @@ export function WorkflowsScreen() {
 
   useEffect(() => {
     if (!focusRunId) return;
-    setView({ kind: 'run', id: focusRunId });
+    show({ kind: 'run', id: focusRunId });
     setStore({ focusRunId: null });
     if (workspaceId)
       void attempt(() => host.call('workflows.runs', { workspaceId })).then((r) =>
         setRuns(Object.fromEntries((r ?? []).map((x) => [x.id, x]))),
       );
-  }, [focusRunId, setStore, workspaceId]);
+  }, [focusRunId, setStore, workspaceId, show]);
 
   const summary = view?.kind === 'workflow' ? (list.find((w) => w.id === view.id) ?? null) : null;
   const readOnly = summary?.source !== 'repository';
@@ -115,11 +135,16 @@ export function WorkflowsScreen() {
     setSelectedEdge(null);
     resetPositions();
     if (view?.kind !== 'workflow' || !workspaceId) return setDraft(null);
+    let live = true;
     void attempt(() => host.call('workflows.get', { workspaceId, workflowId: view.id })).then((d) => {
+      if (!live) return;
       const next = d ? toDraft(d.definition) : null;
       setDraft(next);
       setSaved(next);
     });
+    return () => {
+      live = false;
+    };
   }, [view, workspaceId, resetPositions]);
 
   const problems = useMemo(
@@ -130,7 +155,6 @@ export function WorkflowsScreen() {
     [draft, summary],
   );
   const errors = problems.filter((p) => p.level === 'error');
-  const dirty = draft !== saved;
   const graph = useMemo(() => {
     if (!draft) return { nodes: [], edges: [] };
     const problemNodes = new Set(errors.flatMap((p) => (p.nodeId ? [p.nodeId] : [])));
@@ -176,15 +200,30 @@ export function WorkflowsScreen() {
     return [...new Set(nodes.flatMap((n) => (n.type === 'agent' ? [n.agent] : [])))];
   }, [draft, dialog, node]);
 
-  const save = async (file: string) => {
-    if (!draft || !workspaceId) return;
+  const save = async (file: string): Promise<boolean> => {
+    if (!draft || !workspaceId) return false;
     const res = await attempt(() => host.call('workflows.save', { workspaceId, file, definition: draft }));
-    if (!res) return;
+    if (!res) return false;
     await reloadList();
     setSaved(draft);
-    setView({ kind: 'workflow', id: res.id });
+    // Reading it again would drop what was changed while it was being saved.
+    if (latest.current.draft === draft || view?.kind !== 'workflow' || view.id !== res.id) setView({ kind: 'workflow', id: res.id });
     toast(`Saved .ade/workflows/${file}`, 'info');
+    return true;
   };
+
+  // PL-05: leaving the page, switching workspace or closing ADE asks before the edits are lost.
+  const ownFile = summary?.path && !readOnly ? summary.path.split(/[\\/]/).pop()! : null;
+  const saveRef = useRef(save);
+  useEffect(() => {
+    saveRef.current = save;
+  });
+  const draftName = draft?.name ?? '';
+  useEffect(() => {
+    if (!dirty) return setUnsaved('workflow', null);
+    setUnsaved('workflow', { kind: 'workflow', name: draftName, save: ownFile ? () => saveRef.current(ownFile) : null });
+  }, [dirty, draftName, ownFile]);
+  useEffect(() => () => setUnsaved('workflow', null), []);
 
   const copyToRepository = () => {
     if (!draft) return;
@@ -337,7 +376,7 @@ export function WorkflowsScreen() {
                   <button
                     key={w.id}
                     type="button"
-                    onClick={() => setView({ kind: 'workflow', id: w.id })}
+                    onClick={() => (view?.kind === 'workflow' && view.id === w.id ? undefined : show({ kind: 'workflow', id: w.id }))}
                     aria-current={view?.kind === 'workflow' && w.id === view.id ? 'true' : undefined}
                     className={cx(
                       'rounded-[var(--radius)] border px-3 py-2 text-left',
@@ -367,7 +406,7 @@ export function WorkflowsScreen() {
               <div key={r.id} className="relative">
               <button
                 type="button"
-                onClick={() => setView({ kind: 'run', id: r.id })}
+                onClick={() => show({ kind: 'run', id: r.id })}
                 aria-current={view?.kind === 'run' && r.id === view.id ? 'true' : undefined}
                 className={cx(
                   'flex flex-col gap-1 rounded-[var(--radius)] border px-3 py-2 text-left',
@@ -434,7 +473,7 @@ export function WorkflowsScreen() {
                   <span className="size-1.5 shrink-0 rounded-full bg-accent ade-pulse" aria-hidden="true" />
                   <span className="font-semibold text-ink">A run is in progress</span>
                   <span className="min-w-0 truncate text-accent-soft">{runLine(liveRunOfThis, now)}</span>
-                  <Button size="dense" variant="ghost" className="ml-auto" onClick={() => setView({ kind: 'run', id: liveRunOfThis.id })}>
+                  <Button size="dense" variant="ghost" className="ml-auto" onClick={() => show({ kind: 'run', id: liveRunOfThis.id })}>
                     Watch the run
                   </Button>
                 </div>
@@ -565,7 +604,7 @@ export function WorkflowsScreen() {
         workspaceId={workspaceId}
         list={list}
         onCreated={(created) => {
-          void reloadList().then(() => setView({ kind: 'workflow', id: created.id }));
+          void reloadList().then(() => show({ kind: 'workflow', id: created.id }));
           toast(`Created ${created.path ?? created.name}`, 'info');
         }}
       />

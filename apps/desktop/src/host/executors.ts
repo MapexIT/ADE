@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { findOnPath, toSpawnable, type Command } from '@ade/acp-client';
+import { batchCommand, findOnPath, toSpawnable, type Command } from '@ade/acp-client';
 import type { AgentId, PromptBlock, SessionEvent } from '@ade/contracts';
 import { changedFiles, diffPatch, git, snapshot } from '@ade/git';
 import {
@@ -110,7 +111,8 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
         ...(node.model ? { modelId: node.model } : {}),
         ...(node.skills.length ? { skills: node.skills } : {}),
         ...(packet.workItem.ref ? { workItemRef: packet.workItem.ref } : {}),
-      });
+        // A stand-in agent may not know the model the step names for its own agent.
+      }, { modelOptional: agentId !== node.agent });
       sessionId = session.id;
       this.deps.claimSession(session.id);
       exec.reportSession(session.id);
@@ -338,7 +340,7 @@ export function commandResolver(node: Command, nodeEnv: Record<string, string>) 
     if (!name) return null;
     const path = /[\\/]/.test(name) ? name : findOnPath(name);
     if (!path) return null;
-    const command = toSpawnable(path, node.command);
+    const command = existsSync(path) ? (toSpawnable(path, node.command) ?? batchCommand(path)) : null;
     if (!command) return null;
     const usesNode = command.command === node.command;
     return {

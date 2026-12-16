@@ -153,7 +153,7 @@ export class WorkItemSync {
   async board(workspaceId: string): Promise<Board> {
     const settings = this.boardSettings(workspaceId);
     const sessions = this.repos.sessions.list(workspaceId).filter((s) => s.workItemRef);
-    const badges = (ref: string) => sessions.filter((s) => s.workItemRef === ref).map((s) => ({ id: s.id, title: s.title, state: s.state }));
+    const badges = (ref: string) => sessions.filter((s) => s.workItemRef?.toLowerCase() === ref.toLowerCase()).map((s) => ({ id: s.id, title: s.title, state: s.state }));
     const columns = new Map<string, Board['columns'][number]['items']>();
     const add = (column: string, item: Omit<Board['columns'][number]['items'][number], 'sessions'>) =>
       columns.set(column, [...(columns.get(column) ?? []), { ...item, sessions: badges(item.ref) }]);
@@ -181,7 +181,7 @@ export class WorkItemSync {
       const res = await this.ghOut(['project', 'item-list', String(settings.githubProject), '--owner', settings.githubOwner, '--format', 'json', '--limit', '200']);
       if (res.code !== 0) throw new Error(res.stderr.trim() || 'gh could not read the project. It needs the "project" scope: gh auth refresh -s project.');
       // A project can span repositories; the board shows the chosen repository's items only.
-      for (const item of parseProjectItems(res.stdout).filter((i) => i.ref.startsWith(`${repo}#`))) add(item.status, { ref: item.ref, title: item.title, url: item.url });
+      for (const item of parseProjectItems(res.stdout).filter((i) => i.ref.toLowerCase().startsWith(`${repo.toLowerCase()}#`))) add(item.status, { ref: item.ref, title: item.title, url: item.url });
       return { title: `${repo} · ${settings.githubOwner} project ${settings.githubProject}`, columns: [...columns].map(([name, items]) => ({ name, items })) };
     }
     // No project: the open issues and pull requests of the repository.

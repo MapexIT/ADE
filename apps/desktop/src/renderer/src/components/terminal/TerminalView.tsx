@@ -72,9 +72,13 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
       // Falls back to the DOM renderer.
     }
     const replay = scrollback(id);
-    if (replay) term.write(replay);
+    // Old output can hold questions a program once asked the terminal. The answers must not be typed into the shell now.
+    let replaying = !!replay;
+    if (replay) term.write(replay, () => (replaying = false));
     const off = subscribeData(id, (d) => term.write(d));
-    const input = term.onData((data) => void pty.call('pty.write', { id, data }));
+    const input = term.onData((data) => {
+      if (!replaying) void pty.call('pty.write', { id, data });
+    });
     let confirmed = false;
     term.attachCustomKeyEventHandler((e) => {
       // SM-19 to SM-21: the app handles these (the event still bubbles to the window); the shell never sees them.
@@ -211,7 +215,7 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
           </button>
         </Tooltip>
       )}
-      <div ref={ref} className="min-h-0 flex-1" />
+      <div ref={ref} data-terminal={id} className="min-h-0 flex-1" />
     </div>
   );
 }

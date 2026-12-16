@@ -1,6 +1,6 @@
 import { dirname, join, resolve, sep } from 'node:path';
 import { rm, rmdir, stat, tempDir } from './fs.ts';
-import { RAW_CONFIG, rawEnv, statusPaths, workingBlobs, blobsAt, writeBlob, type BlobId } from './repo.ts';
+import { PATCH_FLAGS, RAW_CONFIG, rawEnv, statusPaths, workingBlobs, blobsAt, writeBlob, type BlobId } from './repo.ts';
 import { git, GitError } from './runner.ts';
 
 /**
@@ -85,7 +85,7 @@ export async function trialChangesWithHash(cwd: string, from: string, to: string
 
 async function filePatch(cwd: string, from: string, to: string, path: string): Promise<Buffer> {
   // `--literal-pathspecs`: a file named `[ab].txt` must not also pull in the patches of `a.txt` and `b.txt`.
-  return git(['--literal-pathspecs', 'diff', '--binary', '--no-renames', '--full-index', from, to, '--', path], { cwd, binary: true });
+  return git(['--literal-pathspecs', 'diff', ...PATCH_FLAGS, '--binary', '--no-renames', '--full-index', from, to, '--', path], { cwd, binary: true });
 }
 
 const gitMessage = (err: unknown) => (err instanceof GitError ? err.stderr.trim().split('\n')[0] || err.message : (err as Error).message);

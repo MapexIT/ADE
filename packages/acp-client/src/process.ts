@@ -164,6 +164,13 @@ export function toSpawnable(
   return null;
 }
 
+/**
+ * A Windows batch file that wraps no script or program (`gradlew.bat`, `mvn.cmd`): only cmd.exe runs those. `call` comes
+ * first because cmd.exe takes the outer quotes off a line that starts with one, which breaks a path with a space. For
+ * the user's own commands only, never for text an agent wrote.
+ */
+export const batchCommand = (path: string): Command => ({ command: process.env.ComSpec ?? 'cmd.exe', args: ['/d', '/c', 'call', path] });
+
 /** Runs a command and returns trimmed stdout, or null on failure. */
 export function runForOutput(cmd: Command, extraArgs: string[], timeoutMs = 10_000, env?: NodeJS.ProcessEnv): Promise<string | null> {
   return new Promise((done) => {

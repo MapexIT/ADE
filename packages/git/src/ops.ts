@@ -2,7 +2,7 @@ import type { GitOp, RebaseStep } from '@ade/contracts';
 import { dirname, join, resolve, sep } from 'node:path';
 import { mkdir, outputPath, readFile, rm, stat, tempDir, writeFile } from './fs.ts';
 import { partialPatch } from './lines.ts';
-import { GitError, gitOutput } from './runner.ts';
+import { git, GitError, gitOutput } from './runner.ts';
 import { currentOperation, listStashes, listWorktrees, withoutCredentials, workingStatus } from './state.ts';
 
 /** A refusal ADE words itself, before or instead of Git. */
@@ -87,7 +87,7 @@ class Run {
     this.ctx = ctx;
   }
 
-  async git(args: string[], opts: { input?: string; env?: Record<string, string>; show?: string[] } = {}): Promise<string> {
+  async git(args: string[], opts: { input?: string | Buffer; env?: Record<string, string>; show?: string[] } = {}): Promise<string> {
     this.commands.push(showCommand(opts.show ?? args));
     const lock = outputPath(this.ctx.cwd, (await this.ask(['rev-parse', '--git-path', 'index.lock'])).trim());
     const locked = () => stat(lock).then(() => true, () => false);
@@ -155,12 +155,12 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
     case 'discard':
       return discard(r, op.paths);
     case 'lines': {
-      const diff = await workingDiffText(cwd, op.path, op.action === 'unstage');
-      if (diffId(diff) !== op.diffId) throw new GitRefused('The file changed since this diff was shown. Look again, then retry.');
+      const diff = await workingDiff(cwd, op.path, op.action === 'unstage');
+      if (diffId(diff.toString('utf8')) !== op.diffId) throw new GitRefused('The file changed since this diff was shown. Look again, then retry.');
       const reverse = op.action !== 'stage';
-      const patch = partialPatch(diff, new Set(op.lines), reverse);
+      const patch = partialPatch(diff.toString('latin1'), new Set(op.lines), reverse);
       if (!patch) throw new GitRefused('None of the chosen lines is a change.');
-      await r.git(['apply', '--whitespace=nowarn', ...(op.action === 'discard' ? [] : ['--cached']), ...(reverse ? ['-R'] : []), '-'], { input: patch });
+      await r.git(['apply', '--whitespace=nowarn', ...(op.action === 'discard' ? [] : ['--cached']), ...(reverse ? ['-R'] : []), '-'], { input: Buffer.from(patch, 'latin1') });
       return r.done(`${{ stage: 'Staged', unstage: 'Unstaged', discard: 'Discarded' }[op.action]} the chosen lines of ${op.path}.`);
     }
     case 'ignore': {
@@ -524,14 +524,16 @@ export function firstReason(text: string): string {
  * Git's diff of one working file: the index against HEAD, or the file against the index (all of it when untracked). A
  * file in conflict is compared with this side (`--ours`), so the markers and the other side show as added lines.
  */
-export async function workingDiffText(cwd: string, path: string, staged: boolean, oldPath: string | null = null): Promise<string> {
+export const workingDiffText = async (cwd: string, path: string, staged: boolean, oldPath: string | null = null) => (await workingDiff(cwd, path, staged, oldPath)).toString('utf8');
+
+/** The same diff as bytes: a file need not be UTF-8, and a patch made from decoded text would not match it. */
+async function workingDiff(cwd: string, path: string, staged: boolean, oldPath: string | null = null): Promise<Buffer> {
   const base = ['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/'];
-  const r = await gitOutput([...base, ...(staged ? ['--cached', '-M'] : ['--ours']), '--', ...(oldPath ? [oldPath] : []), path], { cwd });
-  if (r.code !== 0) throw new GitError(['diff'], r.stderr, r.code);
-  if (r.stdout || staged) return r.stdout;
+  const diff = await git([...base, ...(staged ? ['--cached', '-M'] : ['--ours']), '--', ...(oldPath ? [oldPath] : []), path], { cwd, binary: true });
+  if (diff.length || staged) return diff;
   const tracked = (await gitOutput(['--literal-pathspecs', 'ls-files', '--', path], { cwd })).stdout.trim();
-  if (tracked || !(await stat(join(cwd, path)).catch(() => null))?.isFile()) return '';
-  return (await gitOutput([...base, '--no-index', '--', '/dev/null', path], { cwd })).stdout;
+  if (tracked || !(await stat(join(cwd, path)).catch(() => null))?.isFile()) return Buffer.alloc(0);
+  return git([...base, '--no-index', '--', '/dev/null', path], { cwd, binary: true, okCodes: [1] });
 }
 
 /** Changes whenever the diff does (FNV-1a over its text, and its length). Pure. */

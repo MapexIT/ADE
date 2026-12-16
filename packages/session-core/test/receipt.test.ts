@@ -152,6 +152,11 @@ describe('extractClaims', () => {
 });
 
 describe('applyEvidence', () => {
+  it('records a command by the name an update gives it', () => {
+    const s = fold([started(), call('execute', 'Terminal', [], 'pending', [], 'late'), ev({ type: 'tool.update', toolCallId: 'late', title: 'pnpm test', status: null, content: null }), update('late', 'completed')]);
+    expect(s.commands).toMatchObject([{ command: 'pnpm test', categories: ['tests'], ok: true }]);
+  });
+
   it('ignores events before turn.started and keeps the turn index', () => {
     const s = fold([say('All tests pass.'), ...edit('a.txt', null, 'x')]);
     expect(s).toEqual(emptyEvidence());

@@ -37,7 +37,7 @@ const DESTRUCTIVE: [RegExp, string][] = [
   [/\bRemove-Item\b.*-Recurse\b/i, 'deletes files recursively'],
   [/\b(rd|rmdir)\s+\/s\b/i, 'deletes folders recursively'],
   [/\bdel\s+\/[sq]\b/i, 'deletes files without asking'],
-  [/\b(mkfs(\.\w+)?|format)\s+\S/i, 'formats a drive'],
+  [/\bmkfs(\.\w+)?\s+\S|\bformat(\.com)?\s+[a-z]:|\bFormat-Volume\b/i, 'formats a drive'],
   [/\bdd\s+.*\bof=\/dev\//, 'writes to a device'],
   [/\b(DROP|TRUNCATE)\s+(TABLE|DATABASE|SCHEMA)\b/i, 'deletes database data'],
   [/:\(\)\s*\{\s*:\|:&\s*\};:/, 'is a fork bomb'],

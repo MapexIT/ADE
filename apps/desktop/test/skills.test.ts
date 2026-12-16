@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
@@ -302,6 +302,42 @@ describe('skills (SK-01 to SK-05)', () => {
     expect(
       first?.type === 'user.message' && first.content[0]?.type === 'text' && first.content[0].text,
     ).toContain('.ade/skills/triage/SKILL.md');
+  });
+});
+
+describe('skills written by hand', () => {
+  const skill = (dir: string, front: string) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'SKILL.md'), `---\n${front}\n---\nBody\n`);
+  };
+
+  it('finds a skill that is linked in, and syncs its files rather than the link', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    skill(join(root, 'elsewhere', 'linked'), 'name: linked\ndescription: Kept in a repository of its own.');
+    mkdirSync(join(repo, '.ade', 'skills'), { recursive: true });
+    symlinkSync(join(root, 'elsewhere', 'linked'), join(repo, '.ade', 'skills', 'linked'), 'junction');
+    expect((await host.handlers['skills.list']({ workspaceId: ws.id })).map((s) => s.id)).toContain('repo:linked');
+    await host.handlers['skills.sync']({ workspaceId: ws.id, id: 'repo:linked', enabled: true });
+    const copy = join(home, '.claude', 'skills', 'linked');
+    expect(lstatSync(copy).isSymbolicLink()).toBe(false);
+    expect(existsSync(join(root, 'elsewhere', 'linked', '.ade-managed'))).toBe(false);
+  });
+
+  it('keeps the rest of the frontmatter when a skill is edited', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    skill(join(repo, '.ade', 'skills', 'deploy'), 'name: deploy\ndescription: Old.\nallowed-tools: Read, Grep\nmetadata:\n  team: web');
+    await host.handlers['skills.save']({ workspaceId: ws.id, location: 'repository', name: 'deploy', description: 'New.', body: 'Steps.', overwrite: true });
+    const text = readFileSync(join(repo, '.ade', 'skills', 'deploy', 'SKILL.md'), 'utf8');
+    expect(text).toContain('description: New.');
+    expect(text).toContain('allowed-tools: Read, Grep');
+    expect(text).toContain('team: web');
+  });
+
+  it('does not sync a skill whose name leads out of the skills folder', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    skill(join(repo, '.ade', 'skills', 'odd'), 'name: ../../outside\ndescription: Odd.');
+    await expect(host.handlers['skills.sync']({ workspaceId: ws.id, id: 'repo:odd', enabled: true })).rejects.toThrow(/cannot be a folder name/);
+    expect(existsSync(join(home, 'outside'))).toBe(false);
   });
 });
 

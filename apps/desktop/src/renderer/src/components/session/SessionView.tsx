@@ -444,6 +444,13 @@ export function Composer({ session }: { session: Session }) {
   const shell = board ? null : shellCommand(text);
   // "Send" in the Commands browser puts the command in the box and sends it through the usual path (guards included).
   const [sendQueued, setSendQueued] = useState(false);
+  // What was in the box when a command was sent from the browser; it comes back once the command is on its way.
+  const parked = useRef('');
+  const takeParked = () => {
+    const back = parked.current;
+    parked.current = '';
+    return back;
+  };
   // ST-11: the agent's suggested next prompt, offered while the chat box is empty.
   const suggestionsOn = useSuggestionsEnabled();
   const suggestion = board || !suggestionsOn ? null : offeredSuggestion(view?.promptSuggestions, text);
@@ -478,7 +485,8 @@ export function Composer({ session }: { session: Session }) {
     const pending = useStore.getState().composerDraft;
     if (!pending || pending.sessionId !== session.id) return;
     useStore.getState().set({ composerDraft: null });
-    setText(pending.text);
+    // What was already typed stays, under the new draft.
+    setText((typed) => (typed.trim() ? `${pending.text}\n\n${typed}` : pending.text));
     noteDraft('', pending.text);
     if (useComposer.getState().states[session.id]?.mode === 'board') updateComposer(session.id, (s) => ({ ...s, mode: 'chat' }));
     requestAnimationFrame(() => {
@@ -515,7 +523,10 @@ export function Composer({ session }: { session: Session }) {
       if (ok) {
         // The board stays as it is so it can be reused; the chat box is cleared, unless something new was typed in
         // it while the message was on its way. Only the attachments that went with it are removed.
-        if (!board) setText((now) => (now === draft ? '' : now));
+        if (!board) {
+          const back = takeParked();
+          setText((now) => (now === draft ? back : now));
+        }
         guard.sent();
         takeAttachments(session.id, attachments);
       }
@@ -769,8 +780,8 @@ export function Composer({ session }: { session: Session }) {
         </p>
       ) : null}
       {board ? null : <CommandInputHint id={`command-hint-${session.id}`} text={text} commands={offered.commands} />}
-      {open ? (
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Hidden, not removed: the Ask aside key works while the area is folded. */}
+      <div className="flex flex-wrap items-center gap-2" hidden={!open}>
         <Button size="dense" onClick={() => setPicker(true)} disabled={!session.worktreePath} icon={<Paperclip className="size-4" aria-hidden="true" />}>
           Attach file
         </Button>
@@ -805,6 +816,7 @@ export function Composer({ session }: { session: Session }) {
             onInsert={insertCommand}
             onSend={(command) => {
               const value = `/${command.name}`;
+              parked.current = text.trim() === value ? '' : text;
               guard.noteDraft(text, value);
               setText(value);
               usedCommand(session.agentId, command.name);
@@ -818,7 +830,6 @@ export function Composer({ session }: { session: Session }) {
           <AsideButton session={session} />
         </div>
       </div>
-      ) : null}
       {picker && session.worktreePath ? (
         <FilePicker
           root={session.worktreePath}
@@ -869,7 +880,7 @@ export function SessionView() {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <PlanPanel sessionId={memoSession.id} />
-          <Timeline sessionId={memoSession.id} />
+          <Timeline key={`timeline-${memoSession.id}`} sessionId={memoSession.id} />
           <PendingApprovals key={memoSession.id} sessionId={memoSession.id} />
           {/* The user's side (what runs now, asides, the composer) wears the header's violet edge and tint, so the
               agent's timeline reads apart from it. */}
@@ -877,9 +888,10 @@ export function SessionView() {
             {footerOpen ? (
               <>
                 <NowStrip session={memoSession} />
-                <AsideBox session={memoSession} />
               </>
             ) : null}
+            {/* Opened with its key too, so folding never hides a question being written. */}
+            <AsideBox session={memoSession} />
             <Composer session={memoSession} />
           </div>
         </div>

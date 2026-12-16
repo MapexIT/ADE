@@ -84,6 +84,30 @@ describe('HI-18 undo leaves ignored files alone', () => {
     expect(read('.env')).toBe('SETTING=1\n');
   });
 
+  it('are not overwritten by a pull, an update, a cherry-pick or a stash', async () => {
+    const remote = join(top, 'remote.git');
+    const other = join(top, 'other');
+    sh('init', '-q', '--bare', '-b', 'main', remote);
+    sh('remote', 'add', 'origin', remote);
+    commit('.gitignore', '.env\n', 'ignore');
+    sh('push', '-q', '-u', 'origin', 'main');
+    at(top, 'clone', '-q', remote, other);
+    for (const [k, v] of [['user.name', 'Other'], ['user.email', 'o@example.invalid']]) at(other, 'config', k!, v!);
+    write('.env', 'theirs\n', other);
+    at(other, 'add', '-f', '.env');
+    at(other, 'commit', '-q', '-m', 'add .env');
+    at(other, 'push', '-q');
+    write('.env', 'mine\n');
+    await expect(run({ kind: 'pull', mode: 'ff-only', autostash: false })).rejects.toThrow(/Git ignores \.env here, but the remote branch has its own version/);
+    await expect(run({ kind: 'fast-forward', branch: 'main' })).rejects.toThrow(/Git ignores \.env here, but main on the remote/);
+    await expect(run({ kind: 'cherry-pick', hashes: [sh('rev-parse', 'origin/main')], noCommit: false, recordOrigin: false })).rejects.toThrow(/Git ignores \.env here/);
+    expect(read('.env')).toBe('mine\n');
+    // Without a file of one's own in the way, the same pull goes through.
+    rmSync(join(repo, '.env'));
+    expect((await run({ kind: 'pull', mode: 'ff-only', autostash: false })).status).toBe('done');
+    expect(read('.env')).toBe('theirs\n');
+  });
+
   it('keeps what was written to a file after it was ignored, through undo and redo', async () => {
     write('notes.log', 'v1\n');
     await run({ kind: 'ignore', pattern: 'notes.log', where: 'gitignore' });

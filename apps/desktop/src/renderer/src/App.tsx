@@ -232,7 +232,8 @@ function useShortcuts() {
       }
       const key = e.key.toLowerCase();
       if (key === 'k') s.set({ paletteOpen: true });
-      else if (key === 'n') s.set({ newSession: {} });
+      // Pressed again with the dialog open, it must not empty what was typed there.
+      else if (key === 'n') s.set(s.newSession ? {} : { newSession: {} });
       else if (key === 'i') s.set({ inboxOpen: true });
       else if (key === ',') s.set({ settingsOpen: true });
       else if (key === 'o')
@@ -256,6 +257,7 @@ export function App() {
   useWiring();
   useShortcuts();
   useWindowTitle();
+  const openWorkspaceId = useStore((s) => s.workspaceId);
   const tab = useStore((s) => s.tab);
   // HI-17: a page that does not work on a remote workspace yet says so instead of loading.
   const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);
@@ -289,7 +291,7 @@ export function App() {
                   <WorkItemsScreen />
                 </PageFrame>
               ) : null}
-              {!gated && tab === 'workflows' ? <WorkflowsScreen /> : null}
+              {!gated && tab === 'workflows' ? <WorkflowsScreen key={openWorkspaceId} /> : null}
               {!gated && tab === 'skills' ? <SkillsScreen /> : null}
               {!gated && tab === 'terminals' ? (
                 <PageFrame tab="terminals" emblem="end" icon={<SquareTerminal className="size-5" />}>

@@ -70,6 +70,9 @@ test('WA-19: what the CLI can do, from the session tab', async () => {
   await page.getByRole('button', { name: 'Use again' }).click();
   await expect(box).toHaveValue(/^plan Read the notes/);
 
+  // The caret goes to the end on the next frame; filling the box within that frame would add to the text.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
   // `!` runs in the session's terminal, not in the conversation.
   await box.fill('!git --version');
   await expect(page.getByText("Runs in this session's terminal. The agent does not see it.")).toBeVisible();

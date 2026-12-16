@@ -133,5 +133,7 @@ test('WF-01: each step type has its own shape, and dragging a step never hides t
   await page.mouse.up();
   const moved = (await page.locator('.react-flow__node[data-id="agent"]').boundingBox())!;
   expect(moved.x).toBeGreaterThan(box.x + 40);
+  // Closing with the steps unsaved would ask first (PL-05).
+  await page.getByRole('button', { name: 'Discard changes' }).click();
   await app.close();
 });

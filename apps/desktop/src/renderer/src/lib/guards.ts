@@ -11,7 +11,16 @@ export function runInTerminal(terminalId: string, command: string, opts: { enter
   const write = () => void pty.call('pty.write', { id: terminalId, data: enter ? `${command}\r` : command });
   const why = destructiveReason(command);
   const multi = isMultiLinePaste(command);
-  if (!why && !(multi && enter)) return write();
+  if (!why && !multi) return write();
+  // Most shells run each line of pasted text as it comes, so even without Enter all but the last would run.
+  if (!why && !enter) {
+    return useStore.getState().ask({
+      title: 'Paste several lines?',
+      body: `Pasting ${command.trim().split(/\r\n|\r|\n/).length} lines may run each one as a command:\n${command.slice(0, 400)}`,
+      confirmLabel: 'Paste',
+      onConfirm: write,
+    });
+  }
   useStore.getState().ask({
     title: why ? 'Run a destructive command?' : 'Run several lines?',
     body: why ? `"${command.slice(0, 200)}" ${why}. Run it anyway?` : `This runs ${command.split('\n').length} lines one after another:\n${command.slice(0, 400)}`,

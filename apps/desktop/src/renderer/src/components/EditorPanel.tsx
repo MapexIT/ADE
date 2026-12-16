@@ -17,17 +17,36 @@ import { FilePicker } from './FilePicker.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { liveWorktree } from '../lib/format.ts';
 
-/** ED-01: Monaco with go to file and save; saving detects external changes. */
+/** Unsaved text of a file whose panel was closed; opening the panel again brings it back. */
+interface KeptText {
+  path: string;
+  rev: number | undefined;
+  content: string;
+  saved: string;
+  mtime: number | null;
+}
+let keptText: KeptText | null = null;
+
+/**
+ * ED-01: Monaco with go to file and save; saving detects external changes. One pane per file: text, time stamp and
+ * answers of the file before can never be saved over the one that is open now.
+ */
 export function EditorPanel() {
+  const path = useStore((s) => s.editor?.path ?? null);
+  return <EditorPane key={path ?? ''} />;
+}
+
+function EditorPane() {
   const editor = useStore((s) => s.editor);
   const openEditor = useStore((s) => s.openEditor);
   const workspace = useStore(currentWorkspace);
   const session = useStore(selectedSession);
   const ask = useStore((s) => s.ask);
   const toast = useStore((s) => s.toast);
-  const [content, setContent] = useState<string | null>(null);
-  const [saved, setSaved] = useState('');
-  const [mtime, setMtime] = useState<number | null>(null);
+  const [restored] = useState(() => (keptText && keptText.path === editor?.path ? keptText : null));
+  const [content, setContent] = useState<string | null>(restored?.content ?? null);
+  const [saved, setSaved] = useState(restored?.saved ?? '');
+  const [mtime, setMtime] = useState<number | null>(restored?.mtime ?? null);
   const [goTo, setGoTo] = useState(false);
   const [missing, setMissing] = useState(false);
   const [notText, setNotText] = useState(false);
@@ -48,14 +67,17 @@ export function EditorPanel() {
     </ToggleButton></Tooltip>
   );
 
+  const loads = useRef(0);
   const load = useCallback(async () => {
     if (!editor) return;
+    const mine = ++loads.current;
     // Follow mode can open a file the agent has not written yet; that is not an error.
     let failure: string | null = null;
     const file = await host.call('files.read', { path: editor.path }).catch((err: unknown) => {
       failure = readFailure(err);
       return null;
     });
+    if (mine !== loads.current) return;
     setMissing(!file && failure === null);
     setReadError(failure);
     setNotText(!!file?.notText);
@@ -68,8 +90,11 @@ export function EditorPanel() {
   }, [editor?.path, editor?.rev]);
 
   useEffect(() => {
+    if (restored && restored.rev === editor?.rev) return;
     setContent(null);
     void load();
+    // `load` changes with the path and the revision.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   // ED-03: the file goes to its language server; diagnostics come back a moment after each change.
@@ -142,13 +167,19 @@ export function EditorPanel() {
         });
         return false;
       }
-      setContent(text);
+      setContent((now) => (now === content ? text : now));
       setSaved(text);
       setMtime(res.mtimeMs);
+      // Saved from a dialog while the panel was closed: nothing is waiting to come back any more.
+      if (keptText?.path === editor.path) {
+        keptText = null;
+        setUnsaved('editor', null);
+        set({ editorDirty: false });
+      }
       toast(`Saved ${basename(editor.path)}.`);
       return true;
     },
-    [editor, content, mtime, notText, ask, toast],
+    [editor, content, mtime, notText, ask, toast, set],
   );
 
   // PL-05: closing or quitting ADE asks before this text is lost; Save all saves it like the Save button.
@@ -161,7 +192,20 @@ export function EditorPanel() {
     if (!dirtyNow || !editorPath) return setUnsaved('editor', null);
     setUnsaved('editor', { kind: 'file', name: basename(editorPath), save: notText ? null : () => saveRef.current() });
   }, [dirtyNow, editorPath, notText]);
-  useEffect(() => () => setUnsaved('editor', null), []);
+  // Closing the panel keeps unsaved text (and the question before ADE closes); opening another file lets it go.
+  const now = useRef({ path: editorPath, rev: editor?.rev, content, saved, mtime, dirty: dirtyNow });
+  useEffect(() => {
+    now.current = { path: editorPath, rev: editor?.rev, content, saved, mtime, dirty: dirtyNow };
+  });
+  useEffect(
+    () => () => {
+      monacoRef.current = null;
+      const n = now.current;
+      keptText = n.dirty && n.content !== null && n.path !== null && useStore.getState().editor?.path === n.path ? { path: n.path, rev: n.rev, content: n.content, saved: n.saved, mtime: n.mtime } : null;
+      if (!keptText) setUnsaved('editor', null);
+    },
+    [],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

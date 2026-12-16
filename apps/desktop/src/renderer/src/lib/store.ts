@@ -227,7 +227,8 @@ function followAgent(e: SessionEvent) {
     const loc = e.locations[0];
     const path = /^([A-Za-z]:[\\/]|\/)/.test(loc) ? loc : `${session.worktreePath.replace(/[\\/]+$/, '')}/${loc}`;
     followed.set(e.toolCallId, path);
-    if (s.editorDirty && s.editor?.path !== path) return;
+    // Not the same file either: reading it again would drop what the user typed in it.
+    if (s.editorDirty) return;
     useStore.setState({ editor: { path, sessionId: session.id, rev: (s.editor?.rev ?? 0) + 1 } });
   } else if (e.type === 'tool.update' && e.status === 'completed') {
     const path = followed.get(e.toolCallId);
@@ -327,7 +328,7 @@ function withLeaveGuard<T extends { tab: string; workspaceId: string | null }>(c
     const guarded = ((partial: Next | ((state: T) => Next), replace?: boolean) => {
       const next = typeof partial === 'function' ? partial(get()) : partial;
       const reason = leavesPlan(get(), next);
-      if (!reason || !listUnsaved('plan').length) return apply(next, replace);
+      if (!reason || !pageItems().length) return apply(next, replace);
       void confirmLeavePlan(reason).then((ok) => ok && apply(next, replace));
     }) as typeof set;
     api.setState = guarded;
@@ -339,8 +340,9 @@ function withLeaveGuard<T extends { tab: string; workspaceId: string | null }>(c
  * PL-08: asks before an unsaved plan is dropped by leaving the Plan page or switching workspace. Resolves true when the
  * plan was saved or discarded (leaving may go on), false on Cancel or when saving failed.
  */
+const pageItems = () => listUnsaved().filter((i) => i.kind !== 'file');
 export function confirmLeavePlan(reason: 'page' | 'workspace'): Promise<boolean> {
-  const items = listUnsaved('plan');
+  const items = pageItems();
   if (!items.length) return Promise.resolve(true);
   const forget = () => {
     for (const item of items) {
@@ -351,7 +353,7 @@ export function confirmLeavePlan(reason: 'page' | 'workspace'): Promise<boolean>
   return new Promise((resolve) => {
     useStore.getState().ask({
       title: 'Discard unsaved changes?',
-      body: `${unsavedSummary(items)} ${reason === 'page' ? 'Leaving the Plan page' : 'Switching workspace'} loses them.`,
+      body: `${unsavedSummary(items)} ${reason === 'page' ? items.some((i) => i.kind === 'workflow') ? 'Leaving the Workflows page' : 'Leaving the Plan page' : 'Switching workspace'} loses them.`,
       confirmLabel: 'Discard',
       danger: true,
       cancelLabel: 'Cancel',
@@ -578,7 +580,9 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   },
 
   openEditor(path, sessionId, line) {
-    const go = () => set({ editor: { path, sessionId, ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions' });
+    // The same file keeps its revision: a new one means "read it again", which would drop unsaved text.
+    const rev = get().editor?.path === path ? get().editor?.rev : undefined;
+    const go = () => set({ editor: { path, sessionId, ...(rev === undefined ? {} : { rev }), ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions' });
     const { editor, editorDirty } = get();
     // Opening another file replaces the editor's text: unsaved changes are never dropped without asking.
     if (editorDirty && editor && editor.path !== path) {

@@ -4,6 +4,7 @@ import { Badge, Button } from '@ade/ui';
 import { useId, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel } from '../../lib/format.ts';
+import { useKept } from '../../lib/kept.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { SessionLabel } from '../SessionMark.tsx';
 
@@ -14,7 +15,7 @@ const labelOf = (q: AgentQuestion, value: string) => q.options.find((o) => o.val
 /** AP-10: the agent's questions. Waiting: one choice per question, the recommended one preselected. Answered: a line. */
 export function QuestionCard({ item, sessionId }: { item: QuestionItem; sessionId: string }) {
   const session = useStore((s) => s.sessions[sessionId]);
-  const [answers, setAnswers] = useState<QuestionAnswers>(() => recommendedAnswers(item.questions));
+  const [answers, setAnswers] = useKept<QuestionAnswers>(`answers:${item.requestId}`, () => recommendedAnswers(item.questions));
   const [busy, setBusy] = useState(false);
   // One radio group per card instance: the same question open in the timeline and in Peek must not share a group.
   const groupId = useId();

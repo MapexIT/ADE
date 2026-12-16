@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { extname } from 'node:path';
+import { existsSync } from 'node:fs';
+import { extname, resolve } from 'node:path';
 import { parseDestination, parseVirtual, sshArgs, terminalCommand } from '@ade/remote';
-import { findOnPath, killTree, toSpawnable } from '@ade/acp-client';
+import { batchCommand, findOnPath, killTree, toSpawnable } from '@ade/acp-client';
 import { REMOTE_UNSUPPORTED, RpcError, type AgentCliFinished, type AgentId, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
 import {
   alertEligible,
@@ -168,10 +169,11 @@ export class TerminalManager {
   }
 
   /** Resolves a program so it can run without a shell (npm `.cmd` shims become `node script.js`). */
-  private resolveProgram(command: string[]): { file: string; args: string[] } {
+  private resolveProgram(command: string[], cwd: string): { file: string; args: string[] } {
     const [head = '', ...rest] = command;
     // node-pty's own error for a missing program is a bare "File not found:" without the name.
-    const found = /[\\/]/.test(head) ? head : findOnPath(head);
+    const found = /[\\/]/.test(head) ? resolve(cwd, head) : findOnPath(head);
+    if (found && !existsSync(found)) throw new RpcError('not_found', `${head} was not found in ${cwd}.`);
     if (!found) throw new RpcError('not_found', `${head || 'The command'} was not found on the PATH.`);
     const ext = extname(found).toLowerCase();
     if (this.platform === 'win32' && (ext === '.cmd' || ext === '.bat')) {
@@ -179,7 +181,8 @@ export class TerminalManager {
       if (spawnable) return { file: spawnable.command, args: [...spawnable.args, ...rest] };
       // A batch file that is not an npm shim can only run through cmd.exe. The arguments come from the
       // user's own run configuration, never from an agent.
-      return { file: process.env.ComSpec ?? 'cmd.exe', args: ['/d', '/c', found, ...rest] };
+      const batch = batchCommand(found);
+      return { file: batch.command, args: [...batch.args, ...rest] };
     }
     return { file: found, args: rest };
   }
@@ -210,6 +213,8 @@ export class TerminalManager {
     let shOnly = false;
 
     if (remote && !this.remote!.local) {
+      // A run without the variables it was given would only look like it worked. They are secrets, so not in ssh's arguments.
+      if (opts.env && Object.keys(opts.env).length) throw new RpcError('remote_unsupported', 'Environment sets are not sent to another machine yet. Choose no environment for this run configuration, or set the variables on that machine.');
       const ssh = this.remote!.ssh();
       const destination = parseDestination(remote.destination);
       if (!ssh) throw new RpcError('no_ssh', 'The OpenSSH client (ssh) was not found on this computer.');
@@ -220,7 +225,7 @@ export class TerminalManager {
       spawnCwd = homedir();
       if (opts.kind === 'smart') note = `Remote terminal on ${remote.destination}. Command blocks: ${REMOTE_UNSUPPORTED.toLowerCase()} yet.`;
     } else if (opts.command?.length) {
-      ({ file, args } = this.resolveProgram(opts.command));
+      ({ file, args } = this.resolveProgram(opts.command, remote ? remote.remotePath : opts.cwd));
       shellName = opts.command[0]!;
     } else {
       const shells = this.shells();
@@ -506,7 +511,11 @@ export class TerminalManager {
   resize(id: string, cols: number, rows: number) {
     const t = this.terminals.get(id);
     if (!t) return;
-    t.pty.resize(cols, rows);
+    try {
+      t.pty.resize(cols, rows);
+    } catch {
+      return; // It ended this moment; its exit is on the way.
+    }
     if (t.watch.running) this.stepWatch(t, { type: 'resize', at: Date.now() });
     if (t.alert.cli) this.stepAlert(t, { type: 'resize', at: Date.now() });
   }

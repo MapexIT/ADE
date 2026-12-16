@@ -63,6 +63,36 @@ describe('RemoteTarget over the real helper (HI-17)', () => {
     expect(slow.error?.code).toBe('ETIMEDOUT');
   });
 
+  it('loses nothing when the first output arrives together with the answer to the start, as over a network', async () => {
+    const real = localNodeTransport({ node: process.execPath, home: join(root, 'home') });
+    const batching = makeTarget(() => {
+      const spec = real();
+      // Holds everything the helper prints for 30 ms and passes it on in one piece.
+      const relay = `const {spawn}=require('child_process');const c=spawn(process.argv[1],process.argv.slice(2),{stdio:['pipe','pipe','inherit'],windowsHide:true});process.stdin.pipe(c.stdin);let b=[];c.stdout.on('data',d=>b.push(d));setInterval(()=>{if(b.length){process.stdout.write(Buffer.concat(b));b=[]}},30);c.on('exit',x=>setTimeout(()=>process.exit(x??0),60))`;
+      return { ...spec, command: process.execPath, args: ['-e', relay, spec.command, ...spec.args] };
+    });
+    try {
+      const run = (cmd: string, args: string[]) =>
+        new Promise<{ out: string; error: string | null }>((done) => {
+          const p = batching.spawn(cmd, args, { cwd: batching.toHost(root) });
+          let out = '';
+          let error: string | null = null;
+          p.stdout.on('data', (d: Buffer) => (out += d.toString()));
+          p.on('error', (e: Error & { code?: string }) => {
+            error = e.code ?? e.message;
+            done({ out, error });
+          });
+          p.on('close', () => done({ out, error }));
+        });
+      await batching.ready();
+      expect((await run('ade-no-such-program', [])).error).toBe('ENOENT');
+      const all = await Promise.all(Array.from({ length: 8 }, () => run(process.execPath, ['-e', 'console.log("hi")'])));
+      expect(all.map((r) => r.out.trim())).toEqual(Array(8).fill('hi'));
+    } finally {
+      await batching.close();
+    }
+  });
+
   it('does file operations with node:fs semantics, errors included', async () => {
     const dir = v(join(root, 'files'));
     await target.fs.mkdir(join(dir, 'a', 'b'), { recursive: true });

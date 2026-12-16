@@ -3,7 +3,7 @@ import { host, main, pty } from './bridge.ts';
 import { secretKey } from './env-secrets.ts';
 import { detectPreviewUrl, maskSecrets } from './runner.ts';
 import { attempt, useStore } from './store.ts';
-import { forget, onRunFinished, subscribeData, useTerminals } from './terminals.ts';
+import { dropScrollback, forget, onRunFinished, subscribeData, useTerminals } from './terminals.ts';
 
 export interface ActiveRun {
   runId: string;
@@ -101,6 +101,8 @@ export async function startRun(o: { command: string[]; cwd: string; sessionId: s
   pending.set(runId, { run, secrets, workspaceId });
   // The run's terminal joins the terminal list, so it shows (and can be stopped) wherever the user is.
   useTerminals.setState((s) => (s.terminals[res.terminalId] ? {} : { terminals: { ...s.terminals, [res.terminalId]: { ...res.terminal, exited: false, exitCode: null } } }));
+  const before = useStore.getState().activeRun;
+  if (before?.ended) dropScrollback(before.terminalId);
   useStore.setState({ activeRun: run, tab: 'run' });
   // CR-10: a web run opens the preview once it prints a local address.
   let seen = '';
@@ -129,10 +131,10 @@ export function wireRuns() {
     const p = pending.get(r.runId);
     if (!p) return;
     pending.delete(r.runId);
-    // The Run page keeps the outcome; the ended run leaves the terminal list (its output stays in the history).
+    // The Run page keeps the outcome and the output until the next run; the ended run leaves the terminal list.
     const current = useStore.getState().activeRun;
     if (current?.runId === r.runId) useStore.setState({ activeRun: { ...current, ended: { exitCode: r.exitCode } } });
-    forget([p.run.terminalId]);
+    forget([p.run.terminalId], current?.runId === r.runId);
     await attempt(() =>
       host.call('runs.record', {
         ...(p.workspaceId ? { workspaceId: p.workspaceId } : {}),

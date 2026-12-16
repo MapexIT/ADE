@@ -27,6 +27,8 @@ interface ToolEntry {
   terminal: boolean;
   /** Set once the call's final status was handled, so a repeated completion is not counted twice. */
   done: boolean;
+  /** Whether the call counts as an action, and has been counted. */
+  counted: boolean;
 }
 
 export interface LoopState {
@@ -41,7 +43,7 @@ export interface LoopState {
   failures: Record<string, { count: number; last: string | null }>;
   /** Path to the content hashes seen in this turn (at most 32), the current one and how often it went back. */
   files: Record<string, { seen: string[]; last: string; returns: number }>;
-  /** Edit-kind and execute calls by tool call id. */
+  /** The turn's calls by tool call id. */
   tools: Record<string, ToolEntry>;
   /** Terminal id to command text. */
   commands: Record<string, string>;
@@ -121,6 +123,15 @@ function countAction(f: Fold, fp: string, title: string): boolean {
   const count = s.recent.filter((x) => x === fp).length;
   check(f, 'repeated-action', title, count, LOOP_LIMITS.repeat, null);
   return known;
+}
+
+const fingerprint = (kind: ToolKind, title: string, locations: readonly string[]) => `${kind}|${title}|${[...locations].sort().join(',')}`;
+
+/** Counts a call once, under the name it has by then. */
+function count(f: Fold, tool: ToolEntry) {
+  if (tool.counted || !COUNTED_KINDS.has(tool.kind)) return;
+  tool.counted = true;
+  countAction(f, tool.fp, tool.title);
 }
 
 /** Rule 9: new content clears the repetition window only. */
@@ -213,15 +224,13 @@ export function applyLoop(prev: LoopState, e: SessionEvent): { state: LoopState;
     case 'tool.call': {
       if (e.kind === 'think' || e.kind === 'switch_mode') break;
       const title = normaliseLoopText(e.title);
-      const fp = `${e.kind}|${title}|${[...e.locations].sort().join(',')}`;
-      const remember = EDIT_KINDS.has(e.kind) || e.kind === 'execute';
-      const tool: ToolEntry = { kind: e.kind, title, fp, locations: [...e.locations], paths: [], diffed: false, terminal: false, done: false };
-      if (remember) {
-        delete s.tools[e.toolCallId];
-        s.tools[e.toolCallId] = tool;
-        cap(s.tools, MAX_TOOLS);
-      }
-      if (COUNTED_KINDS.has(e.kind)) countAction(f, fp, title);
+      const tool: ToolEntry = { kind: e.kind, title, fp: fingerprint(e.kind, title, e.locations), locations: [...e.locations], paths: [], diffed: false, terminal: false, done: false, counted: false };
+      delete s.tools[e.toolCallId];
+      s.tools[e.toolCallId] = tool;
+      cap(s.tools, MAX_TOOLS);
+      // Claude Code announces a call before its input is complete, as "Terminal" or "Read File"; which command or file it
+      // is comes with an update. Counted before that, different steps would look like the same one.
+      if (e.status !== 'pending' || e.locations.length) count(f, tool);
       diffs(f, tool, e.content);
       if (e.status === 'completed' || e.status === 'failed') finish(f, tool, e.status);
       break;
@@ -229,6 +238,12 @@ export function applyLoop(prev: LoopState, e: SessionEvent): { state: LoopState;
     case 'tool.update': {
       const tool = s.tools[e.toolCallId];
       if (!tool) break;
+      if (!tool.done) {
+        if (e.title) tool.title = normaliseLoopText(e.title);
+        if (e.locations) tool.locations = [...e.locations];
+        tool.fp = fingerprint(tool.kind, tool.title, tool.locations);
+      }
+      if (e.title || (e.status && e.status !== 'pending')) count(f, tool);
       if (e.content) diffs(f, tool, e.content);
       if (e.status === 'completed' || e.status === 'failed') finish(f, tool, e.status);
       break;

@@ -46,6 +46,7 @@ describe('PL-05 unsaved work: aggregation and wording', () => {
     expect(leavesPlan({ tab: 'plan', workspaceId: 'w1' }, { workspaceId: 'w2' })).toBe('workspace');
     expect(leavesPlan({ tab: 'plan', workspaceId: 'w1' }, { workspaceId: 'w1', tab: 'plan' })).toBeNull();
     expect(leavesPlan({ tab: 'sessions', workspaceId: 'w1' }, { tab: 'review' })).toBeNull();
+    expect(leavesPlan({ tab: 'workflows', workspaceId: 'w1' }, { tab: 'plan' })).toBe('page');
     expect(leavesPlan({ tab: 'plan', workspaceId: 'w1' }, { confirm: null } as never)).toBeNull();
   });
 

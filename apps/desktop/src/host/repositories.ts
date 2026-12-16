@@ -155,7 +155,7 @@ export class SessionRepo {
     return this.db.all<R>(`SELECT * FROM sessions WHERE state IN (${marks}) ORDER BY created_at ASC`, ...states).map(this.map);
   }
 
-  update(id: string, patch: Partial<Pick<Session, 'state' | 'agentId' | 'agentSessionId' | 'endedAt' | 'baseCommit' | 'branch' | 'worktreePath' | 'sandboxState'>>): Session {
+  update(id: string, patch: Partial<Pick<Session, 'state' | 'agentId' | 'agentSessionId' | 'endedAt' | 'baseCommit' | 'branch' | 'worktreePath' | 'sandboxState' | 'permissionProfile'>>): Session {
     const cols: Record<string, string> = {
       agentId: 'agent_id',
       state: 'state',
@@ -165,6 +165,7 @@ export class SessionRepo {
       branch: 'branch',
       worktreePath: 'worktree_path',
       sandboxState: 'sandbox_state',
+      permissionProfile: 'permission_profile',
     };
     const entries = Object.entries(patch).filter(([k]) => k in cols);
     if (entries.length) {
@@ -516,8 +517,12 @@ export class RunRepo {
 
   replaceDetected(workspaceId: string, configs: Omit<RunConfig, 'id' | 'workspaceId' | 'source'>[]): void {
     this.db.transaction(() => {
-      this.db.run("DELETE FROM run_configs WHERE workspace_id = ? AND source = 'detected'", workspaceId);
-      for (const c of configs) {
+      // A configuration that is still there keeps its id: the page, the history and a run just started name it by that.
+      const key = (c: { name: string; command: string[]; cwd: string }) => JSON.stringify([c.name, c.command, c.cwd]);
+      const gone = new Map(this.configs(workspaceId).filter((c) => c.source === 'detected').map((c) => [key(c), c.id]));
+      const added = configs.filter((c) => !gone.delete(key(c)));
+      for (const id of gone.values()) this.deleteConfig(workspaceId, id);
+      for (const c of added) {
         this.db.run(
           "INSERT INTO run_configs (id, workspace_id, name, command_json, cwd, source) VALUES (?, ?, ?, ?, ?, 'detected')",
           randomUUID(), workspaceId, c.name, JSON.stringify(c.command), c.cwd,

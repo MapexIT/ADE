@@ -33,6 +33,8 @@ describe('SM-14 guard rails', () => {
     expect(destructiveReason('git push origin main')).toBeNull();
     expect(destructiveReason('rm notes.txt')).toBeNull();
     expect(destructiveReason('pnpm test')).toBeNull();
+    expect(destructiveReason('format D: /q')).toBe('formats a drive');
+    for (const c of ['dotnet format MyApp.sln', 'pnpm format src', 'please format this file']) expect(destructiveReason(c)).toBeNull();
   });
 
   it('spots multi-line pastes and secrets', () => {

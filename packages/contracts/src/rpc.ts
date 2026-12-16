@@ -102,7 +102,13 @@ export interface ApiClient<A extends ApiDef> {
   dispose(reason?: string): void;
 }
 
-export function createApiClient<A extends ApiDef>(_api: A, port: PortLike, timeoutMs = 120_000): ApiClient<A> {
+/**
+ * The last resort for a call that never answers. The work itself has shorter limits of its own (a push, a review by an
+ * agent and its verifier take minutes); giving up before them would report a failure for work that then succeeds.
+ */
+export const CALL_TIMEOUT_MS = 60 * 60_000;
+
+export function createApiClient<A extends ApiDef>(_api: A, port: PortLike, timeoutMs = CALL_TIMEOUT_MS): ApiClient<A> {
   let nextId = 1;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   const off = port.onMessage((raw) => {

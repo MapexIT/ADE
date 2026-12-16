@@ -219,7 +219,7 @@ export class ReviewService {
     if (base && base !== s.baseCommit) await git(['reset', '--soft', base], { cwd: s.worktreePath });
     const now = await snapshot(s.worktreePath, null, 'ADE land');
     const landed = withRenameSources(files, await changedFiles(s.worktreePath, base ?? s.baseCommit, now));
-    return { commit: await commitFiles(s.worktreePath, landed, message?.trim() || s.title), files: landed };
+    return { commit: await commitFiles(s.worktreePath, landed, message?.trim() || s.title, base ?? s.baseCommit), files: landed };
   }
 
   /** CO-05, CO-08: told about every land (action: apply, commit, keep or merged). Set by the composition root. */

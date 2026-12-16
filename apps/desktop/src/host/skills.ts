@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import path, { dirname, join, resolve, sep } from 'node:path';
 import { RpcError, SKILL_FILE_LIMITS, SkillFilePath, type AgentId, type Skill, type SkillOwner } from '@ade/contracts';
 import { git } from '@ade/git';
@@ -62,6 +62,8 @@ export interface ParsedSkill {
   description: string;
   body: string;
   metadata: Record<string, unknown>;
+  /** The rest of the frontmatter (`allowed-tools`, `model`, `licence` and what else an agent reads). */
+  other: Record<string, unknown>;
   problems: string[];
 }
 
@@ -81,6 +83,7 @@ export function parseSkillMd(raw: string, folderName: string): ParsedSkill {
       problems.push(`The frontmatter is invalid YAML: ${(err as Error).message}`);
     }
   }
+  const { name: _name, description: _description, metadata: _metadata, ...other } = front;
   const name = typeof front.name === 'string' ? front.name : folderName;
   const description = typeof front.description === 'string' ? front.description : '';
   if (!description) problems.push('The skill has no description, so agents will not offer it.');
@@ -90,6 +93,7 @@ export function parseSkillMd(raw: string, folderName: string): ParsedSkill {
     description,
     body: m ? m[2]! : text,
     metadata: front.metadata && typeof front.metadata === 'object' && !Array.isArray(front.metadata) ? (front.metadata as Record<string, unknown>) : {},
+    other,
     problems,
   };
 }
@@ -99,12 +103,20 @@ export function renderSkillMd(
   description: string,
   body: string,
   metadata?: Record<string, unknown>,
+  other: Record<string, unknown> = {},
 ): string {
   const front = stringify(
-    { name, description, ...(metadata && Object.keys(metadata).length ? { metadata } : {}) },
+    { name, description, ...other, ...(metadata && Object.keys(metadata).length ? { metadata } : {}) },
     { lineWidth: 0 },
   ).trimEnd();
   return `---\n${front}\n---\n\n${body.trim()}\n`;
+}
+
+/** A name that is one folder: the name in a SKILL.md is free text, and `../..` in it would lead out of the skills folder. */
+const isFolderName = (name: string) => !/[\\/:*?"<>|]/.test(name) && !/^\.+$/.test(name) && !!name.trim();
+function skillFolder(dir: string, name: string): string {
+  if (!isFolderName(name)) throw new RpcError('invalid', `The skill name "${name}" cannot be a folder name. Change the name in its SKILL.md first.`);
+  return join(dir, name);
 }
 
 const exists = (p: string) =>
@@ -138,7 +150,8 @@ export class SkillService {
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
     const out: Skill[] = [];
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (!entry.isDirectory() || entry.name === 'node_modules') continue;
+      // Skills are often linked in from a repository of their own (on Windows as a junction, which reads as a link too).
+      if (!(entry.isDirectory() || entry.isSymbolicLink()) || entry.name === 'node_modules') continue;
       const folder = entry.name;
       const text = await readFile(join(dir, folder, 'SKILL.md'), 'utf8').catch(() => null);
       if (text === null) {
@@ -214,11 +227,11 @@ export class SkillService {
     const dir = join(base, input.name);
     if (!input.overwrite && (await exists(join(dir, 'SKILL.md'))))
       throw new RpcError('exists', `A skill called ${input.name} already exists there.`);
-    // Editing keeps the metadata (the owner of an imported skill among it).
+    // Editing keeps the rest of the frontmatter: the metadata (the owner of an imported skill among it), `allowed-tools`.
     const before = await readFile(join(dir, 'SKILL.md'), 'utf8').catch(() => null);
-    const metadata = before === null ? undefined : parseSkillMd(before, input.name).metadata;
+    const kept = before === null ? null : parseSkillMd(before, input.name);
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(input.name, input.description, input.body, metadata), 'utf8');
+    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(input.name, input.description, input.body, kept?.metadata, kept?.other), 'utf8');
     const id = `${input.location === 'repository' ? 'repo' : 'personal'}:${input.name}`;
     const skill = (await this.list(repoRoot)).find((s) => s.id === id);
     if (!skill) throw new RpcError('not_found', 'The skill was not saved.');
@@ -309,10 +322,10 @@ export class SkillService {
     const dir = PROJECT_SKILL_DIRS[agentId];
     const copied: string[] = [];
     for (const s of skills) {
-      const target = join(worktree, dir, s.name);
+      const target = skillFolder(join(worktree, dir), s.name);
       if (await exists(target)) continue;
       await mkdir(join(worktree, dir), { recursive: true });
-      await cp(s.path, target, { recursive: true });
+      await cp(await realpath(s.path), target, { recursive: true });
       copied.push(`${dir.split(sep).join('/')}/${s.name}`);
     }
     if (copied.length) await excludePaths(worktree, copied);
@@ -326,6 +339,7 @@ export class SkillService {
   private async syncedTo(name: string): Promise<SyncAgent[]> {
     const dirs = userSkillDirs(this.home);
     const out: SyncAgent[] = [];
+    if (!isFolderName(name)) return out;
     for (const a of SYNC_AGENTS) if (await this.isManaged(join(dirs[a], name))) out.push(a);
     return out;
   }
@@ -343,17 +357,17 @@ export class SkillService {
     // Check every folder before copying into any, so a conflict in one never leaves the skill synced to only some.
     if (enabled)
       for (const dir of dirs) {
-        const target = join(dir, skill.name);
+        const target = skillFolder(dir, skill.name);
         if (await handInstalled(target))
           throw new RpcError('exists', `${target} already holds a skill ADE did not install. Remove it first.`);
       }
     for (const dir of dirs) {
-      const target = join(dir, skill.name);
+      const target = skillFolder(dir, skill.name);
       if (await handInstalled(target)) continue;
       await rm(target, { recursive: true, force: true });
       if (enabled) {
         await mkdir(dir, { recursive: true });
-        await cp(skill.path, target, { recursive: true });
+        await cp(await realpath(skill.path), target, { recursive: true });
         await writeFile(join(target, `.${MARK}`), `Synced by ADE from ${skill.path}\n`, 'utf8');
       }
     }

@@ -52,11 +52,34 @@ export function PlanScreen() {
     if (items) setList(items);
   }, [workspaceId]);
 
+  // An answer is used only while it still fits: not after another plan was opened, and never over newer typing.
+  const loads = useRef(0);
+  const edits = useRef(0);
+  const close = useCallback(() => {
+    loads.current++;
+    edits.current++;
+    setPath(null);
+    setDraft(null);
+    setView(null);
+    setHash(null);
+    setDirty(false);
+  }, []);
+
+  /** `again` reads the open plan again after a change on disk; when its file is gone, the plan closes. */
   const open = useCallback(
-    async (p: string) => {
+    async (p: string, again = false) => {
       if (!workspaceId) return;
-      const v = await attempt(() => host.call('plans.get', { workspaceId, path: p }));
-      if (!v) return;
+      const load = ++loads.current;
+      const typed = edits.current;
+      const fits = () => load === loads.current && typed === edits.current;
+      const get = () => host.call('plans.get', { workspaceId, path: p });
+      const v = again ? await get().catch(() => null) : await attempt(get);
+      if (!fits()) return;
+      if (!v) {
+        const items = again ? await host.call('plans.list', { workspaceId }).catch(() => null) : null;
+        if (items && fits() && !items.some((i) => i.path === p)) close();
+        return;
+      }
       setPath(p);
       setDraft(v.plan);
       setView(v);
@@ -64,17 +87,13 @@ export function PlanScreen() {
       setDirty(false);
       setSelected((cur) => (cur && v.plan.tasks.some((t) => t.id === cur) ? cur : (v.plan.tasks[0]?.id ?? null)));
     },
-    [workspaceId],
+    [workspaceId, close],
   );
 
   // A new workspace starts afresh with its first plan.
   useEffect(() => {
     setList(null);
-    setPath(null);
-    setDraft(null);
-    setView(null);
-    setHash(null);
-    setDirty(false);
+    close();
     setSelected(null);
     if (!workspaceId) return;
     let live = true;
@@ -90,7 +109,7 @@ export function PlanScreen() {
     return () => {
       live = false;
     };
-  }, [workspaceId, open]);
+  }, [workspaceId, open, close]);
 
   const issues = useMemo(() => (draft ? draftIssues(draft) : []), [draft]);
   const problems = useMemo(() => (draft && !issues.length ? validatePlan(draft) : []), [draft, issues]);
@@ -116,12 +135,13 @@ export function PlanScreen() {
       void loadList();
       if (e.path && e.path === path) {
         if (dirty) void forecast();
-        else void open(e.path);
+        else void open(e.path, true);
       }
     });
   }, [workspaceId, path, dirty, forecast, open, loadList]);
 
   const edit = (next: PlanFile) => {
+    edits.current++;
     setDraft(next);
     setDirty(true);
   };
@@ -172,6 +192,8 @@ export function PlanScreen() {
       if (!parsed.success || validatePlan(parsed.data).length) return false;
       const target = path ?? planFileName(parsed.data.title, (list ?? []).map((i) => i.path));
       setSaving(true);
+      const typed = edits.current;
+      loads.current++;
       let v: PlanView;
       try {
         v = await host.call('plans.save', { workspaceId, path: target, plan: parsed.data, create: !path, expectedHash: path && !overwrite ? hash : null });
@@ -183,10 +205,13 @@ export function PlanScreen() {
       }
       setSaving(false);
       setPath(target);
-      setDraft(v.plan);
-      setView(v);
       setHash(v.hash);
-      setDirty(false);
+      // What was typed while it was being saved stays, unsaved.
+      if (typed === edits.current) {
+        setDraft(v.plan);
+        setView(v);
+        setDirty(false);
+      }
       toast(`Saved .ade/plans/${target}.`, 'info');
       void loadList();
       return true;
@@ -293,6 +318,7 @@ export function PlanScreen() {
                 onClick={() =>
                   leave(() => {
                     const fresh = emptyPlan();
+                    edits.current++;
                     setPath(null);
                     setDraft(fresh);
                     setView(null);
@@ -415,11 +441,7 @@ export function PlanScreen() {
                             if (!workspaceId) return;
                             const ok = await attempt(() => host.call('plans.delete', { workspaceId, path }));
                             if (!ok) return;
-                            setPath(null);
-                            setDraft(null);
-                            setView(null);
-                            setHash(null);
-                            setDirty(false);
+                            close();
                             void loadList();
                           },
                         })

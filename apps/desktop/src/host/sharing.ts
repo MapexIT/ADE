@@ -11,7 +11,8 @@ import {
   serialiseExport,
   ShareKind,
   type AuditEntry,
-  type ExportItem,
+  ExportItem,
+  SHARE_KIND_LABELS,
   type ExportItemOf,
   type ImportDecision,
   type ImportPreview,
@@ -359,6 +360,11 @@ export class SharingService {
       [this.deps.home ?? homedir(), '~'],
     ]);
     const clean = items.map((i) => scrub(i) as ExportItem);
+    // Nobody could open a file with an item its own import refuses, so say it now, while it can be put right.
+    for (const item of clean) {
+      const issue = ExportItem.safeParse(item).error?.issues[0];
+      if (issue) throw new RpcError('invalid', `${SHARE_KIND_LABELS[item.kind]}: "${exportItemName(item).slice(0, 80)}" cannot be shared. ${issue.path.join('.')}: ${issue.message}.`);
+    }
     const now = this.deps.now?.() ?? new Date();
     const only = kinds.length === 1 ? kinds[0] : null;
     const base = (only === 'workflow' || only === 'skill') && clean.length === 1 ? slug(exportItemName(clean[0]!)) : only ? slug(only) : 'export';

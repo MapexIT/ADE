@@ -2,7 +2,7 @@ import { CircleAlert, ExternalLink, FolderGit2, Play, RefreshCw, Settings } from
 import { Badge, Button, cx, EmptyState, Skeleton } from '@ade/ui';
 import type { Board, BoardSettings, SessionState, WorkItem } from '@ade/contracts';
 import { isTerminal, STATE_LABELS } from '@ade/session-core';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clickItem, columnState, emptySelection, keepListed, toggleColumn, type Selection } from '../lib/bulk-select.ts';
 import { ItemTick, SelectionBar } from './BulkStart.tsx';
 import { host, main } from '../lib/bridge.ts';
@@ -25,7 +25,10 @@ const toWorkItem = (item: BoardItem, column: string, board: string): WorkItem =>
 });
 
 /** CO-09: the Shortcut stories the user owns or a GitHub board, with a badge for every session on an item. */
-export function BoardView({ workspaceId }: { workspaceId: string }) {
+/** Another workspace starts afresh: its board never shows, or saves, the settings of the one before. */
+export const BoardView = ({ workspaceId }: { workspaceId: string }) => <WorkspaceBoard key={workspaceId} workspaceId={workspaceId} />;
+
+function WorkspaceBoard({ workspaceId }: { workspaceId: string }) {
   const selectSession = useStore((s) => s.selectSession);
   const set = useStore((s) => s.set);
   const [settings, setSettings] = useState<BoardSettings | null>(null);
@@ -39,16 +42,21 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
   // CO-09: a GitHub board needs a repository first; nothing loads until one is chosen.
   const needsRepo = github && !repo;
 
+  // Only the newest answer counts: a slow one for the board chosen before must not replace it.
+  const loads = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++loads.current;
     setLoading(true);
     setProblem(null);
     try {
-      setBoard(await host.call('board.get', { workspaceId }));
+      const fresh = await host.call('board.get', { workspaceId });
+      if (mine === loads.current) setBoard(fresh);
     } catch (err) {
+      if (mine !== loads.current) return;
       setBoard(null);
       setProblem((err as Error).message);
     } finally {
-      setLoading(false);
+      if (mine === loads.current) setLoading(false);
     }
   }, [workspaceId]);
 
@@ -68,7 +76,11 @@ export function BoardView({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     setProjects(null);
     if (!github || !repo) return;
-    void host.call('board.projects', { repo }).then(setProjects, (err: Error) => setProjects({ projects: [], problem: err.message }));
+    let live = true;
+    void host.call('board.projects', { repo }).then((p) => live && setProjects(p), (err: Error) => live && setProjects({ projects: [], problem: err.message }));
+    return () => {
+      live = false;
+    };
   }, [github, repo]);
 
   // CO-15: ticked cards, by reference; cards with a session in progress stay unticked by "Select all".

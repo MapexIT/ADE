@@ -33,13 +33,22 @@ export class LspClient {
   readonly ready: Promise<void>;
   private readonly versions = new Map<string, number>();
 
-  constructor(command: { command: string; args: string[] }, root: string) {
+  private stopped = false;
+
+  constructor(command: { command: string; args: string[] }, root: string, private readonly onStopped: () => void = () => undefined) {
     this.child = spawnCommand(command, { cwd: root, stdio: ['pipe', 'pipe', 'ignore'], env: process.env });
     this.child.stdout!.on('data', (d: Buffer) => this.read(d));
-    this.child.on('exit', () => {
+    const ended = () => {
+      if (this.stopped) return;
+      this.stopped = true;
       for (const w of this.waiting.values()) w.reject(new Error('The language server stopped.'));
       this.waiting.clear();
-    });
+      this.onStopped();
+    };
+    this.child.on('exit', ended);
+    // Without these, a program that cannot start, or a write to one that just ended, would take the host down.
+    this.child.on('error', ended);
+    this.child.stdin!.on('error', () => undefined);
     this.ready = this.request('initialize', {
       processId: process.pid,
       rootUri: pathToFileURL(root).href,
@@ -118,6 +127,7 @@ export class LspClient {
 
   request(method: string, params: unknown, timeoutMs = 20_000): Promise<unknown> {
     const id = this.nextId++;
+    if (this.stopped) return Promise.reject(new Error('The language server stopped.'));
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.waiting.delete(id);
@@ -246,7 +256,11 @@ export class LspService {
         key,
         (async () => {
           if (!cmd) return null;
-          const client = new LspClient({ command: cmd.command, args: [...cmd.args, ...found.spec.args] }, root);
+          // A server that ends is forgotten, so the next file that is opened starts a new one.
+          const client: LspClient = new LspClient({ command: cmd.command, args: [...cmd.args, ...found.spec.args] }, root, () => {
+            this.clients.delete(key);
+            for (const [p, o] of this.opened) if (o.client === client) this.opened.delete(p);
+          });
           await client.ready;
           return client;
         })().catch(() => null),

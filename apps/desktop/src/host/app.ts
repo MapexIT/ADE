@@ -328,6 +328,7 @@ export function createHost(config: HostConfig) {
   sessions.inboxSources.push(() => crosstalk.inbox());
   crosstalk.recover();
   const resolveCommand = commandResolver(config.node, config.nodeEnv);
+  sessions.resolveCommand = resolveCommand;
   const checks = new ChecksService(repos, sessions, resolveCommand, () => sessions.sandbox);
   // TM-06: main implements this (terminals live in the pty process); tests leave it unset.
   let terminalKiller: TerminalKiller | null = null;

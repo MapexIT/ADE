@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CommandBlock } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
@@ -120,6 +121,21 @@ describe('shell launch', () => {
     }
   });
 
+  const zsh = ['/bin/zsh', '/usr/bin/zsh'].find((p) => existsSync(p));
+  it.skipIf(!zsh)("zsh loads the user's own .zshenv, and the .zshrc of the folder it names", () => {
+    const home = mkdtempSync(join(tmpdir(), 'ade-zsh-'));
+    try {
+      mkdirSync(join(home, 'dots'));
+      writeFileSync(join(home, '.zshenv'), 'export ADE_T_ENV=1\nZDOTDIR="$HOME/dots"\n');
+      writeFileSync(join(home, 'dots', '.zshrc'), 'export ADE_T_RC=1\n');
+      const { env } = smartLaunch('zsh', zsh!);
+      const out = execFileSync(zsh!, ['-i', '-c', 'echo "got $ADE_T_ENV $ADE_T_RC $ADE_SHELL_INTEGRATION"'], { env: { ...process.env, ...env, HOME: home, ADE_USER_ZDOTDIR: home }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      expect(out).toContain('got 1 1 1');
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('recognises shells by path', () => {
     expect(shellKindOf('C:\\Program Files\\Git\\bin\\bash.exe')).toBe('git-bash');
     expect(shellKindOf('/usr/bin/zsh')).toBe('zsh');
@@ -160,6 +176,17 @@ describe('command line (OSC 633;E)', () => {
     expect(decodeCommandLine('dir C:\\\\x\\\\y')).toBe('dir C:\\x\\y');
     expect(decodeCommandLine('a\\\\\\x3bb')).toBe('a\\;b');
     expect(decodeCommandLine('one\\x0atwo')).toBe('one\ntwo');
+    expect(decodeCommandLine('echo \\u0171 \\ud83d\\ude42 \\\\u0171')).toBe('echo ű 🙂 \\u0171');
+  });
+
+  it.runIf(process.platform === 'win32')('PowerShell sends text its console has no place for as ASCII', () => {
+    const line = readFileSync(join(DEFAULT_SCRIPTS_DIR, 'ade.ps1'), 'utf8').split('\n').filter((l) => l.trim().startsWith('$escaped ='));
+    expect(line).toHaveLength(2);
+    const script = `$line = [Environment]::GetEnvironmentVariable('ADE_TEST_CMD')\n${line.join('\n')}\n[Console]::Write($escaped)`;
+    const cmd = 'echo "árvíztűrő → привет 🙂"; dir C:\\x';
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-Command', script], { env: { ...process.env, ADE_TEST_CMD: cmd }, encoding: 'latin1', windowsHide: true });
+    expect(out).toMatch(/^[\x20-\x7e]+$/);
+    expect(decodeCommandLine(out)).toBe(cmd);
   });
 
   // The scripts' encoder: backslash first, then ; and newline (ade.bash, zsh/.zshrc, ade.fish, ade.ps1).

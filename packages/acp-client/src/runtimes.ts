@@ -189,8 +189,25 @@ export class AcpRuntime implements AgentRuntime {
   private async connect(cmd: Command, env: Record<string, string>, opts: StartOptions): Promise<AgentSession> {
     const session = await AcpAgentSession.start(cmd, env, opts);
     const mode = pickModeForProfile(opts.permissionProfile, session.modes);
-    if (mode && mode !== session.currentModeId) await session.setMode(mode);
-    return session;
+    if (!mode || mode === session.currentModeId) return session;
+    let onAbort: (() => void) | undefined;
+    try {
+      // An agent that refuses the mode, or never answers, ends with its process tree like any start that fails.
+      await Promise.race([
+        session.setMode(mode),
+        new Promise<never>((_, reject) => {
+          onAbort = () => reject(new Error('The agent start was stopped.'));
+          if (opts.signal?.aborted) onAbort();
+          else opts.signal?.addEventListener('abort', onAbort, { once: true });
+        }),
+      ]);
+      return session;
+    } catch (err) {
+      await session.close();
+      throw err;
+    } finally {
+      if (onAbort) opts.signal?.removeEventListener('abort', onAbort);
+    }
   }
 
   /** Honest safety (rule 5): only what the agent's verified sandbox settings enforce; otherwise "not sandboxed". */

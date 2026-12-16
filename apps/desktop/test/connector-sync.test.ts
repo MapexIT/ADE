@@ -267,6 +267,17 @@ describe('CO-06, CO-07 and pushing to the pull request', () => {
     await host.handlers['sessions.pushUpdate']({ sessionId: session.id, message: 'Address review' });
     const log = (await git(['log', '--format=%s', session.branch!], { cwd: join(root, 'remote.git') })).trim().split('\n');
     expect(log.slice(0, 2)).toEqual(['Address review', 'Add it']);
+
+    // RV-11: the checkout moved and the session moves onto it. The next push still goes through, without force.
+    writeFileSync(join(repo, 'main.txt'), 'newer\n');
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'main moved'], { cwd: repo });
+    await host.handlers['sessions.rebase']({ sessionId: session.id, askAgent: false });
+    await host.handlers['sessions.pushUpdate']({ sessionId: session.id, message: 'After the move' });
+    const remote = join(root, 'remote.git');
+    expect(await git(['show', `${session.branch}:feature.txt`], { cwd: remote })).toContain('second');
+    expect(await git(['show', `${session.branch}:main.txt`], { cwd: remote })).toBe('newer\n');
+    expect(await git(['log', '--format=%s', session.branch!], { cwd: remote })).toContain('Address review');
   }, 60_000);
 });
 

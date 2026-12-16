@@ -57,9 +57,9 @@ export const useTerminals = create<TerminalState>((set, get) => ({
 }));
 
 /** Takes terminals out of the list (their pty has already exited or been killed). */
-export function forget(ids: readonly string[]) {
+export function forget(ids: readonly string[], keepOutput = false) {
   if (!ids.length) return;
-  for (const id of ids) buffers.delete(id);
+  if (!keepOutput) for (const id of ids) buffers.delete(id);
   useTerminals.setState((s) => {
     const terminals = { ...s.terminals };
     const blocks = { ...s.blocks };
@@ -104,6 +104,8 @@ export function subscribeData(id: string, listener: (data: string) => void): () 
 }
 
 export const scrollback = (id: string) => buffers.get(id) ?? '';
+/** Drops the output kept for a terminal that is gone (see `forget`). */
+export const dropScrollback = (id: string) => void buffers.delete(id);
 
 /** SM-13: puts restored scrollback in front of whatever the new terminal printed so far. */
 export function seedScrollback(id: string, text: string) {

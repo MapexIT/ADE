@@ -125,7 +125,9 @@ export function alertStep(state: AlertState, event: AlertEvent): { state: AlertS
       return none({ ...initialAlert(), cli, blockId: event.blockId, startedAt: event.at, phase: 'working', turnStartedAt: event.at, lastOutputAt: event.at, fromStart: true });
     }
     case 'input': {
-      if (!state.cli || !/[\r\n]/.test(event.data)) return none(state);
+      // The line breaks of pasted text (between the paste marks) are not Enter.
+      // eslint-disable-next-line no-control-regex
+      if (!state.cli || !/[\r\n]/.test(event.data.replace(/\x1b\[200~[\s\S]*?(\x1b\[201~|$)/g, ''))) return none(state);
       // Enter while working (a queued message, a permission answer) keeps the turn it belongs to. Enter while the
       // CLI's start is still printing makes it the user's turn, which reports however short it is.
       if (state.phase === 'working') return none(state.fromStart ? { ...state, turnStartedAt: event.at, fromStart: false } : state);

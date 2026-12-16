@@ -50,6 +50,8 @@ if (Get-Module -Name PSReadLine) {
         $cursor = $null
         [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line, [ref]$cursor)
         $escaped = $line -replace '\\', '\\' -replace ';', '\x3b' -replace "`r", '' -replace "`n", '\x0a'
+        # The console writes in its own code page, which has no place for most of Unicode; plain ASCII always arrives.
+        $escaped = [regex]::Replace($escaped, '[^\x20-\x7e]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
         [Console]::Write((__AdeOsc "633;E;$escaped"))
         [Microsoft.PowerShell.PSConsoleReadLine]::AcceptLine()
         $global:__AdeRunning = $true

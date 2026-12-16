@@ -88,7 +88,9 @@ export async function deleteRefs(repo: string, prefix: string): Promise<void> {
 
 /** Puts `files` back to how they were in `commit`, deleting the ones it lacks. Never touches the index. */
 export async function restoreFiles(cwd: string, commit: string, files: string[]): Promise<void> {
+  const own = await ignoredAt(cwd, commit, files);
   for (const f of files) {
+    if (own.has(f)) continue;
     const content = await fileAt(cwd, commit, f);
     const full = join(cwd, f);
     if (content === null) await unlink(full).catch(() => undefined);
@@ -230,9 +232,15 @@ export async function ignoredPaths(cwd: string, paths: string[]): Promise<string
   return out.split('\0').filter(Boolean);
 }
 
+/**
+ * For every diff ADE applies or keeps as a patch: the user's own diff settings (an external tool, colours, no or other
+ * prefixes, a submodule log) would make it one `git apply` cannot read, or reads as another file.
+ */
+export const PATCH_FLAGS = ['--no-color', '--no-ext-diff', '--no-textconv', '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/'];
+
 /** CN-03: apply the checkout's uncommitted and untracked changes to a new worktree. */
 export async function bringChanges(fromRepo: string, toWorktree: string): Promise<{ files: string[] }> {
-  const patch = await git(['diff', 'HEAD', '--binary'], { cwd: fromRepo, binary: true });
+  const patch = await git(['diff', ...PATCH_FLAGS, 'HEAD', '--binary'], { cwd: fromRepo, binary: true });
   if (patch.length > 0) await git(['apply', '--whitespace=nowarn', '-'], { cwd: toWorktree, input: patch });
   const untracked = await untrackedFiles(fromRepo);
   for (const f of untracked) {
@@ -274,7 +282,7 @@ export async function snapshot(worktree: string, ref: string | null, message = '
     const realIndex = outputPath(worktree, (await git(['rev-parse', '--git-path', 'index'], { cwd: worktree })).trim());
     await copyIndex(realIndex, index);
     const env = { GIT_INDEX_FILE: index, ...(raw ? await rawEnv(worktree) : {}) };
-    await git([...(raw ? RAW_CONFIG : []), 'add', '-A', '--', '.', ...skip.map((p) => `:(exclude,literal)${p}`)], { cwd: worktree, env });
+    await addAll(worktree, env, raw ? RAW_CONFIG : [], skip);
     const tree = (await git(['write-tree'], { cwd: worktree, env })).trim();
     const head = (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: worktree, okCodes: [1] })).trim(); // none before the first commit
     const commit = (
@@ -284,6 +292,31 @@ export async function snapshot(worktree: string, ref: string | null, message = '
     return commit;
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Names Windows keeps for devices: a program can make such a file there, but Git cannot read it. */
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+/**
+ * `git add -A` into a temporary index. One file Git cannot take would stop all of it, and with it every checkpoint,
+ * Review and Discard: a `nul` file on Windows (an agent's `> nul` in Git Bash), or a repository with no commit inside
+ * the worktree. When it fails, it runs again without those.
+ */
+async function addAll(worktree: string, env: Record<string, string>, config: readonly string[], skip: readonly string[]): Promise<void> {
+  const run = (left: readonly string[]) => git([...config, 'add', '-A', '--', '.', ...left.map((p) => `:(exclude,literal)${p}`)], { cwd: worktree, env });
+  try {
+    await run(skip);
+  } catch (err) {
+    const untracked = await untrackedFiles(worktree);
+    const odd: string[] = [];
+    for (const p of untracked) {
+      if (process.platform === 'win32' && RESERVED.test(p.slice(p.lastIndexOf('/') + 1))) odd.push(p);
+      else if (p.endsWith('/') && (await git(['-C', join(worktree, p), 'rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: worktree }).then(() => false, () => true))) odd.push(p.slice(0, -1));
+    }
+    const left = odd.filter((p) => !skip.includes(p));
+    if (!left.length) throw err;
+    await run([...skip, ...left]);
   }
 }
 
@@ -316,6 +349,33 @@ export async function rawEnv(cwd: string): Promise<Record<string, string>> {
 }
 
 /**
+ * Which of `paths` a snapshot left out because Git ignored them then, by the ignore rules of `commit` itself (and the
+ * user's own). A session that changes `.gitignore` can make the user's `.env` or `node_modules` look like files it
+ * added; nothing that puts a snapshot back may delete those. Never reads or touches the index.
+ */
+export async function ignoredAt(cwd: string, commit: string, paths: readonly string[]): Promise<Set<string>> {
+  if (!paths.length) return new Set();
+  const dir = await tempDir(cwd, 'ade-ignore-');
+  try {
+    const rules = join(dir, 'rules');
+    await mkdir(rules, { recursive: true });
+    const index = { GIT_INDEX_FILE: join(dir, 'index') };
+    await git(['read-tree', commit], { cwd, env: index });
+    const held = new Set((await git(['ls-files', '-z'], { cwd, env: index })).split('\0'));
+    const missing = paths.filter((p) => !held.has(p));
+    if (!missing.length) return new Set();
+    const files = [...held].filter((p) => p === '.gitignore' || p.endsWith('/.gitignore'));
+    // A folder with only that commit's ignore files stands in for the worktree.
+    const env = { ...index, GIT_DIR: (await git(['rev-parse', '--absolute-git-dir'], { cwd })).trim(), GIT_WORK_TREE: rules };
+    if (files.length) await git(['checkout-index', '-f', '-z', '--stdin'], { cwd: rules, env, input: `${files.join('\0')}\0` });
+    const out = await git(['check-ignore', '--no-index', '-z', '--stdin'], { cwd: rules, env, input: `${missing.join('\0')}\0`, okCodes: [1] });
+    return new Set(out.split('\0').filter(Boolean));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/**
  * RV-04: restore the worktree to a checkpoint, including deleting files the checkpoint lacks. `raw` must match
  * how the checkpoint was taken; raw snapshots are restored byte for byte.
  */
@@ -324,7 +384,8 @@ export async function restoreSnapshot(worktree: string, commit: string, raw = fa
   const added = (await git(['diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', commit, current], { cwd: worktree }))
     .split('\0')
     .filter(Boolean);
-  for (const f of added) await unlink(join(worktree, f)).catch(() => undefined);
+  const own = await ignoredAt(worktree, commit, added);
+  for (const f of added) if (!own.has(f)) await unlink(join(worktree, f)).catch(() => undefined);
   const dir = await tempDir(worktree, 'ade-index-');
   try {
     const env = { GIT_INDEX_FILE: join(dir, 'index'), ...(raw ? await rawEnv(worktree) : {}) };
@@ -503,7 +564,7 @@ export const looksBinary =(buf: Buffer | null) => !!buf && buf.subarray(0, 8000)
 
 /** `files` are exact paths: `--literal-pathspecs` stops Git reading `[ab].txt` or `*.md` as a pattern. */
 export async function diffPatch(cwd: string, from: string, to: string, files?: string[]): Promise<Buffer> {
-  return git(['--literal-pathspecs', 'diff', '--binary', '-M', from, to, ...(files?.length ? ['--', ...files] : [])], { cwd, binary: true });
+  return git(['--literal-pathspecs', 'diff', ...PATCH_FLAGS, '--binary', '-M', from, to, ...(files?.length ? ['--', ...files] : [])], { cwd, binary: true });
 }
 
 /**
@@ -513,6 +574,9 @@ export async function diffPatch(cwd: string, from: string, to: string, files?: s
  * because Git would otherwise write conflict markers and leave the index unmerged.
  */
 export async function applyToCheckout(worktree: string, checkout: string, from: string, to: string, files: string[]): Promise<'clean' | 'three-way'> {
+  const entries = await rawEntries(worktree, from, to, files);
+  const repo = entries.find((e) => e.toMode === '160000' && e.fromMode !== '160000');
+  if (repo) throw new Error(`${repo.path} is a Git repository of its own, so its files cannot land from here. Nothing was applied. Leave it out, or copy it yourself.`);
   const patch = await diffPatch(worktree, from, to, files);
   if (patch.length === 0) return 'clean';
   try {
@@ -537,6 +601,12 @@ export async function applyToCheckout(worktree: string, checkout: string, from: 
       // Without unmerged entries the copy failed for another reason; the real apply below then fails without writing.
       if (unmerged.length) throw refuse([...new Set(unmerged)]);
     }
+    // The files have changes nobody committed (an earlier session's, landed a moment ago): merged with those.
+    if (!merged || !(await indexMatches(checkout, entries.map((e) => e.path)))) {
+      const clash = await mergeIntoWorking(worktree, checkout, entries);
+      if (clash === null) return 'three-way';
+      throw refuse(clash);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -552,9 +622,89 @@ export async function applyToCheckout(worktree: string, checkout: string, from: 
   return 'three-way';
 }
 
+interface Entry {
+  path: string;
+  fromMode: string;
+  toMode: string;
+  from: string | null;
+  to: string | null;
+}
+
+/** The files a patch changes, with their modes and blobs; a rename is a delete and an add. */
+async function rawEntries(cwd: string, from: string, to: string, files: string[]): Promise<Entry[]> {
+  const tokens = (await git(['--literal-pathspecs', 'diff', '--raw', '--no-renames', '--abbrev=64', '-z', from, to, ...(files.length ? ['--', ...files] : [])], { cwd })).split('\0');
+  const blob = (sha: string) => (/^0+$/.test(sha) ? null : sha);
+  const out: Entry[] = [];
+  for (let i = 0; i + 1 < tokens.length; i += 2) {
+    const [fromMode = '', toMode = '', a = '', b = ''] = tokens[i]!.slice(1).split(' ');
+    out.push({ path: tokens[i + 1]!, fromMode, toMode, from: blob(a), to: blob(b) });
+  }
+  return out;
+}
+
+/** Whether the working files at `paths` are as the index has them (and tracked, or absent from both). */
+async function indexMatches(checkout: string, paths: string[]): Promise<boolean> {
+  const changed = await git(['--literal-pathspecs', 'diff', '--name-only', '-z', '--', ...paths], { cwd: checkout });
+  const untracked = await git(['--literal-pathspecs', 'ls-files', '--others', '-z', '--', ...paths], { cwd: checkout });
+  return !changed && !untracked;
+}
+
+/**
+ * Merges each change into the working file as it is now. Everything is worked out first: one file that clashes means
+ * nothing is written, and its path is returned. Never touches the index.
+ */
+async function mergeIntoWorking(worktree: string, checkout: string, entries: Entry[]): Promise<string[] | null> {
+  const clash: string[] = [];
+  const write: { path: string; blob: string | null; merged?: Buffer }[] = [];
+  const dir = await tempDir(checkout, 'ade-merge-');
+  try {
+    for (const e of entries) {
+      const full = join(checkout, e.path);
+      const there = await stat(full).catch(() => null);
+      const mine = there?.isFile() ? (await git(['hash-object', `--path=${e.path}`, '--', full], { cwd: checkout })).trim() : null;
+      if ((there && !there.isFile()) || e.fromMode === '160000' || e.toMode === '160000' || e.fromMode === '120000' || e.toMode === '120000') clash.push(e.path);
+      else if (mine === e.to) continue;
+      else if (mine === e.from) write.push({ path: e.path, blob: e.to });
+      else if (!mine || !e.from || !e.to) clash.push(e.path);
+      else {
+        const [now, base, theirs] = [await readFile(full), await blobContent(worktree, e.from), await blobContent(worktree, e.to)];
+        if (!base || !theirs || [now, base, theirs].some((b) => looksBinary(b))) {
+          clash.push(e.path);
+          continue;
+        }
+        // Both sides take the line endings the file has on disk.
+        const crlf = now.includes('\r\n');
+        const eol = (b: Buffer) => Buffer.from(crlf ? b.toString('latin1').replace(/\r?\n/g, '\r\n') : b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+        await writeFile(join(dir, 'base'), eol(base));
+        await writeFile(join(dir, 'theirs'), eol(theirs));
+        const merged = await git(['merge-file', '-p', full, join(dir, 'base'), join(dir, 'theirs')], { cwd: checkout, binary: true }).catch(() => null);
+        if (merged) write.push({ path: e.path, blob: e.to, merged });
+        else clash.push(e.path);
+      }
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+  if (clash.length) return clash;
+  for (const w of write) {
+    if (w.merged) await writeFile(join(checkout, w.path), w.merged);
+    else await writeBlob(checkout, w.path, w.blob);
+  }
+  return null;
+}
+
 /** RV-07 (b): commit selected files (exact paths, never patterns) on the session branch, with the user's own Git identity. */
-export async function commitFiles(worktree: string, files: string[], message: string): Promise<string> {
+export async function commitFiles(worktree: string, files: string[], message: string, base?: string): Promise<string> {
+  // The agent may have staged a move or a delete itself: the old path is then in neither the index nor the folder, and
+  // `add` refuses it. Back in the index as HEAD has it, it is added like any other change.
+  await git(['--literal-pathspecs', 'reset', '-q', 'HEAD', '--', ...files], { cwd: worktree });
   await git(['--literal-pathspecs', 'add', '-A', '--', ...files], { cwd: worktree });
+  const staged = await git(['--literal-pathspecs', 'diff', '--cached', '--name-only', 'HEAD', '--', ...files], { cwd: worktree });
+  if (!staged.trim() && base) {
+    // The agent committed these files already: its own commits are what lands.
+    const head = (await git(['rev-parse', 'HEAD'], { cwd: worktree })).trim();
+    if (head !== base && (await git(['--literal-pathspecs', 'diff', '--name-only', base, head, '--', ...files], { cwd: worktree })).trim()) return head;
+  }
   await git(['--literal-pathspecs', 'commit', '-m', message, '--', ...files], { cwd: worktree });
   return (await git(['rev-parse', 'HEAD'], { cwd: worktree })).trim();
 }
@@ -611,7 +761,7 @@ async function keepFinalPatch(worktree: string, baseCommit: string, patchPath: s
     await copyIndex(realIndex, join(dir, 'index'));
     const env = { GIT_INDEX_FILE: join(dir, 'index') };
     try {
-      await git(['add', '-A', '--', '.', ...nested.map((p) => `:(exclude,literal)${p}`)], { cwd: worktree, env });
+      await addAll(worktree, env, [], nested);
     } catch (err) {
       const stderr = err instanceof GitError ? err.stderr : '';
       const unreadable = [...new Set([...stderr.matchAll(/unable to index file '([^']+)'/g)].map((m) => m[1]!))];
