@@ -218,6 +218,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - **Needs you, Try again.** An Interrupted or Setup failed item whose session never finished starting (setup cut
   off or failed, no worktree, the agent did not start or timed out) shows a "Try again" button under it. It starts
   the session again; its queued messages are sent once the agent is ready.
+- **Review with a skill (AP-14).** A wide dialog in two columns. Left: the pull request card and the editable first
+  message. Right: the agent, then the skills as radio cards (name, where it comes from, two lines of description), with
+  No skill last. No review skill, and a repository that is not open, show on the attention tint with the one next step.
+  The footer says why Start review is off.
 - **Canvas labels.** Workflow labels are 12px and the automatic fit never zooms below 11px text; Fit view shows
   the whole graph.
 
