@@ -4,12 +4,15 @@ import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { DockviewReact, themeDark, type DockviewApi, type DockviewReadyEvent, type IDockviewPanelProps, type IWatermarkPanelProps } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
 import { Button } from '@ade/ui';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { host } from '../lib/bridge.ts';
 import { defaultLayout, PANELS, showPanel, workspaceLayout, type PanelParams } from '../lib/layout.ts';
 import { useStore } from '../lib/store.ts';
-import { PanelApiContext, PanelSessionContext, panelSession } from '../lib/panel-session.ts';
+import { PanelApiContext, PanelSessionContext, panelSession, SessionTabContext } from '../lib/panel-session.ts';
+import { tabSession, useSessionTabs } from '../lib/session-tabs.ts';
+import { SESSION_TABS_KEY, wireSessionTabs } from '../lib/session-tabs-wire.ts';
 import { PinnedBar } from './PinnedBar.tsx';
+import { SessionTabBar } from './SessionTabBar.tsx';
 import { CatchUpRoot } from './CatchUp.tsx';
 import { EditorPanel } from './EditorPanel.tsx';
 import { Inspector } from './Inspector.tsx';
@@ -22,17 +25,47 @@ const LAYOUT_KEY = 'layout.sessions.v1';
 const short = (title: string) => (title.length > 40 ? `${title.slice(0, 39)}…` : title);
 
 /**
- * PL-14: a session, inspector or terminal panel, following the selection or pinned to one session (its params). The
- * tab names the session it shows; a pinned one says so, in words, on its tab and in a bar at its top.
+ * PL-14: a session panel: a tab with a session of its own. The current one shows the selected session, so the list and
+ * the panel that shows it read as one; the tab names the session.
  */
-function sessionBound(label: string, Body: React.FunctionComponent, nameInTab: boolean) {
+function SessionPanel({ api }: IDockviewPanelProps<PanelParams>) {
+  const id = api.id;
+  const workspaceId = useStore((s) => s.workspaceId);
+  // Before the tabs are known (the layout is loading), the panel shows the selection.
+  const current = useSessionTabs((t) => t.current === id || !t.ids.includes(id));
+  const own = useSessionTabs((t) => tabSession(t, id, workspaceId));
+  const tab = useMemo(() => ({ id, current, sessionId: own }), [id, current, own]);
+  const name = useStore((s) => {
+    const shown = current ? panelSession(s, null) : own ? s.sessions[own] : null;
+    return shown ? short(givenTitle(shown)) : null;
+  });
+  useEffect(() => api.setTitle(name ? `Session · ${name}` : 'Session'), [api, name]);
+  return (
+    <SessionTabContext.Provider value={tab}>
+      <PanelApiContext.Provider value={api}>
+        <div className="flex h-full min-h-0 flex-col">
+          <SessionTabBar panelId={id} onUse={() => api.setActive()} />
+          <div className="min-h-0 flex-1">
+            <SessionView />
+          </div>
+        </div>
+      </PanelApiContext.Provider>
+    </SessionTabContext.Provider>
+  );
+}
+
+/**
+ * PL-14: an inspector or terminal panel, following the selection or pinned to one session (its params). A pinned one
+ * says so, in words, on its tab and in a bar at its top.
+ */
+function sessionBound(label: string, Body: React.FunctionComponent) {
   return function Bound({ api, params }: IDockviewPanelProps<PanelParams>) {
     const pinned = params?.sessionId ?? null;
     const shown = useStore((s) => panelSession(s, pinned));
     const isPinned = !!(pinned && shown?.id === pinned);
     useEffect(() => {
       const name = shown ? short(givenTitle(shown)) : null;
-      api.setTitle(isPinned ? `${label} · ${name} · pinned` : nameInTab && name ? `${label} · ${name}` : label);
+      api.setTitle(isPinned ? `${label} · ${name} · pinned` : label);
     }, [api, shown, isPinned]);
     return (
       <PanelSessionContext.Provider value={pinned}>
@@ -49,10 +82,8 @@ function sessionBound(label: string, Body: React.FunctionComponent, nameInTab: b
   };
 }
 
-/** The tab names the selected session, so the list and the panel that shows it read as one. */
-const SessionPanel = sessionBound('Session', SessionView, true);
-const InspectorPanel = sessionBound('Inspector', Inspector, false);
-const TerminalPanelBound = sessionBound('Terminal', TerminalPanel, false);
+const InspectorPanel = sessionBound('Inspector', Inspector);
+const TerminalPanelBound = sessionBound('Terminal', TerminalPanel);
 
 function SessionsPanel({ api }: IDockviewPanelProps) {
   const count = useStore((s) => Object.keys(s.sessions).length);
@@ -130,7 +161,9 @@ export function SessionsWorkspace() {
       })
       .catch(() => defaultLayout(event.api))
       // A file opened before the saved layout loaded still gets its editor.
-      .finally(() => {
+      .finally(async () => {
+        const tabs = await host.call('settings.get', { key: SESSION_TABS_KEY }).catch(() => null);
+        wireSessionTabs(event.api, tabs?.value);
         if (useStore.getState().editor) showPanel(event.api, 'editor');
       });
     let timer: ReturnType<typeof setTimeout> | null = null;

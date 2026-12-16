@@ -3,6 +3,7 @@ import { Button } from '@ade/ui';
 import type { Session } from '@ade/contracts';
 import { useEffect } from 'react';
 import { useAsideStore } from '../../lib/aside.ts';
+import { useIsCurrentTab } from '../../lib/panel-session.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
 import { Tooltip } from '../Tooltip.tsx';
 
@@ -22,7 +23,10 @@ export function AsideButton({ session }: { session: Session }) {
   const openBox = useAsideStore((s) => s.openBox);
   const open = useAsideStore((s) => s.box?.sessionId === session.id);
   const keys = shortcut('session.aside');
+  // PL-14: with several session tabs, the key asks in the current one.
+  const currentTab = useIsCurrentTab();
   useEffect(() => {
+    if (!currentTab) return;
     const onKey = (e: KeyboardEvent) => {
       if (!isAsideChord(e)) return;
       e.preventDefault();
@@ -30,7 +34,7 @@ export function AsideButton({ session }: { session: Session }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [session.id]);
+  }, [session.id, currentTab]);
   return (
     <Tooltip label="Ask aside" description="The agent keeps working and does not see this." shortcut={keys.label}><Button
       size="dense"

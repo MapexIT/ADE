@@ -101,7 +101,7 @@ export function buildCommands(): Command[] {
     // PL-14: another panel of a type, pinned to the selected session where that makes sense.
     ...PANELS.map((p) => ({
       id: `panel.add.${p.id}`,
-      title: PINNABLE.includes(p.id) ? `Add another ${p.title.toLowerCase()} panel for the selected session` : `Add another ${p.title.toLowerCase()} panel`,
+      title: PINNABLE.includes(p.id) ? `Add another ${p.title.toLowerCase()} panel for the selected session` : `Add another ${p.title.toLowerCase()} panel${p.id === 'session' ? ', with its own session' : ''}`,
       group: 'Navigate' as const,
       run: () => {
         s.setTab('sessions');

@@ -1,5 +1,6 @@
 import type { Session } from '@ade/contracts';
 import type { AddPanelOptions, DockviewApi } from 'dockview-react';
+import { forgetSessionTabs, useSessionTabs } from './session-tabs.ts';
 
 /**
  * The panel types of the sessions workspace. Each can be closed and shown again, and added more than once: the first
@@ -7,8 +8,11 @@ import type { AddPanelOptions, DockviewApi } from 'dockview-react';
  */
 export type PanelId = 'sessions' | 'session' | 'inspector' | 'terminal' | 'editor';
 
-/** PL-14: the panel types an added panel can pin to one session; the others are the same wherever they are. */
-export const PINNABLE: readonly PanelId[] = ['session', 'inspector', 'terminal'];
+/**
+ * PL-14: the panel types an added panel can pin to one session. A session panel is a tab with a session of its own
+ * instead (lib/session-tabs.ts); the others are the same wherever they are.
+ */
+export const PINNABLE: readonly PanelId[] = ['inspector', 'terminal'];
 
 /** PL-14: what each panel carries in Dockview's params. `sessionId` pins it; without it, it follows the selection. */
 export interface PanelParams {
@@ -127,9 +131,10 @@ export function placePanel(id: PanelId, open: (id: string) => boolean): AddPanel
 /** The open panels of a type, the first one added first. */
 export const panelsOf = (api: DockviewApi, type: PanelId) => api.panels.filter((p) => panelType(p.id) === type);
 
-/** Shows a panel type: focuses the first open one, otherwise adds it back in a sensible place. */
+/** Shows a panel type: focuses the first open one (of session tabs, the current one), otherwise adds it back in a sensible place. */
 export function showPanel(api: DockviewApi, id: PanelId) {
-  const existing = panelsOf(api, id)[0];
+  const open = panelsOf(api, id);
+  const existing = (id === 'session' && open.find((p) => p.id === useSessionTabs.getState().current)) || open[0];
   if (existing) {
     existing.api.setActive();
     return;
@@ -140,8 +145,8 @@ export function showPanel(api: DockviewApi, id: PanelId) {
 }
 
 /**
- * PL-14: adds another panel of a type, to the right of the last one open (or where the first would go). A session,
- * inspector or terminal panel is pinned to `sessionId` when one is given; its tab names the session.
+ * PL-14: adds another panel of a type, to the right of the last one open (or where the first would go). An inspector
+ * or terminal panel is pinned to `sessionId` when one is given; its tab names the session.
  */
 export function addAnotherPanel(api: DockviewApi, type: PanelId, sessionId: string | null) {
   const last = panelsOf(api, type).at(-1);
@@ -166,6 +171,7 @@ export function closePanel(api: DockviewApi, id: PanelId) {
 
 /** The layout ADE starts with. */
 export function defaultLayout(api: DockviewApi) {
+  forgetSessionTabs();
   api.clear();
   for (const id of ['session', 'sessions', 'inspector', 'terminal'] as const) showPanel(api, id);
 }
