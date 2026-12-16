@@ -880,7 +880,7 @@ export function SessionView() {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <PlanPanel sessionId={memoSession.id} />
-          <Timeline key={memoSession.id} sessionId={memoSession.id} />
+          <Timeline key={`timeline-${memoSession.id}`} sessionId={memoSession.id} />
           <PendingApprovals key={memoSession.id} sessionId={memoSession.id} />
           {/* The user's side (what runs now, asides, the composer) wears the header's violet edge and tint, so the
               agent's timeline reads apart from it. */}

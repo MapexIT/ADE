@@ -460,11 +460,13 @@ describe('session lifecycle: workspace setup, limits and hand-off', { timeout: 6
   it("gives the new agent's own sandbox state and never carries full access over to an agent that does not offer it", async () => {
     const { session } = await start('say one');
     await waitFor(() => state(session.id) === 'ready');
-    host.repos.sessions.update(session.id, { agentId: 'codex', sandboxState: 'sandboxed', permissionProfile: 'autonomous' });
+    // What this machine gives the fake agent: contained where bubblewrap is there (CI on Linux), not otherwise.
+    const own = host.repos.sessions.require(session.id).sandboxState;
+    host.repos.sessions.update(session.id, { agentId: 'codex', sandboxState: own === 'sandboxed' ? 'not-sandboxed' : 'sandboxed', permissionProfile: 'autonomous' });
     const after = await host.sessions.handOff(session.id, 'fake');
     const offers = host.sessions['runtimes'].get('fake')!.fullAccessWithoutSandbox === true;
-    expect(after.sandboxState).toBe('not-sandboxed');
-    expect(after.permissionProfile).toBe(offers ? 'autonomous' : 'ask');
+    expect(after.sandboxState).toBe(own);
+    expect(after.permissionProfile).toBe(offers || own === 'sandboxed' ? 'autonomous' : 'ask');
   });
 
   it('an agent that does not know the chosen model is stopped, not left running', async () => {

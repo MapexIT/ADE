@@ -129,7 +129,7 @@ describe('shell launch', () => {
       writeFileSync(join(home, '.zshenv'), 'export ADE_T_ENV=1\nZDOTDIR="$HOME/dots"\n');
       writeFileSync(join(home, 'dots', '.zshrc'), 'export ADE_T_RC=1\n');
       const { env } = smartLaunch('zsh', zsh!);
-      const out = execFileSync(zsh!, ['-i', '-c', 'echo "got $ADE_T_ENV $ADE_T_RC $ADE_SHELL_INTEGRATION"'], { env: { ...process.env, ...env, HOME: home, ADE_USER_ZDOTDIR: home }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      const out = execFileSync(zsh!, ['-i', '-c', 'echo "got $ADE_T_ENV $ADE_T_RC $ADE_SHELL_INTEGRATION"'], { env: { ...process.env, ...env, HOME: home, ADE_USER_ZDOTDIR: home }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
       expect(out).toContain('got 1 1 1');
     } finally {
       rmSync(home, { recursive: true, force: true });
