@@ -151,6 +151,12 @@ export class SessionRepo {
     return s;
   }
 
+  /** The sessions that have, or had, a worktree in a folder of this name. */
+  inWorktreeNamed(name: string): Session[] {
+    const like = `%${name.replace(/[\\%_]/g, (c) => `\\${c}`)}`;
+    return this.db.all<R>("SELECT * FROM sessions WHERE worktree_path LIKE ? ESCAPE '\\'", like).map(this.map);
+  }
+
   list(workspaceId: string): Session[] {
     return this.db.all<R>('SELECT * FROM sessions WHERE workspace_id = ? ORDER BY created_at DESC', workspaceId).map(this.map);
   }

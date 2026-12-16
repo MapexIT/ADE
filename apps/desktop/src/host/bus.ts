@@ -6,6 +6,8 @@ import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, 
 export interface HostEvents {
   /** HI-17: a remote host's connection changed. */
   'remote.status': RemoteStatus;
+  /** CN-13: something in a repository's Git waits for the user, or no longer does. */
+  'gitTrust.changed': Record<string, never>;
   'session.event': SessionEvent;
   'session.changed': { workspaceId: string; session: Session };
   'inbox.changed': NeedsYouItem[];

@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
+import { basename } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { findOnPath } from '@ade/acp-client';
 import type { ConnectorSecret, WorkItem, WorkItemRole } from '@ade/contracts';
+import { assertGitTrusted } from '@ade/git';
 import { nextCursor, shortcutMember } from './shortcut-actions.ts';
 import type { WorkItemProvider } from './work-items.ts';
 
@@ -19,13 +21,17 @@ export class CredentialCache {
 
 export type Runner = (file: string, args: string[], env: NodeJS.ProcessEnv, cwd?: string) => Promise<{ code: number; stdout: string; stderr: string }>;
 
-export const runFile: Runner = (file, args, env, cwd) =>
-  new Promise((resolve) => {
+export const runFile: Runner = async (file, args, env, cwd) => {
+  // CN-13: `gh` runs Git in the folder itself, so the same rule holds.
+  const refused = cwd && /^gh(\.exe)?$/i.test(basename(file)) ? await assertGitTrusted(cwd, true).then(() => null, (err: Error) => err.message) : null;
+  if (refused) return { code: 1, stdout: '', stderr: refused };
+  return new Promise((resolve) => {
     execFile(file, args, { env, ...(cwd ? { cwd } : {}), windowsHide: true, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : 1) : 0;
       resolve({ code, stdout: String(stdout), stderr: String(stderr) });
     });
   });
+};
 
 interface GhIssue {
   number: number;

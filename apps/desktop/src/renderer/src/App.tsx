@@ -250,6 +250,7 @@ function useShortcuts() {
 }
 
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
+import { GitTrustBar } from './components/GitTrustBar.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
 import { followRemote } from './lib/remote.ts';
 
@@ -268,6 +269,7 @@ export function App() {
       <TopBar />
       <ReconnectBanner />
       <RemoteBanner />
+      <GitTrustBar />
       <TrialBanner />
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}

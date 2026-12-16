@@ -14,7 +14,8 @@ import { SensitiveService } from './sensitive.ts';
 import { RepeatsService } from './repeats.ts'; // RV-23
 import { AgentInstaller } from './agent-install.ts';
 import { AgentService, detectRunConfigs, FileService, WorkspaceService } from './services.ts';
-import { SessionService, type HostPaths } from './session-service.ts';
+import { isIsolatedCopy, SessionService, type HostPaths } from './session-service.ts';
+import { GitTrust } from './git-trust.ts'; // CN-13
 import { sessionName } from './session-names.ts';
 import { readWorkspaceConfig } from './workspace-config.ts';
 import type { McpServerSpec } from '@ade/acp-client';
@@ -180,6 +181,8 @@ export function createHost(config: HostConfig) {
     },
     config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry, ...(config.fakeStandIns ? { fakeStandIns: config.fakeStandIns } : {}) } : {},
   );
+  // CN-13: before any Git call, so the first look at a repository comes before any agent works in it.
+  const gitTrust = new GitTrust(repos, bus, config.userData, isIsolatedCopy);
   const sessions = new SessionService(repos, bus, runtimes, paths);
   // HI-17: remote workspaces over SSH; every remote host is registered before any Git call on its paths.
   const remote = new RemoteService({
@@ -876,6 +879,8 @@ export function createHost(config: HostConfig) {
     'remote.browse': ({ host, path }) => remote.browse(host, path),
     'remote.open': ({ host, path }) => remote.open(host, path),
     'remote.status': () => remote.status(),
+    'git.untrusted': ({ workspaceId }) => gitTrust.list(workspaceId),
+    'git.answerUntrusted': ({ workspaceId, ids, how }) => gitTrust.answer(workspaceId, ids, how),
     'remote.retry': ({ host }) => remote.retry(host),
     'remote.connect': ({ host }) => remote.connect(host),
     'remote.disconnect': ({ host }) => remote.disconnect(host),
@@ -1896,6 +1901,7 @@ export function createHost(config: HostConfig) {
       await bench.dispose(); // HI-16
       await sessions.shutdown();
       await remote.dispose(); // HI-17: after the sessions, so their remote processes end first
+      gitTrust.dispose();
       db.close();
     },
   };

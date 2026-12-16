@@ -62,7 +62,7 @@ import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts
 import { SendPlanComments } from './plan-review.ts'; // AP-13
 import { CommitSha, ReviewPull } from './review-start.ts'; // AP-14
 // RV-26
-import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitWorkingDiff } from './git-ops.ts'; // HI-18
+import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitTrustItem, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
 
 const Id = z.string().min(1).max(200);
@@ -1127,6 +1127,9 @@ export const hostApi = defineApi({
   'git.commitDiff': method(z.object({ workspaceId: Id, hash: CommitHash, path: z.string().min(1).max(4096), oldPath: z.string().max(4096).nullable() }), DiffText),
   // HI-18: the Git page's actions
   'git.state': method(GitOpsInputs.state, GitState),
+  /** CN-13: settings and hooks added to the repository that can run programs; ADE runs no Git until they are answered. */
+  'git.untrusted': method(z.object({ workspaceId: Id }), z.array(GitTrustItem)),
+  'git.answerUntrusted': method(z.object({ workspaceId: Id, ids: z.array(z.string().max(1000)).min(1).max(1000), how: z.enum(['trust', 'turn-off']) }), z.array(GitTrustItem)),
   'git.run': method(GitOpsInputs.run, GitOpResult),
   'git.cancel': method(GitOpsInputs.cancel, z.object({ cancelled: z.boolean() })),
   'git.undo': method(GitOpsInputs.undo, GitOpResult),
@@ -1476,6 +1479,7 @@ export const hostTopics = defineTopics({
   'worktrees.changed': WorktreesChanged,
   /** HI-18: a Git action finished in this workspace; the graph and lists reload. */
   'git.changed': z.object({ workspaceId: z.string() }),
+  'gitTrust.changed': z.object({}), // CN-13
   'turnSearch.changed': TurnSearchChanged,
   'staleReads.changed': StaleReadsChanged,
   /** CO-15: a bulk run changed (an item started, failed, was retried or cancelled); `run` is null once dismissed. */
