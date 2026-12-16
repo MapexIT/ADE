@@ -8,6 +8,7 @@ import { isLocalPreviewUrl } from './preview.ts';
 import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
 import { EXPORT_MAX_BYTES, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
 import { CredentialStore } from './credentials.ts';
+import { setDatabaseAside } from './database-recovery.ts';
 import { batchCommand, findOnPath, toSpawnable } from '@ade/acp-client/process';
 import { ProcessSupervisor, type ProcessName } from './supervisor.ts';
 // PL-16
@@ -90,7 +91,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     name: 'host',
     entry: join(__dirname, 'host.js'),
     env: { ADE_USER_DATA: userData, ...(devFakeAgent ? { ADE_FAKE_AGENT_ENTRY: join(__dirname, 'fake-agent.js') } : {}) },
-    onStatus: (status, reason) => publish('process.status', { which: 'host', status, ...(reason ? { reason } : {}) }),
+    onStatus: (status, reason, damaged) => publish('process.status', { which: 'host', status, ...(reason ? { reason } : {}), ...(damaged ? { damaged } : {}) }),
     onReady: () => {
       void sendCredentials();
       supervisors.host.post({ type: 'background-query' });
@@ -314,6 +315,11 @@ const handlers: Handlers<MainApi> = {
   'main.restartProcess': ({ which }) => {
     supervisors[which].restart();
     return { ok: true };
+  },
+  'main.startFresh': async () => {
+    // Only for a database the host itself reported as broken; never for one that is merely locked.
+    if (!supervisors.host.damaged) throw new RpcError('not_damaged', 'The database can be opened again, so nothing was moved.');
+    return { file: await supervisors.host.whileStopped(() => setDatabaseAside(userData)) };
   },
   // CR-11: secret values of environment sets. They go to the renderer only to start a run with them.
   'main.envSecret.set': async ({ key, value }) => {

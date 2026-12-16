@@ -58,6 +58,31 @@ export class WorkspaceRepo {
     return this.db.all<R>('SELECT * FROM workspaces ORDER BY last_opened_at DESC').map(this.map);
   }
 
+  /** The workspaces on the user's list. `list` has the removed ones too: their sessions and worktrees still exist. */
+  shown(): Workspace[] {
+    return this.db.all<R>('SELECT * FROM workspaces WHERE removed_at IS NULL ORDER BY last_opened_at DESC').map(this.map);
+  }
+
+  /** HI-19: takes it off the list; `upsert` of the same folder brings it back. */
+  remove(id: string): void {
+    this.db.run('UPDATE workspaces SET removed_at = ? WHERE id = ?', now(), id);
+  }
+
+  /** HI-19: another folder for a workspace. A workspace without sessions that has the folder already gives way. */
+  relocate(id: string, rootPath: string, name: string): Workspace {
+    return this.db.transaction(() => {
+      const other = this.db.get<R>('SELECT id FROM workspaces WHERE root_path = ? AND id <> ?', rootPath, id);
+      if (other) this.db.run('UPDATE workspaces SET root_path = ?, removed_at = ? WHERE id = ?', `${rootPath}#replaced-${String(other.id)}`, now(), String(other.id));
+      this.db.run('UPDATE workspaces SET root_path = ?, name = ?, removed_at = NULL WHERE id = ?', rootPath, name, id);
+      return this.get(id)!;
+    });
+  }
+
+  byRoot(rootPath: string): Workspace | null {
+    const r = this.db.get<R>('SELECT * FROM workspaces WHERE root_path = ?', rootPath);
+    return r ? this.map(r) : null;
+  }
+
   get(id: string): Workspace | null {
     const r = this.db.get<R>('SELECT * FROM workspaces WHERE id = ?', id);
     return r ? this.map(r) : null;
@@ -69,7 +94,7 @@ export class WorkspaceRepo {
     const ts = now();
     const remoteJson = remote ? JSON.stringify(remote) : null;
     if (existing) {
-      this.db.run('UPDATE workspaces SET last_opened_at = ?, remote_json = ? WHERE id = ?', ts, remoteJson, String(existing.id));
+      this.db.run('UPDATE workspaces SET last_opened_at = ?, remote_json = ?, removed_at = NULL WHERE id = ?', ts, remoteJson, String(existing.id));
       return this.map({ ...existing, last_opened_at: ts, remote_json: remoteJson });
     }
     const id = randomUUID();

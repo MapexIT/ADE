@@ -122,6 +122,8 @@ export const Workspace = z.object({
   lastOpenedAt: z.string(),
   /** HI-17: where a remote workspace lives (SSH host and remote folder); null for a folder on this machine. */
   remote: z.object({ host: z.string(), path: z.string() }).nullable().default(null),
+  /** HI-19: the folder was moved or deleted (or its drive is not there). Only `workspace.list` says so. */
+  missing: z.boolean().optional(),
 });
 export type Workspace = z.infer<typeof Workspace>;
 

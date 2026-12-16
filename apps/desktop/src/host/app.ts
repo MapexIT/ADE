@@ -228,7 +228,7 @@ export function createHost(config: HostConfig) {
     },
   });
   const trace = new TraceService(repos);
-  const workspaces = new WorkspaceService(repos);
+  const workspaces = new WorkspaceService(repos, (from, to) => gitTrust.moved(from, to));
   const agents = new AgentService(runtimes);
   // ST-07: installs a missing coding CLI when the user asks; health is detected again afterwards.
   const installer = new AgentInstaller({
@@ -453,7 +453,7 @@ export function createHost(config: HostConfig) {
     ...config.shellHistory,
   });
   const reviewRequests = new ReviewRequestWatch({
-    workspaces: () => repos.workspaces.list(),
+    workspaces: () => repos.workspaces.shown(),
     creds: credentials,
     run: ghRun,
     gh,
@@ -468,7 +468,7 @@ export function createHost(config: HostConfig) {
   });
   sessions.inboxSources.push(() => reviewRequests.inbox());
   const reviewStart = new ReviewStart({
-    workspaces: () => repos.workspaces.list(),
+    workspaces: () => repos.workspaces.shown(),
     read: (path) => reviewRequests.read(path),
     asked: (url) => reviewRequests.asksFor(url),
     session: (id) => repos.sessions.get(id),
@@ -889,6 +889,12 @@ export function createHost(config: HostConfig) {
     'remote.terminalFolder': ({ host }) => remote.terminalFolder(host),
     'workspace.list': () => workspaces.list(),
     'workspace.open': ({ path }) => workspaces.open(path),
+    'workspace.relocate': ({ workspaceId, path }) => workspaces.relocate(workspaceId, path),
+    'workspace.remove': ({ workspaceId }) => {
+      workspaces.remove(workspaceId);
+      sessions.refreshInbox();
+      return { ok: true };
+    },
     'workspace.setupFile': async ({ workspaceId }) => {
       const res = await readWorkspaceConfig(workspaceRoot(workspaceId));
       return { exists: res.exists, content: res.raw };

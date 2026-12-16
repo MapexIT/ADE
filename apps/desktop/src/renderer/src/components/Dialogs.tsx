@@ -6,7 +6,7 @@ import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
 import { permissionItemKey } from '@ade/session-core';
-import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, DatabaseBackup, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -1245,6 +1245,21 @@ export function Toasts() {
   );
 }
 
+/** PL-05: a broken database is set aside, never deleted, and ADE starts with an empty one. */
+function startFresh() {
+  useStore.getState().ask({
+    title: 'Start with an empty database?',
+    body: "ADE's database is damaged and cannot be opened. Starting fresh keeps the damaged file in ADE's data folder under another name, so it can still be repaired. Your repositories, worktrees and branches are not touched, but the list of workspaces, the session history and your settings start empty.",
+    confirmLabel: 'Start fresh',
+    cancelLabel: 'Not now',
+    danger: true,
+    onConfirm: async () => {
+      const done = await attempt(() => main('main.startFresh', {}));
+      if (done) useStore.getState().toast(`Started fresh. The old database is kept as ${done.file}.`);
+    },
+  });
+}
+
 export function ReconnectBanner() {
   const connection = useStore((s) => s.connection);
   const down = [!connection.host && 'host', !connection.pty && 'terminal'].filter(Boolean);
@@ -1253,9 +1268,14 @@ export function ReconnectBanner() {
     return (
       <div role="alert" className="ade-fade-in flex items-center gap-2 border-b border-attention-line bg-attention-tint px-4 py-1.5 text-attention">
         <Spinner />
-        <span className="min-w-0 break-words">
+        <span className="min-w-0 flex-1 break-words">
           The host process cannot start. {/[.!?]$/.test(connection.hostProblem) ? connection.hostProblem : `${connection.hostProblem}.`} ADE keeps trying.
         </span>
+        {connection.hostDamaged ? (
+          <Button size="dense" variant="attention" onClick={startFresh} icon={<DatabaseBackup className="size-4" aria-hidden="true" />}>
+            Start fresh…
+          </Button>
+        ) : null}
       </div>
     );
   }

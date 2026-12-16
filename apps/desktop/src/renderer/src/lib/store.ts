@@ -99,7 +99,7 @@ interface State {
   queueHeld: Record<string, 'cancelled' | 'slot' | null>;
   inbox: NeedsYouItem[];
   /** `hostProblem`: why the host process cannot start, as main reported it; null once it is up. */
-  connection: { host: boolean; pty: boolean; hostProblem?: string | null };
+  connection: { host: boolean; pty: boolean; hostProblem?: string | null; hostDamaged?: boolean };
   /** Context waiting to be sent with the next prompt, per session (ST-03, TM-05, CR-04, SM-08). */
   attachments: Record<string, PromptBlock[]>;
   /** `rev` changes when the open file should be reloaded (follow mode after the agent edited it). */
@@ -171,6 +171,8 @@ interface State {
 
 interface Actions {
   init(): Promise<void>;
+  /** HI-19: reads the list again, and leaves a workspace that is no longer on it. */
+  reloadWorkspaces(): Promise<void>;
   openWorkspace(path: string): Promise<void>;
   selectWorkspace(id: string): Promise<void>;
   refreshAgents(refresh?: boolean): Promise<void>;
@@ -446,6 +448,15 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     void get().refreshAgents();
     const id = typeof lastWorkspace.value === 'string' && workspaces.some((w) => w.id === lastWorkspace.value) ? lastWorkspace.value : workspaces[0]?.id;
     if (id) await get().selectWorkspace(id);
+  },
+
+  async reloadWorkspaces() {
+    const workspaces = await host.call('workspace.list', {});
+    set({ workspaces });
+    const current = get().workspaceId;
+    if (!current || workspaces.some((w) => w.id === current)) return;
+    if (workspaces[0]) await get().selectWorkspace(workspaces[0].id);
+    else set({ workspaceId: null, sessions: {}, selectedSessionId: null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {} });
   },
 
   async openWorkspace(path) {

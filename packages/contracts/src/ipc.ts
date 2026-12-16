@@ -869,6 +869,10 @@ export const hostApi = defineApi({
 
   'workspace.list': method(z.object({}), z.array(Workspace)),
   'workspace.open': method(z.object({ path: AbsPath }), Workspace),
+  /** HI-19: points a workspace whose folder was moved at its new place. Its sessions keep working. */
+  'workspace.relocate': method(z.object({ workspaceId: Id, path: AbsPath }), Workspace),
+  /** HI-19: takes a workspace off the list. Nothing on disk changes; opening the folder again brings it back. */
+  'workspace.remove': method(z.object({ workspaceId: Id }), Ok),
   'workspace.setupFile': method(z.object({ workspaceId: Id }), z.object({ exists: z.boolean(), content: z.string() })),
 
   'settings.get': method(z.object({ key: z.string().min(1).max(100) }), z.object({ value: z.unknown() })),
@@ -1658,6 +1662,8 @@ export const mainApi = defineApi({
     z.object({ version: z.string(), platform: z.string(), userData: z.string(), isPackaged: z.boolean() }),
   ),
   'main.restartProcess': method(z.object({ which: z.enum(['host', 'pty']) }), Ok),
+  /** PL-05: sets a broken database aside and starts with an empty one. `file` is the name the old one has now. */
+  'main.startFresh': method(z.object({}), z.object({ file: z.string() })),
   /** CR-11: secret values of environment sets, kept with safeStorage like connector tokens. */
   'main.envSecret.set': method(z.object({ key: z.string().regex(/^env:[\w-]+:[A-Za-z_][A-Za-z0-9_]*$/), value: z.string().min(1).max(10_000) }), Ok),
   'main.envSecret.delete': method(z.object({ key: z.string().regex(/^env:[\w-]+:[A-Za-z_][A-Za-z0-9_]*$/) }), Ok),
@@ -1677,7 +1683,7 @@ export type MainApi = typeof mainApi;
 
 export const mainTopics = defineTopics({
   // `reason`: why the process could not start (its database could not be opened), while main keeps restarting it.
-  'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']), reason: z.string().max(2000).optional() }),
+  'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']), reason: z.string().max(2000).optional(), damaged: z.boolean().optional() }),
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
   'focus.inbox': z.object({ reviewUrl: z.string().optional() }),

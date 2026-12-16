@@ -9,6 +9,7 @@ import { createHost, defaultAdapterEntry, TERMINAL_KILL_TIMEOUT_MS, type Host } 
 import { localNodeTransport } from '@ade/remote';
 import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
+import { DatabaseError } from './db.ts';
 import { FileProbe } from './system-probe.ts';
 import { TransientBatcher } from './transient-batcher.ts';
 import { UsageThrottle } from './usage-throttle.ts';
@@ -34,7 +35,7 @@ function startHost(config: Parameters<typeof createHost>[0]): Host {
     return createHost(config);
   } catch (err) {
     console.error('[host] could not start', err);
-    parent.postMessage({ type: 'start-failed', reason: String((err as Error)?.message ?? err).slice(0, 1000) });
+    parent.postMessage({ type: 'start-failed', reason: String((err as Error)?.message ?? err).slice(0, 1000), damaged: err instanceof DatabaseError && err.damaged });
     // The throw stops the rest of this module; the process ends a moment later, once the message has left.
     process.once('uncaughtException', () => setTimeout(() => process.exit(1), 100));
     throw err;

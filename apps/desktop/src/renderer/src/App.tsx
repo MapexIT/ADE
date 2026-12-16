@@ -145,7 +145,7 @@ function useWiring() {
       keepSessionFold(),
       keepPlanDrafts(),
       host.onConnection((up) => {
-        useStore.setState((st) => ({ connection: { ...st.connection, host: up, ...(up ? { hostProblem: null } : {}) } }));
+        useStore.setState((st) => ({ connection: { ...st.connection, host: up, ...(up ? { hostProblem: null, hostDamaged: false } : {}) } }));
         if (up) restoreSessionFold();
         if (up) restorePlanDrafts();
         if (up)
@@ -185,8 +185,8 @@ function useWiring() {
         useStore.getState().toast(`${n.title}: ${n.body}`, 'info', url ? { label: 'Review', run: () => useStore.getState().set({ reviewPullUrl: url, inboxOpen: false }) } : undefined);
       }),
       // A host that cannot start says why; the banner shows it while main keeps trying.
-      onMain('process.status', ({ which, status, reason }) => {
-        if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null } }));
+      onMain('process.status', ({ which, status, reason, damaged }) => {
+        if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null, hostDamaged: damaged === true } }));
       }),
       // AP-14: a review request opens on its own window; everything else on Needs you.
       onMain('focus.inbox', ({ reviewUrl }) => useStore.getState().set(reviewUrl ? { reviewPullUrl: reviewUrl, inboxOpen: false } : { inboxOpen: true })),
@@ -251,6 +251,7 @@ function useShortcuts() {
 
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
 import { GitTrustBar } from './components/GitTrustBar.tsx';
+import { MissingFolderBar } from './components/MissingFolderBar.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
 import { followRemote } from './lib/remote.ts';
 
@@ -270,6 +271,7 @@ export function App() {
       <ReconnectBanner />
       <RemoteBanner />
       <GitTrustBar />
+      <MissingFolderBar />
       <TrialBanner />
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}

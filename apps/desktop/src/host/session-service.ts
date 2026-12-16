@@ -421,7 +421,9 @@ export class SessionService {
         });
       }
     }
+    const shown = new Set(this.repos.workspaces.shown().map((w) => w.id));
     for (const s of this.repos.sessions.inStates(['interrupted'])) {
+      if (!shown.has(s.workspaceId)) continue; // HI-19: off the list, out of Needs you
       // Only the state changes: Needs you is rebuilt on every state change, and a long session has thousands of events.
       const last = this.repos.events.listOfTypes(s.id, ['session.state_changed']).at(-1);
       const reason = last?.type === 'session.state_changed' ? last.reason : null;

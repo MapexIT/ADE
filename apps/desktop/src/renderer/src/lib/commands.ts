@@ -1,3 +1,4 @@
+import type { Workspace } from '@ade/contracts';
 import { useRemote } from './remote.ts';
 import { identitiesOf } from './session-identity.ts';
 import { isLive, isTerminal, openItems } from '@ade/session-core';
@@ -35,12 +36,36 @@ export async function pickAndOpenWorkspace() {
   if (res?.path) await useStore.getState().openWorkspace(res.path);
 }
 
+/** HI-19: points a workspace whose folder was moved at its new place. */
+export async function locateWorkspace(ws: Workspace) {
+  const res = await attempt(() => main('main.pickDirectory', { title: `Where is ${ws.name} now?` }));
+  if (!res?.path) return;
+  const found = await attempt(() => host.call('workspace.relocate', { workspaceId: ws.id, path: res.path! }));
+  if (!found) return;
+  await useStore.getState().reloadWorkspaces();
+  useStore.getState().toast(`${found.name} is at ${found.rootPath} now.`);
+}
+
+/** HI-19: takes a workspace off the list, after saying what stays. */
+export function removeWorkspace(ws: Workspace) {
+  useStore.getState().ask({
+    title: `Remove ${ws.name} from the list?`,
+    body: 'Nothing on disk is deleted: the folder, its worktrees and branches stay, and so does the session history. Open the folder again to get it back.',
+    confirmLabel: 'Remove from list',
+    cancelLabel: 'Keep it',
+    onConfirm: async () => {
+      if (await attempt(() => host.call('workspace.remove', { workspaceId: ws.id }))) await useStore.getState().reloadWorkspaces();
+    },
+  });
+}
+
 export function buildCommands(): Command[] {
   const s = useStore.getState();
   const session = s.selectedSessionId ? s.sessions[s.selectedSessionId] : null;
   const peekState = usePeek.getState();
   const cmds: Command[] = [
     { id: 'workspace.open', title: 'Open repository', group: 'Workspace', shortcut: keysOf('workspace.open').label, run: pickAndOpenWorkspace },
+    ...s.workspaces.filter((w) => w.id === s.workspaceId).map((w) => ({ id: 'workspace.remove', title: `Remove ${w.name} from the list`, group: 'Workspace' as const, run: () => removeWorkspace(w) })),
     // HI-17: the same as the workspace menu's "Add remote workspace".
     { id: 'workspace.remote', title: 'Add remote workspace (SSH)', group: 'Workspace', run: () => useRemote.getState().setDialogOpen(true) },
     ...s.workspaces.filter((w) => w.id !== s.workspaceId).map((w) => ({

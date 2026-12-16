@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { basename, isAbsolute, relative } from 'node:path';
+import { basename, isAbsolute, join, relative } from 'node:path';
 import { RpcError, type GitTrustItem, type Session, type Workspace } from '@ade/contracts';
 import { gitPlace, gitPrograms, realFolder, setGitGuard, turnOffGitItem, type GitGuard, type GitPlace, type UntrustedGitItem } from '@ade/git';
 import { remoteFor } from '@ade/remote';
@@ -47,6 +47,13 @@ export class GitTrust implements GitGuard {
 
   private accept(commonDir: string, ids: Iterable<string>): void {
     this.repos.settings.set(settingKey(commonDir), [...new Set([...(this.known(commonDir) ?? []), ...ids])]);
+  }
+
+  /** HI-19: a repository that moved keeps what was accepted for it, so nothing added since is taken as known. */
+  async moved(from: string, to: string): Promise<void> {
+    const known = this.known(realFolder(join(from, '.git')));
+    const place = await gitPlace(to);
+    if (known && place && this.known(place.commonDir) === null) this.accept(place.commonDir, known);
   }
 
   /**

@@ -324,6 +324,10 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE workspaces ADD COLUMN remote_json TEXT;
   `,
+  // HI-19: a workspace taken off the list keeps its sessions; opening its folder again brings both back.
+  `
+  ALTER TABLE workspaces ADD COLUMN removed_at TEXT;
+  `,
 ];
 
 export function migrate(db: Database): number {
@@ -336,6 +340,18 @@ export function migrate(db: Database): number {
     });
   }
   return MIGRATIONS.length;
+}
+
+/** SQLite's codes for a file it cannot use as a database: malformed (11) and not a database at all (26). */
+const DAMAGED = new Set([11, 26]);
+
+export class DatabaseError extends Error {
+  /** The file itself is broken, so waiting does not help; a locked or unreachable file is not damaged. */
+  readonly damaged: boolean;
+  constructor(path: string, cause: Error) {
+    super(`ADE could not open its database ${path}: ${cause.message}`, { cause });
+    this.damaged = DAMAGED.has(Number((cause as { errcode?: unknown }).errcode));
+  }
 }
 
 /**
@@ -354,6 +370,6 @@ export function openStore(path: string): Database {
     } catch {
       // already unusable
     }
-    throw new Error(`ADE could not open its database ${path}: ${(err as Error).message}`, { cause: err });
+    throw new DatabaseError(path, err as Error);
   }
 }
