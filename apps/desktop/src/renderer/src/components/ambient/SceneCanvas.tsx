@@ -24,7 +24,8 @@ export function SceneCanvas({ scene, testId, className, width }: { scene: Scene;
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const style = getComputedStyle(canvas);
+    // From the root: a canvas in a hidden panel is not in the document, and has no styles of its own there.
+    const style = getComputedStyle(document.documentElement);
     const pen = makePen(ctx, { soft: style.getPropertyValue('--accent').trim(), ink: style.getPropertyValue('--ink').trim() });
     const still = window.matchMedia(STILL);
     const size = () => {

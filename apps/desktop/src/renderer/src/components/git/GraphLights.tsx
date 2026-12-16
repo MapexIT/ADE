@@ -43,7 +43,7 @@ export function GraphLights({ rows, head, scroller, rowHeight, laneWidth, width,
     const box = scroller.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !box || !ctx) return;
-    const style = getComputedStyle(canvas);
+    const style = getComputedStyle(document.documentElement);
     const soft = style.getPropertyValue('--accent-soft').trim();
     const ink = style.getPropertyValue('--ink').trim();
     const still = window.matchMedia(STILL);
