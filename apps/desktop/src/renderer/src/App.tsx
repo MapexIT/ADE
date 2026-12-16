@@ -288,7 +288,7 @@ export function App() {
               {!gated && tab === 'workflows' ? <WorkflowsScreen /> : null}
               {!gated && tab === 'skills' ? <SkillsScreen /> : null}
               {!gated && tab === 'terminals' ? (
-                <PageFrame tab="terminals" icon={<SquareTerminal className="size-5" />}>
+                <PageFrame tab="terminals" emblem="end" icon={<SquareTerminal className="size-5" />}>
                   <TerminalsScreen />
                 </PageFrame>
               ) : null}
@@ -309,7 +309,7 @@ export function App() {
                 </PageFrame>
               ) : null}
               {!gated && tab === 'integrate' ? (
-                <PageFrame tab="integrate" icon={<GitMerge className="size-5" />}>
+                <PageFrame tab="integrate" emblem="foot" icon={<GitMerge className="size-5" />}>
                   <IntegrateScreen />
                 </PageFrame>
               ) : null}

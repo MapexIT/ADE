@@ -270,7 +270,7 @@ export function PlanScreen() {
 
   if (!workspace) {
     return (
-      <PageFrame tab="plan" icon={<ListChecks className="size-5" />}>
+      <PageFrame tab="plan" emblem="foot" icon={<ListChecks className="size-5" />}>
         <EmptyState icon={<ListChecks className="size-5" />} title="Open a repository to plan work" body="A plan splits a goal into tasks and starts each one as its own session." action={<OpenRepositoryButton />} />
       </PageFrame>
     );
@@ -281,7 +281,7 @@ export function PlanScreen() {
     <main aria-label="Plan" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Plan"
-        icon={<PageEmblem tab="plan" icon={<ListChecks className="size-5" />} />}
+        icon={<ListChecks className="size-5" />}
         description="Split work into tasks, forecast collisions and start each task as a session"
         actions={
           <>
@@ -336,6 +336,7 @@ export function PlanScreen() {
               </li>
             ))}
           </ul>
+          <PageEmblem tab="plan" large className="mt-auto self-center" />
         </aside>
 
         <section aria-label="Tasks" className="flex min-w-0 flex-1 flex-col">

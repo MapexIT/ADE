@@ -13,7 +13,7 @@ import type { Session } from '@ade/contracts';
 import { Activity as ActivityIcon, ArrowRight, Coins, FileCode, FilePen, Files, GitCompareArrows, Hand, Plus, ScrollText, Search, SquareTerminal, Timer, Wrench, X, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { meter, transition } from '../../lib/motion.ts';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { agentLabel } from '../../lib/format.ts';
 import { useStore } from '../../lib/store.ts';
 import { peekTarget } from '../../lib/peek.ts';
@@ -26,6 +26,7 @@ import { observeStorage, observeViewKey, OBSERVE_VIEWS, parseObserveView, parseS
 import { usePeek } from '../../lib/peek.ts';
 import { Tooltip } from '../Tooltip.tsx';
 import { PhaseGlyph } from './PhaseGlyph.tsx';
+import { PageEmblem } from '../ambient/PageEmblem.tsx';
 
 const LIVE_STATES = new Set<Session['state']>(['queued', 'starting', 'working', 'waiting-on-user']);
 const MAX_SESSIONS = 24;
@@ -116,7 +117,8 @@ export function ObserveScreen() {
   }
   if (!list.length) {
     return (
-      <EmptyState
+      <div className="flex h-full flex-col *:first:flex-1">
+        <EmptyState
         icon={<ActivityIcon className="size-5" />}
         title="No agents to observe yet"
         body="Start a session and watch it here: what the agent is doing, how busy it is, the files it touches and the result."
@@ -126,6 +128,8 @@ export function ObserveScreen() {
           </Button>
         }
       />
+      <PageEmblem tab="observe" className="my-2 self-center" />
+      </div>
     );
   }
 
@@ -135,7 +139,7 @@ export function ObserveScreen() {
         aria-label="Overview"
         className="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
       >
-        <Kpi icon={ActivityIcon} label="Working now" value={running} live={running > 0} />
+        <Kpi icon={ActivityIcon} label="Working now" value={running} live={running > 0} emblem={<PageEmblem tab="observe" />} />
         <Kpi icon={Hand} label="Waiting for you" value={waiting} attention={waiting > 0} />
         <Kpi icon={Wrench} label="Tool calls" value={sum((a) => a.counts.toolCalls)} />
         <Kpi
@@ -297,6 +301,7 @@ function Kpi({
   sub,
   live,
   attention,
+  emblem,
 }: {
   icon: LucideIcon;
   label: string;
@@ -304,11 +309,12 @@ function Kpi({
   sub?: string;
   live?: boolean;
   attention?: boolean;
+  emblem?: ReactNode;
 }) {
   return (
     <div
       className={cx(
-        'flex flex-col gap-1 rounded-[var(--radius-card)] border bg-surface p-3 transition-colors duration-[var(--motion-slow)]',
+        'relative flex flex-col gap-1 rounded-[var(--radius-card)] border bg-surface p-3 transition-colors duration-[var(--motion-slow)]',
         attention ? 'border-attention-line bg-attention-tint' : live ? 'border-accent/50' : 'border-line',
       )}
     >
@@ -320,6 +326,7 @@ function Kpi({
         <AnimatedNumber value={value} />
       </span>
       {sub ? <span className="text-[11px] text-ink-muted">{sub}</span> : null}
+      {emblem ? <span className="absolute top-1/2 right-3 -translate-y-1/2">{emblem}</span> : null}
     </div>
   );
 }

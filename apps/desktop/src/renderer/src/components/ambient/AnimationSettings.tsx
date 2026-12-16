@@ -13,7 +13,7 @@ export function AnimationSettings() {
         <Switch id="settings-animations" checked={on} onCheckedChange={set} aria-describedby="settings-animations-hint" />
       </div>
       <p id="settings-animations-hint" className="m-0 text-[12px] text-ink-muted">
-        The small animation beside every page title, the lights on the Git graph, and the light around a session while its agent works. All on or all off, at once. They stay still when your system asks for less motion.
+        The small animation on every page, the lights on the Git graph, and the light around a session while its agent works. All on or all off, at once. They stay still when your system asks for less motion.
       </p>
     </section>
   );

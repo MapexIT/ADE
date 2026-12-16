@@ -14,6 +14,7 @@ import { CompareRunsDialog, EnvSetsDialog, ScratchpadPanel, TestResultsPanel } f
 import { TerminalView } from './terminal/TerminalView.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
+import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 const runAsText = (r: Run) => `$ ${r.command.join(' ')}\n${r.output.trimEnd().slice(-20_000)}\n[exit ${r.exitCode ?? 'unknown'}]`;
 
@@ -207,6 +208,7 @@ export function RunScreen() {
             Open preview
           </Button>
         ) : null}
+        <PageEmblem tab="run" className="mb-0.5" />
       </div>
       <div className="flex min-h-0 flex-1">
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">

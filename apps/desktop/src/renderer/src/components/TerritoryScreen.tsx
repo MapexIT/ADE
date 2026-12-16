@@ -114,7 +114,7 @@ export function TerritoryScreen() {
     <main aria-label="Territory" className="flex h-full min-h-0 flex-col bg-bg">
       <PageHeader
         title="Territory"
-        icon={<PageEmblem tab="territory" icon={<LandPlot className="size-5" />} />}
+        icon={<LandPlot className="size-5" />}
         description="Where in the repository each agent works, and what a new session would run into"
         actions={
           <Button size="dense" variant="ghost" busy={loading} aria-label="Refresh" icon={<RefreshCw className="size-4" aria-hidden="true" />} onClick={reload}>
@@ -210,6 +210,7 @@ export function TerritoryScreen() {
                 </p>
               ) : null}
               <CellPanel view={view} cell={panelCell} contest={panelContest} folder={shownFolder} layers={layers} />
+              <PageEmblem tab="territory" large className="mt-auto self-center" />
             </aside>
           </div>
         </>

@@ -168,7 +168,7 @@ export function ScorecardScreen() {
   if (!workspace) {
     return (
       <main aria-label="Scorecard" className="flex h-full flex-col bg-surface">
-        <PageHeader title="Scorecard" icon={<PageEmblem tab="scorecard" icon={<Gauge className="size-5" />} />} description={SCORECARD_NOTE} />
+        <PageHeader title="Scorecard" icon={<Gauge className="size-5" />} description={SCORECARD_NOTE} />
         <EmptyState icon={<Gauge className="size-5" />} title="Open a repository to see its scorecard" body="The scorecard shows how each agent has done in one repository, from your own history." action={<OpenRepositoryButton />} />
       </main>
     );
@@ -176,7 +176,7 @@ export function ScorecardScreen() {
   if (!card) {
     return (
       <main aria-label="Scorecard" className="flex h-full flex-col bg-surface">
-        <PageHeader title={`Scorecard · ${workspace.name}`} icon={<PageEmblem tab="scorecard" icon={<Gauge className="size-5" />} />} description={SCORECARD_NOTE} />
+        <PageHeader title={`Scorecard · ${workspace.name}`} icon={<Gauge className="size-5" />} description={SCORECARD_NOTE} />
         <div className="flex min-h-0 flex-1 items-center justify-center">
           {failed ? <p className="m-0 text-ink-muted">The scorecard could not be read. It tries again when a session changes.</p> : <Waiting className="text-[13px]">Reading your history…</Waiting>}
         </div>
@@ -197,7 +197,7 @@ export function ScorecardScreen() {
     >
       <PageHeader
         title={`Scorecard · ${workspace.name}`}
-        icon={<PageEmblem tab="scorecard" icon={<Gauge className="size-5" />} />}
+        icon={<Gauge className="size-5" />}
         description={SCORECARD_NOTE}
         actions={
           <HeaderActions
@@ -243,6 +243,8 @@ export function ScorecardScreen() {
                 <Definitions />
               </>
             )}
+            {/* The bars stand at the foot of the page, on its right. */}
+            <PageEmblem tab="scorecard" large className="mt-auto self-end" />
           </div>
         </div>
         <AnimatePresence>{evidence ? <EvidencePanel key="evidence" evidence={evidence} onClose={closeEvidence} onOpenSession={openSession} /> : null}</AnimatePresence>

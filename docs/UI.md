@@ -242,16 +242,24 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   the lines at 38 px a second, 460 px apart, leave the trunk, follow the branch and come in at its merge; at a branch
   tip one opens into a faint ring. HEAD glows over 4.8 s. The lines are drawn at 70% so the lights read. A Pause or
   Play button sits above the graph; under reduced motion nothing is drawn.
-- Page animations (PL-17, `components/ambient/`): each page has one small animation that says what the page is about
-  (three agents on their tracks for Sessions, a radar for Observe, contour lines for Territory...). `PageEmblem` shows
-  it in a sunken 64 x 40 px frame in place of the icon in `PageHeader`; Sessions has no header, so it sits beside New
-  session. `emblems.ts` has one pure function of time per page; a new page does not compile without one. Violet, loops
-  of 3 to 7 s, 30 frames a second, hidden from screen readers. Nothing is ever said by it alone. Backgrounds never move.
+- Page animations (PL-17, `components/ambient/`): each page has one small animation that says what the page is about,
+  next to what it is about and never in the same place twice: Observe in the Working now card, Work items in the middle
+  of the tab row, Git above the graph, Plan and Territory at the foot of their side column, Review after the turns,
+  Workflows in the corner of the canvas, Skills beside the title, Terminals at the end of the header, Run after the
+  command, Integrate at the foot of the page, Scorecard in the bottom right corner, Pull requests after the status,
+  Worktrees in the Left behind row, Landings after the branch, Bench before New bench. `PageEmblem` draws it at
+  64 x 40 px (`large`: 112 x 70 px). `emblems.ts` has one pure function of time per page; a new page does not compile
+  without one. Violet, loops of 3 to 7 s, 30 frames a second, hidden from screen readers. Nothing is ever said by it
+  alone. Backgrounds never move.
+- Sessions (`SessionMinds`, `minds.ts`) has a 112 px strip under its list with a net of nerve cells round a core. At rest
+  it is dim and breathes over 6 s. Each agent at work gets one of its own, bright, with thoughts that run between cells
+  and the core: rings spread when it thinks, words leave the core when it writes, squares circle it when it uses a tool
+  or runs a command. The line below says "At rest" or "At work: 2".
 - An agent works (WA-20): two lights run round the edge of the session and signals jump down strands inside its 16 px
   side margins, never over words. Only while the agent or a reasoning run works; it stops when the agent waits for the
   user.
 - One switch, Settings > General > Page animations, stops and starts all of them, the Git graph's lights included. On by
-  default, kept on this computer. When off, and under reduced motion, the page's plain icon shows instead.
+  default, kept on this computer. When off, and under reduced motion, none of them shows.
 - Waiting (WA-11): `Button busy` swaps the icon for `Spinner` (an arc in the text colour, 0.9 s a turn);
   loading lines use `Waiting` (three breathing violet dots, fading in after 150 ms). Both stand still under
   reduced motion. Do not add other loading animations.

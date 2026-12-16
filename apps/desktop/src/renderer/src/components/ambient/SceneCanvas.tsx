@@ -6,30 +6,37 @@ import { makePen, type Scene } from './pen.ts';
 const FRAME_MS = 1000 / 30 - 2;
 /** A large canvas of soft shapes needs no more pixels than this, whatever the screen has. A small one is drawn sharp. */
 const MAX_SCALE = 1.5;
-const SMALL = 200;
+const SMALL = 400;
 const STILL = '(prefers-reduced-motion: reduce)';
 
 /**
  * Plays a scene over its container for as long as it is mounted. Clicks go through it and a screen reader does not see
  * it. It draws nothing under reduced motion, and no frames while the window or the container is hidden.
  */
-export function SceneCanvas({ scene, testId, className }: { scene: Scene; testId: string; className?: string }) {
+export function SceneCanvas({ scene, testId, className, width }: { scene: Scene; testId: string; className?: string; /** The width the scene is drawn for; it is scaled to the canvas. Without it, the scene gets the real size. */ width?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  // Read on every frame, so a scene can change without a new canvas or a jump.
+  const playing = useRef(scene);
+  useEffect(() => {
+    playing.current = scene;
+  }, [scene]);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const style = getComputedStyle(canvas);
+    // From the root: a canvas in a hidden panel is not in the document, and has no styles of its own there.
+    const style = getComputedStyle(document.documentElement);
     const pen = makePen(ctx, { soft: style.getPropertyValue('--accent').trim(), ink: style.getPropertyValue('--ink').trim() });
     const still = window.matchMedia(STILL);
     const size = () => {
-      pen.w = canvas.clientWidth;
-      pen.h = canvas.clientHeight;
+      const zoom = width ? canvas.clientWidth / width : 1;
+      pen.w = canvas.clientWidth / (zoom || 1);
+      pen.h = canvas.clientHeight / (zoom || 1);
       const screen = window.devicePixelRatio || 1;
-      const scale = pen.w <= SMALL ? Math.max(2, screen) : Math.min(MAX_SCALE, screen);
-      canvas.width = Math.round(pen.w * scale);
-      canvas.height = Math.round(pen.h * scale);
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      const scale = canvas.clientWidth <= SMALL ? Math.max(2, screen) : Math.min(MAX_SCALE, screen);
+      canvas.width = Math.round(canvas.clientWidth * scale);
+      canvas.height = Math.round(canvas.clientHeight * scale);
+      ctx.setTransform(scale * zoom, 0, 0, scale * zoom, 0, 0);
     };
     let frame = 0;
     let last = 0;
@@ -39,7 +46,7 @@ export function SceneCanvas({ scene, testId, className }: { scene: Scene; testId
       last = now;
       pen.t = now / 1000;
       ctx.clearRect(0, 0, pen.w, pen.h);
-      scene(pen);
+      playing.current(pen);
     };
     const start = () => {
       cancelAnimationFrame(frame);
@@ -57,6 +64,6 @@ export function SceneCanvas({ scene, testId, className }: { scene: Scene; testId
       observer.disconnect();
       still.removeEventListener('change', start);
     };
-  }, [scene]);
+  }, [width]);
   return <canvas ref={ref} aria-hidden="true" data-testid={testId} className={cx('ade-fade-in pointer-events-none absolute inset-0 size-full', className)} />;
 }

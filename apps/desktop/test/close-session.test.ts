@@ -59,6 +59,17 @@ async function start(prompt: string) {
 const state = (id: string) => host.repos.sessions.require(id).state;
 
 describe('PL-13 close a session from the Sessions list', () => {
+  it('RV-08: Discard session in Review does the same while a turn still runs', async () => {
+    const { s } = await start('edit notes.txt hello\nhang');
+    await waitFor(() => state(s.id) === 'working' && existsSync(join(host.repos.sessions.require(s.id).worktreePath!, 'notes.txt')));
+    const worktree = host.repos.sessions.require(s.id).worktreePath!;
+    const { patchPath } = await host.handlers['sessions.discard']({ sessionId: s.id });
+    expect(state(s.id)).toBe('discarded');
+    expect(existsSync(worktree)).toBe(false);
+    expect(patchPath && existsSync(patchPath)).toBeTruthy();
+    expect(host.repos.turns.list(s.id).every((t) => t.endedAt)).toBe(true);
+  });
+
   it('closes a session mid-turn: the turn is cancelled, queued messages are dropped, the worktree goes and a patch is kept', async () => {
     const { s } = await start('edit notes.txt hello\nhang');
     await waitFor(() => state(s.id) === 'working' && existsSync(join(host.repos.sessions.require(s.id).worktreePath!, 'notes.txt')));

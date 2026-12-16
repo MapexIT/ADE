@@ -7,6 +7,7 @@ import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { ArmedConfirm } from './ArmedConfirm.tsx';
 import { Tooltip } from '../Tooltip.tsx';
+import { PageEmblem } from '../ambient/PageEmblem.tsx';
 
 const KIND_TEXT: Record<WorktreeLeftover['kind'], string> = {
   'folder-without-session': 'Folder without a session',
@@ -32,6 +33,7 @@ export function LeftBehind({ workspaceId, items }: { workspaceId: string; items:
         <ChevronRight className="size-4 transition-transform duration-[var(--motion)] group-open:rotate-90" aria-hidden="true" />
         Left behind
         <span className="font-normal text-ink-muted">{items.length ? `${items.length} ${items.length === 1 ? 'item' : 'items'}` : 'Nothing left behind'}</span>
+        <PageEmblem tab="worktrees" className="ml-auto" />
       </summary>
       {items.length ? (
         <div className="flex flex-col gap-2 px-4 pb-4">
