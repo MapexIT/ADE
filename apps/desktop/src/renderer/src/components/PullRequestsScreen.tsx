@@ -1,12 +1,12 @@
 import { ExternalLink, GitPullRequest, RefreshCw, SendHorizontal } from 'lucide-react';
 import type { PrRow } from '@ade/contracts';
-import { Button, EmptyState, PageHeader, SectionLabel, Waiting } from '@ade/ui';
+import { Badge, Button, EmptyState, PageHeader, SectionLabel, Waiting } from '@ade/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { main } from '../lib/bridge.ts';
 import { batchCandidates, checkedLine, POLL_MS, sections, usePullRequests } from '../lib/pull-requests.ts';
 import { attempt, currentWorkspace, useStore } from '../lib/store.ts';
 import { ConnectionGuide } from './ConnectionGuide.tsx';
-import { ReviewedActions } from './Dialogs.tsx';
+import { REVIEW_OUTCOMES, ReviewedActions } from './Dialogs.tsx';
 import { BringInDialog } from './pull-requests/BringInDialog.tsx';
 import { MergeDialog } from './pull-requests/MergeDialog.tsx';
 import { PullRequestRow, type RowActions } from './pull-requests/PullRequestRow.tsx';
@@ -188,7 +188,10 @@ export function PullRequestsScreen() {
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {reviewed.map((i) => (
                   <li key={i.id} className="flex flex-col rounded-[var(--radius-card)] border border-line bg-surface p-3">
-                    <span className="font-semibold">{i.title}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 font-semibold">{i.title}</span>
+                      {i.outcome ? <Badge tone="accent" className="shrink-0">{REVIEW_OUTCOMES[i.outcome].label}</Badge> : null}
+                    </span>
                     <span className="text-[13px] text-ink-muted">{i.sessionTitle}</span>
                     <ReviewedActions url={i.url!} />
                   </li>

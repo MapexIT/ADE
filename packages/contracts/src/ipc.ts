@@ -276,6 +276,8 @@ export const NeedsYouItem = z.object({
   kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed', 'quota', 'note']),
   /** AP-07: set for pull requests waiting on the user's review (`sessionId` is then empty). */
   url: z.string().url().optional(),
+  /** AP-08: for `reviewed` items, what people's reviews add up to (automatic reviews do not count). */
+  outcome: z.enum(['approved', 'changes-requested', 'commented']).optional(),
   /** AP-08: for `reviewed` items, the pull request and its latest review; a newer review brings a dismissed one back. */
   reviewKey: z.string().optional(),
   /** Set for workflow gates and paused runs. */
