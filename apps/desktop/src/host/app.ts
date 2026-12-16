@@ -846,6 +846,19 @@ export function createHost(config: HostConfig) {
     const known = repos.workspaces.list().some((w) => same(w.rootPath) || repos.sessions.list(w.id).some((s) => same(s.worktreePath)));
     if (!known) throw new RpcError('invalid', 'ADE reads Claude Code transcripts only for its own workspaces and worktrees.');
   };
+  /**
+   * Discards a session, from its card (PL-13) or from Review (RV-08). A turn that still runs is stopped first: a
+   * working session cannot become discarded, and its worktree would already be gone when that is refused.
+   */
+  const endSession = async (sessionId: string): Promise<{ patchPath: string | null }> => {
+    const s = repos.sessions.require(sessionId);
+    if (s.state === 'landed' || s.state === 'discarded') throw new RpcError('invalid_state', 'The session has already ended.');
+    // RV-26: refused before anything stops, so a tried session keeps its agent and queued messages.
+    trial.guardSession(sessionId);
+    if (await sessions.stopForClose(sessionId)) return { patchPath: null };
+    return { patchPath: await review.discard(sessionId) };
+  };
+
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
     // HI-17: remote workspaces over SSH.
@@ -1091,15 +1104,8 @@ export function createHost(config: HostConfig) {
       const how = await review.land(sessionId, mode, selected, message);
       return { ok: true, how };
     },
-    'sessions.discard': async ({ sessionId }) => ({ patchPath: await review.discard(sessionId) }),
-    'sessions.close': async ({ sessionId }) => {
-      const s = repos.sessions.require(sessionId);
-      if (s.state === 'landed' || s.state === 'discarded') throw new RpcError('invalid_state', 'The session has already ended.');
-      // RV-26: refused before anything stops, so a tried session keeps its agent and queued messages.
-      trial.guardSession(sessionId);
-      if (await sessions.stopForClose(sessionId)) return { patchPath: null };
-      return { patchPath: await review.discard(sessionId) };
-    },
+    'sessions.discard': ({ sessionId }) => endSession(sessionId),
+    'sessions.close': ({ sessionId }) => endSession(sessionId),
     'sessions.protocol': ({ sessionId }) => sessions.protocol(sessionId),
     'sessions.compare': (input) => sessions.compare(input),
     'sessions.handOff': async ({ sessionId, agentId, note }) => {
