@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import type { Runner } from '../src/host/connectors.ts';
 import { fromRestPull, githubRepoOf } from '../src/host/review-start.ts';
-import { startingChoice } from '../src/renderer/src/lib/review-pull.ts';
+import { rewritten, startingChoice } from '../src/renderer/src/lib/review-pull.ts';
 import { removeTemp } from './cleanup.ts';
 
 const PULL = 'https://github.com/acme/demo/pull/7';
@@ -46,6 +46,15 @@ it('AP-14: starts on the pick, then last time’s choice, then the best review s
   expect(startingChoice(all, 'none', 'skill:docs')).toBe('none');
   expect(startingChoice(all, 'skill:gone', null)).toBe('skill:pr-review');
   expect(startingChoice([c('docs', false)], null, 'skill:gone')).toBeNull();
+});
+
+it('AP-14: keeps what the user wrote when another skill is chosen', () => {
+  const from = 'Use the "a" skill.\n\nAt commit 1.\n\nData.';
+  const to = 'Use the "$&" skill.\n\nAt commit 2.\n\nData.';
+  expect(rewritten({ from, text: from }, from)).toBe(from);
+  expect(rewritten({ from, text: `${from}\n\nLook at retries.` }, to)).toBe(`${to}\n\nLook at retries.`);
+  // A first paragraph the user rewrote stays theirs.
+  expect(rewritten({ from, text: 'My way.\n\nAt commit 1.' }, to)).toBe('My way.\n\nAt commit 2.');
 });
 
 describe('AP-14: a review session', () => {

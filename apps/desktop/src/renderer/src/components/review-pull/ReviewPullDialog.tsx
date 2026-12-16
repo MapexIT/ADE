@@ -2,12 +2,12 @@ import { ArrowRight, Play, SlidersHorizontal } from 'lucide-react';
 import type { AgentId, ReviewPull, Session, Skill } from '@ade/contracts';
 import { reviewChoices, reviewPrompt, reviewTitle } from '@ade/session-core';
 import { Button, cx, Waiting } from '@ade/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAgentCommands } from '../../lib/agent-commands.ts';
 import { host } from '../../lib/bridge.ts';
 import { preferredAgentId } from '../../lib/default-agent.ts';
 import { inAgentOrder, textPrompt } from '../../lib/format.ts';
-import { lastReviewChoice, rememberReviewChoice, skillsToLoad, startingChoice } from '../../lib/review-pull.ts';
+import { lastReviewChoice, rememberReviewChoice, rewritten, skillsToLoad, startingChoice } from '../../lib/review-pull.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
@@ -45,9 +45,17 @@ function ReviewPullWindow({ url }: { url: string }) {
   const [skills, setSkills] = useState<{ workspaceId: string; list: Skill[] } | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [last] = useState(lastReviewChoice);
-  /** The message as the user edited it, for the choice it was written for. */
-  const [edited, setEdited] = useState<{ of: string; text: string } | null>(null);
+  /** The message as the user edited it, and the one ADE had written then. */
+  const [edited, setEdited] = useState<{ from: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Closing the window while the commits are fetched stops the start: nothing may open after Cancel.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   // Asked again when a repository is opened from here, so its folder is found.
   const openIds = openWorkspaces.map((w) => w.id).join(' ');
@@ -83,8 +91,7 @@ function ReviewPullWindow({ url }: { url: string }) {
   const chosen = choices ? startingChoice(choices, picked, last) : null;
   const choice = choices?.find((c) => c.key === chosen) ?? null;
   const written = pull ? reviewPrompt(pull, choice) : '';
-  const key = `${chosen} ${pull?.headSha}`;
-  const prompt = edited?.of === key ? edited.text : written;
+  const prompt = edited ? rewritten(edited, written) : written;
 
   const blocked = !pull
     ? 'Reading the pull request.'
@@ -106,6 +113,7 @@ function ReviewPullWindow({ url }: { url: string }) {
     setBusy(true);
     try {
       const prepared = await host.call('github.prepareReview', { url, workspaceId, headSha: pull.headSha, base: pull.base });
+      if (!here.current) return;
       rememberReviewChoice(chosen);
       const load = skillsToLoad(choice);
       const title = reviewTitle(pull);
@@ -128,6 +136,7 @@ function ReviewPullWindow({ url }: { url: string }) {
       if (useStore.getState().workspaceId === session.workspaceId) useStore.getState().upsertSession(session);
       await openReviewSession(session);
     } catch (err) {
+      if (!here.current) return;
       useStore.getState().toast((err as Error).message, 'danger');
       // Newer commits, or the request is gone: show what GitHub says now.
       if ((err as { code?: string }).code === 'stale') setAttemptNo((n) => n + 1);
@@ -146,7 +155,7 @@ function ReviewPullWindow({ url }: { url: string }) {
       footer={
         <>
           <span className="mr-auto self-center text-[12px] text-ink-muted" role="status">
-            {failed ? '' : blocked}
+            {failed && !pull ? '' : blocked}
           </span>
           <Button onClick={close}>Cancel</Button>
           <Button icon={<SlidersHorizontal className="size-4" aria-hidden="true" />} disabled={!!blocked || busy} onClick={() => void go('options')}>
@@ -158,8 +167,8 @@ function ReviewPullWindow({ url }: { url: string }) {
         </>
       }
     >
-      {failed && !pull ? (
-        <div role="alert" className="flex flex-col items-start gap-3">
+      {failed ? (
+        <div role="alert" className={cx('flex flex-col items-start gap-3', pull && 'mb-4')}>
           <p className="m-0">{failed}</p>
           <Button size="dense" onClick={() => setAttemptNo((n) => n + 1)}>
             Try again
@@ -176,7 +185,7 @@ function ReviewPullWindow({ url }: { url: string }) {
                 id="rp-prompt"
                 rows={7}
                 value={prompt}
-                onChange={(e) => setEdited({ of: key, text: e.target.value })}
+                onChange={(e) => setEdited({ from: written, text: e.target.value })}
                 className={cx(inputClass, 'min-h-40 flex-1 resize-none py-2.5 font-mono text-[12px]')}
               />
             </Field>

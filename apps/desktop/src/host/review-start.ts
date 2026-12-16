@@ -6,6 +6,8 @@ import { pullOf, repoOf } from './review-requests.ts';
 /** Settings key: the newest review session of each pull request, by address. */
 export const REVIEW_SESSIONS_KEY = 'reviewSessions';
 const REMEMBERED = 200;
+/** A fetch that waits for a password nobody sees must not keep the window busy for good. */
+const FETCH_TIMEOUT_MS = 3 * 60_000;
 
 export interface ReviewStartDeps {
   workspaces: () => Workspace[];
@@ -126,7 +128,7 @@ export class ReviewStart {
     const cwd = workspace.rootPath;
     try {
       await git(['check-ref-format', `refs/heads/${base}`], { cwd });
-      await git(['fetch', '--quiet', '--no-tags', remote, `refs/pull/${number}/head`, `+refs/heads/${base}:refs/remotes/${remote}/${base}`], { cwd });
+      await git(['fetch', '--quiet', '--no-tags', remote, `refs/pull/${number}/head`, `+refs/heads/${base}:refs/remotes/${remote}/${base}`], { cwd, timeoutMs: FETCH_TIMEOUT_MS });
     } catch (err) {
       throw new RpcError('fetch_failed', `Git could not fetch the pull request from ${remote}: ${(err as Error).message.trim().slice(0, 500)}`);
     }

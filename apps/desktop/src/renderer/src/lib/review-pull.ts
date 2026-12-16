@@ -36,5 +36,21 @@ export function startingChoice(choices: readonly ReviewChoice[], picked: string 
   return choices.find((c) => c.review)?.key ?? null;
 }
 
+/**
+ * An edited message after ADE's own text changed (another skill, newer commits): the paragraphs the user left alone
+ * follow ADE's new text, and everything they wrote stays. Pure.
+ */
+export function rewritten(edited: { from: string; text: string }, written: string): string {
+  if (edited.from === written) return edited.text;
+  const before = edited.from.split('\n\n');
+  const after = written.split('\n\n');
+  // Only the first paragraphs differ between choices (which skill, which commits); the rest is the same data.
+  return [0, 1].reduce((text, i) => {
+    const old = before[i];
+    const next = after[i];
+    return old && next && old !== next && text.includes(old) ? text.replace(old, () => next) : text;
+  }, edited.text);
+}
+
 /** The skills to copy into the session's worktree for a choice. Pure. */
 export const skillsToLoad = (choice: ReviewChoice | null): string[] => (choice?.how === 'load' && SkillName.safeParse(choice.name).success ? [choice.name] : []);

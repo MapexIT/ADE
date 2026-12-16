@@ -78,8 +78,10 @@ test('AP-14: a review request starts a session with a chosen review skill, and s
     await dialog.getByLabel('Agent').selectOption({ label: 'Fake agent' });
     await expect(dialog.getByRole('radio', { name: /^pr-review/ })).toBeChecked();
     await expect(dialog.getByRole('radio', { name: /^release-notes/ })).toHaveCount(0);
-    await dialog.getByRole('radio', { name: /^security-review/ }).check();
     const message = dialog.getByLabel('First message');
+    await message.fill(`${await message.inputValue()}\n\nLook at the retries first.`);
+    await dialog.getByRole('radio', { name: /^security-review/ }).check();
+    await expect(message).toHaveValue(/Look at the retries first\.$/);
     await expect(message).toHaveValue(/^Use the "security-review" skill to review pull request #7 in acme\/demo\./);
     await expect(message).toHaveValue(/The call fails now and then\./);
     await shot('choose');
