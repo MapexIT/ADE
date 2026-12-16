@@ -1,3 +1,4 @@
+import { givenTitle } from '@ade/session-core';
 import { Check, ChevronDown, PanelsTopLeft, Plus, RotateCcw } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button } from '@ade/ui';
@@ -60,7 +61,7 @@ export function PanelsMenu() {
               <Menu.Item key={`add-${p.id}`} onSelect={() => api && addAnotherPanel(api, p.id, pins ? selected!.id : null)} className={itemClass}>
                 <Plus className="size-4 text-ink-muted" aria-hidden="true" />
                 <span className="min-w-0 truncate">
-                  {p.title} panel{pins ? <span className="text-ink-muted"> · pinned to {selected!.title.length > 28 ? `${selected!.title.slice(0, 27)}…` : selected!.title}</span> : null}
+                  {p.title} panel{pins ? <span className="text-ink-muted"> · pinned to {givenTitle(selected!).length > 28 ? `${givenTitle(selected!).slice(0, 27)}…` : givenTitle(selected!)}</span> : null}
                 </span>
               </Menu.Item>
             );

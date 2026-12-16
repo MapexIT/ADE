@@ -82,7 +82,7 @@ import { UsageService } from './usage.ts';
 // PL-12
 import { DriftService } from './drift.ts';
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
-import { deriveBackground, DRIFT_WORDS } from '@ade/session-core';
+import { givenTitle, maybeTitle, deriveBackground, DRIFT_WORDS } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
@@ -684,7 +684,7 @@ export function createHost(config: HostConfig) {
     decisions: (workspaceId) => repos.events.forWorkspace(workspaceId, ['permission.requested', 'permission.decided'], RULE_HISTORY_EVENTS),
     sessionMeta: (sessionId) => {
       const s = repos.sessions.get(sessionId);
-      return s ? { title: s.title, agentId: s.agentId } : null;
+      return s ? { title: givenTitle(s), agentId: s.agentId } : null;
     },
     rules: (workspaceId) => sessions.rules(workspaceId),
     saveRules: (workspaceId, rules) => repos.settings.set(rulesKey(workspaceId), rules),
@@ -1360,7 +1360,7 @@ export function createHost(config: HostConfig) {
       const session = a.sessionId ? repos.sessions.get(a.sessionId) : null;
       const workspaceId = a.workspaceId ?? session?.workspaceId ?? null;
       const ws = workspaceId ? repos.workspaces.get(workspaceId) : null;
-      const { title, body } = terminalAlertText({ cliLabel: AGENT_LABELS[a.cli], outcome: a.outcome, exitCode: a.exitCode, durationMs: a.durationMs, terminalTitle: a.terminalTitle, workspace: ws?.name ?? null, session: session?.title ?? null });
+      const { title, body } = terminalAlertText({ cliLabel: AGENT_LABELS[a.cli], outcome: a.outcome, exitCode: a.exitCode, durationMs: a.durationMs, terminalTitle: a.terminalTitle, workspace: ws?.name ?? null, session: maybeTitle(session) ?? null });
       return { sent: await telegram.notify(title, body) };
     },
     'promptBoard.get': ({ workspaceId }) => {

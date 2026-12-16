@@ -1,3 +1,4 @@
+import { givenTitle } from './session-mark.ts';
 import type { Session, WorkflowRunView } from '@ade/contracts';
 import { isBusy, type Activity, type ActivityPhase } from './observe.ts';
 import type { SessionView } from './projection.ts';
@@ -105,7 +106,7 @@ export function buildTeams({ sessions, activity, views, runs, now, methodLabel }
       const busy = s.state !== 'waiting-on-user' && isBusy(a.phase);
       const agent: TeamAgent = {
         id: s.id,
-        label: s.title,
+        label: givenTitle(s),
         kind: 'session',
         sessionId: s.id,
         agentId: s.agentId,
@@ -128,12 +129,12 @@ export function buildTeams({ sessions, activity, views, runs, now, methodLabel }
         for (const st of running) {
           add(
             id,
-            () => ({ id, kind: 'reasoning', label: methodLabel(item.method), spawner: s.title }),
+            () => ({ id, kind: 'reasoning', label: methodLabel(item.method), spawner: givenTitle(s) }),
             { id: `${item.runId}:${st.stepId}`, label: st.label, kind: 'reasoner', sessionId: s.id, agentId: s.agentId, phase: 'thinking', intensity: 0.6, quietMs: null },
           );
         }
         // A run between steps still shows as a team, with no agents out.
-        if (!running.length && !teams.has(id)) teams.set(id, { id, kind: 'reasoning', label: methodLabel(item.method), spawner: s.title, agents: [], intensity: 0 });
+        if (!running.length && !teams.has(id)) teams.set(id, { id, kind: 'reasoning', label: methodLabel(item.method), spawner: givenTitle(s), agents: [], intensity: 0 });
       }
     }
   }

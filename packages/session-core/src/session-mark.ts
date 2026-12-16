@@ -113,6 +113,9 @@ export function baseSessionName(s: Named): string {
  */
 export const givenTitle = (s: Pick<Session, 'title'> & { identity?: SessionIdentity | undefined }): string => s.identity?.name ?? s.title;
 
+/** `givenTitle` for a session that may not be loaded, so a caller can fall back with `??`. */
+export const maybeTitle = (s: Parameters<typeof givenTitle>[0] | null | undefined): string | undefined => (s ? givenTitle(s) : undefined);
+
 /**
  * Names for a set of sessions, by id. When two live (not landed or discarded) sessions would show the same name, the
  * later ones get " (2)", " (3)" in the order they were created. Ended sessions keep their plain name.

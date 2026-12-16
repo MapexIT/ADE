@@ -1,6 +1,6 @@
 import { CommitSha, REVIEW_PULL_LIMITS, RpcError, type ReviewPull, type Session, type Workspace } from '@ade/contracts';
 import { git, parseRemotes } from '@ade/git';
-import { isTerminal } from '@ade/session-core';
+import { givenTitle, isTerminal } from '@ade/session-core';
 import { pullOf, repoOf } from './review-requests.ts';
 
 /** Settings key: the newest review session of each pull request, by address. */
@@ -146,6 +146,6 @@ export class ReviewStart {
   private open(url: string): ReviewPull['session'] {
     const id = this.deps.settings.get<Record<string, string>>(REVIEW_SESSIONS_KEY, {})[url];
     const s = id ? this.deps.session(id) : null;
-    return s && !isTerminal(s.state) ? { id: s.id, workspaceId: s.workspaceId, title: s.title } : null;
+    return s && !isTerminal(s.state) ? { id: s.id, workspaceId: s.workspaceId, title: givenTitle(s) } : null;
   }
 }

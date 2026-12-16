@@ -1,3 +1,4 @@
+import { maybeTitle } from '@ade/session-core';
 import type { TerminalInfo, WatchFired } from '@ade/contracts';
 import { useNotificationMute } from './notifications-mute.ts';
 import { watchNotificationText, watchReasonText } from '@ade/shell-integration/watch';
@@ -18,7 +19,7 @@ const TITLES: Record<WatchFired['reason'], string> = {
 /** Where a terminal works, in words. */
 function place(terminal: TerminalInfo): string {
   if (!terminal.sessionId) return 'your checkout';
-  return useStore.getState().sessions[terminal.sessionId]?.title ?? 'a session';
+  return maybeTitle(useStore.getState().sessions[terminal.sessionId]) ?? 'a session';
 }
 
 let autoWatch = true;

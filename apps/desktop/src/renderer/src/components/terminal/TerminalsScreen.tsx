@@ -3,7 +3,7 @@ import { History, Plus, RotateCcw, SquareTerminal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { AgentId, ShellKind, TerminalInfo } from '@ade/contracts';
-import { STATE_LABELS } from '@ade/session-core';
+import { maybeTitle, STATE_LABELS } from '@ade/session-core';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PanelApiContext, usePanelSession } from '../../lib/panel-session.ts';
 import { agentLabel, basename, liveWorktree } from '../../lib/format.ts';
@@ -151,7 +151,7 @@ export function TerminalsScreen() {
   const groups = useMemo(() => {
     const map = new Map<string, (TerminalInfo & { exited: boolean })[]>();
     for (const t of Object.values(terminals)) {
-      const key = t.sessionId ? (sessions[t.sessionId]?.title ?? 'Session') : 'Your checkout';
+      const key = t.sessionId ? (maybeTitle(sessions[t.sessionId]) ?? 'Session') : 'Your checkout';
       map.set(key, [...(map.get(key) ?? []), t]);
     }
     return [...map.entries()];

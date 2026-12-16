@@ -18,7 +18,7 @@ import {
   type Session,
 } from '@ade/contracts';
 import { CHECKPOINT_IDENTITY, changedFiles, copyFiles, currentBranch, deleteRefs, git, restoreSnapshot, revParse, snapshot } from '@ade/git';
-import { givenTitle, isLive, isTerminal } from '@ade/session-core';
+import { givenTitle, maybeTitle, isLive, isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import type { ChecksService } from './checks.ts';
 import type { Database } from './db.ts';
@@ -504,7 +504,7 @@ export class IntegrateService {
         .listOfTypes(id, ['agent.message'])
         .flatMap((e) => (e.type === 'agent.message' && !e.parentToolCallId ? [e.text] : []))
         .pop();
-      return { title: (s && givenTitle(s)) ?? 'A session', files: row.steps[j]!.changed, lastMessage: lastMessage ?? null };
+      return { title: maybeTitle(s) ?? 'A session', files: row.steps[j]!.changed, lastMessage: lastMessage ?? null };
     });
     const prompt = briefing({
       order: row.steps.map((s) => s.title),

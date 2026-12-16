@@ -1,3 +1,4 @@
+import { maybeTitle } from '@ade/session-core';
 import { Play, Plus, Save, Trash2 } from 'lucide-react';
 import Editor from '@monaco-editor/react';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
@@ -120,7 +121,7 @@ export function TestResultsPanel({ run }: { run: Run }) {
 export function CompareRunsDialog({ runs, onClose }: { runs: [Run, Run] | null; onClose: () => void }) {
   const sessions = useStore((s) => s.sessions);
   if (!runs) return null;
-  const where = (r: Run) => (r.sessionId ? (sessions[r.sessionId]?.title ?? 'a session') : 'your checkout');
+  const where = (r: Run) => (r.sessionId ? (maybeTitle(sessions[r.sessionId]) ?? 'a session') : 'your checkout');
   const took = (r: Run) => (r.endedAt ? duration(new Date(r.endedAt).getTime() - new Date(r.startedAt).getTime()) : 'unknown');
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title="Compare runs" description="Output of the older run on the left, the newer on the right." wide>

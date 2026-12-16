@@ -1,3 +1,4 @@
+import { givenTitle, maybeTitle } from '@ade/session-core';
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
 import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Square, Trash2, X } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs, Waiting } from '@ade/ui';
@@ -169,7 +170,7 @@ export function RunScreen() {
             <option value="checkout">Your checkout</option>
             {worktrees.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title}
+                {givenTitle(s)}
               </option>
             ))}
           </select>
@@ -282,7 +283,7 @@ export function RunScreen() {
                 </Tooltip>
               </div>
               <span className="text-[12px] text-ink-muted">
-                {new Date(r.startedAt).toLocaleString('en-GB')} · {r.sessionId ? (sessions[r.sessionId]?.title ?? 'session') : 'your checkout'}
+                {new Date(r.startedAt).toLocaleString('en-GB')} · {r.sessionId ? (maybeTitle(sessions[r.sessionId]) ?? 'session') : 'your checkout'}
               </span>
               <div className="flex flex-wrap gap-2">
                 <label className="flex min-h-9 items-center gap-1.5 text-[12px]">

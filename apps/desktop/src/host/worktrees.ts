@@ -21,6 +21,7 @@ import {
 import { discardWorktree, git, removeWorktree, slugify } from '@ade/git';
 import { purgeLater, trashDir } from './trash.ts';
 import {
+  givenTitle,
   attribute,
   bytesText,
   ignoredFolders,
@@ -245,7 +246,7 @@ export class WorktreesService {
     const rows: Target[] = [{ key: ws.rootPath, path: ws.rootPath, session: null, title: 'Your checkout' }];
     for (const s of this.deps.repos.sessions.list(workspaceId)) {
       if (s.inPlace || !s.worktreePath || !existsSync(s.worktreePath)) continue;
-      rows.push({ key: s.worktreePath, path: s.worktreePath, session: s, title: s.title });
+      rows.push({ key: s.worktreePath, path: s.worktreePath, session: s, title: givenTitle(s) });
     }
     return rows;
   }
@@ -331,7 +332,7 @@ export class WorktreesService {
       seenPort.add(k);
       machinePorts.push(p as ProbePort & { pid: number });
     }
-    const sessions: SessionCommands[] = this.deps.repos.sessions.list(workspaceId).map((s) => ({ sessionId: s.id, title: s.title, commands: this.commandsOf(s.id) }));
+    const sessions: SessionCommands[] = this.deps.repos.sessions.list(workspaceId).map((s) => ({ sessionId: s.id, title: givenTitle(s), commands: this.commandsOf(s.id) }));
     const owners = machinePorts.map((p) => {
       const t = owner.get(p.pid) ?? null;
       const proc = byPid.get(p.pid);
@@ -745,7 +746,7 @@ export class WorktreesService {
     }
     for (const s of this.deps.repos.sessions.list(workspaceId)) {
       if (s.inPlace || !s.worktreePath || isTerminal(s.state) || existsSync(s.worktreePath)) continue;
-      out.push({ kind: 'session-without-folder', path: s.worktreePath, bytes: null, ageMs: null, inUse: false, sessionId: s.id, label: s.title });
+      out.push({ kind: 'session-without-folder', path: s.worktreePath, bytes: null, ageMs: null, inUse: false, sessionId: s.id, label: givenTitle(s) });
     }
     const records = await git(['worktree', 'list', '--porcelain'], { cwd: ws.rootPath }).catch(() => '');
     for (const block of records.split(/\r?\n\r?\n/)) {

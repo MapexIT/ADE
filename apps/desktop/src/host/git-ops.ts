@@ -151,7 +151,7 @@ export class GitOpsService {
 
   private blocked(workspaceId: string, folder: string): string | null {
     const s = this.sessionAt(workspaceId, folder);
-    if (s && this.busy(s)) return `An agent is working in this folder ("${s.title}"). Wait for its turn to end, or cancel it.`;
+    if (s && this.busy(s)) return `An agent is working in this folder ("${givenTitle(s)}"). Wait for its turn to end, or cancel it.`;
     return samePath(folder, this.root(workspaceId)) ? this.deps.trialReason(workspaceId) : null;
   }
 
@@ -264,7 +264,7 @@ export class GitOpsService {
       // One that ended in another tool: what it did since is not ADE's to undo.
       for (const r of this.history(workspaceId)) if (r.mark && r.mark !== mark && samePath(r.worktree, cwd)) Object.assign(r, { mark: null, change: null });
       const started = mark ? this.history(workspaceId).find((r) => r.mark === mark && samePath(r.worktree, cwd)) : undefined;
-      if (own && (op.kind === 'undo-commit' || (op.kind === 'commit' && op.amend)) && own.baseCommit === (await headOf(cwd))) throw new RpcError('refused', `The last commit here is where the session "${own.title}" started, and its review is measured from it.`);
+      if (own && (op.kind === 'undo-commit' || (op.kind === 'commit' && op.amend)) && own.baseCommit === (await headOf(cwd))) throw new RpcError('refused', `The last commit here is where the session "${givenTitle(own)}" started, and its review is measured from it.`);
       await this.guardIgnored(cwd, op, signal);
       const kept = op.kind === 'worktree-remove' ? await this.keepRemoved(cwd, op.path, op.force, id) : '';
       const folder = !outside(op);

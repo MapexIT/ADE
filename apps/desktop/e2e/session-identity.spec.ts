@@ -85,6 +85,9 @@ test('PL-11: sessions have distinct marks and names, and a quick switch asks bef
     await expect(field).toHaveCount(0);
     await expect(header).toHaveText(/Login retry/);
 
+    // The panel's tab follows.
+    await expect(page.getByText('Session · Login retry', { exact: true })).toBeVisible();
+
     // Change mark has its own popover.
     await page.getByRole('button', { name: 'Change mark', exact: true }).click();
     const popover = page.getByRole('dialog', { name: 'Change mark' });

@@ -594,6 +594,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | --- | --- | --- | --- | --- |
 | Ctrl K | Open search and commands | Anywhere | Search button in the top bar | `components/TopBar.tsx` |
 | Ctrl N | New session | Anywhere | New session button in the Sessions list | `components/SessionsList.tsx` |
+| F2 | Rename the focused session card | Session | Pencil on the session card | `components/session/RenameField.tsx` |
 | Ctrl I | Open the Needs-you inbox | Anywhere | Needs you button in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift J | Catch up on sessions | Anywhere | Catch up button in the Sessions list | `components/CatchUp.tsx` |
 | Ctrl Shift Space | Peek at a session | Anywhere | Peek button in the top bar | `components/peek/PeekButton.tsx` |
