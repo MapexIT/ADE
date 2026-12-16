@@ -19,7 +19,7 @@ import {
   type TrialStopResult,
   type TrialView,
 } from '@ade/contracts';
-import { deleteRefs, git, keepEditsIn, operationInProgress, snapshot, trialChanges, trialChangesWithHash, trialPreflight, trialRestore, trialWrite, TrialWriteError, type TrialPlan } from '@ade/git';
+import { deleteRefs, git, ignoredAt, keepEditsIn, operationInProgress, snapshot, trialChanges, trialChangesWithHash, trialPreflight, trialRestore, trialWrite, TrialWriteError, type TrialPlan } from '@ade/git';
 import { isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import type { Repositories } from './repositories.ts';
@@ -299,7 +299,10 @@ export class TrialService {
   private async restore(root: string, rec: TrialRecord, keep: ReadonlySet<string>): Promise<string[]> {
     const now = await snapshot(root, null, 'ADE checkout now', true);
     const changed = (await trialChanges(root, rec.snapshot, now)).map((c) => c.path);
-    const paths = [...new Set([...changed, ...rec.files.map((f) => f.path)])].filter((p) => !keep.has(p));
+    // The session may have changed what Git ignores: the user's own ignored files then look new, and must not go.
+    const own = await ignoredAt(root, rec.snapshot, changed);
+    const wrote = new Set(rec.files.map((f) => f.path));
+    const paths = [...new Set([...changed.filter((p) => wrote.has(p) || !own.has(p)), ...wrote])].filter((p) => !keep.has(p));
     const res = await trialRestore(root, rec.snapshot, paths);
     return res.failed.map((f) => f.path);
   }

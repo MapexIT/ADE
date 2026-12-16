@@ -50,8 +50,14 @@ export async function checkoutPaths(cwd: string, commit: string, paths: readonly
   return failed;
 }
 
+/** The files one commit (or stash) changed, measured from its first parent. */
+export async function filesOf(cwd: string, rev: string): Promise<string[]> {
+  const out = await gitOutput(['show', '--first-parent', '-m', '--format=', '--no-renames', '--name-only', '-z', rev], { cwd });
+  return out.code === 0 ? out.stdout.split('\0').map((p) => p.trim()).filter(Boolean) : [];
+}
+
 /** The first ignored file on disk that `rev` has in another version: Git overwrites those without a word. */
-export async function ignoredInTheWay(cwd: string, rev: string, only: string | null): Promise<string | null> {
+export async function ignoredInTheWay(cwd: string, rev: string, only: readonly string[] | null): Promise<string | null> {
   const ignored = await ignoredByGit(cwd);
   if (!ignored.length) return null;
   const out = await gitOutput(['ls-tree', '-r', '-z', '--full-tree', rev], { cwd });
@@ -59,7 +65,7 @@ export async function ignoredInTheWay(cwd: string, rev: string, only: string | n
   for (const entry of out.stdout.split('\0')) {
     const tab = entry.indexOf('\t');
     const path = entry.slice(tab + 1);
-    if (tab === -1 || (only !== null && path !== only) || !isUnder(ignored, path)) continue;
+    if (tab === -1 || (only !== null && !only.includes(path)) || !isUnder(ignored, path)) continue;
     if (!(await stat(join(cwd, path)).catch(() => null))?.isFile()) continue;
     const mine = (await gitOutput(['hash-object', '--', path], { cwd })).stdout.trim();
     if (mine !== entry.slice(0, tab).split(' ')[2]) return path;
