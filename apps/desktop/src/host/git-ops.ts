@@ -18,14 +18,17 @@ import {
 } from '@ade/contracts';
 import {
   changedFiles,
+  currentBranch,
   currentOperation,
   deleteRefs,
   diffId,
   fileAt,
+  filesOf,
   git,
   GitError,
   gitOutput,
   GitRefused,
+  ignoredByGit,
   ignoredInTheWay,
   listStashes,
   listSubmodules,
@@ -262,7 +265,7 @@ export class GitOpsService {
       for (const r of this.history(workspaceId)) if (r.mark && r.mark !== mark && samePath(r.worktree, cwd)) Object.assign(r, { mark: null, change: null });
       const started = mark ? this.history(workspaceId).find((r) => r.mark === mark && samePath(r.worktree, cwd)) : undefined;
       if (own && (op.kind === 'undo-commit' || (op.kind === 'commit' && op.amend)) && own.baseCommit === (await headOf(cwd))) throw new RpcError('refused', `The last commit here is where the session "${own.title}" started, and its review is measured from it.`);
-      await this.guardIgnored(cwd, op);
+      await this.guardIgnored(cwd, op, signal);
       const kept = op.kind === 'worktree-remove' ? await this.keepRemoved(cwd, op.path, op.force, id) : '';
       const folder = !outside(op);
       const before = NOT_RECORDED.has(op.kind) ? null : await takeSnap(cwd, folder, !indexOnly(op));
@@ -338,16 +341,26 @@ export class GitOpsService {
   }
 
   /** Git writes over a file it ignores without a word when the other side has one, and no snapshot holds it. */
-  private async guardIgnored(cwd: string, op: GitOp): Promise<void> {
+  private async guardIgnored(cwd: string, op: GitOp, signal: AbortSignal): Promise<void> {
     const rev =
       op.kind === 'switch' ? `refs/heads/${op.branch}`
       : op.kind === 'checkout-remote' ? op.remoteBranch
       : op.kind === 'branch-create' && op.checkout ? op.from
       : op.kind === 'detach' || op.kind === 'merge' || op.kind === 'restore-file' || (op.kind === 'reset' && op.mode === 'hard') ? op.rev
       : op.kind === 'rebase' ? op.onto
+      : op.kind === 'fast-forward' && (await currentBranch(cwd)) === op.branch ? `${op.branch}@{upstream}`
+      : op.kind === 'pull' ? '@{upstream}'
       : null;
-    const path = rev && (await ignoredInTheWay(cwd, rev, op.kind === 'restore-file' ? op.path : null));
-    if (path) throw new RpcError('refused', `Git ignores ${path} here, but ${rev.replace(/^refs\/heads\//, '')} has its own version, which would replace yours for good. Move or rename your file first.`);
+    // What a pull brings is known only once it is fetched. When that fails, the pull itself says why.
+    if (op.kind === 'pull' && (await ignoredByGit(cwd)).length) await gitOutput(['fetch'], { cwd, env: { GIT_TERMINAL_PROMPT: '0' }, timeoutMs: 15 * 60_000, signal, ...(this.deps.kill ? { kill: this.deps.kill } : {}) });
+    let path = rev && (await ignoredInTheWay(cwd, rev, op.kind === 'restore-file' ? [op.path] : null));
+    let from = rev ?? '';
+    // These bring only what one commit changed, not all of its files.
+    for (const commit of op.kind === 'cherry-pick' ? op.hashes : op.kind === 'stash-apply' || op.kind === 'stash-branch' ? [op.sha] : []) {
+      path ||= await ignoredInTheWay(cwd, commit, await filesOf(cwd, commit));
+      if (path && !from) from = commit.slice(0, 7);
+    }
+    if (path) throw new RpcError('refused', `Git ignores ${path} here, but ${from === '@{upstream}' ? 'the remote branch' : from.replace(/^refs\/heads\//, '').replace('@{upstream}', ' on the remote')} has its own version, which would replace yours for good. Move or rename your file first.`);
   }
 
   /** Keeps, under a ref that stays, what only the worktree has: changed files, and commits on no branch. Refuses when it cannot. */

@@ -78,6 +78,20 @@ const events = (id: string) => host.repos.events.list(id).filter((e) => e.type.s
 
 // Many Git snapshots per test: slower than the default 20 s when other suites load the machine.
 describe('RV-26 Try in checkout', { timeout: 60_000 }, () => {
+  it("keeps the user's ignored files when the tried session stopped ignoring them", async () => {
+    writeFileSync(join(repo, '.gitignore'), '.env\n');
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'ignore'], { cwd: repo });
+    writeFileSync(join(repo, '.env'), 'KEY=value\n');
+    const s = await session('edit .gitignore nothing');
+    await host.handlers['trial.start']({ sessionId: s.id, turnIndex: null });
+    expect(read(repo, '.gitignore')).toBe('nothing');
+    await host.handlers['trial.stop']({ workspaceId, choice: null });
+    expect(read(repo, '.env')).toBe('KEY=value\n');
+    expect(read(repo, '.gitignore')).toBe('.env\n');
+    expect((await view()).trial).toBeNull();
+  });
+
   it('writes the latest state as working-tree changes only, guards the session, and Stop restores exactly', async () => {
     const s = await session();
     writeFileSync(join(repo, 'scratch.txt'), 'my untracked notes\n');

@@ -1,6 +1,6 @@
 import { findOnPath } from '@ade/acp-client';
 import { BENCH_NO_LAND, RpcError, type PullRequestStatus, type Session } from '@ade/contracts';
-import { currentBranch, git } from '@ade/git';
+import { currentBranch, git, revParse } from '@ade/git';
 import { isTerminal } from '@ade/session-core';
 import { runFile, type CredentialCache, type Runner } from './connectors.ts';
 import type { PullRequestBoard } from './pull-request-board.ts';
@@ -137,6 +137,18 @@ export class PullRequestService {
     };
   }
 
+  /**
+   * RV-11 moves a session onto a newer commit, which leaves what was pushed before behind: GitHub would refuse the
+   * next push. The old tip is joined to the branch (its content is in the files already), so nothing is forced. Only
+   * for a tip this branch had itself: commits somebody else pushed are never passed over.
+   */
+  private async joinPushed(cwd: string, branch: string): Promise<void> {
+    const pushed = await revParse(cwd, `refs/remotes/origin/${branch}`).catch(() => null);
+    if (!pushed || (await git(['rev-list', '--count', `HEAD..${pushed}`], { cwd })).trim() === '0') return;
+    const had = (await git(['reflog', 'show', '--format=%H', `refs/heads/${branch}`], { cwd }).catch(() => '')).split(/\r?\n/);
+    if (had.includes(pushed)) await git(['merge', '-q', '-s', 'ours', '-m', `Join ${branch} as it was before it moved`, pushed], { cwd });
+  }
+
   /** Commits whatever changed since the last push and pushes it to the pull request's branch. */
   async pushUpdate(sessionId: string, message: string): Promise<void> {
     const { s, pr } = this.requirePr(sessionId);
@@ -146,6 +158,7 @@ export class PullRequestService {
       await git(['add', '-A'], { cwd: s.worktreePath });
       await git(['commit', '-q', '-m', message], { cwd: s.worktreePath });
     }
+    await this.joinPushed(s.worktreePath, pr.branch);
     const push = await this.run('git', ['push', 'origin', pr.branch], this.env(), s.worktreePath);
     if (push.code !== 0) throw new RpcError('push_failed', `git push failed: ${(push.stderr || push.stdout).trim().slice(0, 1000)}`);
     this.board?.trackPushed(sessionId, s.workspaceId, pr.url, (await git(['rev-parse', 'HEAD'], { cwd: s.worktreePath })).trim());
