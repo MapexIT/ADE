@@ -1,5 +1,5 @@
 import { ArrowRight, Play, SlidersHorizontal } from 'lucide-react';
-import type { AgentId, ReviewPull, Skill } from '@ade/contracts';
+import type { AgentId, ReviewPull, Session, Skill } from '@ade/contracts';
 import { reviewChoices, reviewPrompt, reviewTitle } from '@ade/session-core';
 import { Button, cx, Waiting } from '@ade/ui';
 import { useEffect, useMemo, useState } from 'react';
@@ -7,13 +7,22 @@ import { useAgentCommands } from '../../lib/agent-commands.ts';
 import { host } from '../../lib/bridge.ts';
 import { preferredAgentId } from '../../lib/default-agent.ts';
 import { inAgentOrder, textPrompt } from '../../lib/format.ts';
-import { lastReviewChoice, openReviewSession, rememberReviewChoice, skillsToLoad, startingChoice } from '../../lib/review-pull.ts';
+import { lastReviewChoice, rememberReviewChoice, skillsToLoad, startingChoice } from '../../lib/review-pull.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
 import { AgentQuotaLine } from '../NewSessionDialog.tsx';
 import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { PullFacts } from './PullFacts.tsx';
 import { SkillPicker } from './SkillPicker.tsx';
+
+/** Switches to the session's workspace when needed and opens it; false when the user stayed (an unsaved plan). */
+async function openReviewSession(at: Pick<Session, 'id' | 'workspaceId'>): Promise<boolean> {
+  if (useStore.getState().workspaceId !== at.workspaceId) await useStore.getState().selectWorkspace(at.workspaceId);
+  if (useStore.getState().workspaceId !== at.workspaceId) return false;
+  useStore.getState().selectSession(at.id);
+  useStore.getState().set({ tab: 'sessions' });
+  return true;
+}
 
 /** AP-14: opened from a review request, its desktop notification or its toast. */
 export function ReviewPullDialog() {

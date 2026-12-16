@@ -1,8 +1,7 @@
-import { SkillName, type Session } from '@ade/contracts';
+import { SkillName } from '@ade/contracts';
 import type { ReviewChoice } from '@ade/session-core';
-import { useStore } from './store.ts';
 
-/** AP-14: what "Review with a skill" remembers, and opening the session that already reviews a pull request. */
+/** AP-14: what "Review with a skill" remembers and starts on. */
 
 export const REVIEW_CHOICE_KEY = 'ade.review.choice';
 
@@ -39,12 +38,3 @@ export function startingChoice(choices: readonly ReviewChoice[], picked: string 
 
 /** The skills to copy into the session's worktree for a choice. Pure. */
 export const skillsToLoad = (choice: ReviewChoice | null): string[] => (choice?.how === 'load' && SkillName.safeParse(choice.name).success ? [choice.name] : []);
-
-/** Switches to the session's workspace when needed and opens it; false when the user stayed (an unsaved plan). */
-export async function openReviewSession(at: Pick<Session, 'id' | 'workspaceId'>): Promise<boolean> {
-  if (useStore.getState().workspaceId !== at.workspaceId) await useStore.getState().selectWorkspace(at.workspaceId);
-  if (useStore.getState().workspaceId !== at.workspaceId) return false;
-  useStore.getState().selectSession(at.id);
-  useStore.getState().set({ tab: 'sessions' });
-  return true;
-}
