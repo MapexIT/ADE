@@ -25,7 +25,7 @@ const MAX_OSC = 64 * 1024;
  * first, so a literal `\x41` typed by the user arrives as `\\x41` and decodes back to `\x41`, not `\A`.
  */
 export function decodeCommandLine(value: string): string {
-  return value.replace(/\\(\\|x([0-9a-fA-F]{2}))/g, (_, _a: string, h: string | undefined) => (h ? String.fromCharCode(parseInt(h, 16)) : '\\'));
+  return value.replace(/\\(\\|x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4}))/g, (_, _a: string, x: string | undefined, u: string | undefined) => (x || u ? String.fromCharCode(parseInt((x ?? u)!, 16)) : '\\'));
 }
 
 export function fileUrlToPath(url: string): string | null {

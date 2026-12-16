@@ -1,5 +1,5 @@
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
-import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Square, Trash2 } from 'lucide-react';
+import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Square, Trash2, X } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs, Waiting } from '@ade/ui';
 import type { EnvSet, Run, RunConfig } from '@ade/contracts';
 import { useCallback, useEffect, useState } from 'react';
@@ -123,7 +123,9 @@ export function RunScreen() {
 
   // A new run (from the run bar, the editor or the scratchpad) shows its output.
   useEffect(() => {
-    if (active?.runId) setView('output');
+    if (!active?.runId) return;
+    setView('output');
+    setSelectedRun(null);
   }, [active?.runId]);
   // CR-02: a run that was just asked for shows the output view at once, with a waiting animation until it prints.
   useEffect(() => {
@@ -144,6 +146,8 @@ export function RunScreen() {
     await startRun({ command: config.command, cwd, sessionId, configId: config.id, label: config.name, envSetId: envSetId || null });
   };
   const shown = history.find((r) => r.id === selectedRun) ?? (active ? history.find((r) => r.startedAt >= active.startedAt && r.command.join(' ') === active.command.join(' ')) : undefined);
+  // CR-03: an earlier run chosen in the history shows what it printed.
+  const past = history.find((r) => r.id === selectedRun) ?? null;
   const compareRuns = comparing.length === 2 ? (comparing.map((id) => history.find((r) => r.id === id)!).sort((a, b) => a.startedAt.localeCompare(b.startedAt)) as [Run, Run]) : null;
 
   return (
@@ -227,6 +231,18 @@ export function RunScreen() {
             <ScratchpadPanel />
           ) : starting && (!active || active.label !== starting.label || !active.terminalId) ? (
             <StartingRun label={starting.label} />
+          ) : past ? (
+            <section aria-label="Output of an earlier run" className="flex min-h-0 flex-1 flex-col">
+              <div className="flex items-center gap-3 border-b border-line bg-surface px-4 py-2 text-[12px] text-ink-muted">
+                <span className="min-w-0 flex-1 truncate">
+                  {past.command.join(' ')} · {new Date(past.startedAt).toLocaleString('en-GB')} · exit {past.exitCode ?? 'unknown'}
+                </span>
+                <Button size="dense" variant="ghost" icon={<X className="size-4" aria-hidden="true" />} onClick={() => setSelectedRun(null)}>
+                  Close
+                </Button>
+              </div>
+              <pre tabIndex={0} className="m-0 min-h-0 flex-1 overflow-auto bg-surface-sunken p-4 font-mono text-[12.5px] whitespace-pre-wrap text-ink-soft">{past.output || 'This run printed nothing.'}</pre>
+            </section>
           ) : active ? (
             <div className="relative flex min-h-0 flex-1 flex-col">
               <TerminalView key={active.terminalId} id={active.terminalId} />
@@ -252,7 +268,10 @@ export function RunScreen() {
           {history.map((r) => (
             <div key={r.id} className={`flex flex-col gap-1.5 rounded-[var(--radius)] border p-2.5 ${shown?.id === r.id ? 'border-accent' : 'border-line'}`}>
               <div className="flex items-center gap-2">
-                <button type="button" className="min-w-0 flex-1 truncate text-left font-mono text-[12px] hover:underline" onClick={() => setSelectedRun(r.id)}>
+                <button type="button" className="min-w-0 flex-1 truncate text-left font-mono text-[12px] hover:underline" onClick={() => {
+                  setSelectedRun(r.id);
+                  setView('output');
+                }}>
                   {r.command.join(' ')}
                 </button>
                 <Badge tone={r.exitCode === 0 ? 'ok' : 'danger'}>{r.exitCode === 0 ? 'Passed' : `Failed · exit ${r.exitCode}`}</Badge>

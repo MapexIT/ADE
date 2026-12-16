@@ -1,5 +1,6 @@
 import { ptyApi, WatchRule, type AgentCliFinished, type CommandBlock, type TerminalInfo, type WatchFired } from '@ade/contracts';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -439,5 +440,33 @@ describe('TerminalManager: closing a terminal on Linux (TM-06)', () => {
     } finally {
       pty!.child.kill();
     }
+  });
+});
+
+describe('TerminalManager: programs given by a path', () => {
+  it('finds a relative path in the folder the run works in, and names one that is missing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ade run '));
+    try {
+      const name = process.platform === 'win32' ? 'tool.bat' : 'tool';
+      writeFileSync(join(dir, name), process.platform === 'win32' ? '@echo off\r\necho got %1\r\n' : '#!/bin/sh\necho "got $1"\n', { mode: 0o755 });
+      const { manager } = setup();
+      manager.run({ command: [`./${name}`, 'a b'], cwd: dir, sessionId: null, runId: 'r1' });
+      const { file, args } = FakePty.last;
+      expect([file, ...args].slice(process.platform === 'win32' ? -2 : 0)).toEqual([join(dir, name), 'a b']);
+      // Really run as the terminal would: a folder and an argument with spaces both arrive whole.
+      expect(execFileSync(file, args, { cwd: dir, encoding: 'utf8', windowsHide: true })).toMatch(/got "?a b"?/);
+      expect(() => manager.run({ command: ['./missing', 'x'], cwd: dir, sessionId: null, runId: 'r2' })).toThrow(/\.\/missing was not found in/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('does not throw when a terminal is resized at the moment it ends', () => {
+    const { manager } = setup();
+    const info = smart(manager);
+    FakePty.last.resize = () => {
+      throw new Error('Cannot resize a pty that has already exited');
+    };
+    expect(() => manager.resize(info.id, 100, 30)).not.toThrow();
   });
 });

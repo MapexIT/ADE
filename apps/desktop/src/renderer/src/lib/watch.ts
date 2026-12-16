@@ -27,6 +27,9 @@ export function setAutoWatch(enabled: boolean) {
   autoWatch = enabled;
 }
 
+/** The terminals on the screen now. The store's active one stays active while the user is on another page. */
+const visibleTerminals = () => new Set([...document.querySelectorAll<HTMLElement>('[data-terminal]')].filter((e) => e.getClientRects().length > 0).map((e) => e.dataset.terminal!));
+
 let wired = false;
 /**
  * A fired watch shows a toast, and an OS notification through `main.notify` (which main skips while the window has
@@ -53,7 +56,7 @@ export function wireWatch() {
   setInterval(() => {
     if (!autoWatch) return;
     const t = useTerminals.getState();
-    const targets = autoWatchTargets(t.terminals, t.blocks, { active: t.active, focused: document.hasFocus(), now: Date.now(), done });
+    const targets = autoWatchTargets(t.terminals, t.blocks, { visible: visibleTerminals(), focused: document.hasFocus(), now: Date.now(), done });
     for (const { terminalId, blockId } of targets) {
       done.add(blockId);
       void pty.call('pty.watch', { id: terminalId, rule: { end: 'any', quietSeconds: null, match: null, auto: true } }).catch(() => undefined);

@@ -22,7 +22,7 @@ const running = (id: string, startedAt: number, command = 'pnpm test'): CommandB
 
 describe('autoWatchTargets (SM-19)', () => {
   const now = 100_000;
-  const opts = { active: 'a', focused: true, now, done: new Set<string>() };
+  const opts = { visible: new Set(['a']), focused: true, now, done: new Set<string>() };
 
   it('watches a command that has run 30 seconds in a terminal that is not on screen', () => {
     const terminals = { a: term('a'), b: term('b') };

@@ -569,7 +569,11 @@ export class RemoteTarget extends EventEmitter {
     }
     const h = typeof msg.h === 'string' ? msg.h : null;
     const proc = h ? this.procs.get(h) : undefined;
-    if (!proc) return;
+    if (!proc) {
+      // Over a network the first output, or even the exit, arrives together with the answer that names the process.
+      if (h && this.spawning) this.early.set(h, [...(this.early.get(h) ?? []), msg]);
+      return;
+    }
     if (msg.ev === 'out') (msg.s === 2 ? proc.stderr : proc.stdout).write(Buffer.from(String(msg.d ?? ''), 'base64'));
     else if (msg.ev === 'exit') {
       this.procs.delete(h!);
@@ -592,6 +596,10 @@ export class RemoteTarget extends EventEmitter {
   }
 
   // ------------------------------------------------------------------------------------------- processes
+
+  /** Starts not answered yet, and what came for processes nobody knows yet, by handle. */
+  private spawning = 0;
+  private readonly early = new Map<string, Record<string, unknown>[]>();
 
   private mapArg = (a: string): string => (a.length > 1 && this.owns(a) ? this.toRemote(a) : a);
 
@@ -624,7 +632,13 @@ export class RemoteTarget extends EventEmitter {
       setImmediate(() => proc.finish(null, null, err as Error));
       return proc;
     }
-    this.call<{ h: string; pid: number | null }>('spawn', params).then(
+    this.spawning++;
+    this.call<{ h: string; pid: number | null }>('spawn', params).finally(() => {
+      // After the handlers below have taken what is theirs.
+      setImmediate(() => {
+        if (!--this.spawning) this.early.clear();
+      });
+    }).then(
       ({ h, pid }) => {
         if (!proc.running) {
           void this.call('kill', { h }).catch(() => undefined);
@@ -632,6 +646,9 @@ export class RemoteTarget extends EventEmitter {
         }
         this.procs.set(h, proc);
         proc.started(h, pid);
+        const early = this.early.get(h) ?? [];
+        this.early.delete(h);
+        for (const msg of early) this.onMessage(msg);
       },
       (err: Error) => proc.finish(null, null, err),
     );

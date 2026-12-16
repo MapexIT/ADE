@@ -75,6 +75,11 @@ const REASONS: Record<'not-smart' | 'timeout' | 'gone', string> = {
 };
 
 async function startRow(id: string, row: CompareRow) {
+  // A row that cannot start lets the next one have its turn; no terminal event would come to do it.
+  const failed = (error: string) => {
+    patchRow(id, row.key, { error });
+    advance(id);
+  };
   const c = useComparisons.getState().byOrigin[id];
   if (!c) return;
   patchRow(id, row.key, { started: true, error: null });
@@ -83,7 +88,7 @@ async function startRow(id: string, row: CompareRow) {
   if (!terminalId || terms.terminals[terminalId]?.exited !== false) {
     const shell = ShellKind.safeParse(c.shell);
     const known = terms.shells.find((s) => s.id === c.shell);
-    if (!shell.success || !known) return patchRow(id, row.key, { error: `${c.shell} was not found.` });
+    if (!shell.success || !known) return failed(`${c.shell} was not found.`);
     try {
       // The shell is spawned as for any smart terminal (an argument array); ADE builds no command string.
       const info = await pty.call('pty.create', { kind: 'smart', shell: shell.data, cwd: row.cwd, sessionId: row.sessionId, title: `Compare · ${c.command}`.slice(0, 200), cols: 120, rows: 30 });
@@ -93,14 +98,14 @@ async function startRow(id: string, row: CompareRow) {
       patchRow(id, row.key, { terminalId, known: [] });
     } catch (err) {
       const code = (err as { code?: string }).code;
-      return patchRow(id, row.key, { error: code === 'not_found' ? 'the worktree no longer exists.' : (err as Error).message });
+      return failed(code === 'not_found' ? 'the worktree no longer exists.' : (err as Error).message);
     }
   }
   try {
     const res = await pty.call('pty.runWhenReady', { id: terminalId, command: c.command });
-    if (!res.started) patchRow(id, row.key, { error: REASONS[res.reason ?? 'gone'] });
+    if (!res.started) failed(REASONS[res.reason ?? 'gone']);
   } catch (err) {
-    patchRow(id, row.key, { error: (err as Error).message });
+    failed((err as Error).message);
   }
 }
 
