@@ -307,7 +307,8 @@ export function InboxDialog() {
     if (planOf(sessionId, requestId)) return openPlan(sessionId, requestId);
     const view = views[sessionId];
     const item = view?.items.find((i) => i.kind === 'permission' && i.requestId === requestId);
-    const option = item?.kind === 'permission' ? item.options.find((o) => o.kind.startsWith(kind === 'allow' ? 'allow' : 'reject')) : undefined;
+    const option = item?.kind === 'permission' ? item.options.find((o) => o.kind === `${kind}_once`) : undefined;
+    // A key never gives a standing answer: with only those on offer, the session opens and the user reads them.
     if (!option) return go(sessionId);
     void attempt(() => host.call('sessions.answerPermission', { sessionId, requestId, optionId: option.optionId }));
   };

@@ -6,6 +6,7 @@ import { backgroundStatusText, type TimelineItem } from '@ade/session-core';
 import { memo, useId, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, promptPreview, TOOL_STATUS_LABELS } from '../../lib/format.ts';
+import { useKept } from '../../lib/kept.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { hintFor } from '../../lib/rule-advice.ts';
 import { editedQueuedContent } from '../../lib/queued-edit.ts';
@@ -149,8 +150,8 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
   const workspaceId = session?.workspaceId ?? null;
   // AP-09: a rule suggestion under the user's own decision; never on a pending card.
   const suggestions = useStore((s) => (workspaceId ? s.ruleAdvice[workspaceId]?.suggestions : undefined));
-  const [noteFor, setNoteFor] = useState<PermissionOption | null>(null);
-  const [note, setNote] = useState('');
+  const [noteFor, setNoteFor] = useKept<PermissionOption | null>(`note-for:${item.requestId}`, () => null);
+  const [note, setNote] = useKept(`note:${item.requestId}`, () => '');
   // The buttons are off while an answer is on its way, so a second press cannot answer (or queue a note) again.
   const [busy, setBusy] = useState(false);
   const noteId = useId();

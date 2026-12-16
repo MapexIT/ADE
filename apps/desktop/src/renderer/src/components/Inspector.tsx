@@ -24,25 +24,29 @@ export function TurnPicker({ sessionId, value, onChange }: { sessionId: string; 
   );
 }
 
+/** What `useChanges` gives until the first answer for this session and turn: never another session's files. */
+export const CHANGES_LOADING: FileChange[] = [];
+
 export function useChanges(sessionId: string | null, turnIndex: number | null) {
-  const [changes, setChanges] = useState<FileChange[]>([]);
+  const key = `${sessionId}:${turnIndex}`;
+  const [loaded, setLoaded] = useState<{ key: string; changes: FileChange[] } | null>(null);
   const items = useStore((s) => (sessionId ? s.views[sessionId]?.lastSeq : 0));
   const state = useStore((s) => (sessionId ? s.sessions[sessionId]?.state : undefined));
   useEffect(() => {
     if (!sessionId || state === 'landed' || state === 'discarded') {
-      setChanges([]);
+      setLoaded({ key, changes: [] });
       return;
     }
     let live = true;
     const t = setTimeout(() => {
-      void host.call('sessions.changes', { sessionId, turnIndex }).then((c) => live && setChanges(c), () => live && setChanges([]));
+      void host.call('sessions.changes', { sessionId, turnIndex }).then((c) => live && setLoaded({ key, changes: c }), () => live && setLoaded({ key, changes: [] }));
     }, 250);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [sessionId, turnIndex, items, state]);
-  return changes;
+  }, [key, sessionId, turnIndex, items, state]);
+  return loaded?.key === key ? loaded.changes : CHANGES_LOADING;
 }
 
 export function ChangeRow({ c }: { c: FileChange }) {

@@ -12,7 +12,7 @@ import { host } from '../lib/bridge.ts';
 import { agentLabel, joinPath, languageOf } from '../lib/format.ts';
 import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, selectedSession, useStore } from '../lib/store.ts';
-import { TurnPicker, useChanges } from './Inspector.tsx';
+import { CHANGES_LOADING, TurnPicker, useChanges } from './Inspector.tsx';
 import { AssistantPanel, BaseBanner, BatchReviewPanel, ChecksPanel, OpenReceipts, PullRequestButton, PullRequestPanel } from './ReviewExtras.tsx';
 import { shortcut } from '../lib/shortcuts.ts';
 import { landWarning, nextUnreviewed, receiptLandWarning, reviewActions, type ReviewComment, type ReviewStates } from '../lib/review.ts';
@@ -49,10 +49,23 @@ export function ReviewScreen() {
   const set = useStore((s) => s.set);
   const ask = useStore((s) => s.ask);
   const openEditor = useStore((s) => s.openEditor);
-  const [turnIndex, setTurnIndex] = useState<number | null>(null);
+  // The chosen turn belongs to its session: another session opens on all its turns.
+  const openId = session?.id ?? null;
+  const [turn, setTurn] = useState<{ sessionId: string | null; index: number | null }>({ sessionId: null, index: null });
+  const turnIndex = turn.sessionId === openId ? turn.index : null;
+  const setTurnIndex = useCallback((index: number | null) => setTurn({ sessionId: openId, index }), [openId]);
   const changes = useChanges(session?.id ?? null, turnIndex);
   useTurnFocus(session?.id ?? null, setTurnIndex);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Everything lands unless it was left out, so looking at one turn never drops the files of the others.
+  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
+  const selected = useMemo(() => new Set(changes.map((c) => c.path).filter((p) => !leftOut.has(p))), [changes, leftOut]);
+  const include = (path: string, on: boolean) =>
+    setLeftOut((cur) => {
+      const next = new Set(cur);
+      if (on) next.delete(path);
+      else next.add(path);
+      return next;
+    });
   const [active, setActive] = useState<string | null>(null);
   const [diff, setDiff] = useState<DiffText | null>(null);
   const [inline, setInline] = useState(false);
@@ -188,14 +201,12 @@ export function ReviewScreen() {
   }, [sessionLive, markActive, goToNextUnreviewed]);
 
   // New files start ticked; a file the user left out stays out while the list refreshes (RV-18 Leave out of landing).
-  const knownPaths = useRef<Set<string>>(new Set());
   useEffect(() => {
-    knownPaths.current = new Set();
-  }, [session?.id]);
+    setLeftOut(new Set());
+    setActive(null);
+  }, [openId]);
   useEffect(() => {
-    const known = knownPaths.current;
-    setSelected((prev) => new Set(changes.map((c) => c.path).filter((p) => prev.has(p) || !known.has(p))));
-    knownPaths.current = new Set(changes.map((c) => c.path));
+    if (changes === CHANGES_LOADING) return;
     setActive((a) => (a && changes.some((c) => c.path === a) ? a : (changes[0]?.path ?? null)));
   }, [changes]);
 
@@ -363,6 +374,8 @@ export function ReviewScreen() {
   const busy = isLive(session.state);
   const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
+  // One turn's list is only part of what the session changed; landing from it would silently leave the rest behind.
+  const cannotLand = busy || turnIndex !== null || !files.length || !!session.benchRunId;
   const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? []), driftLandWarning(driftOpen), acceptanceLandWarning(acceptance), coverageLandWarning(coverageView)].filter(Boolean).join(' ');
   const withWarning = (body: string) => (warning ? `${body} ${warning}` : body);
 
@@ -456,11 +469,7 @@ export function ReviewScreen() {
                 setActive(path);
               }}
               onLeaveOut={(path) => {
-                setSelected((cur) => {
-                  const next = new Set(cur);
-                  next.delete(path);
-                  return next;
-                });
+                include(path, false);
                 useStore.getState().toast(`${path} is left out of landing.`);
               }}
             />
@@ -535,12 +544,7 @@ export function ReviewScreen() {
                     id={`f-${c.path}`}
                     type="checkbox"
                     checked={selected.has(c.path)}
-                    onChange={(e) => {
-                      const next = new Set(selected);
-                      if (e.target.checked) next.add(c.path);
-                      else next.delete(c.path);
-                      setSelected(next);
-                    }}
+                    onChange={(e) => include(c.path, e.target.checked)}
                     className="size-5 accent-[var(--accent)]"
                     aria-label={`Include ${c.path}`}
                   />
@@ -577,7 +581,7 @@ export function ReviewScreen() {
                 {risk.get(c.path)?.reason ? <span className="text-[12px] text-ink-muted">{risk.get(c.path)!.reason}</span> : null}
               </div>
             ))}
-            {changes.length === 0 ? <p className="m-0 text-ink-muted">No changes in this range.</p> : null}
+            {changes.length === 0 ? <p className="m-0 text-ink-muted">{changes === CHANGES_LOADING ? 'Reading the changes…' : 'No changes in this range.'}</p> : null}
           </aside>
 
           <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-4">
@@ -707,7 +711,7 @@ export function ReviewScreen() {
               <span className="font-semibold">
                 Land {files.length} of {changes.length} files
               </span>
-              <span className="text-ink-muted" data-testid="land-note">{session.benchRunId ? BENCH_NO_LAND : busy ? 'Wait for the turn to finish before landing.' : 'Nothing lands without one of these actions.'}</span>
+              <span className="text-ink-muted" data-testid="land-note">{session.benchRunId ? BENCH_NO_LAND : busy ? 'Wait for the turn to finish before landing.' : turnIndex !== null ? 'You are looking at one turn. Choose All turns to land.' : 'Nothing lands without one of these actions.'}</span>
               {session.inPlace ? null : (
                 <>
                   <label htmlFor="commit-msg" className="sr-only">
@@ -742,18 +746,18 @@ export function ReviewScreen() {
                 <div className="flex flex-wrap justify-end gap-2">
                 <TryInCheckoutButton session={session} turnIndex={turnIndex} />
                 {session.inPlace ? (
-                  <Button icon={<Check className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
+                  <Button icon={<Check className="size-4" aria-hidden="true" />} variant="primary" disabled={cannotLand} onClick={() => land('apply')}>
                     Keep changes
                   </Button>
                 ) : (
                   <>
-                    <Button icon={<FileInput className="size-4" aria-hidden="true" />} disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('apply')}>
+                    <Button icon={<FileInput className="size-4" aria-hidden="true" />} disabled={cannotLand} onClick={() => land('apply')}>
                       Apply to my checkout
                     </Button>
-                    <Button icon={<GitCommitHorizontal className="size-4" aria-hidden="true" />} variant="primary" disabled={busy || !files.length || !!session.benchRunId} onClick={() => land('commit')}>
+                    <Button icon={<GitCommitHorizontal className="size-4" aria-hidden="true" />} variant="primary" disabled={cannotLand} onClick={() => land('commit')}>
                       Commit to branch
                     </Button>
-                    {pr ? null : <PullRequestButton session={session} files={files} message={commitMessage} disabled={busy || !files.length || !!session.benchRunId} onOpened={loadPr} />}
+                    {pr ? null : <PullRequestButton session={session} files={files} message={commitMessage} disabled={cannotLand} onOpened={loadPr} />}
                   </>
                 )}
                 </div>
