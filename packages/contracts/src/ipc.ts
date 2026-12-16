@@ -23,6 +23,7 @@ import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from 
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { sharingApi, sharingMainApi, SkillName, SkillOwner } from './sharing.ts';
 import { AwakeStatus, awakeMainApi } from './awake.ts'; // PL-16
+import { AppErrorList, appErrorsMainApi } from './app-errors.ts'; // HI-20
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
@@ -1666,6 +1667,7 @@ export const mainApi = defineApi({
   'main.unsaved.leave': method(z.object({ action: UnsavedLeave }), Ok),
   ...sharingMainApi,
   ...awakeMainApi, // PL-16
+  ...appErrorsMainApi, // HI-20
 });
 export type MainApi = typeof mainApi;
 
@@ -1679,5 +1681,7 @@ export const mainTopics = defineTopics({
   'awake.changed': AwakeStatus,
   /** PL-05: a close or quit waits while the window has unsaved work; the renderer asks and answers `main.unsaved.leave`. */
   'unsaved.confirm': z.object({ action: UnsavedLeave }),
+  /** HI-20: an error was caught, or the list was looked at or cleared. */
+  'errors.changed': AppErrorList,
 });
 export type MainTopics = typeof mainTopics;

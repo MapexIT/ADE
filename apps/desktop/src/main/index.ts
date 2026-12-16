@@ -15,10 +15,34 @@ import { AwakeInput } from '@ade/contracts';
 import { awakeChipText } from '@ade/session-core';
 import { StayAwake, TestPowerSource, type Blocker, type PowerSource } from './awake.ts';
 import { userModelId, writeDevShortcut } from './windows-identity.ts';
+// HI-20
+import { errorText, isUnexpected, toErrorReport } from '@ade/contracts';
+import { ErrorLog } from './error-log.ts';
+import { guardProcess } from './process-guard.ts';
 
 // Tests and screenshots can point ADE at a throwaway profile.
 if (process.env.ADE_USER_DATA_DIR) app.setPath('userData', process.env.ADE_USER_DATA_DIR);
 const userData = app.getPath('userData');
+
+/**
+ * HI-20: errors ADE caught in itself, from every process. Until the window is up (`started`), going on would leave a
+ * program running that nobody can see, so then ADE says what happened and ends.
+ */
+let started = false;
+const errors = new ErrorLog({ file: join(userData, 'errors.json'), onChange: (entries) => publish('errors.changed', entries) });
+function cannotStart(error: unknown) {
+  if (started) return;
+  errors.flush();
+  if (process.env.ADE_E2E_QUIET !== '1' && !process.env.ADE_SMOKE_TEST_RESULT) dialog.showErrorBox('ADE could not start', errorText(toErrorReport(error, { source: 'main', where: 'Starting ADE' }), { version: app.getVersion(), platform: process.platform }));
+  app.exit(1);
+}
+guardProcess({ source: 'main', report: (r) => errors.add(r), starting: cannotStart });
+/** For work nobody waits for: its failure is listed instead of lost. */
+const caught = (where: string) => (error: unknown) => errors.add(toErrorReport(error, { source: 'main', where }));
+/** A process that ended by itself (a native crash, out of memory); it is restarted. */
+const crashed = (source: 'host' | 'terminals') => (code: number, output: string) =>
+  errors.add(toErrorReport(`The ${source === 'host' ? 'host' : 'terminal'} process stopped unexpectedly (exit code ${code}). ADE restarted it.`, { source, where: 'Running', extra: output }));
+
 // One ADE per profile: a second copy would open the same database and mark running sessions as interrupted. Electron
 // keys the lock by the userData path, so it is taken after the override above (e2e runs use separate profiles).
 const singleInstance = app.requestSingleInstanceLock();
@@ -79,8 +103,8 @@ const smokeChecks = (m: unknown): SmokeCheck[] | null => {
   return msg?.type === 'smoke-result' && Array.isArray(msg.checks) ? msg.checks : null;
 };
 
-const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'awake.changed' | 'unsaved.confirm', payload: unknown) => {
-  window?.webContents.send('ade:main-event', { topic, payload });
+const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'awake.changed' | 'unsaved.confirm' | 'errors.changed', payload: unknown) => {
+  if (window && !window.isDestroyed()) window.webContents.send('ade:main-event', { topic, payload });
 };
 
 const shellScripts = app.isPackaged ? join(process.resourcesPath, 'shell-integration') : join(__dirname, '../../../../packages/shell-integration/scripts');
@@ -96,7 +120,9 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
       supervisors.host.post({ type: 'background-query' });
       smoke?.markReady('host');
     },
+    onCrash: crashed('host'),
     onMessage: (msg) => {
+      if ((msg as { type?: string } | null)?.type === 'app-error') return errors.add((msg as { report?: unknown }).report);
       const checks = smokeChecks(msg);
       if (checks) return smoke?.add('host', checks);
       const m = msg as { type?: string; sessionId?: string; target?: string; reviewUrl?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; id?: number; action?: string; args?: Record<string, string> };
@@ -128,7 +154,9 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     env: { ADE_SHELL_SCRIPTS: shellScripts, ADE_USER_DATA: userData },
     onStatus: (status) => publish('process.status', { which: 'pty', status }),
     onReady: () => smoke?.markReady('pty'),
+    onCrash: crashed('terminals'),
     onMessage: (msg) => {
+      if ((msg as { type?: string } | null)?.type === 'app-error') return errors.add((msg as { report?: unknown }).report);
       const checks = smokeChecks(msg);
       if (checks) smoke?.add('pty', checks);
       if ((msg as { type?: string })?.type === 'kill-terminals-done') supervisors.host.post(msg);
@@ -346,6 +374,20 @@ const handlers: Handlers<MainApi> = {
     if ((await stat(path)).size > EXPORT_MAX_BYTES) throw new RpcError('too_large', `This file is larger than ${EXPORT_MAX_BYTES / 1024 / 1024} MB.`);
     return { path, content: await readFile(path, 'utf8') };
   },
+  // HI-20
+  'main.errors.list': () => errors.list(),
+  'main.errors.report': (report) => {
+    errors.add(report);
+    return { ok: true };
+  },
+  'main.errors.seen': () => {
+    errors.markSeen();
+    return { ok: true };
+  },
+  'main.errors.clear': () => {
+    errors.clear();
+    return { ok: true };
+  },
   'main.awake.status': () => stayAwake.status,
   'main.unsaved.set': ({ items }) => {
     unsaved = items;
@@ -376,6 +418,7 @@ ipcMain.handle('ade:main', async (event, raw: unknown) => {
     const result = await (handlers[method as keyof MainApi] as (i: unknown) => unknown)(parsed.data);
     return { ok: true, result };
   } catch (err) {
+    if (isUnexpected(err)) errors.add(toErrorReport(err, { source: 'main', where: `Answering ${method}`, quiet: true }));
     return { ok: false, error: { code: err instanceof RpcError ? err.code : 'handler_failed', message: (err as Error).message } };
   }
 });
@@ -409,7 +452,8 @@ function openPreview(url: string) {
   const origin = new URL(url).origin;
   const existing = previews.get(origin);
   if (existing && !existing.isDestroyed()) {
-    void existing.loadURL(url);
+    // A server that is not up shows the browser's own error page in the preview: nothing to report.
+    void existing.loadURL(url).catch(() => undefined);
     reveal(existing);
     return;
   }
@@ -439,7 +483,7 @@ function openPreview(url: string) {
   win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   win.on('closed', () => previews.delete(origin));
   previews.set(origin, win);
-  void win.loadURL(url);
+  void win.loadURL(url).catch(() => undefined);
 }
 
 /** HI-08: each session's agent drives the preview window it opened itself, through the host's MCP server. */
@@ -506,7 +550,7 @@ function createWindow() {
   const wc = window.webContents;
   // No remote content, no new windows, no navigation away from the app (rule 9).
   wc.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url).catch(caught('Opening a link'));
     return { action: 'deny' };
   });
   wc.on('will-navigate', (e, url) => {
@@ -525,8 +569,7 @@ function createWindow() {
     supervisors.pty.attach(wc);
     if (smoke) void checkWindow(wc).then((check) => smoke?.add('window', [check]));
   });
-  if (devUrl) void window.loadURL(devUrl);
-  else void window.loadFile(appIndex);
+  void (devUrl ? window.loadURL(devUrl) : window.loadFile(appIndex)).catch(caught('Opening the window'));
   // PL-05: with sessions running, closing the window hides it; sessions go on and notifications still arrive. Hiding
   // keeps the renderer and its unsaved work, so only a close that destroys the window asks first.
   window.on('close', (e) => {
@@ -545,13 +588,37 @@ function createWindow() {
   updateTray();
   // A reloaded or crashed renderer has lost its state: nothing is left to ask about.
   wc.on('did-start-loading', () => (unsaved = []));
-  wc.on('render-process-gone', () => (unsaved = []));
+  wc.on('render-process-gone', (_e, details) => {
+    unsaved = [];
+    windowCrashed(wc, details);
+  });
+  wc.on('preload-error', (_e, _path, error) => caught('Opening the window')(error));
   window.on('closed', () => {
     window = null;
     unsaved = [];
     leaving = false;
   });
 }
+
+/**
+ * HI-20: the window's own process crashed or ran out of memory. Sessions and terminals live in other processes and go
+ * on, so the page is loaded again, slower each time when it keeps crashing.
+ */
+let windowCrashes: number[] = [];
+function windowCrashed(wc: Electron.WebContents, details: Electron.RenderProcessGoneDetails) {
+  if (quitting || details.reason === 'clean-exit') return;
+  errors.add(toErrorReport(`The window's process stopped unexpectedly (${details.reason}, exit code ${details.exitCode}). ADE loaded the window again; sessions and terminals kept running.`, { source: 'window', where: 'Showing the window' }));
+  const now = Date.now();
+  windowCrashes = [...windowCrashes.filter((t) => now - t < 60_000), now];
+  setTimeout(() => {
+    if (!wc.isDestroyed()) wc.reload();
+  }, Math.min(30_000, 250 * 4 ** (windowCrashes.length - 1)));
+}
+// The graphics and other helper processes: Electron restarts them itself. The host and terminals have a supervisor.
+app.on('child-process-gone', (_e, d) => {
+  if (quitting || d.type === 'Utility' || d.reason === 'clean-exit' || d.reason === 'killed') return;
+  errors.add(toErrorReport(`The ${d.type} process stopped unexpectedly (${d.reason}, exit code ${d.exitCode}). Electron restarts it.`, { source: 'main', where: 'Running' }));
+});
 
 app.on('web-contents-created', (_e, contents) => {
   contents.on('will-attach-webview', (e) => e.preventDefault());
@@ -603,6 +670,7 @@ void app.whenReady().then(() => {
   supervisors.host.start();
   supervisors.pty.start();
   createWindow();
+  started = true;
 });
 
 let quitting = false;
@@ -615,6 +683,7 @@ app.on('before-quit', (e) => {
   }
   quitting = true;
   e.preventDefault();
+  errors.flush(); // HI-20
   stayAwake?.dispose(); // PL-16
   void Promise.all([supervisors.host.stop(), supervisors.pty.stop()]).finally(() => app.quit());
 });

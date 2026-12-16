@@ -13,10 +13,19 @@ import { FileProbe } from './system-probe.ts';
 import { TransientBatcher } from './transient-batcher.ts';
 import { UsageThrottle } from './usage-throttle.ts';
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
+import { ErrorRelay, isUnexpected, toErrorReport } from '@ade/contracts'; // HI-20
+import { guardProcess } from '../main/process-guard.ts'; // HI-20
 import { AwakeAuditMessage, PowerEventMessage, STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { SLEEP_RECORD_STATES } from '@ade/session-core'; // PL-16
 
 const parent = process.parentPort;
+
+// HI-20: first of all, so an error while starting is reported too. Started, the host goes on; before that it ends, and
+// main starts it again.
+let started = false;
+const errors = new ErrorRelay((report) => parent.postMessage({ type: 'app-error', report }));
+guardProcess({ source: 'host', report: (r) => errors.push(r), starting: () => void (started || setTimeout(() => process.exit(1), 100)) });
+
 const userData = process.env.ADE_USER_DATA;
 if (!userData) throw new Error('ADE_USER_DATA is not set');
 
@@ -35,8 +44,7 @@ function startHost(config: Parameters<typeof createHost>[0]): Host {
   } catch (err) {
     console.error('[host] could not start', err);
     parent.postMessage({ type: 'start-failed', reason: String((err as Error)?.message ?? err).slice(0, 1000) });
-    // The throw stops the rest of this module; the process ends a moment later, once the message has left.
-    process.once('uncaughtException', () => setTimeout(() => process.exit(1), 100));
+    // The throw stops the rest of this module; the guard above ends the process once the message has left.
     throw err;
   }
 }
@@ -196,7 +204,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   if (msg?.type === 'renderer-port' && event.ports[0]) {
     const raw = event.ports[0];
     const port = emitterPort(raw);
-    const stop = serveApi(hostApi, host.handlers, port);
+    // The answer has only the message: a mistake in ADE keeps its stack here. The window shows the message itself.
+    const stop = serveApi(hostApi, host.handlers, port, (err, method) => {
+      if (isUnexpected(err)) errors.push(toErrorReport(err, { source: 'host', where: `Answering ${method}`, quiet: true }));
+    });
     const publish = createPublisher(hostTopics, port);
     publishers.add(publish);
     raw.on('close', () => {
@@ -228,7 +239,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   }
 });
 
+started = true;
 parent.postMessage({ type: 'ready', pid: process.pid });
+// HI-20: end-to-end runs check that an error nothing caught does not end this process (fake agent only).
+if (process.env.ADE_ENABLE_FAKE_AGENT === '1' && process.env.ADE_TEST_THROW?.includes('host')) setTimeout(() => { throw new TypeError('Test error in the host'); }, 500);
 
 function fakeStandIns(list: string): AgentId[] {
   return list.split(',').flatMap((id) => {
