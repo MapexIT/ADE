@@ -33,12 +33,20 @@ export interface AskResult {
  * (also on a timeout or an abort). Not a session: nothing lands from it.
  */
 export async function askStream(runtime: AgentRuntime, opts: AskOptions): Promise<AskResult> {
+  // The limit and Cancel count from the start of the agent: one that never answers would otherwise hold its place forever.
+  const limit = AbortSignal.timeout(opts.timeoutMs);
+  const stop = opts.signal ? AbortSignal.any([opts.signal, limit]) : limit;
+  const failure = () => (opts.signal?.aborted ? new RpcError('cancelled', 'Cancelled.') : new RpcError('timeout', opts.timeoutMessage));
+  if (stop.aborted) throw failure();
   const agent = await runtime.start({
+    signal: stop,
     cwd: opts.cwd,
     permissionProfile: 'read-only',
     baseEnv: opts.baseEnv,
     ...(opts.wrapper ? { wrapper: opts.wrapper } : {}),
     ...(opts.forkSessionId ? { forkSessionId: opts.forkSessionId } : {}),
+  }).catch((err: unknown) => {
+    throw stop.aborted ? failure() : err;
   });
   try {
     let reply = '';
@@ -54,24 +62,17 @@ export async function askStream(runtime: AgentRuntime, opts: AskOptions): Promis
       const reject = request.options.find((o) => o.kind === 'reject_once') ?? request.options.find((o) => o.kind === 'reject_always');
       return reject ? { outcome: 'selected', optionId: reject.optionId } : { outcome: 'cancelled' };
     });
-    let timer: NodeJS.Timeout | undefined;
     let onAbort: (() => void) | undefined;
     await Promise.race([
       agent.prompt([{ type: 'text', text: opts.prompt }]),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new RpcError('timeout', opts.timeoutMessage)), opts.timeoutMs);
-        timer.unref();
-      }),
       // Aborting ends the wait; the finally block below closes the agent and its process tree.
       new Promise((_, reject) => {
-        if (!opts.signal) return;
-        onAbort = () => reject(new RpcError('cancelled', 'Cancelled.'));
-        if (opts.signal.aborted) onAbort();
-        else opts.signal.addEventListener('abort', onAbort, { once: true });
+        onAbort = () => reject(failure());
+        if (stop.aborted) onAbort();
+        else stop.addEventListener('abort', onAbort, { once: true });
       }),
     ]).finally(() => {
-      clearTimeout(timer);
-      if (onAbort) opts.signal?.removeEventListener('abort', onAbort);
+      if (onAbort) stop.removeEventListener('abort', onAbort);
     });
     return { text: reply, tokens: agent.turnTokens ?? null, costUsd: agent.usage?.costUsd ?? null, refused };
   } finally {

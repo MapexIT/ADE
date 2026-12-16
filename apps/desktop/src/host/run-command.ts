@@ -1,3 +1,4 @@
+import { resolve as resolvePath } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { killTree, spawnCommand, type Command, type LaunchWrapper } from '@ade/acp-client';
 
@@ -13,13 +14,15 @@ const MAX_OUTPUT = 400_000;
  */
 export function runArgv(
   argv: string[],
-  opts: { cwd: string; resolve: ResolveCommand; wrapper?: LaunchWrapper | null; signal?: AbortSignal },
+  opts: { cwd: string; resolve: ResolveCommand; wrapper?: LaunchWrapper | null; signal?: AbortSignal; /** Instead of `CI=1`, which some tools treat as "never change the lockfile". */ env?: Record<string, string> },
 ): Promise<{ code: number | null; output: string } | null> {
   const foreign = !!opts.wrapper?.foreign;
+  // `./gradlew` is the one in the folder the command runs in, not in ADE's own.
+  if (!foreign && argv[0] && /[\\/]/.test(argv[0])) argv = [resolvePath(opts.cwd, argv[0]), ...argv.slice(1)];
   const resolved = foreign ? null : opts.resolve(argv);
   if (!foreign && !resolved) return Promise.resolve(null);
   const base: Command = resolved ? { command: resolved.command.command, args: [...resolved.command.args, ...argv.slice(1)] } : { command: argv[0]!, args: argv.slice(1) };
-  const env = { ...(process.env as Record<string, string>), ...(resolved?.env ?? {}), CI: '1', FORCE_COLOR: '0' };
+  const env = { ...(process.env as Record<string, string>), ...(resolved?.env ?? {}), FORCE_COLOR: '0', ...(opts.env ?? { CI: '1' }) };
   const spec = opts.wrapper ? opts.wrapper.wrap(base, { cwd: opts.cwd, env }) : { cmd: base, cwd: opts.cwd, env };
   return new Promise((resolve) => {
     let out = '';

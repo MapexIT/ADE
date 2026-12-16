@@ -155,7 +155,7 @@ export class SessionRepo {
     return this.db.all<R>(`SELECT * FROM sessions WHERE state IN (${marks}) ORDER BY created_at ASC`, ...states).map(this.map);
   }
 
-  update(id: string, patch: Partial<Pick<Session, 'state' | 'agentId' | 'agentSessionId' | 'endedAt' | 'baseCommit' | 'branch' | 'worktreePath' | 'sandboxState'>>): Session {
+  update(id: string, patch: Partial<Pick<Session, 'state' | 'agentId' | 'agentSessionId' | 'endedAt' | 'baseCommit' | 'branch' | 'worktreePath' | 'sandboxState' | 'permissionProfile'>>): Session {
     const cols: Record<string, string> = {
       agentId: 'agent_id',
       state: 'state',
@@ -165,6 +165,7 @@ export class SessionRepo {
       branch: 'branch',
       worktreePath: 'worktree_path',
       sandboxState: 'sandbox_state',
+      permissionProfile: 'permission_profile',
     };
     const entries = Object.entries(patch).filter(([k]) => k in cols);
     if (entries.length) {

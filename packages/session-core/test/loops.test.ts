@@ -270,8 +270,29 @@ describe('applyLoop: purity and bounds', () => {
 
   it('cuts long titles at 300 characters', () => {
     const long = `Read ${'x'.repeat(400)}`;
-    const events = [started(), ...Array.from({ length: 4 }, () => call('read', long))];
+    const events = [started(), ...Array.from({ length: 4 }, () => call('read', long, [], 'in_progress'))];
     expect(run(events).found[0]?.subject).toHaveLength(300);
+  });
+});
+
+describe('applyLoop: calls named after they begin', () => {
+  // As claude-agent-acp reports them: "Terminal" first, the command in an update.
+  const late = (kind: ToolKind, first: string, title: string, status: ToolStatus = 'completed') => {
+    const id = `l${ids++}`;
+    return [call(kind, first, [], 'pending', [], id), ev({ type: 'tool.update', toolCallId: id, title, status: null, content: null }), update(id, status)];
+  };
+
+  it('does not take different commands for one step', () => {
+    const events = [started(), ...['a', 'b', 'c', 'd', 'e', 'f'].flatMap((c) => late('execute', 'Terminal', `npm run ${c}`, 'failed')), ...['a', 'b', 'c', 'd', 'e'].flatMap((c) => late('read', 'Read File', `Read ${c}.ts`))];
+    expect(run(events).found).toEqual([]);
+  });
+
+  it('still sees the same command again and again, by its real name', () => {
+    const { found } = run([started(), ...Array.from({ length: 5 }, () => late('execute', 'Terminal', 'npm test', 'failed')).flat()]);
+    expect(found.map((f) => [f.pattern, f.subject, f.count])).toEqual([
+      ['repeated-action', 'npm test', 4],
+      ['failing-command', 'npm test', 5],
+    ]);
   });
 });
 

@@ -185,6 +185,11 @@ export function applyEvidence(prev: EvidenceState, e: SessionEvent): EvidenceSta
       if (!known && !diffs) return prev;
       const s = structuredClone(prev);
       const tool = s.tools[e.toolCallId];
+      // The first report can come before the agent knows its input ("Terminal"); the update names the real command.
+      if (tool && !tool.done) {
+        if (e.title) tool.title = normaliseLoopText(e.title);
+        if (e.locations) tool.locations = [...e.locations];
+      }
       if (e.content) content(s, tool, e.content, e.seq);
       if (tool && (e.status === 'completed' || e.status === 'failed')) finish(s, tool, e.status, e.seq);
       return s;

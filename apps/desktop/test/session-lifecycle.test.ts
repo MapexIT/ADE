@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import type { SessionState } from '@ade/contracts';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
+import { askStream } from '../src/host/one-shot.ts';
 import { removeTemp } from './cleanup.ts';
 
 /** The session lifecycle against hostile agents and hostile timing (bug hunt). */
@@ -382,5 +383,101 @@ describe('the concurrency cap on every path that starts an agent', { timeout: 90
     expect(host.sessions.concurrencyCap()).toBe(3);
     host.repos.settings.set('concurrencyCap', 20);
     expect(host.sessions.concurrencyCap()).toBe(20);
+  });
+});
+
+describe('session lifecycle: workspace setup, limits and hand-off', { timeout: 60_000 }, () => {
+  const setup = async (yaml: string) => {
+    mkdirSync(join(repo, '.ade'), { recursive: true });
+    writeFileSync(join(repo, '.ade', 'workspace.yaml'), yaml);
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'setup'], { cwd: repo, env: ID });
+  };
+
+  it('a setup command that is a .cmd file on Windows (pnpm, npm) runs', async () => {
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'adetool.cmd'), '@echo off\r\necho made>made.txt\r\n');
+    writeFileSync(join(bin, 'adetool'), '#!/bin/sh\necho made > made.txt\n', { mode: 0o755 });
+    const before = process.env.PATH;
+    process.env.PATH = `${bin}${delimiter}${before}`;
+    try {
+      await setup('setup:\n  - ["adetool", "install"]\n');
+      const { session } = await start('say hi');
+      await waitFor(() => state(session.id) === 'ready' || state(session.id) === 'interrupted', 30_000);
+      expect(notices(session.id).filter((n) => n.startsWith('Setup'))).toEqual([expect.stringMatching(/^Setup: adetool install/)]);
+      expect(existsSync(join(session.worktreePath!, 'made.txt'))).toBe(true);
+    } finally {
+      process.env.PATH = before;
+    }
+  });
+
+  it('says that a setup command is not on the PATH', async () => {
+    await setup('setup:\n  - ["no-such-tool-here"]\n');
+    const { session } = await start('say hi');
+    await waitFor(() => state(session.id) === 'interrupted', 30_000);
+    expect(notices(session.id).join('\n')).toContain('no-such-tool-here was not found on the PATH.');
+  });
+
+  it('discarding during the setup ends it, removes the worktree and starts no agent', async () => {
+    await setup(`setup:\n  - ["node", "-e", "require('fs').writeFileSync('running','');setTimeout(()=>{},60000)"]\n`);
+    const { session } = await start('say hi');
+    await waitFor(() => existsSync(join(session.worktreePath!, 'running')), 30_000);
+    const began = Date.now();
+    await host.handlers['sessions.discard']({ sessionId: session.id });
+    expect(Date.now() - began).toBeLessThan(15_000);
+    expect(state(session.id)).toBe('discarded');
+    expect(existsSync(session.worktreePath!)).toBe(false);
+    expect(host.sessions.isLive(session.id)).toBe(false);
+    expect(notices(session.id).some((n) => n.startsWith('Setup failed') || n.startsWith('Setup command failed'))).toBe(false);
+  });
+
+  it('keeps a message that the turn limit stops', async () => {
+    const { session } = await start('say one');
+    await waitFor(() => state(session.id) === 'ready');
+    await host.handlers['settings.set']({ key: 'limits', value: { maxTurns: 1, maxTurnMinutes: null } });
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say two') });
+    await waitFor(() => notices(session.id).some((n) => n.includes('reached its limit of 1 turns')));
+    expect(host.repos.queue.list(session.id)).toHaveLength(1);
+    expect(messages(session.id)).toEqual(['one']);
+  });
+
+  it('hands off a session whose first agent never started: one agent, and the hand-off comes first', async () => {
+    const { session } = await start('say one');
+    await waitFor(() => state(session.id) === 'ready');
+    // As after a start that failed: Interrupted, no turns, the first prompt still waiting.
+    await host.sessions.stopAgent(session.id);
+    for (const t of host.repos.turns.list(session.id)) host.repos.turns['db'].run('DELETE FROM turns WHERE id = ?', t.id);
+    host.repos.sessions.update(session.id, { agentId: 'codex', state: 'interrupted' });
+    host.repos.queue.push(session.id, text('say the original task'));
+    await host.sessions.handOff(session.id, 'fake');
+    await waitFor(() => host.repos.turns.list(session.id).filter((t) => t.endedAt).length === 2, 30_000);
+    const asked = host.repos.events.list(session.id).flatMap((e) => (e.type === 'user.message' ? [e.content.map((b) => ('text' in b ? b.text : '')).join('')] : []));
+    expect(asked.slice(1).map((t) => t.slice(0, 22))).toEqual(['You are continuing wor', 'say the original task']);
+    expect(host.repos.audit.forSession(session.id, 'agent.started')).toHaveLength(2);
+  });
+
+  it("gives the new agent's own sandbox state and never carries full access over to an agent that does not offer it", async () => {
+    const { session } = await start('say one');
+    await waitFor(() => state(session.id) === 'ready');
+    host.repos.sessions.update(session.id, { agentId: 'codex', sandboxState: 'sandboxed', permissionProfile: 'autonomous' });
+    const after = await host.sessions.handOff(session.id, 'fake');
+    const offers = host.sessions['runtimes'].get('fake')!.fullAccessWithoutSandbox === true;
+    expect(after.sandboxState).toBe('not-sandboxed');
+    expect(after.permissionProfile).toBe(offers ? 'autonomous' : 'ask');
+  });
+
+  it('an agent that does not know the chosen model is stopped, not left running', async () => {
+    const { session } = await start('say one', { modelId: 'no-such-model' });
+    await waitFor(() => state(session.id) === 'interrupted');
+    await waitFor(() => !host.sessions.isLive(session.id));
+  });
+
+  it('a helper agent that never starts ends at its limit and on Cancel', async () => {
+    const runtime = host.sessions['runtimes'].get('fake')!;
+    const ask = (timeoutMs: number, signal?: AbortSignal) =>
+      askStream(runtime, { cwd: repo, prompt: 'say hi', baseEnv: { ...process.env, ADE_FAKE_HANG_INIT: '1' }, timeoutMs, timeoutMessage: 'Too long.', ...(signal ? { signal } : {}) });
+    await expect(ask(1000)).rejects.toMatchObject({ code: 'timeout', message: 'Too long.' });
+    await expect(ask(60_000, AbortSignal.timeout(500))).rejects.toMatchObject({ code: 'cancelled' });
   });
 });

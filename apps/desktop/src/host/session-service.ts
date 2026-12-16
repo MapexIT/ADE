@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -21,6 +20,8 @@ import {
   type NeedsYouItem,
   type NewSessionEvent,
   type PermissionDecision,
+  type PermissionProfile,
+  type SandboxState,
   type PromptBlock,
   type ProtocolMessage,
   ReasoningSettings,
@@ -43,7 +44,16 @@ import type { Repositories } from './repositories.ts';
 import { readWorkspaceConfig, toArgv } from './workspace-config.ts';
 import { QuestionDesk } from './questions.ts';
 import { sessionName } from './session-names.ts';
+import { commandResolver } from './executors.ts';
+import { runArgv, type ResolveCommand } from './run-command.ts';
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
+
+/** How a setup command ended; `stopped` when the session was closed meanwhile. */
+interface SetupResult {
+  code: number | null;
+  output: string;
+  stopped?: boolean;
+}
 
 /** CN-07: the host sandbox as the session service needs it (implemented by `ContainmentService`). */
 export interface SandboxProvider {
@@ -168,7 +178,7 @@ type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 const PROTOCOL_RING = 2000;
 /** What a queued session starts with (bring my changes, mode, model, skills), kept so it survives a restart. */
 const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
-type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean; retry?: boolean };
+type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; /** The model was chosen for another agent: used when this one offers it. */ modelOptional?: boolean; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean; retry?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
 /** AP-01: whether a permission request names a file outside the worktree. A remote folder is not judged here. */
 export const namesOutside = (worktree: string | null, locations: readonly string[] | undefined): boolean =>
@@ -200,6 +210,9 @@ export class SessionService {
   mcpServersFor: (workspaceId: string, sessionId: string) => McpServerSpec[] | Promise<McpServerSpec[]> = () => [];
   /** CN-07: set by the composition root when the host sandbox is wired. */
   sandbox: SandboxProvider | null = null;
+
+  /** Finds a program for a setup command. The composition root sets the one that also knows ADE's own Node. */
+  resolveCommand: ResolveCommand = commandResolver({ command: process.execPath, args: [] }, {});
   /** HI-17: set by the composition root; sessions of remote workspaces run on the remote machine through it. */
   remote: RemoteSessionSupport | null = null;
   /** ED-05: the standing notes block for a new session's first prompt (set by the composition root). */
@@ -550,7 +563,7 @@ export class SessionService {
     return { workspace, runtime, remote, containment, sandboxState, fullAccess, inPlace, baseCommit };
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string } = {}): Promise<Session> {
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean } = {}): Promise<Session> {
     const checked = await this.startCheck(input, extra);
     const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
     let baseCommit = checked.baseCommit;
@@ -614,7 +627,7 @@ export class SessionService {
     const boot: BootOptions = {
       bringChanges: input.bringChanges ?? false,
       ...(input.modeId ? { modeId: input.modeId } : {}),
-      ...(input.modelId ? { modelId: input.modelId } : {}),
+      ...(input.modelId ? { modelId: input.modelId, ...(extra.modelOptional ? { modelOptional: true } : {}) } : {}),
       ...(input.skills?.length ? { skills: input.skills } : {}),
       ...(reasoned ? { reasoned } : {}),
       ...(input.continueFrom ? { continued: true } : {}),
@@ -740,6 +753,11 @@ export class SessionService {
           await (rerun ? restoreWorktree(spec) : createWorktree(spec));
         }
         const setup = await this.runSetup(session, workspace.rootPath, rerun);
+        // Closed or discarded meanwhile: nothing more is started, and nobody is told that it failed.
+        if (setup.stopped || this.repos.sessions.require(sessionId).state !== 'starting') {
+          this.fire(sessionId, 'crashed', 'Stopped during the workspace setup');
+          return;
+        }
         if (!setup.ok) {
           this.append(sessionId, { type: 'setup.finished', ok: false });
           if (this.repos.queue.list(sessionId).length) {
@@ -764,9 +782,12 @@ export class SessionService {
       if (opts.modeId) await this.setMode(sessionId, opts.modeId).catch(() => undefined);
       if (opts.modelId) {
         const { agent } = this.live.get(sessionId)!;
-        await agent.setModel(opts.modelId);
-        this.append(sessionId, { type: 'options.changed', options: agent.options ?? [], chosen: agent.options?.find((o) => o.category === 'model')?.id ?? null });
-        this.append(sessionId, { type: 'notice', level: 'info', text: `Using the model ${opts.modelId}.` });
+        const unknown = await agent.setModel(opts.modelId).then(() => false, (err: unknown) => {
+          if (!opts.modelOptional) throw err;
+          return true;
+        });
+        if (!unknown) this.append(sessionId, { type: 'options.changed', options: agent.options ?? [], chosen: agent.options?.find((o) => o.category === 'model')?.id ?? null });
+        this.append(sessionId, unknown ? { type: 'notice', level: 'warning', text: `This agent stands in for another one and does not offer ${opts.modelId}, so it uses its own model.` } : { type: 'notice', level: 'info', text: `Using the model ${opts.modelId}.` });
       }
       await this.sendNext(sessionId);
       if (opts.reasoned) {
@@ -786,8 +807,9 @@ export class SessionService {
           text: `The agent was stopped.${this.repos.queue.list(sessionId).length ? ' Your message stays in the queue.' : ''} Press Try again in Needs you, or raise the start timeout in Settings, Agent limits. The first run of an agent can be slow while its adapter installs.`,
         });
       }
-      this.fire(sessionId, 'crashed', message.slice(0, 300));
-      this.notify(sessionId, 'Session failed to start', message.slice(0, 200));
+      // The agent may be running by now (a model it does not offer): Try again starts another one.
+      await this.stopAgent(sessionId);
+      if (this.fire(sessionId, 'crashed', message.slice(0, 300))) this.notify(sessionId, 'Session failed to start', message.slice(0, 200));
     } finally {
       this.booting.delete(sessionId);
     }
@@ -881,7 +903,7 @@ export class SessionService {
     return { agent: agent?.pid ?? null, commands: agent?.commandPids?.() ?? [] };
   }
 
-  private async runSetup(session: Session, repoRoot: string, rerun = false): Promise<{ ok: true } | { ok: false; message: string }> {
+  private async runSetup(session: Session, repoRoot: string, rerun = false): Promise<{ ok: true; stopped?: false } | { ok: false; message: string; stopped?: boolean }> {
     const { config, error, exists } = await readWorkspaceConfig(repoRoot);
     if (error) {
       this.append(session.id, { type: 'notice', level: 'error', text: `.ade/workspace.yaml is invalid: ${error}` });
@@ -900,21 +922,35 @@ export class SessionService {
       const [cmd, ...args] = toArgv(raw);
       if (!cmd) continue;
       const started = Date.now();
-      const res = remoteFs && this.remote ? await this.remote.exec(session.worktreePath!, [cmd, ...args], config.setupTimeoutSeconds * 1000) : await new Promise<{ code: number | null; output: string }>((done) => {
-        execFile(cmd, args, { cwd: session.worktreePath!, timeout: config.setupTimeoutSeconds * 1000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-          const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? ((err as { code: number }).code) : 1) : 0;
-          done({ code, output: `${stdout}${stderr}`.slice(-4000) });
-        });
-      });
+      const res: SetupResult = remoteFs && this.remote ? await this.remote.exec(session.worktreePath!, [cmd, ...args], config.setupTimeoutSeconds * 1000) : await this.setupCommand(session, [cmd, ...args], config.setupTimeoutSeconds);
       const line = [cmd, ...args].join(' ');
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
       if (res.code !== 0) {
-        this.append(session.id, { type: 'notice', level: 'error', text: `Setup command failed (exit ${res.code}, ${seconds} s): ${line}\n${res.output}` });
+        if (res.stopped) return { ok: false, message: line, stopped: true };
+        this.append(session.id, { type: 'notice', level: 'error', text: `Setup command failed (${res.code === null ? 'stopped' : `exit ${res.code}`}, ${seconds} s): ${line}\n${res.output.slice(-4000)}` });
         return { ok: false, message: line };
       }
       this.append(session.id, { type: 'notice', level: 'info', text: `Setup: ${line} (${seconds} s)` });
     }
     return { ok: true };
+  }
+
+  /** Workspace setup commands that run now, by session, so ending the session ends them with everything they started. */
+  private readonly settingUp = new Map<string, AbortController>();
+
+  /** One setup command, found as a terminal finds it (`pnpm` is a .cmd file on Windows). */
+  private async setupCommand(session: Session, argv: string[], timeoutSeconds: number): Promise<SetupResult> {
+    const stop = new AbortController();
+    const timeout = AbortSignal.timeout(timeoutSeconds * 1000);
+    this.settingUp.set(session.id, stop);
+    try {
+      const res = await runArgv(argv, { cwd: session.worktreePath!, resolve: this.resolveCommand, env: {}, signal: AbortSignal.any([stop.signal, timeout]) });
+      if (stop.signal.aborted) return { code: null, output: '', stopped: true };
+      if (!res) return { code: 127, output: `${argv[0]} was not found on the PATH.` };
+      return timeout.aborted ? { code: null, output: `${res.output}\nIt took longer than ${timeoutSeconds} seconds.` } : res;
+    } finally {
+      this.settingUp.delete(session.id);
+    }
   }
 
   /** `resume`: true reconnects ADE's own conversation; 'cli' continues one started in the agent's CLI (SR-10). */
@@ -1202,7 +1238,7 @@ export class SessionService {
     if (!['starting', 'ready', 'interrupted'].includes(session.state)) return;
     // A start that never finished (setup cut off by a restart, no worktree, the agent timed out) runs again first;
     // the start sends what is queued once the agent is ready.
-    if (this.repos.queue.list(sessionId).length && this.canRetryStart(session)) {
+    if (!live && this.repos.queue.list(sessionId).length && this.canRetryStart(session)) {
       this.restartBoot(sessionId);
       return;
     }
@@ -1211,6 +1247,11 @@ export class SessionService {
     // A worktree removed outside ADE: the agent cannot start in it, so the message waits in the queue, said in words.
     if (session.worktreePath && !remoteFor(session.worktreePath) && !existsSync(session.worktreePath) && this.repos.queue.list(sessionId).length) {
       this.append(sessionId, { type: 'notice', level: 'error', text: `The worktree of this session is missing (${session.worktreePath}), so the message was not sent. It stays in the queue.` });
+      return;
+    }
+    const { maxTurns } = this.limits();
+    if (maxTurns !== null && this.repos.queue.list(sessionId).length && this.repos.turns.list(sessionId).length >= maxTurns) {
+      this.append(sessionId, { type: 'notice', level: 'warning', text: `This session reached its limit of ${maxTurns} turns, so the message was not sent. It stays in the queue: raise the limit in Settings, Agent limits, then send again.` });
       return;
     }
     const next = this.repos.queue.shift(sessionId);
@@ -1257,10 +1298,6 @@ export class SessionService {
   private async runTurn(sessionId: string, content: PromptBlock[], onStarted?: () => void, origin?: MessageOrigin, noteFrom?: NoteFrom): Promise<void> {
     let session = this.repos.sessions.require(sessionId);
     const limits = this.limits();
-    if (limits.maxTurns !== null && this.repos.turns.list(sessionId).length >= limits.maxTurns) {
-      this.append(sessionId, { type: 'notice', level: 'warning', text: `This session reached its limit of ${limits.maxTurns} turns.` });
-      return;
-    }
     let live = this.live.get(sessionId);
     if (!live) live = await this.startAgent(sessionId, true);
     session = this.repos.sessions.require(sessionId);
@@ -1268,6 +1305,8 @@ export class SessionService {
     const index = this.repos.turns.list(sessionId).length;
     // In-place sessions take raw snapshots so the user's line endings survive undo and discard (CN-08).
     const startCommit = await snapshot(session.worktreePath!, checkpointRefName(sessionId, index, 'start'), `ADE turn ${index} start`, session.inPlace).catch(() => null);
+    // The agent ended while the checkpoint was taken: no turn begins, and the message goes back to the queue.
+    if (this.live.get(sessionId) !== live) throw new Error('The agent stopped before the message was sent.');
     const turn = this.repos.turns.start(sessionId, startCommit);
     live.turn = turn;
     onStarted?.();
@@ -1539,6 +1578,13 @@ export class SessionService {
       const status = await this.sandbox?.status();
       if (!status?.agents.includes(agentId)) throw new RpcError('sandbox_unavailable', `${AGENT_LABELS[agentId]} cannot run in this session's sandbox.`);
     }
+    // Rule 5: the new agent's own sandbox, not the one the session started with. CN-12: full access without a sandbox
+    // was confirmed for an agent that offers it; another one gets Ask.
+    const remote = !!this.repos.workspaces.get(session.workspaceId)?.remote;
+    const sandboxed = (profile: PermissionProfile): SandboxState => (remote ? 'not-sandboxed' : session.containment !== 'none' ? 'sandboxed' : runtime.sandboxFor(profile, this.platform));
+    const fits = session.permissionProfile !== 'autonomous' || sandboxed('autonomous') === 'sandboxed' || runtime.fullAccessWithoutSandbox === true;
+    const permissionProfile: PermissionProfile = fits ? session.permissionProfile : 'ask';
+    const sandboxState = sandboxed(permissionProfile);
     const lastMessage = this.repos.events.list(sessionId).flatMap((e) => (e.type === 'agent.message' && !e.parentToolCallId ? [e.text] : [])).at(-1) ?? '';
     let diff = '';
     if (session.worktreePath && session.baseCommit) {
@@ -1547,7 +1593,10 @@ export class SessionService {
     }
     const from = session.agentId;
     await this.stopAgent(sessionId);
-    const updated = this.repos.sessions.update(sessionId, { agentId, agentSessionId: null });
+    const updated = this.repos.sessions.update(sessionId, { agentId, agentSessionId: null, sandboxState, permissionProfile });
+    if (permissionProfile !== session.permissionProfile) {
+      this.append(sessionId, { type: 'notice', level: 'warning', text: `${AGENT_LABELS[agentId]} has no sandbox here and is not offered full access, so this session asks before each action now.` });
+    }
     this.append(sessionId, { type: 'notice', level: 'info', text: `Handed off from ${AGENT_LABELS[from]} to ${AGENT_LABELS[agentId]}.` });
     this.audit(updated, 'session.handed_off', { from, to: agentId });
     this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
@@ -1559,7 +1608,8 @@ export class SessionService {
     ]
       .filter(Boolean)
       .join('\n\n');
-    this.repos.queue.push(sessionId, [{ type: 'text', text: prompt }]);
+    // First in the queue: the new agent must know where it is before it gets what was waiting.
+    this.repos.queue.push(sessionId, [{ type: 'text', text: prompt }], true);
     try {
       await this.startAgent(sessionId);
     } catch (err) {
@@ -1567,7 +1617,7 @@ export class SessionService {
       this.fire(sessionId, 'crashed', 'The new agent could not start');
       return this.repos.sessions.require(sessionId);
     }
-    void this.sendNext(sessionId);
+    void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
     return this.repos.sessions.require(sessionId);
   }
 
@@ -1636,6 +1686,8 @@ export class SessionService {
     if (this.hasActiveTurn(sessionId) || this.repos.queue.list(sessionId).length || ['starting', 'working', 'waiting-on-user', 'queued'].includes(session.state)) {
       throw new RpcError('busy', 'Wait for the agent to finish first.');
     }
+    const { maxTurns } = this.limits();
+    if (maxTurns !== null && this.repos.turns.list(sessionId).length >= maxTurns) throw new RpcError('turn_limit', `This session reached its limit of ${maxTurns} turns. Raise it in Settings, Agent limits.`);
     const from = this.repos.events.lastSeq(sessionId);
     const ended = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -1672,6 +1724,13 @@ export class SessionService {
 
   /** Stops the agent process tree (used before landing or discarding, and on shutdown). */
   async stopAgent(sessionId: string): Promise<void> {
+    const setup = this.settingUp.get(sessionId);
+    if (setup) {
+      // The setup works in the worktree, so on Windows nothing can remove that folder before it has ended.
+      setup.abort();
+      const until = Date.now() + 5000;
+      while (this.booting.has(sessionId) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+    }
     const starting = this.startingAgents.get(sessionId);
     if (starting) {
       // The aborted start ends the agent's process tree, then leaves the map.
@@ -1722,6 +1781,7 @@ export class SessionService {
     if (this.cancelQueued(sessionId)) return true;
     // The session is being discarded, so the turn is not cancelled politely and waited for: the agent is stopped at
     // once (its process tree killed). A session still starting gets a moment to finish booting first.
+    this.settingUp.get(sessionId)?.abort();
     const until = Date.now() + 2000;
     while (this.booting.has(sessionId) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
     const live = this.live.get(sessionId);
@@ -1754,7 +1814,7 @@ export class SessionService {
 
   async shutdown(): Promise<void> {
     this.disposed = true;
-    for (const abort of this.startingAgents.values()) abort.abort();
+    for (const abort of [...this.startingAgents.values(), ...this.settingUp.values()]) abort.abort();
     await this.untilStarted((m) => m.size === 0);
     await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
     await Promise.all([...this.pending]);
