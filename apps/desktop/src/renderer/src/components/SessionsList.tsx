@@ -15,6 +15,8 @@ import { peekTarget } from '../lib/peek.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { SessionLabel } from './SessionMark.tsx';
+import { RenameButton, RenameField } from './session/RenameField.tsx';
+import { useRename } from '../lib/rename-session.ts';
 import { CloseSessionButton } from './session/CloseSessionButton.tsx';
 import { useSessionIdentities } from '../lib/session-identity.ts';
 import { useTerminals } from '../lib/terminals.ts';
@@ -57,6 +59,7 @@ export function SessionsList() {
   // PL-07: sessions that moved since the user last had them on screen.
   const news = useNewsIds();
   const names = useSessionIdentities();
+  const renaming = useRename((r) => (r.at?.place === 'list' ? r.at.sessionId : null));
   /** HI-13: deletes ended sessions (one, or every ended one) with their stored history. */
   const deleteEnded = async (sessionIds?: string[]) => {
     if (!workspaceId) return;
@@ -228,11 +231,18 @@ export function SessionsList() {
                 const d = detail(s);
                 const isSel = s.id === selected;
                 return (
-                  <motion.li key={s.id} className="relative" layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
+                  <motion.li key={s.id} className="group/card relative" layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
                     <button
                       type="button"
                       {...peekTarget(s.id)}
                       onClick={() => select(s.id)}
+                      onDoubleClick={() => useRename.getState().start(s.id, 'list')}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'F2') return;
+                        e.preventDefault();
+                        useRename.getState().start(s.id, 'list');
+                      }}
+                      aria-keyshortcuts={shortcut('session.rename').aria}
                       aria-current={isSel ? 'true' : undefined}
                       className={cx(
                         // UI-R3: cards are neutral; violet edge and tint mean "selected", the attention tint with a bell
@@ -252,7 +262,7 @@ export function SessionsList() {
                             : 'bg-surface-raised/40 hover:border-line-strong hover:bg-surface-raised',
                       )}
                     >
-                      <span className="flex min-w-0 items-center pr-8 font-semibold">
+                      <span className={cx('flex min-w-0 items-center font-semibold', isSel ? 'pr-[4.25rem]' : 'pr-8 group-focus-within/card:pr-[4.25rem] group-hover/card:pr-[4.25rem]')}>
                         {news.has(s.id) ? <NewsDot /> : null}
                         {/* PL-11: mark, then name; agent and branch below. */}
                         <SessionLabel session={s} />
@@ -276,7 +286,14 @@ export function SessionsList() {
                       ) : null}
                     </button>
                     {/* PL-13: every session that has not ended can be closed from its card; ended ones are deleted. */}
-                    <div className="absolute right-2 top-2">
+                    {renaming === s.id ? <RenameField session={s} className="absolute inset-x-2 top-1.5 z-10 rounded-[var(--radius-small)] bg-surface" /> : null}
+                    <div className={cx('absolute right-2 top-2 flex items-center', renaming === s.id && 'hidden')}>
+                      <RenameButton
+                        sessionId={s.id}
+                        place="list"
+                        name={names.get(s.id)?.name ?? s.title}
+                        className={isSel ? undefined : 'opacity-0 focus-visible:opacity-100 group-focus-within/card:opacity-100 group-hover/card:opacity-100'}
+                      />
                       {isTerminal(s.state) ? (
                         <DeleteEntryButton label={`Delete session ${names.get(s.id)?.name ?? s.title}`} onDelete={() => void deleteEnded([s.id])} />
                       ) : (

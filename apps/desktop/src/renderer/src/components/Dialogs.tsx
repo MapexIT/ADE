@@ -1,7 +1,7 @@
 import { useSendGuardSetting } from '../lib/session-identity.ts';
 import { setNotificationsMuted, useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
-import { PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
+import { maybeTitle, PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
@@ -267,7 +267,7 @@ export function InboxDialog() {
     ...Object.entries(attention).flatMap(([id, a]) => {
       const t = terminals[id];
       if (!t) return [];
-      const where = t.sessionId ? (sessions[t.sessionId]?.title ?? 'a session') : 'your checkout';
+      const where = t.sessionId ? (maybeTitle(sessions[t.sessionId]) ?? 'a session') : 'your checkout';
       const what = a.reason === 'failed' ? 'failed' : a.reason === 'finished' ? 'finished' : a.reason === 'quiet' ? 'went quiet' : 'printed what you watched for';
       return [{ key: `watch-${id}`, sessionId: t.sessionId, title: `${a.command} ${what} in ${where}`, sub: a.text, kind: 'watch', runId: null, url: null, requestId: null, terminalId: id }];
     }),

@@ -1,34 +1,33 @@
 import * as Popover from '@radix-ui/react-popover';
 import { Shapes } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Button, cx } from '@ade/ui';
-import { MARK_FILL_LABELS, MARK_SHAPE_LABELS, SESSION_NAME_MAX, type MarkFill, type MarkShape, type Session } from '@ade/contracts';
-import { baseSessionName, MARK_FILLS, MARK_SHAPES, monogram } from '@ade/session-core';
+import { MARK_FILL_LABELS, MARK_SHAPE_LABELS, type MarkFill, type MarkShape, type Session } from '@ade/contracts';
+import { MARK_FILLS, MARK_SHAPES, monogram } from '@ade/session-core';
 import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { useSessionIdentities, useSessionIdentity } from '../../lib/session-identity.ts';
-import { inputClass } from '../Modal.tsx';
 import { MarkGlyph, SessionMark } from '../SessionMark.tsx';
 import { HeaderAction } from './HeaderAction.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 
 /**
- * PL-11: Rename and Change mark, from the session header. A small popover with the name and a grid of the 24
- * marks; marks other live sessions hold say so, but can still be chosen.
+ * PL-11: Change mark, from the session header. A small popover with a grid of the 24 marks; marks other live sessions
+ * hold say so, but can still be chosen. The name has its own field (`RenameField.tsx`).
  */
 export function IdentityPicker({ session }: { session: Session }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <HeaderAction label="Rename" description="Rename or change the mark this session shows everywhere" icon={<Shapes className="size-4" aria-hidden="true" />} />
+        <HeaderAction label="Change mark" description="The shape this session shows everywhere" icon={<Shapes className="size-4" aria-hidden="true" />} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           align="start"
           sideOffset={6}
           collisionPadding={12}
-          aria-label="Rename or change mark"
+          aria-label="Change mark"
           className="ade-pop z-50 flex w-[24rem] max-w-[calc(100vw-24px)] flex-col gap-3 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-4 shadow-[var(--shadow-pop)] backdrop-blur-xl"
         >
           {open ? <IdentityForm session={session} onDone={() => setOpen(false)} /> : null}
@@ -39,15 +38,11 @@ export function IdentityPicker({ session }: { session: Session }) {
 }
 
 function IdentityForm({ session, onDone }: { session: Session; onDone: () => void }) {
-  const id = useId();
   const current = useSessionIdentity(session.id);
   const all = useSessionIdentities();
   const sessions = useStore((s) => s.sessions);
-  const [name, setName] = useState(session.identity?.name ?? '');
   const [shape, setShape] = useState<MarkShape>(current?.shape ?? 'circle');
   const [fill, setFill] = useState<MarkFill>(current?.fill ?? 'solid');
-  const derived = baseSessionName({ ...session, identity: undefined });
-  const preview = name.trim() || derived;
   // Marks other live sessions of this workspace hold, by "shape/fill".
   const heldBy = new Map<string, string>();
   for (const s of Object.values(sessions)) {
@@ -57,7 +52,7 @@ function IdentityForm({ session, onDone }: { session: Session; onDone: () => voi
   }
   const save = async (e?: FormEvent) => {
     e?.preventDefault();
-    const ok = await attempt(() => host.call('sessions.setIdentity', { sessionId: session.id, shape, fill, name: name.trim() || null }));
+    const ok = await attempt(() => host.call('sessions.setIdentity', { sessionId: session.id, shape, fill }));
     if (ok) {
       useStore.getState().upsertSession(ok);
       onDone();
@@ -66,22 +61,9 @@ function IdentityForm({ session, onDone }: { session: Session; onDone: () => voi
   return (
     <form onSubmit={(e) => void save(e)} className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <SessionMark shape={shape} fill={fill} monogram={monogram(preview)} size="md" />
-        <span className="min-w-0 truncate font-semibold">{preview}</span>
+        <SessionMark shape={shape} fill={fill} monogram={current?.monogram ?? monogram(session.title)} size="md" />
+        <span className="min-w-0 truncate font-semibold">{current?.name ?? session.title}</span>
       </div>
-      <label htmlFor={`${id}-name`} className="text-[12px] font-semibold text-ink-muted">
-        Name
-      </label>
-      <input
-        id={`${id}-name`}
-        value={name}
-        maxLength={SESSION_NAME_MAX}
-        onChange={(e) => setName(e.target.value)}
-        placeholder={derived}
-        className={inputClass}
-        autoFocus
-      />
-      <p className="m-0 text-[12px] text-ink-muted">Leave it empty to use the work item, the first prompt or the branch.</p>
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
         <legend className="mb-1 text-[12px] font-semibold text-ink-muted">Mark</legend>
         <div role="radiogroup" aria-label="Fill" className="flex gap-1">

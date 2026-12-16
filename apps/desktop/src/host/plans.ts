@@ -22,6 +22,7 @@ import {
   type Turn,
 } from '@ade/contracts';
 import {
+  givenTitle,
   agentHints,
   buildTaskPrompt,
   checkEvidence,
@@ -208,7 +209,7 @@ export class PlanService {
       const onTopOf = link.onTopOf ? (this.links.get(link.onTopOf)?.taskId ?? null) : null;
       attempts.set(link.taskId, [
         ...(attempts.get(link.taskId) ?? []),
-        { sessionId: s.id, agentId: s.agentId, title: s.title, state: s.state, createdAt: s.createdAt, onTopOf: onTopOf && link.onTopOf ? { taskId: onTopOf, sessionId: link.onTopOf } : null, checkpoint },
+        { sessionId: s.id, agentId: s.agentId, title: givenTitle(s), state: s.state, createdAt: s.createdAt, onTopOf: onTopOf && link.onTopOf ? { taskId: onTopOf, sessionId: link.onTopOf } : null, checkpoint },
       ]);
     }
     return planStates(plan, attempts);

@@ -1,3 +1,4 @@
+import { GIVEN_TITLE_SQL } from './session-names.ts';
 import { SCORE_MAX_SESSIONS, type Scorecard, type ScorePeriod, type SessionEvent, type Turn } from '@ade/contracts';
 import { buildScorecard, SCORECARD_EVENTS, sessionFacts, type ScoreInput } from '@ade/session-core';
 import type { Database } from './db.ts';
@@ -65,7 +66,7 @@ export class ScorecardService {
 
   private compute(workspaceId: string, days: ScorePeriod, since: string): Scorecard {
     const rows = this.db.all<SessionRow>(
-      `SELECT id, agent_id, title, state, worktree_path, compare_group, created_at FROM sessions
+      `SELECT id, agent_id, ${GIVEN_TITLE_SQL} AS title, state, worktree_path, compare_group, created_at FROM sessions
        WHERE workspace_id = ? AND created_at >= ? AND bench_run_id IS NULL ORDER BY created_at DESC LIMIT ?`, // HI-16: bench attempts are not counted
       workspaceId,
       since,

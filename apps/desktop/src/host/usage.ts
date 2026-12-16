@@ -1,5 +1,5 @@
 import type { AgentId, AgentQuota, DistributiveOmit, LimitWindow, NewSessionEvent, Session, SessionEvent, UsageView } from '@ade/contracts';
-import { buildUsage, USAGE_EVENTS, usageSince, type UsageSessionInput } from '@ade/session-core';
+import { givenTitle, buildUsage, USAGE_EVENTS, usageSince, type UsageSessionInput } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import type { Database } from './db.ts';
 
@@ -94,7 +94,7 @@ export class UsageService {
     if (!this.stored || this.stored.day !== day) this.stored = { day, sessions: this.load(now) };
     const live = this.deps.liveSessions().map((s) => {
       const c = this.context.get(s.id) ?? this.lastContext(s.id);
-      return { agentId: s.agentId, sessionId: s.id, workspaceId: s.workspaceId, title: s.title, state: s.state, contextUsed: c?.used ?? null, contextSize: c?.size ?? null };
+      return { agentId: s.agentId, sessionId: s.id, workspaceId: s.workspaceId, title: givenTitle(s), state: s.state, contextUsed: c?.used ?? null, contextSize: c?.size ?? null };
     });
     return { at: now.toISOString(), agents: buildUsage({ sessions: this.stored.sessions, agents: this.installed, limits: this.deps.limits(), live, now }) };
   }

@@ -24,6 +24,7 @@ import type { Repositories } from './repositories.ts';
 import { landingAfter, landingBefore, landingCommit } from './landing-record.ts';
 import { classifyReview, reviewedBlob, unreviewedAmong } from './review-progress.ts';
 import { isIsolatedCopy, snapshotRefName, type HostPaths, type SessionService } from './session-service.ts';
+import { givenTitle } from '@ade/session-core';
 
 const PATCH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -219,7 +220,7 @@ export class ReviewService {
     if (base && base !== s.baseCommit) await git(['reset', '--soft', base], { cwd: s.worktreePath });
     const now = await snapshot(s.worktreePath, null, 'ADE land');
     const landed = withRenameSources(files, await changedFiles(s.worktreePath, base ?? s.baseCommit, now));
-    return { commit: await commitFiles(s.worktreePath, landed, message?.trim() || s.title, base ?? s.baseCommit), files: landed };
+    return { commit: await commitFiles(s.worktreePath, landed, message?.trim() || givenTitle(s), base ?? s.baseCommit), files: landed };
   }
 
   /** CO-05, CO-08: told about every land (action: apply, commit, keep or merged). Set by the composition root. */

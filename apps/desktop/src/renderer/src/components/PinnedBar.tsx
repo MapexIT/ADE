@@ -1,3 +1,4 @@
+import { maybeTitle } from '@ade/session-core';
 import { Pin } from 'lucide-react';
 import { Button } from '@ade/ui';
 import { useStore } from '../lib/store.ts';
@@ -9,7 +10,7 @@ import { Tooltip } from './Tooltip.tsx';
  * list, and to follow the selection again instead.
  */
 export function PinnedBar({ sessionId, onFollow }: { sessionId: string; onFollow: () => void }) {
-  const title = useStore((s) => s.sessions[sessionId]?.title ?? '');
+  const title = useStore((s) => maybeTitle(s.sessions[sessionId]) ?? '');
   const selected = useStore((s) => s.selectedSessionId === sessionId);
   return (
     <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-line bg-surface px-2 text-[12px] text-ink-muted" data-testid="pinned-bar">

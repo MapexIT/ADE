@@ -14,7 +14,7 @@ import { Tooltip } from '../Tooltip.tsx';
 import { agentLabel, attachmentText, elapsed, fileUri, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
-import { isToolCommand, sessionTools, toolCommands, type ToolCommand } from '../../lib/session-tools.ts';
+import { isToolCommand, sessionTools, toolCommands, toolWithWords, type ToolCommand } from '../../lib/session-tools.ts';
 import { QUIET_WORDS, useQuietFacts, useQuietOnes, type QuietFact } from '../../lib/session-facts.ts';
 import { fileAttachment, withMention } from '../../lib/file-mention.ts';
 import { recall, sentPrompts } from '../../lib/prompt-history.ts';
@@ -47,6 +47,8 @@ import { NowStrip } from './NowStrip.tsx';
 import { SessionSidePanes } from './StepsPane.tsx';
 import { useStepsUi } from '../../lib/steps.ts';
 import { IdentityPicker } from './IdentityPicker.tsx';
+import { RenameButton, RenameField } from './RenameField.tsx';
+import { useRename } from '../../lib/rename-session.ts';
 import { ComposerTarget, SendConfirm, useSendGuard } from './ComposerGuard.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
 import { useSessionIdentity } from '../../lib/session-identity.ts';
@@ -84,6 +86,7 @@ export function SessionHeader({ session }: { session: Session }) {
   // and cost. ACP usage reports carry no input or output token counts, so for ACP agents it is the cost alone.
   const usageText = usageLine(view?.usage ?? null);
   const open = useSessionFold((s) => s.open.header);
+  const renaming = useRename((r) => r.at?.place === 'header' && r.at.sessionId === session.id);
   const quiet = useQuietOnes(session);
   const allFacts = useQuietFacts((q) => q.shown);
   const show = (fact: QuietFact) => allFacts || !quiet.has(fact);
@@ -94,9 +97,16 @@ export function SessionHeader({ session }: { session: Session }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
-        <h1 className="m-0 flex min-w-0 text-[13px] font-semibold" data-testid="session-header-name">
-          <SessionLabel session={session} size="md" />
-        </h1>
+        {renaming ? (
+          <RenameField session={session} className="w-60 max-w-full" />
+        ) : (
+          <div className="flex min-w-0 items-center gap-0.5">
+            <h1 className="m-0 flex min-w-0 text-[13px] font-semibold" data-testid="session-header-name" onDoubleClick={() => useRename.getState().start(session.id, 'header')}>
+              <SessionLabel session={session} size="md" />
+            </h1>
+            <RenameButton sessionId={session.id} place="header" />
+          </div>
+        )}
         <Badge tone={stateTone(session.state)} className="font-semibold">
           {STATE_LABELS[session.state]}
         </Badge>
@@ -507,6 +517,13 @@ export function Composer({ session }: { session: Session }) {
     }
     const tool = board ? undefined : toolCommands(sessionTools(session), offered.commands).find((c) => text.trim() === `/${c.name}`);
     if (tool) return runTool(tool);
+    const worded = board ? null : toolWithWords(sessionTools(session), offered.commands, text);
+    if (worded) {
+      setText('');
+      noteDraft(text, '');
+      worded();
+      return;
+    }
     const content: PromptBlock[] = textPrompt(draft, attachments);
     if (!content.length) return;
     if (!confirmed && !guard.check(mode)) return;

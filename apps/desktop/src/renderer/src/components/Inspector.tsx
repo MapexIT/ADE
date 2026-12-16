@@ -2,7 +2,7 @@ import { BranchGraph } from './BranchGraph.tsx';
 import { ExternalLink, GitCompareArrows, GitFork, History, PanelRight, Undo2 } from 'lucide-react';
 import { Button, EmptyState, SectionLabel, Tabs, ToggleButton } from '@ade/ui';
 import type { FileChange } from '@ade/contracts';
-import { isLive } from '@ade/session-core';
+import { givenTitle, isLive } from '@ade/session-core';
 import { useEffect, useState } from 'react';
 import { host, main } from '../lib/bridge.ts';
 import { attempt, currentWorkspace, useStore, EMPTY } from '../lib/store.ts';
@@ -154,7 +154,7 @@ export function Inspector() {
                       <Tooltip label={`A new session and worktree starting from the end of turn ${t.index + 1}`}><Button icon={<GitFork className="size-4" aria-hidden="true" />}
                         size="dense"
                         variant="ghost"
-                        onClick={() => set({ newSession: { title: `Fork of ${session.title}`, baseRef: t.endCheckpoint! } })}
+                        onClick={() => set({ newSession: { title: `Fork of ${givenTitle(session)}`, baseRef: t.endCheckpoint! } })}
                       >
                         Fork
                       </Button></Tooltip>

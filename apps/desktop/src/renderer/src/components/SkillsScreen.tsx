@@ -1,3 +1,4 @@
+import { givenTitle } from '@ade/session-core';
 import { Pencil, Play, Plus, RefreshCw, Save, Sparkles } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, Skeleton } from '@ade/ui';
 import { ownerLabel, type AgentId, type Skill } from '@ade/contracts';
@@ -511,7 +512,7 @@ function SkillDraft({ workspaceId }: { workspaceId: string }) {
           <option value="">None</option>
           {past.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.title}
+              {givenTitle(s)}
             </option>
           ))}
         </select>

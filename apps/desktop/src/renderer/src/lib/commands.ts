@@ -1,5 +1,6 @@
 import { useRemote } from './remote.ts';
 import { identitiesOf } from './session-identity.ts';
+import { useRename } from './rename-session.ts';
 import { isLive, isTerminal, openItems } from '@ade/session-core';
 import { redirectLoop } from './loops.ts';
 import { canFreshStart, openFreshStart } from './context.ts';
@@ -187,6 +188,15 @@ export function buildCommands(): Command[] {
     // WA-13: a new conversation in the same worktree, given a brief the user checks first.
     if (canFreshStart(session)) cmds.push({ id: 'session.freshStart', title: 'Fresh start: new conversation with a brief', group: 'Session', run: () => openFreshStart(session.id) });
     cmds.push(
+      {
+        id: 'session.rename',
+        title: 'Rename session',
+        group: 'Session',
+        run: () => {
+          s.setTab('sessions');
+          useRename.getState().start(session.id, 'header');
+        },
+      },
       { id: 'session.review', title: 'Review changes', group: 'Session', run: () => s.setTab('review') },
       { id: 'session.protocol', title: 'Show protocol messages', group: 'Session', run: () => s.set({ protocolSessionId: session.id }) },
     );

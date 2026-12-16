@@ -1,3 +1,4 @@
+import { maybeTitle } from '@ade/session-core';
 import { ClearHistoryButton, DeleteEntryButton } from '../ClearHistoryButton.tsx';
 import { ClipboardPaste, Play, Sparkles, X } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
@@ -190,7 +191,7 @@ export function HistoryDialog({ open, onClose, terminalId }: { open: boolean; on
                 {r.command}
               </code></Tooltip>
               <span className="text-[12px] text-ink-muted">
-                {savedByShell(r) ? 'saved by the shell' : `${r.sessionId ? (sessions[r.sessionId]?.title ?? 'a session') : 'your checkout'} · ${new Date(r.at).toLocaleDateString('en-GB')}`}
+                {savedByShell(r) ? 'saved by the shell' : `${r.sessionId ? (maybeTitle(sessions[r.sessionId]) ?? 'a session') : 'your checkout'} · ${new Date(r.at).toLocaleDateString('en-GB')}`}
               </span>
               {r.exitCode !== null && r.exitCode !== 0 ? <Badge tone="danger">exit {r.exitCode}</Badge> : null}
               <Button icon={<ClipboardPaste className="size-4" aria-hidden="true" />}

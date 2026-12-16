@@ -3,6 +3,7 @@ import type { CredentialCache, Runner } from './connectors.ts';
 import type { Repositories } from './repositories.ts';
 import type { ShortcutActions } from './shortcut-actions.ts';
 import type { SessionService } from './session-service.ts';
+import { givenTitle } from '@ade/session-core';
 
 export const DEFAULT_SYNC: SyncSettings = { moveOnStart: null, moveOnPullRequest: null, moveOnMerge: null, progressNotes: false, closeIssues: false };
 export const DEFAULT_BOARD: BoardSettings = { source: 'shortcut', githubRepo: null, githubOwner: null, githubProject: null };
@@ -112,7 +113,7 @@ export class WorkItemSync {
     }
     if (!s.progressNotes) return;
     const how = action === 'apply' ? 'applied to the checkout' : action === 'keep' ? 'kept in the checkout' : `committed on ${String(detail.branch ?? 'the session branch')}`;
-    await this.note(session, [`ADE landed the session "${session.title}" (${how}).`, this.summary(session)].filter(Boolean).join('\n\n'));
+    await this.note(session, [`ADE landed the session "${givenTitle(session)}" (${how}).`, this.summary(session)].filter(Boolean).join('\n\n'));
   }
 
   /** A workflow connector step (see `ConnectorExecutor`). Returns what it did, in words. */
@@ -153,7 +154,7 @@ export class WorkItemSync {
   async board(workspaceId: string): Promise<Board> {
     const settings = this.boardSettings(workspaceId);
     const sessions = this.repos.sessions.list(workspaceId).filter((s) => s.workItemRef);
-    const badges = (ref: string) => sessions.filter((s) => s.workItemRef?.toLowerCase() === ref.toLowerCase()).map((s) => ({ id: s.id, title: s.title, state: s.state }));
+    const badges = (ref: string) => sessions.filter((s) => s.workItemRef?.toLowerCase() === ref.toLowerCase()).map((s) => ({ id: s.id, title: givenTitle(s), state: s.state }));
     const columns = new Map<string, Board['columns'][number]['items']>();
     const add = (column: string, item: Omit<Board['columns'][number]['items'][number], 'sessions'>) =>
       columns.set(column, [...(columns.get(column) ?? []), { ...item, sessions: badges(item.ref) }]);

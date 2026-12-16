@@ -1,3 +1,4 @@
+import { givenTitle } from '@ade/session-core';
 import { LayoutDashboard, Plus, RotateCcw } from 'lucide-react';
 import { DockviewReact, themeDark, type DockviewApi, type DockviewReadyEvent, type IDockviewPanelProps, type IWatermarkPanelProps } from 'dockview-react';
 import 'dockview-react/dist/styles/dockview.css';
@@ -29,7 +30,7 @@ function sessionBound(label: string, Body: React.FunctionComponent, nameInTab: b
     const shown = useStore((s) => panelSession(s, pinned));
     const isPinned = !!(pinned && shown?.id === pinned);
     useEffect(() => {
-      const name = shown ? short(shown.title) : null;
+      const name = shown ? short(givenTitle(shown)) : null;
       api.setTitle(isPinned ? `${label} · ${name} · pinned` : nameInTab && name ? `${label} · ${name}` : label);
     }, [api, shown, isPinned]);
     return (

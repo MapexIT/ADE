@@ -2,7 +2,7 @@ import { SessionLabel } from '../SessionMark.tsx';
 import { useSessionIdentities } from '../../lib/session-identity.ts';
 import { BrainCircuit, CircleStop, Columns2, Hourglass, MessagesSquare, Repeat2, User, Workflow, type LucideIcon } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
-import { loopTitle, motionFor, type Team, type TeamAgent, type TeamKind } from '@ade/session-core';
+import { givenTitle, loopTitle, motionFor, type Team, type TeamAgent, type TeamKind } from '@ade/session-core';
 import type { CSSProperties } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel } from '../../lib/format.ts';
@@ -134,7 +134,7 @@ export function LoopingAgents() {
   const workspaceId = useStore((s) => s.workspaceId);
   const looping = Object.values(sessions).flatMap((x) => {
     const loop = x.workspaceId === workspaceId ? activity[x.id]?.loop : null;
-    return loop ? [{ id: x.id, title: x.title, loop }] : [];
+    return loop ? [{ id: x.id, title: givenTitle(x), loop }] : [];
   });
   if (!looping.length) return null;
   return (

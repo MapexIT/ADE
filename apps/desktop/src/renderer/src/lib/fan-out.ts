@@ -1,3 +1,4 @@
+import { givenTitle } from '@ade/session-core';
 import type { AgentId, CommandBlock } from '@ade/contracts';
 import { destructiveReason, isMultiLinePaste } from './terminal-intel.ts';
 
@@ -50,7 +51,7 @@ export function planFanOut(sessions: SessionLike[], workspace: { id: string; roo
     if (s.id === origin.sessionId) continue;
     const tick = ticked < limit;
     if (tick) ticked++;
-    out.push({ key: s.id, label: s.title, agentId: s.agentId, branch: s.branch, cwd: s.worktreePath!, sessionId: s.id, ranHere: false, defaultTicked: tick });
+    out.push({ key: s.id, label: givenTitle(s), agentId: s.agentId, branch: s.branch, cwd: s.worktreePath!, sessionId: s.id, ranHere: false, defaultTicked: tick });
   }
   if (origin.sessionId !== null) out.push(checkout);
   return out;

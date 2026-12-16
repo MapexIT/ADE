@@ -16,7 +16,7 @@ import {
   type Turn,
 } from '@ade/contracts';
 import type { changedFiles, restorePaths, snapshot } from '@ade/git';
-import { fenceFrom, fenceMessage, fencePath, fencesOverlap, isTerminal, nameList, outside, repoPath, suggestFence } from '@ade/session-core';
+import { givenTitle, fenceFrom, fenceMessage, fencePath, fencesOverlap, isTerminal, nameList, outside, repoPath, suggestFence } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
@@ -297,7 +297,7 @@ export class FenceService {
       if (other.id === session.id || isTerminal(other.state)) continue;
       const theirs = this.fence(other.id);
       const meet = fencesOverlap(globs, theirs, this.deps.touched(other.id) ?? [], this.deps.caseInsensitive, FENCE_LIMITS.overlapWith);
-      if (meet.length) out.push({ sessionId: other.id, title: other.title, with: meet });
+      if (meet.length) out.push({ sessionId: other.id, title: givenTitle(other), with: meet });
       if (out.length >= FENCE_LIMITS.overlaps) break;
     }
     return out;
