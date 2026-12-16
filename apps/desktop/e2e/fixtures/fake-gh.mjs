@@ -22,7 +22,7 @@ const flag = (args, name) => {
 
 const args = process.argv.slice(2);
 // Read-only calls never write, so a test editing the file between refreshes is never overwritten.
-const state = { prs: [], comments: [], threads: [], logs: {}, baseRuns: {}, issues: [], ...load() };
+const state = { prs: [], comments: [], threads: [], logs: {}, baseRuns: {}, issues: [], requested: [], rest: null, ...load() };
 
 const [cmd, sub] = args;
 const find = (ref) => state.prs.find((p) => p.url === ref || String(p.number) === ref);
@@ -82,6 +82,11 @@ if (cmd === 'auth' && sub === 'status') {
   const pr = find(args[2]);
   if (pr) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString() });
   save(state);
+} else if (cmd === 'api' && sub === 'graphql' && args.some((a) => a.includes('review-requested:@me'))) {
+  // AP-07, AP-14: the review requests the test put in the state file.
+  out({ data: { viewer: { login: 'e2e', pullRequests: { nodes: [] } }, search: { nodes: state.requested ?? [] } } });
+} else if (cmd === 'api' && /^repos\/[^/]+\/[^/]+\/pulls\/\d+(\/files)?(\?|$)/.test(sub ?? '') && state.rest) {
+  out(sub.includes('/files') ? state.rest.files : state.rest.pull);
 } else if (cmd === 'api' && sub === 'graphql') {
   out({
     data: {
