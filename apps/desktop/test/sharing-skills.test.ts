@@ -50,6 +50,13 @@ afterEach(async () => {
 });
 
 describe('sharing skills (HI-15)', () => {
+  it('says which skill cannot be shared instead of writing a file nobody can import', async () => {
+    const { host, ws, repo } = await workspace('a');
+    mkdirSync(join(repo, '.ade', 'skills', 'My Skill'), { recursive: true });
+    writeFileSync(join(repo, '.ade', 'skills', 'My Skill', 'SKILL.md'), '---\nname: My Skill\ndescription: Mine.\n---\nBody\n');
+    await expect(host.handlers['sharing.export']({ workspaceId: ws.id, kinds: ['skill'] })).rejects.toThrow(/"My Skill" cannot be shared\. name: use lower-case/);
+  });
+
   it('exports library skills with their text files and the local owner, never installed ones', async () => {
     const { host, ws, repo, personal } = await workspace('a');
     await save(host, ws.id, 'repository', 'code-review', `Read ${join(repo, 'docs')} first.`);

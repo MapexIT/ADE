@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { readFile, stat, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, Tray, type NativeImage } from 'electron';
 import { backgroundMessage, hideOnClose, type BackgroundState } from './background.ts';
@@ -8,6 +8,7 @@ import { isLocalPreviewUrl } from './preview.ts';
 import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
 import { EXPORT_MAX_BYTES, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
 import { CredentialStore } from './credentials.ts';
+import { batchCommand, findOnPath, toSpawnable } from '@ade/acp-client/process';
 import { ProcessSupervisor, type ProcessName } from './supervisor.ts';
 // PL-16
 import { AwakeInput } from '@ade/contracts';
@@ -275,7 +276,18 @@ const handlers: Handlers<MainApi> = {
     // ED-02: the configured editor command (argument array) or the system default.
     const editor = process.env.ADE_EDITOR?.trim();
     if (editor) {
-      const child = spawn(editor, [path], { detached: true, stdio: 'ignore', shell: false });
+      // `code` on Windows is a batch file on the PATH, which only cmd.exe runs.
+      const found = isAbsolute(editor) ? editor : findOnPath(editor);
+      if (!found) throw new RpcError('open_failed', `The editor ${editor} (ADE_EDITOR) was not found on your PATH.`);
+      const direct = toSpawnable(found);
+      // An agent may have named the file, and cmd.exe would read these characters as more commands.
+      if (!direct && /[&|<>^%!"\r\n]/.test(path)) throw new RpcError('open_failed', `${editor} is a batch file, and this file's name holds characters that are not safe to give one. Set ADE_EDITOR to the editor's .exe instead.`);
+      const cmd = direct ?? batchCommand(found);
+      const child = spawn(cmd.command, [...cmd.args, path], { detached: true, stdio: 'ignore', shell: false, windowsHide: true });
+      await new Promise<void>((done, fail) => {
+        child.once('spawn', done);
+        child.once('error', (err) => fail(new RpcError('open_failed', `The editor ${editor} could not start: ${err.message}`)));
+      });
       child.unref();
     } else {
       const err = await shell.openPath(path);
@@ -520,6 +532,8 @@ function createWindow() {
   window.on('close', (e) => {
     if (hideOnClose(background, quitting)) {
       e.preventDefault();
+      // Nothing was left behind, so the next close or quit asks about unsaved work again.
+      leaving = false;
       window?.hide();
       updateTray();
       notify('ADE is still running', backgroundMessage(background.live));

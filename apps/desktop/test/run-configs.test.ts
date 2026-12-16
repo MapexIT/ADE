@@ -17,6 +17,8 @@ describe('CR-16 deleting run configurations', () => {
     try {
       const h = host.handlers;
       const workspaceId = (await h['workspace.open']({ path: repo })).id;
+      // Asking again, as every visit to the page does, gives the same configurations the same ids.
+      expect(await h['runs.configs']({ workspaceId })).toEqual(await h['runs.configs']({ workspaceId }));
       const mine = await h['runs.saveConfig']({ workspaceId, name: 'Lint', command: ['pnpm', 'lint'], cwd: '.' });
 
       const names = async () => (await h['runs.configs']({ workspaceId })).map((c) => c.name).sort();

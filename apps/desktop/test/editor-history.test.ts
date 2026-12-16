@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -157,6 +157,17 @@ describe('ED-03 language servers', () => {
       expect((await lsp.definition(file, 0, 7))[0]).toMatchObject({ line: 2, character: 4 });
     } finally {
       await lsp.dispose();
+    }
+    // A server that ends (a crash, the user's own kill) takes nothing down, and the next file starts a new one.
+    const dying = join(repo, '..', 'dying-lsp.mjs');
+    writeFileSync(dying, `import fs from 'node:fs';\nif (fs.existsSync(${JSON.stringify(dying + '.once')})) await import(${JSON.stringify(pathToFileURL(FAKE_LSP).href)});\nelse { fs.writeFileSync(${JSON.stringify(dying + '.once')}, ''); process.stdin.destroy(); process.exit(1); }\n`);
+    const again = new LspService(() => repo, () => dying, process.execPath);
+    try {
+      expect(await again.open(file, 'const bad = 1;\n')).toEqual({ server: null, reason: 'typescript-language-server did not start.' });
+      expect((await again.open(file, 'const bad = 1;\n')).server).toBe('typescript-language-server');
+      await waitFor(() => again.diagnostics(file).length > 0);
+    } finally {
+      await again.dispose();
     }
     const missing = new LspService(() => repo, () => null);
     expect((await missing.open(file, '')).reason).toBe('Install typescript-language-server to get diagnostics, hover and go to definition.');
