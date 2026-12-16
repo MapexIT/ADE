@@ -70,7 +70,11 @@ mac:
 dmg:
   artifactName: ADE-${version}-${arch}.${ext}
 # Self-update (PK-03): electron-updater reads this feed. AppImage and NSIS update in place; .deb installs get
-# a "new version available" notice. Point `url` at the release host before the first public build.
+# a "new version available" notice. `--publish always` uploads to a draft release (.github/workflows/release.yml);
+# nobody is offered it until a person publishes the draft. Windows refuses an update that is not signed by
+# `publisherName`, so an unsigned Windows build can be installed by hand but not updated in place.
 publish:
-  provider: generic
-  url: https://example.invalid/ade/releases
+  provider: github
+  owner: MapexIT
+  repo: ADE
+  releaseType: draft

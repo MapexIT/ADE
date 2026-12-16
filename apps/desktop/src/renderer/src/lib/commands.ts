@@ -1,5 +1,6 @@
 import type { Workspace } from '@ade/contracts';
 import { useRemote } from './remote.ts';
+import { checkForUpdates } from './updates.ts';
 import { identitiesOf } from './session-identity.ts';
 import { isLive, isTerminal, openItems } from '@ade/session-core';
 import { redirectLoop } from './loops.ts';
@@ -64,6 +65,7 @@ export function buildCommands(): Command[] {
   const session = s.selectedSessionId ? s.sessions[s.selectedSessionId] : null;
   const peekState = usePeek.getState();
   const cmds: Command[] = [
+    { id: 'app.updates', title: 'Check for updates', group: 'App', run: () => { s.set({ settingsOpen: true }); void checkForUpdates(); } },
     { id: 'workspace.open', title: 'Open repository', group: 'Workspace', shortcut: keysOf('workspace.open').label, run: pickAndOpenWorkspace },
     ...s.workspaces.filter((w) => w.id === s.workspaceId).map((w) => ({ id: 'workspace.remove', title: `Remove ${w.name} from the list`, group: 'Workspace' as const, run: () => removeWorkspace(w) })),
     // HI-17: the same as the workspace menu's "Add remote workspace".

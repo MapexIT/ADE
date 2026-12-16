@@ -13,6 +13,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
 import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_START_TIMEOUT_SECONDS, MAX_START_TIMEOUT_SECONDS, MIN_START_TIMEOUT_SECONDS, readStartTimeout, START_TIMEOUT_SETTING, StartTimeoutSeconds, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
+import { UpdateSettings } from './Updates.tsx'; // PK-03
 import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
 import { useQuota } from '../lib/quota.ts';
@@ -683,6 +684,7 @@ export function SettingsDialog() {
 
   const settingsSections: SettingsSection[] = [
     { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
+    { id: 'settings-updates', label: 'Updates', icon: Download }, // PK-03
     { id: 'settings-agent-limits', label: 'Agent limits', icon: Gauge }, // PL-02, GN-01
     { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
     { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
@@ -727,6 +729,9 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
           <AnimationSettings />
+        </SettingsPart>
+        <SettingsPart id="settings-updates">
+          <UpdateSettings />
         </SettingsPart>
         <SettingsPart id="settings-agent-limits">
           <section aria-label="Agent limits" className="flex flex-col gap-3">

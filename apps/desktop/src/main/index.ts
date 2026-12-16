@@ -9,6 +9,7 @@ import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
 import { EXPORT_MAX_BYTES, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
 import { CredentialStore } from './credentials.ts';
 import { setDatabaseAside } from './database-recovery.ts';
+import { Updates, type Updater } from './updates.ts'; // PK-03
 import { batchCommand, findOnPath, toSpawnable } from '@ade/acp-client/process';
 import { ProcessSupervisor, type ProcessName } from './supervisor.ts';
 // PL-16
@@ -80,7 +81,7 @@ const smokeChecks = (m: unknown): SmokeCheck[] | null => {
   return msg?.type === 'smoke-result' && Array.isArray(msg.checks) ? msg.checks : null;
 };
 
-const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'awake.changed' | 'unsaved.confirm', payload: unknown) => {
+const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'awake.changed' | 'updates.changed' | 'unsaved.confirm', payload: unknown) => {
   window?.webContents.send('ade:main-event', { topic, payload });
 };
 
@@ -244,6 +245,27 @@ function electronPower(): PowerSource {
     },
   } as PowerSource;
 }
+/**
+ * PK-03: Windows installs and AppImages update themselves. A .deb belongs to the package manager and macOS follows in
+ * v1 (PK-04), so those hear about a new version and get a link. `ADE_UPDATE_FEED` points an unpackaged copy at a local
+ * feed for the end-to-end test; an installed ADE ignores it.
+ */
+const testFeed = app.isPackaged ? undefined : process.env.ADE_UPDATE_FEED;
+const updates = new Updates({
+  current: app.getVersion(),
+  enabled: app.isPackaged || !!testFeed,
+  canInstall: process.platform === 'win32' || (process.platform === 'linux' && (!!process.env.APPIMAGE || !!testFeed)),
+  load: async () => {
+    const { autoUpdater } = (await import('electron-updater')).default;
+    if (testFeed) {
+      autoUpdater.forceDevUpdateConfig = true;
+      autoUpdater.updateConfigPath = join(userData, 'update-feed.yml');
+      autoUpdater.setFeedURL({ provider: 'generic', url: testFeed });
+    }
+    return autoUpdater as unknown as Updater;
+  },
+  onChange: (state) => publish('updates.changed', state),
+});
 let stayAwake: StayAwake;
 function startStayAwake() {
   stayAwake = new StayAwake({
@@ -318,8 +340,23 @@ const handlers: Handlers<MainApi> = {
   },
   'main.startFresh': async () => {
     // Only for a database the host itself reported as broken; never for one that is merely locked.
-    if (!supervisors.host.damaged) throw new RpcError('not_damaged', 'The database can be opened again, so nothing was moved.');
-    return { file: await supervisors.host.whileStopped(() => setDatabaseAside(userData)) };
+    const check = () => {
+      if (!supervisors.host.damaged) throw new RpcError('not_damaged', 'The database can be opened again, so nothing was moved.');
+    };
+    check();
+    const file = await supervisors.host.whileStopped(() => {
+      check();
+      return setDatabaseAside(userData);
+    });
+    return { file };
+  },
+  'main.updates.state': () => updates.state,
+  'main.updates.check': () => updates.check(),
+  'main.updates.download': () => updates.download(),
+  'main.updates.install': () => {
+    if (!updates.want()) throw new RpcError('not_ready', 'The new version is not downloaded yet.');
+    app.quit();
+    return { ok: true };
   },
   // CR-11: secret values of environment sets. They go to the renderer only to start a run with them.
   'main.envSecret.set': async ({ key, value }) => {
@@ -622,7 +659,10 @@ app.on('before-quit', (e) => {
   quitting = true;
   e.preventDefault();
   stayAwake?.dispose(); // PL-16
-  void Promise.all([supervisors.host.stop(), supervisors.pty.stop()]).finally(() => app.quit());
+  void Promise.all([supervisors.host.stop(), supervisors.pty.stop()]).finally(() => {
+    updates.finish(); // PK-03
+    app.quit();
+  });
 });
 
 // PK-04: on macOS an app stays open without windows and comes back from the Dock.

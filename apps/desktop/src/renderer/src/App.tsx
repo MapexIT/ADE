@@ -250,6 +250,8 @@ function useShortcuts() {
 }
 
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
+import { UpdateBar } from './components/Updates.tsx';
+import { useUpdateWatch } from './lib/updates.ts';
 import { GitTrustBar } from './components/GitTrustBar.tsx';
 import { MissingFolderBar } from './components/MissingFolderBar.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
@@ -259,6 +261,7 @@ export function App() {
   useWiring();
   useShortcuts();
   useWindowTitle();
+  useUpdateWatch(useStore((s) => s.connection.host));
   const openWorkspaceId = useStore((s) => s.workspaceId);
   const tab = useStore((s) => s.tab);
   // HI-17: a page that does not work on a remote workspace yet says so instead of loading.
@@ -272,6 +275,7 @@ export function App() {
       <RemoteBanner />
       <GitTrustBar />
       <MissingFolderBar />
+      <UpdateBar />
       <TrialBanner />
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}

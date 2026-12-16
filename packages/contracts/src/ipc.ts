@@ -23,6 +23,7 @@ import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from 
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { sharingApi, sharingMainApi, SkillName, SkillOwner } from './sharing.ts';
 import { AwakeStatus, awakeMainApi } from './awake.ts'; // PL-16
+import { UpdateState, updatesMainApi } from './updates.ts'; // PK-03
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
@@ -1678,6 +1679,7 @@ export const mainApi = defineApi({
   'main.unsaved.leave': method(z.object({ action: UnsavedLeave }), Ok),
   ...sharingMainApi,
   ...awakeMainApi, // PL-16
+  ...updatesMainApi, // PK-03
 });
 export type MainApi = typeof mainApi;
 
@@ -1689,6 +1691,7 @@ export const mainTopics = defineTopics({
   'focus.inbox': z.object({ reviewUrl: z.string().optional() }),
   /** PL-16: the stay-awake hold started, stopped or changed its session count. */
   'awake.changed': AwakeStatus,
+  'updates.changed': UpdateState, // PK-03
   /** PL-05: a close or quit waits while the window has unsaved work; the renderer asks and answers `main.unsaved.leave`. */
   'unsaved.confirm': z.object({ action: UnsavedLeave }),
 });
