@@ -9,6 +9,10 @@ import {
   type PermissionRequest,
   type PromptBlock,
   ProblemSnapshot,
+  redactArgs,
+  redactCommand,
+  redactDeep,
+  redactKnownSecrets,
   type Problem,
   type Run,
   type RunConfig,
@@ -19,6 +23,7 @@ import {
   type Turn,
   type Workspace,
 } from '@ade/contracts';
+import { maskedEvent } from './masked-events.ts';
 import type { Database } from './db.ts';
 
 const now = () => new Date().toISOString();
@@ -229,7 +234,7 @@ export class EventStore {
   append(event: NewSessionEvent, turnId: string | null = null): SessionEvent {
     return this.db.transaction(() => {
       const seq = (this.db.get<{ n: number | null }>('SELECT MAX(seq) AS n FROM events WHERE session_id = ?', event.sessionId)?.n ?? -1) + 1;
-      const full = SessionEvent.parse({ ...event, seq, ts: now() });
+      const full = SessionEvent.parse({ ...maskedEvent(event), seq, ts: now() });
       this.db.run(
         'INSERT INTO events (session_id, seq, ts, type, turn_id, payload_json) VALUES (?, ?, ?, ?, ?, ?)',
         full.sessionId, full.seq, full.ts, full.type, turnId, JSON.stringify(full),
@@ -323,7 +328,7 @@ export class PermissionRepo {
   insert(p: Omit<PermissionRequest, 'decision' | 'decidedBy' | 'decidedAt'>): void {
     this.db.run(
       'INSERT INTO permission_requests (id, session_id, turn_id, tool_call_id, title, options_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      p.id, p.sessionId, p.turnId, p.toolCallId, p.title, JSON.stringify(p.options), now(),
+      p.id, p.sessionId, p.turnId, p.toolCallId, redactCommand(p.title), JSON.stringify(p.options.map((o) => ({ ...o, name: redactCommand(o.name) }))), now(),
     );
   }
 
@@ -437,7 +442,7 @@ export class AuditRepo {
   constructor(private readonly db: Database) {}
 
   append(e: Omit<AuditEntry, 'id' | 'ts'>): AuditEntry {
-    const entry: AuditEntry = { id: randomUUID(), ts: now(), ...e };
+    const entry: AuditEntry = { id: randomUUID(), ts: now(), ...e, detail: redactDeep(e.detail) };
     this.db.run(
       'INSERT INTO audit_log (id, ts, workspace_id, session_id, actor, action, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
       entry.id, entry.ts, entry.workspaceId, entry.sessionId, entry.actor, entry.action, JSON.stringify(entry.detail),
@@ -554,7 +559,7 @@ export class RunRepo {
     const id = randomUUID();
     this.db.run(
       'INSERT INTO runs (id, run_config_id, session_id, workspace_id, worktree_path, command_json, started_at, ended_at, exit_code, output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      id, run.runConfigId, run.sessionId, workspaceId, run.worktreePath, JSON.stringify(run.command), run.startedAt, run.endedAt, run.exitCode, run.output.slice(-200_000),
+      id, run.runConfigId, run.sessionId, workspaceId, run.worktreePath, JSON.stringify(redactArgs(run.command)), run.startedAt, run.endedAt, run.exitCode, redactKnownSecrets(run.output.slice(-200_000)),
     );
     return { ...run, id };
   }
@@ -705,7 +710,7 @@ export class CommandHistoryRepo {
   record(e: { workspaceId: string | null; sessionId: string | null; command: string; cwd: string | null; exitCode: number | null }): void {
     this.db.run(
       'INSERT INTO command_history (id, workspace_id, session_id, command, cwd, exit_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      randomUUID(), e.workspaceId, e.sessionId, e.command, e.cwd, e.exitCode, now(),
+      randomUUID(), e.workspaceId, e.sessionId, redactCommand(e.command), e.cwd, e.exitCode, now(),
     );
   }
 

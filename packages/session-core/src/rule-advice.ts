@@ -841,6 +841,8 @@ export function suggest(history: readonly Decided[], rules: PermissionRule[], di
         pattern = newest.text;
         wider = stemPattern;
       }
+      // A command kept with its secret masked would give a rule that never matches.
+      if (pattern.includes('[redacted]')) continue;
       if (pattern.length > RULE_ADVICE_LIMITS.patternMax || redactSecrets(pattern) !== pattern) continue;
       if (wider && (wider.length > RULE_ADVICE_LIMITS.patternMax || redactSecrets(wider) !== wider)) wider = null;
       // An existing rule already answers this step.

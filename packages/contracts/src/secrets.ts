@@ -48,3 +48,50 @@ export function redactSecrets(text: string): string {
   }
   return out;
 }
+
+/** Text with every secret of a known form masked; unlike `redactSecrets` it leaves `key = value` alone, so code stays as it is. */
+export function redactKnownSecrets(text: string): string {
+  let out = text;
+  for (const [re, what] of SECRETS) if (what !== 'a password or key') out = out.replace(new RegExp(re.source, `${re.flags}g`), '[redacted]');
+  return out;
+}
+
+/** A value that only names where the secret is (`$TOKEN`, `${{ ... }}`, `%TOKEN%`, `<token>`) or is masked already. */
+const REFERENCE = /^["']?(?:\$|%[A-Za-z_]|<|\[redacted\])/;
+const SECRET_NAME = '(?:[A-Za-z0-9]+[_-]){0,5}(?:password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|token|credentials?)(?:[_-][A-Za-z0-9]+){0,5}';
+const VALUE = '("[^"]*"|\'[^\']*\'|[^\\s"\'&|;]+)';
+const IN_COMMANDS: RegExp[] = [
+  // TOKEN=value, $env:TOKEN = "value", password: value
+  new RegExp(`(\\b${SECRET_NAME}\\s*[:=]\\s*)${VALUE}`, 'gi'),
+  // --token value, --api-key=value
+  new RegExp(`(--?${SECRET_NAME}(?:\\s+|=))(?!-)${VALUE}`, 'gi'),
+  // Authorization: Bearer value
+  /(\bauthorization\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?)([^\s"']+)/gi,
+  /(\bbearer\s+)([^\s"']{8,})/gi,
+  // https://user:value@host
+  /(\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{0,200}:)([^\s/@]+)(?=@)/gi,
+];
+
+/**
+ * Rule 7: a command with its secrets masked, for everything ADE keeps (events, approvals, the audit log, history).
+ * Wider than `redactSecrets`, because a command line has few other words that look like one.
+ */
+export function redactCommand(text: string): string {
+  let out = redactKnownSecrets(text);
+  for (const re of IN_COMMANDS) out = out.replace(re, (all, before: string, value: string) => (REFERENCE.test(value) ? all : `${before}[redacted]`));
+  return out;
+}
+
+/** The same for an argument array, where a flag and its value are two arguments. */
+export function redactArgs(args: readonly string[]): string[] {
+  const flag = new RegExp(`^--?${SECRET_NAME}$`, 'i');
+  return args.map((a, i) => (i > 0 && flag.test(args[i - 1]!) && !a.startsWith('-') && !REFERENCE.test(a) ? '[redacted]' : redactCommand(a)));
+}
+
+/** `redactCommand` on every text inside a value (the detail of an audit entry). */
+export function redactDeep<T>(value: T): T {
+  if (typeof value === 'string') return redactCommand(value) as T;
+  if (Array.isArray(value)) return value.map((v) => redactDeep(v)) as T;
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v)])) as T;
+  return value;
+}

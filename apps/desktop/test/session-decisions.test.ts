@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PermissionProfile, SessionEvent } from '@ade/contracts';
@@ -13,6 +13,8 @@ let repo: string;
 let host: Host;
 let workspaceId: string;
 
+const makeHost = () => createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'ade-decide-'));
   repo = join(root, 'repo');
@@ -23,7 +25,7 @@ beforeEach(async () => {
   writeFileSync(join(repo, 'README.md'), '# Demo\n');
   await git(['add', '-A'], { cwd: repo });
   await git(['commit', '-q', '-m', 'init'], { cwd: repo });
-  host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+  host = makeHost();
   workspaceId = (await host.handlers['workspace.open']({ path: repo })).id;
 });
 
@@ -161,5 +163,37 @@ describe('CN-12: approving a plan with full access asks first', () => {
     await host.handlers['sessions.answerPermission']({ sessionId: s.id, requestId: requests(s.id)[0]!.requestId, optionId: 'exit-plan-default' });
     await ready(s.id);
     expect(host.repos.sessions.require(s.id).permissionProfile).toBe('ask');
+  });
+});
+
+describe('rule 7: a secret in a command is not kept', () => {
+  it('is masked in the approval, the audit log, the history and the database file', async () => {
+    const value = 'hunter22-made-up';
+    const command = `deploy --token ${value}`;
+    const s = await start('say hi');
+    await ready(s.id);
+    const before = host.repos.events.list(s.id).length;
+    host.sessions.record(s.id, { type: 'command.started', terminalId: 't', command, cwd: repo });
+    host.sessions.record(s.id, { type: 'permission.requested', requestId: 'r', toolCallId: 'c', title: command, kind: 'execute', detail: command, options: [{ optionId: 'yes', name: `Always allow ${command}`, kind: 'allow_always' }] });
+    await host.handlers['history.record']({ workspaceId, sessionId: s.id, command, cwd: repo, exitCode: 0 });
+    host.repos.audit.append({ workspaceId, sessionId: s.id, actor: 'user', action: 'x', detail: { command } });
+    host.repos.runs.record({ runConfigId: null, sessionId: s.id, worktreePath: repo, command: ['deploy', '--token', value], startedAt: '2026-01-01T00:00:00.000Z', endedAt: null, exitCode: 0, output: '' }, workspaceId);
+
+    const kept = 'deploy --token [redacted]';
+    expect(host.repos.events.list(s.id).slice(before)).toMatchObject([{ command: kept }, { title: kept, detail: kept, options: [{ optionId: 'yes', name: `Always allow ${kept}` }] }]);
+    expect((await host.handlers['history.search']({ workspaceId, query: 'deploy' })).map((h) => h.command)).toContain(kept);
+    const folder = join(root, 'userData');
+    await host.dispose();
+    const leaks = readdirSync(folder).filter((n) => n.startsWith('ade.db') && readFileSync(join(folder, n), 'latin1').includes(value));
+    host = makeHost();
+    expect(leaks).toEqual([]);
+  });
+
+  it('leaves rules to match the command as the agent asked for it', async () => {
+    await host.handlers['rules.save']({ workspaceId, rules: [{ id: 'deploy', decision: 'allow', kind: 'execute', pattern: 'deploy --token hunter22' }] });
+    const s = await start('ask deploy --token hunter22');
+    await ready(s.id);
+    expect(requests(s.id)[0]).toMatchObject({ detail: 'deploy --token [redacted]' });
+    expect(host.repos.events.list(s.id)).toContainEqual(expect.objectContaining({ type: 'permission.decided', decidedBy: 'rule:deploy' }));
   });
 });

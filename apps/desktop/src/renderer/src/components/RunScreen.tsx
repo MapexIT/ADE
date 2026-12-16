@@ -1,7 +1,7 @@
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
 import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Square, Trash2, X } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs, Waiting } from '@ade/ui';
-import type { EnvSet, Run, RunConfig } from '@ade/contracts';
+import { redactArgs, type EnvSet, type Run, type RunConfig } from '@ade/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { host, main, pty } from '../lib/bridge.ts';
 import { attachmentText, joinPath } from '../lib/format.ts';
@@ -145,7 +145,7 @@ export function RunScreen() {
     setView('output');
     await startRun({ command: config.command, cwd, sessionId, configId: config.id, label: config.name, envSetId: envSetId || null });
   };
-  const shown = history.find((r) => r.id === selectedRun) ?? (active ? history.find((r) => r.startedAt >= active.startedAt && r.command.join(' ') === active.command.join(' ')) : undefined);
+  const shown = history.find((r) => r.id === selectedRun) ?? (active ? history.find((r) => r.startedAt >= active.startedAt && r.command.join(' ') === redactArgs(active.command).join(' ')) : undefined);
   // CR-03: an earlier run chosen in the history shows what it printed.
   const past = history.find((r) => r.id === selectedRun) ?? null;
   const compareRuns = comparing.length === 2 ? (comparing.map((id) => history.find((r) => r.id === id)!).sort((a, b) => a.startedAt.localeCompare(b.startedAt)) as [Run, Run]) : null;
