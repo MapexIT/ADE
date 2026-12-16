@@ -39,7 +39,6 @@ export class ProcessSupervisor {
   start(): void {
     this.stopping = false;
     this.failure = undefined;
-    this.damagedFile = false;
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = null;
     const child = utilityProcess.fork(this.opts.entry, [], {
@@ -57,6 +56,8 @@ export class ProcessSupervisor {
         this.failure = typeof m.reason === 'string' ? m.reason : 'The process could not start.';
         this.damagedFile = m.damaged === true;
       } else if (m?.type === 'ready') {
+        // Kept through the retries, so an answer given while one is starting still counts.
+        this.damagedFile = false;
         this.opts.onReady?.();
         this.opts.onStatus('up');
         for (const wc of this.renderers) this.connect(wc);
