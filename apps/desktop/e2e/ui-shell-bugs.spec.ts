@@ -88,6 +88,8 @@ test('focus returns to the control that opened a dialog, and a disabled control 
   const wrapper = page.locator('[data-disabled-trigger]').filter({ has: telegram });
   await wrapper.focus();
   await page.keyboard.press('Shift+Tab');
+  // The dialog scrolls to the field above; a tooltip that opens during a scroll closes again.
+  await page.waitForTimeout(500);
   await page.keyboard.press('Tab');
   await expect(wrapper).toBeFocused();
   await expect(openTip(page)).toContainText(why);
