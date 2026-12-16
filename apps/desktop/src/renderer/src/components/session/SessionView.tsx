@@ -786,8 +786,9 @@ export function Composer({ session }: { session: Session }) {
         <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={guard.cancel} />
       ) : null}
       {/* WA-04: the message box, Send and the fold button share one row, open or folded. The box is one line high, like
-          the buttons, and grows with what is typed (up to 12 rows), so it never starts a row above them. */}
-      <div className="flex items-end gap-2" data-testid="composer-row">
+          the buttons, and grows with what is typed (up to 12 rows), so it never starts a row above them. A taller box (a narrow tab wraps its words) keeps them at its middle;
+          beside the board, which can fill the panel, they stay at the bottom. */}
+      <div className={cx('flex gap-2', board ? 'items-end' : 'items-center')} data-testid="composer-row">
         {/* Never narrower than this, whatever sits beside it. */}
         <div className="min-w-48 flex-1">{input}</div>
         <div className="flex shrink-0 items-center gap-2">
