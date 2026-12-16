@@ -38,6 +38,14 @@ export function isPlanRequest(request: { kind: ToolKind | null; detail: string |
   return request.kind === 'switch_mode' && typeof request.detail === 'string' && request.detail.trim().length > 0;
 }
 
+/**
+ * AP-13, CN-12: an answer to "leave plan mode" that also puts the agent in full access, where nothing asks any more
+ * (Claude Code: "Yes, and bypass permissions"). Read from the option's id and words, for every agent.
+ */
+export function grantsFullAccess(request: { kind: ToolKind | null }, option: Pick<PermissionOption, 'optionId' | 'name' | 'kind'>): boolean {
+  return request.kind === 'switch_mode' && option.kind.startsWith('allow') && /bypass|full[ -]?access|yolo/i.test(`${option.optionId} ${option.name}`);
+}
+
 const update = (fold: PlanReviewFold, requestId: string, map: (v: PlanVersion) => PlanVersion): PlanReviewFold => {
   const i = fold.versions.findIndex((v) => v.requestId === requestId);
   if (i < 0) return fold;

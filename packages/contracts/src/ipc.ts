@@ -711,6 +711,8 @@ export const SessionDetail = z.object({
   turns: z.array(Turn),
   events: z.array(SessionEvent),
   queued: z.array(z.object({ id: z.string(), content: z.array(PromptBlock) })),
+  /** SR-02, PL-02: why the queue is not sent by itself: the user cancelled the turn, or no agent slot is free. */
+  queueHeld: z.enum(['cancelled', 'slot']).nullable(),
 });
 export type SessionDetail = z.infer<typeof SessionDetail>;
 
@@ -937,6 +939,8 @@ export const hostApi = defineApi({
     }),
     Ok,
   ),
+  /** SR-02: sends a queue that is held, or was left over, from its first message on. */
+  'sessions.sendQueued': method(z.object({ sessionId: Id }), Ok),
   'sessions.cancel': method(z.object({ sessionId: Id }), Ok),
   /** WA-10: "Not a loop": no more loop warnings in the session's current turn. */
   'sessions.dismissLoop': method(z.object({ sessionId: Id }), Ok),
@@ -950,7 +954,7 @@ export const hostApi = defineApi({
   /** AP-11: Auto Answers for a session: questions are answered with the recommended option and the turn goes on. */
   'sessions.setAutoAnswers': method(z.object({ sessionId: Id, enabled: z.boolean() }), Ok),
   'sessions.answerPermission': method(
-    z.object({ sessionId: Id, requestId: Id, optionId: z.string().min(1).max(500).nullable(), note: z.string().max(10_000).optional() }),
+    z.object({ sessionId: Id, requestId: Id, optionId: z.string().min(1).max(500).nullable(), note: z.string().max(10_000).optional(), /** CN-12: the user confirmed that this answer gives the agent full access. */ fullAccess: z.boolean().optional() }),
     Ok,
   ),
   /** AP-13: declines a plan with the agent's reject option and one note listing every comment, in document order. */

@@ -976,6 +976,7 @@ export function createHost(config: HostConfig) {
       turns: repos.turns.list(sessionId),
       events: repos.events.list(sessionId),
       queued: sessions.queued(sessionId),
+      queueHeld: sessions.queueHeld(sessionId),
     }),
     'observe.recent': ({ workspaceId }) => recentStream(repos.events, workspaceId),
     'sessions.deleteEnded': async ({ workspaceId, sessionIds }) => {
@@ -1037,10 +1038,14 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'sessions.killCommand': async ({ sessionId, terminalId }) => ({ killed: await sessions.killCommand(sessionId, terminalId) }),
+    'sessions.sendQueued': async ({ sessionId }) => {
+      await sessions.sendQueued(sessionId);
+      return { ok: true };
+    },
     'sessions.cancel': async ({ sessionId }) => {
       // Cancelling stops a reasoning run too; nothing it was preparing is sent.
       reasoning.cancel(sessionId);
-      await sessions.cancel(sessionId);
+      await sessions.cancelAndHold(sessionId);
       return { ok: true };
     },
     'sessions.dismissLoop': ({ sessionId }) => {
@@ -1064,8 +1069,8 @@ export function createHost(config: HostConfig) {
       sessions.questions.setAutoAnswers(sessionId, enabled);
       return { ok: true };
     },
-    'sessions.answerPermission': ({ sessionId, requestId, optionId, note }) => {
-      sessions.answerPermission(sessionId, requestId, optionId, note);
+    'sessions.answerPermission': ({ sessionId, requestId, optionId, note, fullAccess }) => {
+      sessions.answerPermission(sessionId, requestId, optionId, note, fullAccess);
       return { ok: true };
     },
     'sessions.sendPlanComments': ({ sessionId, requestId, comments }) => {

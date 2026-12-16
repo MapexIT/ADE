@@ -95,6 +95,8 @@ interface State {
   liveUsage: Record<string, SessionUsage>;
   turns: Record<string, Turn[]>;
   queued: Record<string, { id: string; content: PromptBlock[] }[]>;
+  /** SR-02, PL-02: why a session's queue is not sent by itself. */
+  queueHeld: Record<string, 'cancelled' | 'slot' | null>;
   inbox: NeedsYouItem[];
   /** `hostProblem`: why the host process cannot start, as main reported it; null once it is up. */
   connection: { host: boolean; pty: boolean; hostProblem?: string | null };
@@ -255,7 +257,7 @@ function afterEvent(e: SessionEvent) {
   // Turn boundaries change the turn list and the queue; refresh them from the host.
   if (e.type === 'turn.started' || e.type === 'turn.ended' || e.type === 'user.message') {
     void host.call('sessions.get', { sessionId: e.sessionId }).then((d) =>
-      set((s) => ({ turns: { ...s.turns, [e.sessionId]: d.turns }, queued: { ...s.queued, [e.sessionId]: d.queued } })),
+      set((s) => ({ turns: { ...s.turns, [e.sessionId]: d.turns }, queued: { ...s.queued, [e.sessionId]: d.queued }, queueHeld: { ...s.queueHeld, [e.sessionId]: d.queueHeld } })),
     );
   }
 }
@@ -392,6 +394,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   liveUsage: {},
   turns: {},
   queued: {},
+  queueHeld: {},
   inbox: [],
   connection: { host: false, pty: false },
   attachments: {},
@@ -468,7 +471,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     void host.call('settings.set', { key: 'lastWorkspaceId', value: id });
     // Reopen the session the user last had open in this workspace; the newest only when that one is gone.
     const first = list.find((s) => s.id === last?.value) ?? list[0];
-    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: first?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {} });
+    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: first?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {} });
     get().refreshRuleAdvice(id);
     get().refreshLessonAdvice(id);
     if (first) await get().loadSession(first.id);
@@ -508,6 +511,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
           steps: { ...s.steps, [id]: applyStepAll(stepsFrom(detail.events), later) },
           turns: { ...s.turns, [id]: detail.turns },
           queued: { ...s.queued, [id]: detail.queued },
+          queueHeld: { ...s.queueHeld, [id]: detail.queueHeld },
         }));
       } finally {
         loads.delete(id);
@@ -546,7 +550,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   upsertSession(session) {
     if (session.workspaceId !== get().workspaceId) return;
     set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
-    void host.call('sessions.get', { sessionId: session.id }).then((d) => set((s) => ({ queued: { ...s.queued, [session.id]: d.queued } })));
+    void host.call('sessions.get', { sessionId: session.id }).then((d) => set((s) => ({ queued: { ...s.queued, [session.id]: d.queued }, queueHeld: { ...s.queueHeld, [session.id]: d.queueHeld } })));
   },
 
   removeSessions(ids) {
