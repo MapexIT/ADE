@@ -53,6 +53,7 @@ import { ComposerState, LoopSettings, PromptBoxes, ReceiptSettings, TerminalLayo
 import { changedFiles, diffPatch, git, ignoredPaths } from '@ade/git';
 import { RECEIPT_EVENTS, ReceiptService } from './receipts.ts';
 import { ReviewRequestWatch } from './review-requests.ts';
+import { REVIEW_SESSIONS_KEY, ReviewStart } from './review-start.ts'; // AP-14
 import { readTail, ShellHistory, type ShellHistoryDeps } from './shell-history.ts';
 import { WorkItemService } from './work-items.ts';
 import { commandResolver } from './executors.ts';
@@ -457,11 +458,18 @@ export function createHost(config: HostConfig) {
     ...(process.env.ADE_GITHUB_API ? { apiBase: process.env.ADE_GITHUB_API } : {}),
     refreshInbox: () => sessions.refreshInbox(),
     onStatus: (status) => bus.emit('github.watchStatus', status),
-    notify: (title, body) => bus.emit('notify', { sessionId: '', title, body, target: 'inbox' }),
+    notify: (title, body, reviewUrl) => bus.emit('notify', { sessionId: '', title, body, target: 'inbox', ...(reviewUrl ? { reviewUrl } : {}) }),
     settings: repos.settings,
     audit: (entry) => repos.audit.append(entry),
   });
   sessions.inboxSources.push(() => reviewRequests.inbox());
+  const reviewStart = new ReviewStart({
+    workspaces: () => repos.workspaces.list(),
+    read: (path) => reviewRequests.read(path),
+    asked: (url) => reviewRequests.asksFor(url),
+    session: (id) => repos.sessions.get(id),
+    settings: repos.settings,
+  });
   if (config.reviewRequests) reviewRequests.start();
   // CO-05: a merged pull request lands its session. Checked every five minutes and whenever its status is shown.
   const mergeTimer = setInterval(() => void pullRequests.pollMerges().catch(() => undefined), 5 * 60_000);
@@ -881,7 +889,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings|bench)\./.test(key) || key === 'pullRequests') throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings|bench)\./.test(key) || key === 'pullRequests' || key === REVIEW_SESSIONS_KEY) throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       // PL-16: the stay-awake setting is checked like every IPC payload; main re-decides the hold at once.
       if (key === STAY_AWAKE_SETTING) {
         const parsed = StayAwakeSettings.safeParse(value);
@@ -1008,6 +1016,7 @@ export function createHost(config: HostConfig) {
       if (input.fence?.length) await fences.set(session.id, input.fence, false);
       // The composer keeps the method the session started with.
       if (input.reasoning) repos.settings.set(`composer.${session.id}`, { mode: 'chat', reasoning: input.reasoning });
+      if (input.reviewOf) reviewStart.started(input.reviewOf, session.id);
       return session;
     },
     'sessions.prompt': async ({ sessionId, content, origin }) => {
@@ -1408,6 +1417,8 @@ export function createHost(config: HostConfig) {
       reviewRequests.dismiss(url);
       return { ok: true };
     },
+    'github.reviewPull': ({ url }) => reviewStart.pull(url),
+    'github.prepareReview': ({ url, workspaceId, headSha, base }) => reviewStart.prepare(url, workspaceId, headSha, base),
     'files.list': ({ root }) => files.list(root),
     'files.read': ({ path }) => files.read(path),
     'files.write': ({ path, content, expectedMtimeMs, sessionId }) =>

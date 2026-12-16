@@ -110,7 +110,7 @@ describe('AP-07: pull requests waiting on your review', () => {
     expect(w.inbox()).toHaveLength(1);
     state.anywhere = [pr(1, 'other/service'), pr(2, 'other/service')];
     await w.poll();
-    expect(notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (other/service by octocat)');
+    expect(notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (other/service by octocat)', 'https://github.com/other/service/pull/2');
   });
 
   it('shows nothing when the user is signed out, and clears what was there', async () => {
@@ -176,7 +176,7 @@ describe('AP-07: pull requests waiting on your review', () => {
     requested['/repos/a'] = [pr(1), pr(2)];
     await first.w.poll();
     expect(first.notify).toHaveBeenCalledTimes(1);
-    expect(first.notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (acme/web by octocat)');
+    expect(first.notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (acme/web by octocat)', 'https://github.com/acme/web/pull/2');
     // A restart remembers what was notified.
     const again = watch(fakeGh({ requested }).run, { settings });
     await again.w.poll();
@@ -340,7 +340,7 @@ describe('AP-07, AP-08 without the GitHub CLI: the stored token', () => {
     expect(notify).not.toHaveBeenCalled();
     state.requested = [item(1, 'other/service'), item(2, 'other/service')];
     await w.poll();
-    expect(notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (other/service by octocat)');
+    expect(notify).toHaveBeenCalledWith('A pull request needs your review', '#2 Change 2 (other/service by octocat)', 'https://github.com/other/service/pull/2');
   });
 
   it('lists your pull requests once someone else reviewed them, reading the head only then, and notifies a new review', async () => {

@@ -93,7 +93,7 @@ export function NewSessionDialog() {
     setFenceText(prefill?.fence?.join(', ') ?? '');
     setCompareIds([]);
     setTasksText('');
-    setProfileChoice(null);
+    setProfileChoice(prefill?.profile ?? null);
     setFullAccessConfirmed(false);
     void attempt(() => host.call('settings.get', { key: FULL_ACCESS_CONFIRMED_SETTING })).then((r) => setFullAccessConfirmed(r?.value === true));
     setBringChanges(false);
@@ -101,6 +101,7 @@ export function NewSessionDialog() {
     setReasoning(DEFAULT_SETTINGS);
     setMode(prefill?.continueFrom ? 'agent' : prefill?.compare ? 'compare' : (prefill?.mode ?? 'agent'));
     if (prefill?.continueFrom) setAgentId(prefill.continueFrom.agentId);
+    else if (prefill?.agentId) setAgentId(prefill.agentId);
     void attempt(() => host.call('containment.status', {})).then((s) => {
       setContainment(s ?? null);
       setSandboxed(!!s?.defaultOn);
@@ -293,6 +294,7 @@ export function NewSessionDialog() {
         ...(!inPlace && baseRef.trim() && baseRef.trim() !== 'HEAD' ? { baseRef: baseRef.trim() } : {}),
         ...(prefill?.workItem ? { workItemRef: prefill.workItem.ref } : {}),
         ...(prefill?.skills?.length ? { skills: prefill.skills } : {}),
+        ...(prefill?.reviewOf ? { reviewOf: prefill.reviewOf } : {}),
         ...(reasoning.method !== 'io' ? { reasoning } : {}),
         ...(prefill?.continueFrom ? { continueFrom: prefill.continueFrom.sessionId } : {}),
         ...(mode === 'agent' && fence.globs.length ? { fence: fence.globs } : {}),

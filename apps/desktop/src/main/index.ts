@@ -98,7 +98,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     onMessage: (msg) => {
       const checks = smokeChecks(msg);
       if (checks) return smoke?.add('host', checks);
-      const m = msg as { type?: string; sessionId?: string; target?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; id?: number; action?: string; args?: Record<string, string> };
+      const m = msg as { type?: string; sessionId?: string; target?: string; reviewUrl?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; id?: number; action?: string; args?: Record<string, string> };
       if (m.type === 'preview-request' && m.id !== undefined) {
         void drivePreview(m.action ?? '', m.args ?? {}).then(
           (result) => supervisors.host.post({ type: 'preview-response', id: m.id, ok: true, result }),
@@ -111,7 +111,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
         else supervisors.pty.post(msg);
       }
       if (m.type === 'notify' && m.sessionId) notify(m.title ?? 'ADE', m.body ?? '', m.sessionId);
-      else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true);
+      else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true, m.reviewUrl);
       if (m.type === 'background') {
         background = { live: m.live ?? 0, keepRunning: m.keepRunning !== false };
         const awakeInput = AwakeInput.safeParse((msg as { awake?: unknown }).awake);
@@ -196,13 +196,13 @@ function updateTray() {
 }
 
 /** AP-05: a desktop notification; clicking it focuses that session. Skipped while the window has focus. */
-function notify(title: string, body: string, sessionId?: string, inbox = false) {
+function notify(title: string, body: string, sessionId?: string, inbox = false, reviewUrl?: string) {
   if (quiet || !Notification.isSupported() || window?.isFocused()) return;
   const n = new Notification({ title, body, silent: false, icon: appIcon() });
   n.on('click', () => {
     showWindow();
     if (sessionId) publish('focus.session', { sessionId });
-    else if (inbox) publish('focus.inbox', {});
+    else if (inbox) publish('focus.inbox', reviewUrl ? { reviewUrl } : {});
   });
   n.show();
 }

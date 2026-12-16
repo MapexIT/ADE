@@ -1,4 +1,4 @@
-import type { AgentId, AgentStatus, NeedsYouItem, PromptBlock, RuleAdvice, RuleSuggestion, Session, SessionEvent, SessionUsage, Turn, WorkItem, Workspace } from '@ade/contracts';
+import type { AgentId, AgentStatus, NeedsYouItem, PermissionProfile, PromptBlock, RuleAdvice, RuleSuggestion, Session, SessionEvent, SessionUsage, Turn, WorkItem, Workspace } from '@ade/contracts';
 import { activityFrom, applyActivityAll, applyEvent, applyStepAll, emptyActivity, emptySteps, projectSession, stepsFrom, type Activity, type SessionView, type StepFold } from '@ade/session-core';
 import { create, type StateCreator } from 'zustand';
 import { host } from './bridge.ts';
@@ -40,6 +40,8 @@ export interface Toast {
   id: number;
   tone: 'info' | 'danger';
   text: string;
+  /** A button in the toast; pressing it closes the toast. */
+  action?: { label: string; run: () => void };
 }
 
 export interface NewSessionPrefill {
@@ -61,6 +63,10 @@ export interface NewSessionPrefill {
   continueFrom?: { agentId: AgentId; sessionId: string; title: string | null };
   /** Open with "Compare agents" selected (PL-03). */
   compare?: boolean;
+  /** AP-14: More options of a review: the agent chosen there, the Ask profile, and the pull request it reviews. */
+  agentId?: AgentId;
+  profile?: PermissionProfile;
+  reviewOf?: string;
 }
 
 /** CO-15: what the bulk start dialog opens with: chosen work items, task lines, or a workflow to run for many. */
@@ -129,6 +135,8 @@ interface State {
   paletteOpen: boolean;
   helpOpen: boolean;
   inboxOpen: boolean;
+  /** AP-14: the review request "Review with a skill" is open for, by its address. */
+  reviewPullUrl: string | null;
   settingsOpen: boolean;
   /** CO-13: the MCP servers dialog. */
   mcpOpen: boolean;
@@ -179,7 +187,8 @@ interface Actions {
   takeAttachments(sessionId: string, sent?: readonly PromptBlock[]): PromptBlock[];
   openEditor(path: string, sessionId: string | null, line?: number): void;
   set(patch: Partial<State>): void;
-  toast(text: string, tone?: Toast['tone']): void;
+  toast(text: string, tone?: Toast['tone'], action?: Toast['action']): void;
+  dismissToast(id: number): void;
   ask(spec: ConfirmSpec): void;
   /** AP-09: reloads rule advice for a workspace, after `delayMs` (debounced per workspace). */
   refreshRuleAdvice(workspaceId: string, delayMs?: number): void;
@@ -404,6 +413,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   paletteOpen: false,
   helpOpen: false,
   inboxOpen: false,
+  reviewPullUrl: null,
   settingsOpen: false,
   mcpOpen: false,
   firstRunOpen: false,
@@ -583,10 +593,15 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     set(patch);
   },
 
-  toast(text, tone = 'info') {
+  dismissToast(id) {
+    set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+  },
+
+  toast(text, tone = 'info', action) {
     const id = toastId++;
-    set((s) => ({ toasts: [...s.toasts, { id, tone, text }] }));
-    setTimeout(() => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), tone === 'danger' ? 8000 : 4000);
+    set((s) => ({ toasts: [...s.toasts, { id, tone, text, ...(action ? { action } : {}) }] }));
+    // One with a button stays long enough to reach it; what it offers is in Needs you too.
+    setTimeout(() => get().dismissToast(id), action ? 12_000 : tone === 'danger' ? 8000 : 4000);
   },
 
   ask(spec) {

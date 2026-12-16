@@ -60,6 +60,7 @@ import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from '.
 // CO-16
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 import { SendPlanComments } from './plan-review.ts'; // AP-13
+import { CommitSha, ReviewPull } from './review-start.ts'; // AP-14
 // RV-26
 import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
@@ -351,6 +352,8 @@ export const CreateSessionInput = z.object({
   branch: z.string().regex(/^agent\/[a-z0-9][a-z0-9-]{0,99}$/).optional(),
   /** PL-15: the session's fence (CN-10), set as soon as the session exists (Territory's "Start session here"). */
   fence: FenceGlobs.optional(),
+  /** AP-14: the pull request this session reviews, so Needs you offers it again instead of a second one. */
+  reviewOf: z.string().url().max(500).optional(),
 });
 export type CreateSessionInput = z.input<typeof CreateSessionInput>;
 
@@ -1182,6 +1185,13 @@ export const hostApi = defineApi({
   'github.squashMerge': method(z.object({ url: z.string().url().max(500) }), Ok),
   /** AP-07, AP-08: dismiss a pull request in Needs you: a reviewed one until it is reviewed again, a review request while it stands. */
   'github.dismissReview': method(z.object({ url: z.string().url().max(500) }), Ok),
+  /** AP-14: a pull request waiting for the user's review, with the open workspaces that hold its repository. */
+  'github.reviewPull': method(z.object({ url: z.string().url().max(500) }), ReviewPull),
+  /** AP-14: fetches the pull request's commits into a workspace; `baseRef` is what its review session starts from. */
+  'github.prepareReview': method(
+    z.object({ url: z.string().url().max(500), workspaceId: Id, headSha: CommitSha, base: z.string().min(1).max(300) }),
+    z.object({ baseRef: CommitSha }),
+  ),
   /** AP-07: whether the GitHub CLI is ready and what the pull request check uses; `recheck` runs a round first. */
   'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),
 
@@ -1448,7 +1458,8 @@ export const hostTopics = defineTopics({
   'inbox.changed': z.array(NeedsYouItem),
   'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
-  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional() }),
+  /** `reviewUrl` (AP-14): the notification is about this review request; opening it offers a review session. */
+  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional(), reviewUrl: z.string().optional() }),
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,
@@ -1661,7 +1672,7 @@ export const mainTopics = defineTopics({
   'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']), reason: z.string().max(2000).optional() }),
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
-  'focus.inbox': z.object({}),
+  'focus.inbox': z.object({ reviewUrl: z.string().optional() }),
   /** PL-16: the stay-awake hold started, stopped or changed its session count. */
   'awake.changed': AwakeStatus,
   /** PL-05: a close or quit waits while the window has unsaved work; the renderer asks and answers `main.unsaved.leave`. */

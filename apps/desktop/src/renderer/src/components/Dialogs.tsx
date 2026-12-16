@@ -6,7 +6,7 @@ import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
 import { permissionItemKey } from '@ade/session-core';
-import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -204,7 +204,7 @@ export function ReviewedActions({ url }: { url: string }) {
     if (ok) toast('Squashed and merged on GitHub.');
   };
   return (
-    <div className="flex flex-wrap gap-2 pt-2 pl-7">
+    <div className="flex flex-wrap gap-2 pt-2 pl-7" onKeyDown={(e) => e.stopPropagation()}>
       <Button size="dense" variant="primary" busy={busy} icon={<GitMerge className="size-4" aria-hidden="true" />} onClick={() => void merge()}>
         {armed ? 'Confirm squash and merge' : 'Squash and merge'}
       </Button>
@@ -218,10 +218,17 @@ export function ReviewedActions({ url }: { url: string }) {
   );
 }
 
-/** AP-07: a review request can be opened on GitHub or dismissed; a dismissed one stays hidden while the request stands. */
+/**
+ * AP-07: a review request can be opened on GitHub or dismissed; a dismissed one stays hidden while the request stands.
+ * AP-14: Review with a skill starts a session on it. The buttons' own keys stay theirs, not the list's.
+ */
 export function RequestActions({ url, title }: { url: string; title: string }) {
+  const set = useStore((s) => s.set);
   return (
-    <div className="flex flex-wrap gap-2 pt-2 pl-7">
+    <div className="flex flex-wrap gap-2 pt-2 pl-7" onKeyDown={(e) => e.stopPropagation()}>
+      <Button size="dense" variant="primary" icon={<ScanSearch className="size-4" aria-hidden="true" />} aria-label={`Review with a skill: ${title}`} onClick={() => set({ inboxOpen: false, reviewPullUrl: url })}>
+        Review with a skill
+      </Button>
       <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
         Open on GitHub
       </Button>
@@ -1217,7 +1224,19 @@ export function Toasts() {
             className={cx('pointer-events-auto flex max-w-md items-center gap-2.5 rounded-[var(--radius)] border p-3 shadow-[var(--shadow-pop)] backdrop-blur-xl', t.tone === 'danger' ? 'border-danger-line bg-danger-tint text-danger' : 'border-line bg-[var(--surface-glass)] text-ink')}
           >
             {t.tone === 'danger' ? <CircleAlert className="size-4 shrink-0" aria-hidden="true" /> : <Info className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />}
-            {t.text}
+            <span className="min-w-0 flex-1 break-words">{t.text}</span>
+            {t.action ? (
+              <Button
+                size="dense"
+                className="shrink-0"
+                onClick={() => {
+                  useStore.getState().dismissToast(t.id);
+                  t.action!.run();
+                }}
+              >
+                {t.action.label}
+              </Button>
+            ) : null}
           </motion.div>
         ))}
       </AnimatePresence>

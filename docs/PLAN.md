@@ -787,3 +787,10 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **HI-18-T05** Feature row, DECISIONS, UI and this plan.
 - [x] **HI-12-T02** The graph is the page's largest part, with lights that climb its branches. Done when
   `apps/desktop/test/graph-lights.test.ts` and `e2e/git.spec.ts` pass.
+
+## Review with a skill (AP-14)
+
+- [x] **AP-14-T01** `ReviewStart`, the two `github.*` requests and the pure choices and message. Done when
+  `apps/desktop/test/review-start.test.ts` and `packages/session-core/test/review-start.test.ts` pass.
+- [x] **AP-14-T02** The dialog, opened from Needs you, the notification and the toast. Done when
+  `e2e/review-with-skill.spec.ts` passes.

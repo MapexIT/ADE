@@ -36,6 +36,7 @@ import { RuleSuggestionDialog } from './components/RuleAdvice.tsx';
 import { LessonDialog } from './components/Lessons.tsx';
 import { SessionSearchDialog } from './components/HistoryTools.tsx';
 import { ReviewScreen } from './components/ReviewScreen.tsx';
+import { ReviewPullDialog } from './components/review-pull/ReviewPullDialog.tsx';
 import { RunScreen } from './components/RunScreen.tsx';
 import { ObserveScreen } from './components/observe/ObserveScreen.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
@@ -179,13 +180,16 @@ function useWiring() {
       host.on('inbox.changed', (inbox) => useStore.setState({ inbox })),
       // AP-07: the desktop notification is skipped while ADE has focus, so say it in the window instead.
       host.on('notify', (n) => {
-        if (n.target === 'inbox' && document.hasFocus()) useStore.getState().toast(`${n.title}: ${n.body}`);
+        if (n.target !== 'inbox' || !document.hasFocus()) return;
+        const url = n.reviewUrl;
+        useStore.getState().toast(`${n.title}: ${n.body}`, 'info', url ? { label: 'Review', run: () => useStore.getState().set({ reviewPullUrl: url, inboxOpen: false }) } : undefined);
       }),
       // A host that cannot start says why; the banner shows it while main keeps trying.
       onMain('process.status', ({ which, status, reason }) => {
         if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null } }));
       }),
-      onMain('focus.inbox', () => useStore.getState().set({ inboxOpen: true })),
+      // AP-14: a review request opens on its own window; everything else on Needs you.
+      onMain('focus.inbox', ({ reviewUrl }) => useStore.getState().set(reviewUrl ? { reviewPullUrl: reviewUrl, inboxOpen: false } : { inboxOpen: true })),
       onMain('focus.session', ({ sessionId }) => {
         useStore.getState().selectSession(sessionId);
         useStore.getState().setTab('sessions');
@@ -337,6 +341,7 @@ export function App() {
       <CommandPalette />
       <HelpCenter />
       <InboxDialog />
+      <ReviewPullDialog />
       <FanOutDialog />
       <SettingsDialog />
       <RuleSuggestionDialog />

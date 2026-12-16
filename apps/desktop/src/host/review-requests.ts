@@ -173,8 +173,8 @@ export interface ReviewRequestDeps {
   refreshInbox: () => void;
   /** After each round: the GitHub CLI state and what was used, for the Coding CLIs popover. */
   onStatus?: (status: GitHubWatchStatus) => void;
-  /** A desktop (and Telegram) notification; clicking it opens the Needs-you inbox. */
-  notify: (title: string, body: string) => void;
+  /** A desktop (and Telegram) notification; clicking it opens the Needs-you inbox, or the review request `reviewUrl` (AP-14). */
+  notify: (title: string, body: string, reviewUrl?: string) => void;
   settings: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
   audit: (entry: Omit<AuditEntry, 'id' | 'ts'>) => void;
 }
@@ -500,7 +500,7 @@ export class ReviewRequestWatch {
     if (stored) {
       const known = new Set(stored);
       for (const item of next.filter((i) => !known.has(notifyKey(i)))) {
-        if (item.kind === 'review') this.deps.notify('A pull request needs your review', `${item.title} (${item.sessionTitle})`);
+        if (item.kind === 'review') this.deps.notify('A pull request needs your review', `${item.title} (${item.sessionTitle})`, item.url);
         else this.deps.notify('Your pull request was reviewed', `${item.title} (${item.sessionTitle})`);
       }
     }
@@ -513,6 +513,31 @@ export class ReviewRequestWatch {
     const same = next.length === this.items.length && next.every((n, i) => n.id === this.items[i]?.id && n.title === this.items[i]?.title && n.sessionTitle === this.items[i]?.sessionTitle);
     this.items = next;
     if (!same) this.deps.refreshInbox();
+  }
+
+  /** AP-14: true while this pull request waits for the user's review. */
+  asksFor(url: string): boolean {
+    return this.items.some((i) => i.kind === 'review' && i.url === url);
+  }
+
+  /** AP-14: a GitHub REST `GET`, with the login this watch uses: the user's own `gh`, or the stored token. */
+  async read(path: string): Promise<unknown> {
+    if (this.deps.gh) {
+      const res = await this.gh(['api', path.replace(/^\//, '')]);
+      if (res.code !== 0) throw new RpcError('github_failed', `GitHub did not answer: ${(res.stderr || res.stdout).trim().slice(0, 500) || 'no reason given'}`);
+      try {
+        return JSON.parse(res.stdout);
+      } catch {
+        throw new RpcError('github_failed', 'GitHub sent an answer ADE cannot read.');
+      }
+    }
+    const token = this.deps.creds.get('github');
+    if (!this.deps.fetch || !token) throw new RpcError('no_gh', 'The GitHub CLI (gh) is not installed and no GitHub token is stored in Settings.');
+    try {
+      return await this.api(token)(path);
+    } catch (err) {
+      throw new RpcError('github_failed', `GitHub did not answer: ${(err as Error).message.slice(0, 500)}`);
+    }
   }
 
   private drop(url: string): void {

@@ -277,12 +277,16 @@ export class SkillService {
     if (old?.syncedTo.length) await this.sync(repoRoot, old.id, true);
   }
 
-  /** Resolves skill names for a session: repository skills win over personal ones. */
+  /**
+   * Resolves skill names for a session: repository skills win over personal ones. A skill an agent's folder in the
+   * repository holds (`.claude/skills`) comes last: a session on another commit may not have it (AP-14).
+   */
   async resolve(repoRoot: string, names: string[]): Promise<{ name: string; path: string }[]> {
-    const lib = (await this.list(repoRoot)).filter((s) => s.location !== 'installed');
+    const all = await this.list(repoRoot);
+    const lib = all.filter((s) => s.location !== 'installed');
     return names.map((name) => {
       const s =
-        lib.find((x) => x.location === 'repository' && x.name === name) ?? lib.find((x) => x.name === name);
+        lib.find((x) => x.location === 'repository' && x.name === name) ?? lib.find((x) => x.name === name) ?? all.find((x) => x.name === name && isInside(repoRoot, x.path));
       if (!s)
         throw new RpcError(
           'unknown_skill',
