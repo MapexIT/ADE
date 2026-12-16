@@ -1,7 +1,7 @@
 import { ChevronRight, GitCompareArrows, GitFork, Play, RotateCcw, Search, SendHorizontal, Undo2, X } from 'lucide-react';
 import { Button, cx, Spinner } from '@ade/ui';
 import type { Session, TurnCard, TurnSearchSettings, TurnSearchView } from '@ade/contracts';
-import { couldNotRunLine, estimateLine, failureWords, isLive, runningLine, turnResultLines, type ResultLine } from '@ade/session-core';
+import { couldNotRunLine, estimateLine, failureWords, givenTitle, isLive, runningLine, turnResultLines, type ResultLine } from '@ade/session-core';
 import { useEffect, useMemo, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { fillComposer } from '../lib/baseline.ts';
@@ -239,7 +239,7 @@ function TurnCardView({ session, configId, placement }: { session: Session; conf
             Open the turn&apos;s changes
           </Button>
         ) : null}
-        <Button size="dense" icon={<GitFork className="size-4" aria-hidden="true" />} onClick={() => set({ newSession: { title: `Fork of ${session.title}`, baseRef: card.previousCommit } })}>
+        <Button size="dense" icon={<GitFork className="size-4" aria-hidden="true" />} onClick={() => set({ newSession: { title: `Fork of ${givenTitle(session)}`, baseRef: card.previousCommit } })}>
           Fork from before it
         </Button>
         {card.canUndo ? (

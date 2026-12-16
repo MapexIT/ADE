@@ -1,5 +1,5 @@
 import type { AvailableCommand, Session } from '@ade/contracts';
-import { isLive, isTerminal } from '@ade/session-core';
+import { givenTitle, isLive, isTerminal } from '@ade/session-core';
 import {
   Activity,
   ArrowRightLeft,
@@ -14,6 +14,7 @@ import {
   Layers,
   ListTodo,
   MessageCircleQuestion,
+  PencilLine,
   Pilcrow,
   Plug,
   RotateCcw,
@@ -31,6 +32,7 @@ import { host } from './bridge.ts';
 import { copyText } from './clipboard.ts';
 import { canFreshStart, openFreshStart } from './context.ts';
 import { agentLabel, joinPath } from './format.ts';
+import { renameSession, useRename } from './rename-session.ts';
 import { useReplyFormat } from './reply-format.ts';
 import { attempt, useStore } from './store.ts';
 import { useTerminals } from './terminals.ts';
@@ -55,6 +57,8 @@ export interface SessionTool {
   /** Why it cannot be used now, in words. */
   blocked?: string;
   run(): void;
+  /** Set when words may follow the command (`/rename New name`): runs it with them. */
+  runWith?(words: string): void;
 }
 
 /** Opens the agent settings popover of a session from elsewhere (the menu, `/model`). */
@@ -145,7 +149,7 @@ export function sessionTools(session: Session): SessionTool[] {
       ...block(turns.some((t) => t.endCheckpoint) ? undefined : 'Available after the first turn'),
       run: () => {
         const from = turns.findLast((t) => t.endCheckpoint);
-        if (from?.endCheckpoint) s.set({ newSession: { title: `Fork of ${session.title}`, baseRef: from.endCheckpoint } });
+        if (from?.endCheckpoint) s.set({ newSession: { title: `Fork of ${givenTitle(session)}`, baseRef: from.endCheckpoint } });
       },
     },
     { id: 'resume', command: 'resume', group: 'Conversation', icon: History, title: 'Continue from a CLI', description: 'Pick up what you started in a terminal', run: () => s.set({ cliSessionsOpen: true }) },
@@ -157,7 +161,12 @@ export function sessionTools(session: Session): SessionTool[] {
     {
       id: 'export', command: 'export', group: 'Conversation', icon: FileDown, title: 'Copy the conversation', description: 'Everything said here, as Markdown',
       ...block(items.length ? undefined : 'Nothing said yet'),
-      run: () => void copyText(transcriptMarkdown(session.title, agent, items), 'Conversation copied.'),
+      run: () => void copyText(transcriptMarkdown(givenTitle(session), agent, items), 'Conversation copied.'),
+    },
+    {
+      id: 'rename', command: 'rename', group: 'Conversation', icon: PencilLine, title: 'Rename', description: 'The name this session shows everywhere',
+      run: () => useRename.getState().start(session.id, 'header'),
+      runWith: (words) => void renameSession(session, words),
     },
     {
       id: 'model', command: 'model', group: 'Agent', icon: SlidersHorizontal, title: 'Model and settings', description: 'Model, effort and what else the agent offers',
@@ -217,4 +226,11 @@ export const isToolCommand = (c: AvailableCommand): c is ToolCommand => 'tool' i
 export function toolCommands(tools: readonly SessionTool[], offered: readonly AvailableCommand[]): ToolCommand[] {
   const taken = new Set(offered.map((c) => c.name));
   return tools.filter((t) => !t.blocked && !taken.has(t.command)).map((tool) => ({ name: tool.command, description: `${tool.title}. ${tool.description}.`, tool }));
+}
+
+/** What a message such as `/rename New name` runs in ADE, or null for an ordinary message. Pure. */
+export function toolWithWords(tools: readonly SessionTool[], offered: readonly AvailableCommand[], text: string): (() => void) | null {
+  const typed = /^\s*\/(\S+)\s+(\S.*?)\s*$/.exec(text);
+  const tool = typed && toolCommands(tools, offered).find((c) => c.name === typed[1])?.tool;
+  return tool?.runWith ? () => tool.runWith!(typed![2]!) : null;
 }

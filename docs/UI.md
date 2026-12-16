@@ -449,8 +449,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   then agent and branch in muted ink when asked; size `md` in the session header, Peek header, Review and Observe
   detail headings, `sm` everywhere else. The composer's first line is "TO" (11 px uppercase muted) and the label; the
   "Sending to" step is an attention-tint row with an attention-line border above the box, rising 4 px over 160 ms
-  (still under reduced motion), with Cancel and Send; Enter sends and Escape cancels from the box. Rename (shapes
-  icon) in the session header opens a 24rem popover: the preview, Name, a Fill segmented radio group (Solid, Outline,
+  (still under reduced motion), with Cancel and Send; Enter sends and Escape cancels from the box. Rename (pencil
+  beside the name; on a card it shows on hover, on focus and while selected) turns the name into a field in place with
+  Save and Cancel icons (`RenameField.tsx`). Change mark (shapes icon) in the session header opens a 24rem popover: the
+  preview, a Fill segmented radio group (Solid, Outline,
   Half) and a four-column Shape radio grid whose cells say "In use" for a mark another live session holds. The window
   title is "<name> · ADE" on the Sessions and Review pages. No new shortcut.
 - Bulk start (CO-15): every work item card (Assigned to me and Board) starts with a real tick box labelled "Select
@@ -528,7 +530,7 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
   Row one: the `md` session label at 14 px, the state badge, any attention badges (May be looping, to check) and In your
   checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line (usage only when reported), four 36 px icon buttons
-  (`HeaderAction.tsx`: Rename, Background work and Asides with their count beside the icon, and the Session menu) and
+  (`HeaderAction.tsx`: Change mark, Background work and Asides with their count beside the icon, and the Session menu) and
   Auto answers at the same height. Each icon button keeps its full
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
   facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission

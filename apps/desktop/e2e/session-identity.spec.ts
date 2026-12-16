@@ -77,14 +77,66 @@ test('PL-11: sessions have distinct marks and names, and a quick switch asks bef
 
     // Rename from the header: the new name shows in the list, header and composer.
     await page.getByRole('button', { name: 'Rename', exact: true }).click();
-    const popover = page.getByRole('dialog', { name: 'Rename or change mark' });
-    await popover.getByLabel('Name').fill('Login retry');
+    const field = page.getByRole('textbox', { name: 'Session name' });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue('Fix login');
+    await field.fill('Login retry');
+    await field.press('Enter');
+    await expect(field).toHaveCount(0);
+    await expect(header).toHaveText(/Login retry/);
+
+    // Change mark has its own popover.
+    await page.getByRole('button', { name: 'Change mark', exact: true }).click();
+    const popover = page.getByRole('dialog', { name: 'Change mark' });
     await popover.getByRole('radio', { name: /^Star/ }).click();
     await popover.getByRole('button', { name: 'Save' }).click();
     await expect(header).toHaveText(/Login retry/);
     await expect(list.getByText('Login retry', { exact: true })).toBeVisible();
     await expect(target).toContainText('Login retry');
     expect(await header.locator('svg').getAttribute('data-mark')).toMatch(/^star\//);
+
+    // From the card: the pencil; Escape keeps the name, a click elsewhere saves it.
+    await list.getByRole('button', { name: 'Rename session Write docs' }).click();
+    await field.fill('Not this');
+    await field.press('Escape');
+    await expect(field).toHaveCount(0);
+    await expect(list.getByText('Write docs', { exact: true })).toBeVisible();
+    await list.getByRole('button', { name: 'Rename session Write docs' }).click();
+    await field.fill('Guide for new people');
+    await header.click();
+    await expect(list.getByText('Guide for new people', { exact: true })).toBeVisible();
+
+    // F2 on the card; emptied, it goes back to the title it started with.
+    await list.locator('li', { hasText: 'Guide for new people' }).locator('button').first().press('F2');
+    await expect(field).toHaveValue('Guide for new people');
+    await field.fill('');
+    await field.press('Enter');
+    await expect(list.getByText('Write docs', { exact: true })).toBeVisible();
+
+    // From the Session menu and the command palette, which hand the focus back as they close: the field keeps it.
+    await page.getByRole('button', { name: 'Session menu' }).click();
+    await page.getByRole('menuitem', { name: /^Rename/ }).click();
+    await expect(field).toBeFocused();
+    await page.waitForTimeout(600);
+    await expect(field).toBeFocused();
+    await field.press('Escape');
+    await page.keyboard.press('Control+k');
+    await page.getByPlaceholder('Type a command').fill('Rename session');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(600);
+    await expect(field).toBeFocused();
+    await field.press('Escape');
+
+    // `/rename` with the name in the message box: nothing is sent to the agent.
+    await page.getByRole('textbox', { name: /Message Fake agent in Login retry/ }).fill('/rename Login again');
+    await page.getByRole('textbox', { name: /Message Fake agent in Login retry/ }).press('Enter');
+    await expect(header).toHaveText(/Login again/);
+    await expect(page.getByText('/rename Login again')).toHaveCount(0);
+
+    // Search finds it by its new name.
+    await list.getByRole('button', { name: 'Search sessions' }).click();
+    await page.getByRole('textbox', { name: 'Search sessions' }).fill('login again');
+    await expect(page.getByRole('dialog').getByRole('button', { name: /Login again/ })).toBeVisible();
   } finally {
     await app.close();
     removeTemp(dirname(repo));

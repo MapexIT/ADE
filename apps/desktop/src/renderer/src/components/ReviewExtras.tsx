@@ -1,7 +1,7 @@
 import { Check, ExternalLink, GitMerge, GitPullRequestArrow, ListChecks, MessageSquareQuote, ReceiptText, RefreshCw, ScanSearch, SendHorizontal, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, cx, SectionLabel } from '@ade/ui';
 import type { AgentId, BaselineView, BaseStatus, CheckResult, CheckSettings, PullRequestStatus, ReviewAssessment, RunConfig, Session } from '@ade/contracts';
-import { isLive, type OpenItem } from '@ade/session-core';
+import { givenTitle, isLive, type OpenItem } from '@ade/session-core';
 import { askForProof } from '../lib/receipts.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { host, main } from '../lib/bridge.ts';
@@ -393,7 +393,7 @@ export function PullRequestButton({ session, files, message, disabled, onOpened 
   const toast = useStore((s) => s.toast);
 
   const show = () => {
-    const [subject = session.title, ...rest] = (message.trim() || session.title).split(/\r?\n/);
+    const [subject = givenTitle(session), ...rest] = (message.trim() || givenTitle(session)).split(/\r?\n/);
     setTitle(subject);
     setBody(rest.join('\n').trim());
     setOpen(true);
