@@ -1,6 +1,7 @@
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
 import { CatchUpButton, NewsDot, useNewsIds } from './CatchUp.tsx';
-import { BellRing, ChevronRight, History, MessagesSquare, Plus, Search } from 'lucide-react';
+import { Columns2, BellRing, ChevronRight, History, MessagesSquare, Plus, Search } from 'lucide-react';
+import { otherTabSessions, useSessionTabs } from '../lib/session-tabs.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { Session } from '@ade/contracts';
@@ -42,6 +43,9 @@ export function SessionsList() {
   const sessions = useStore((s) => s.sessions);
   const selected = useStore((s) => s.selectedSessionId);
   const select = useStore((s) => s.selectSession);
+  // PL-14: what the session tabs other than the current one show.
+  const shownIn = useStore((s) => s.workspaceId);
+  const otherTabs = useSessionTabs(useShallow((t) => otherTabSessions(t, shownIn)));
   const inbox = useStore((s) => s.inbox);
   const set = useStore((s) => s.set);
   const waitingTerminals = useTerminals(
@@ -275,6 +279,12 @@ export function SessionsList() {
                         {agentLabel(s.agentId)}
                         {s.workItemRef ? ` · ${s.workItemRef}` : s.branch && !s.inPlace ? ` · ${s.branch}` : ''}
                       </span>
+                      {otherTabs.includes(s.id) ? (
+                        <span className="flex items-center gap-1.5 text-[12px] text-ink-muted">
+                          <Columns2 className="size-3.5 shrink-0" aria-hidden="true" />
+                          In another tab
+                        </span>
+                      ) : null}
                       <span className={d.attention ? 'flex items-center gap-1.5 font-semibold text-attention' : 'text-ink-muted'}>
                         {d.attention ? <BellRing className="size-3.5 shrink-0" aria-hidden="true" /> : null}
                         {d.text}

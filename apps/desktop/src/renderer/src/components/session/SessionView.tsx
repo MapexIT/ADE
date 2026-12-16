@@ -60,7 +60,8 @@ import { FoldToggle, HeaderIndicators } from './SessionFold.tsx';
 import { useSessionFold } from '../../lib/session-fold.ts';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
-import { usePanelSession } from '../../lib/panel-session.ts';
+import { useIsCurrentTab, usePanelSession, useTabSuffix } from '../../lib/panel-session.ts';
+import { useSessionTabs } from '../../lib/session-tabs.ts';
 import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
 import { inputHintText, slashQuery, useAgentCommands, withCommand, useKnownCommands } from '../../lib/agent-commands.ts';
 import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './CommandPicker.tsx';
@@ -86,7 +87,9 @@ export function SessionHeader({ session }: { session: Session }) {
   // and cost. ACP usage reports carry no input or output token counts, so for ACP agents it is the cost alone.
   const usageText = usageLine(view?.usage ?? null);
   const open = useSessionFold((s) => s.open.header);
-  const renaming = useRename((r) => r.at?.place === 'header' && r.at.sessionId === session.id);
+  const currentTab = useIsCurrentTab();
+  const factsId = `session-header-facts-${session.id}${useTabSuffix()}`;
+  const renaming = useRename((r) => r.at?.place === 'header' && r.at.sessionId === session.id) && currentTab;
   const quiet = useQuietOnes(session);
   const allFacts = useQuietFacts((q) => q.shown);
   const show = (fact: QuietFact) => allFacts || !quiet.has(fact);
@@ -152,7 +155,7 @@ export function SessionHeader({ session }: { session: Session }) {
       </div>
       {/* The facts: small chips that wrap. Chip buttons look as tall as the badges (24 px) but keep a 32 px hit area
           (a transparent ::before 4 px above and below, UI-R4); rows are 8 px apart so the areas never overlap. */}
-      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-x-1 gap-y-2 [&_button]:relative [&_button]:min-h-6 [&_button]:py-0 [&_button]:before:absolute [&_button]:before:inset-x-0 [&_button]:before:-inset-y-1 [&_button]:before:content-['']">
+      <div id={factsId} hidden={!open} className="flex flex-wrap items-center gap-x-1 gap-y-2 [&_button]:relative [&_button]:min-h-6 [&_button]:py-0 [&_button]:before:absolute [&_button]:before:inset-x-0 [&_button]:before:-inset-y-1 [&_button]:before:content-['']">
         <Badge>
           {agentLabel(session.agentId)}
           {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
@@ -196,7 +199,7 @@ export function SessionHeader({ session }: { session: Session }) {
       </div>
       </div>
       {/* WA-04: always in the top right corner, open or folded. */}
-      <FoldToggle area="header" controls={`session-header-facts-${session.id}`} />
+      <FoldToggle area="header" controls={factsId} />
     </div>
   );
 }
@@ -287,10 +290,11 @@ function Timeline({ sessionId }: { sessionId: string }) {
     if (stick.current && items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
   }, [items.length, growth, virtualizer]);
   // RV-17: Open in timeline scrolls to a tool call and marks it for a moment.
+  const currentTab = useIsCurrentTab();
   const focus = useStore((s) => s.timelineFocus);
   const [marked, setMarked] = useState<string | null>(null);
   useEffect(() => {
-    if (!focus || focus.sessionId !== sessionId) return;
+    if (!focus || focus.sessionId !== sessionId || !currentTab) return;
     const index = items.findIndex((i) => i.key === focus.key);
     if (index < 0) return;
     stick.current = false;
@@ -305,7 +309,7 @@ function Timeline({ sessionId }: { sessionId: string }) {
   // WA-14: Follow in the Now strip scrolls to the newest item and sticks there again.
   const followRequest = useStepsUi((u) => (u.followRequest?.sessionId === sessionId ? u.followRequest.seq : null));
   useEffect(() => {
-    if (followRequest === null) return;
+    if (followRequest === null || !currentTab) return;
     stick.current = true;
     setMarked(null);
     if (items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
@@ -336,7 +340,7 @@ function Timeline({ sessionId }: { sessionId: string }) {
       onScroll={(e) => {
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-        useStepsUi.getState().setFollowing(sessionId, stick.current);
+        if (currentTab) useStepsUi.getState().setFollowing(sessionId, stick.current);
       }}
     >
       <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
@@ -373,6 +377,9 @@ export function Composer({ session }: { session: Session }) {
   const composer = stored ?? defaultComposer();
   const loadComposer = useComposer((c) => c.load);
   const updateComposer = useComposer((c) => c.update);
+  const currentTab = useIsCurrentTab();
+  const suffix = useTabSuffix();
+  const boxId = `composer-${session.id}${suffix}`;
   const [text, setText] = useState('');
   const [picker, setPicker] = useState(false);
   const busy = isLive(session.state) || session.state === 'queued';
@@ -393,7 +400,7 @@ export function Composer({ session }: { session: Session }) {
   }, [view?.commands, session.agentId, remember]);
   const focusBox = () =>
     requestAnimationFrame(() => {
-      const box = document.getElementById(`composer-${session.id}`);
+      const box = document.getElementById(boxId);
       if (box instanceof HTMLTextAreaElement) {
         box.focus();
         box.setSelectionRange(box.value.length, box.value.length);
@@ -430,7 +437,7 @@ export function Composer({ session }: { session: Session }) {
       setText(next.text);
       setCaret(next.caret);
       requestAnimationFrame(() => {
-        const box = document.getElementById(`composer-${session.id}`);
+        const box = document.getElementById(boxId);
         if (box instanceof HTMLTextAreaElement) box.setSelectionRange(next.caret, next.caret);
       });
       void attachFile(path);
@@ -468,7 +475,7 @@ export function Composer({ session }: { session: Session }) {
     guard.noteDraft(text, value);
     setText(value);
     requestAnimationFrame(() => {
-      const box = document.getElementById(`composer-${session.id}`);
+      const box = document.getElementById(boxId);
       if (box instanceof HTMLTextAreaElement) {
         box.focus();
         box.setSelectionRange(value.length, value.length);
@@ -493,20 +500,20 @@ export function Composer({ session }: { session: Session }) {
   const composerDraft = useStore((s) => s.composerDraft);
   useEffect(() => {
     const pending = useStore.getState().composerDraft;
-    if (!pending || pending.sessionId !== session.id) return;
+    if (!pending || pending.sessionId !== session.id || !currentTab) return;
     useStore.getState().set({ composerDraft: null });
     // What was already typed stays, under the new draft.
     setText((typed) => (typed.trim() ? `${pending.text}\n\n${typed}` : pending.text));
     noteDraft('', pending.text);
     if (useComposer.getState().states[session.id]?.mode === 'board') updateComposer(session.id, (s) => ({ ...s, mode: 'chat' }));
     requestAnimationFrame(() => {
-      const box = document.getElementById(`composer-${session.id}`);
+      const box = document.getElementById(boxId);
       if (box instanceof HTMLTextAreaElement) {
         box.focus();
         box.setSelectionRange(box.value.length, box.value.length);
       }
     });
-  }, [composerDraft, session.id, updateComposer, noteDraft]);
+  }, [composerDraft, session.id, currentTab, boxId, updateComposer, noteDraft]);
 
   const send = async (mode: 'send' | 'interrupt', confirmed = false) => {
     if (shell) {
@@ -619,7 +626,7 @@ export function Composer({ session }: { session: Session }) {
       ) : (
       <div className="relative">
         <textarea
-          id={`composer-${session.id}`}
+          id={boxId}
           rows={1}
           value={text}
           aria-label={`${label} in ${targetName}`}
@@ -649,7 +656,7 @@ export function Composer({ session }: { session: Session }) {
           }}
           {...menu.inputProps}
           {...fileMenu.inputProps}
-          aria-describedby={[suggestion ? `suggestion-${session.id}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}` : ''].filter(Boolean).join(' ') || undefined}
+          aria-describedby={[suggestion ? `suggestion-${session.id}${suffix}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}${suffix}` : ''].filter(Boolean).join(' ') || undefined}
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change. / for commands, @ for files, ! to run a command.')}
           className={cx('block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line-control bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none', shell && 'border-accent font-mono')}
         />
@@ -737,7 +744,7 @@ export function Composer({ session }: { session: Session }) {
   return (
     <div className="flex flex-col gap-1.5 border-t border-accent/25 px-4 py-2 first:border-t-0" data-testid="composer" data-folded={open ? undefined : 'true'}>
       <div className="flex flex-wrap items-center gap-2" hidden={!open}>
-        <ComposerTarget session={session} htmlFor={board ? undefined : `composer-${session.id}`} />
+        <ComposerTarget session={session} htmlFor={board ? undefined : boxId} />
         <div role="radiogroup" aria-label="Prompt style" className="ml-auto flex gap-0.5 rounded-[var(--radius)] border border-line bg-surface-sunken p-0.5">
           {(
             [
@@ -789,14 +796,14 @@ export function Composer({ session }: { session: Session }) {
         </div>
       </div>
       {/* The agent's suggestion sits under the row, not inside it, so it never pushes Send and the fold button down. */}
-      {!board && suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
+      {!board && suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}${suffix}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
       {shell ? (
         <p className="m-0 flex items-center gap-1.5 text-[12px] text-ink-muted" role="status">
           <SquareTerminal className="size-3.5 text-accent" aria-hidden="true" />
           Runs in this session&apos;s terminal. The agent does not see it.
         </p>
       ) : null}
-      {board ? null : <CommandInputHint id={`command-hint-${session.id}`} text={text} commands={offered.commands} />}
+      {board ? null : <CommandInputHint id={`command-hint-${session.id}${suffix}`} text={text} commands={offered.commands} />}
       {/* Hidden, not removed: the Ask aside key works while the area is folded. */}
       <div className="flex flex-wrap items-center gap-2" hidden={!open}>
         <Button size="dense" onClick={() => setPicker(true)} disabled={!session.worktreePath} icon={<Paperclip className="size-4" aria-hidden="true" />}>
@@ -804,11 +811,11 @@ export function Composer({ session }: { session: Session }) {
         </Button>
         {view?.modes.length ? (
           <>
-            <label htmlFor={`mode-${session.id}`} className="sr-only">
+            <label htmlFor={`mode-${session.id}${suffix}`} className="sr-only">
               Mode
             </label>
             <select
-              id={`mode-${session.id}`}
+              id={`mode-${session.id}${suffix}`}
               value={view.modeId ?? ''}
               onChange={(e) => void attempt(() => host.call('sessions.setMode', { sessionId: session.id, modeId: e.target.value }))}
               className="min-h-9 rounded-[var(--radius)] border border-line bg-surface px-3 text-ink"
@@ -877,13 +884,15 @@ export function SessionView() {
   const session = usePanelSession();
   const set = useStore((s) => s.set);
   const hasWorkspace = useStore((s) => !!s.workspaceId);
+  const severalTabs = useSessionTabs((t) => t.ids.length > 1);
+  const currentTab = useIsCurrentTab();
   const memoSession = useMemo(() => session, [session]);
   const footerOpen = useSessionFold((s) => s.open.footer);
   if (!memoSession) {
     return (
       <EmptyState icon={<MessagesSquare className="size-5" />}
-        title={hasWorkspace ? 'No session selected' : 'Open a repository to begin'}
-        body={hasWorkspace ? 'A session is one conversation with one agent in its own Git worktree.' : 'ADE works on Git repositories. Each session gets its own worktree, so your checkout is never touched.'}
+        title={hasWorkspace ? (severalTabs ? 'No session in this tab' : 'No session selected') : 'Open a repository to begin'}
+        body={hasWorkspace && severalTabs ? (currentTab ? 'Choose one in the Sessions list, or start a new one.' : 'Make this tab current, then choose one in the Sessions list.') : hasWorkspace ? 'A session is one conversation with one agent in its own Git worktree.' : 'ADE works on Git repositories. Each session gets its own worktree, so your checkout is never touched.'}
         action={hasWorkspace ? <Button icon={<Plus className="size-4" aria-hidden="true" />} variant="primary" onClick={() => set({ newSession: {} })}>New session</Button> : <OpenRepositoryButton />}
       />
     );
@@ -908,7 +917,7 @@ export function SessionView() {
               </>
             ) : null}
             {/* Opened with its key too, so folding never hides a question being written. */}
-            <AsideBox session={memoSession} />
+            {currentTab ? <AsideBox session={memoSession} /> : null}
             <Composer session={memoSession} />
           </div>
         </div>
