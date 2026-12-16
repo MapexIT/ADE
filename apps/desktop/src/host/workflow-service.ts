@@ -1,3 +1,4 @@
+import { givenTitle } from '@ade/session-core';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -101,7 +102,7 @@ export class WorkflowService {
         if (session.state === 'ready' && prev === 'working') {
           void this.fire('ready-session', session.workspaceId, {
             sessionId: session.id,
-            title: session.title,
+            title: givenTitle(session),
           }).catch((err) => console.error('[host] ready-session trigger failed', err));
         }
       }),

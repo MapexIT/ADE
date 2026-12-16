@@ -47,7 +47,7 @@ import {
   worktreeAt,
   type OpDone,
 } from '@ade/git';
-import { isTerminal } from '@ade/session-core';
+import { givenTitle, isTerminal } from '@ade/session-core';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -166,16 +166,16 @@ export class GitOpsService {
     }
     const here = this.sessionAt(workspaceId, folder);
     if (here && !here.inPlace && (MOVES_SESSION.has(op.kind) || (op.kind === 'branch-create' && op.checkout) || (op.kind === 'pull' && op.mode === 'rebase')))
-      refuse(`This worktree belongs to the session "${here.title}", and its review is measured from the commit it started at. Do this in your checkout, or land or discard the session first.`);
+      refuse(`This worktree belongs to the session "${givenTitle(here)}", and its review is measured from the commit it started at. Do this in your checkout, or land or discard the session first.`);
     const owner = (branch: string) => this.liveSessions(workspaceId).find((s) => s.branch === branch && !s.inPlace);
     const names = op.kind === 'branch-delete' ? op.branches : op.kind === 'branch-rename' ? [op.from] : [];
     for (const b of names) {
       const s = owner(b);
-      if (s) refuse(`${b} belongs to the session "${s.title}". Land or discard the session instead.`);
+      if (s) refuse(`${b} belongs to the session "${givenTitle(s)}". Land or discard the session instead.`);
     }
     if (op.kind === 'worktree-remove' || op.kind === 'worktree-move') {
       const s = this.sessionAt(workspaceId, op.path);
-      if (s) refuse(`That worktree belongs to the session "${s.title}". Land or discard the session instead.`);
+      if (s) refuse(`That worktree belongs to the session "${givenTitle(s)}". Land or discard the session instead.`);
     }
   }
 
@@ -224,7 +224,7 @@ export class GitOpsService {
     return (await listWorktrees(cwd)).map((w, i) => {
       const path = outputPath(cwd, w.path);
       const s = this.sessionAt(workspaceId, path);
-      return { path, branch: w.branch, head: w.head, main: i === 0, locked: w.locked, missing: w.missing, session: s ? { id: s.id, title: s.title, state: s.state } : null };
+      return { path, branch: w.branch, head: w.head, main: i === 0, locked: w.locked, missing: w.missing, session: s ? { id: s.id, title: givenTitle(s), state: s.state } : null };
     });
   }
 
@@ -304,7 +304,7 @@ export class GitOpsService {
       if (own && (await movedSession(cwd, own))) {
         // A typed command can do what the buttons refuse. The session's review would no longer mean anything.
         const back = await this.putSessionBack(cwd, change, !!left && !operation);
-        message = `This worktree belongs to the session "${own.title}" and must stay on its branch and after the commit it started at. ${back ? 'ADE put it back.' : 'ADE could not put it back: use the reflog.'}`;
+        message = `This worktree belongs to the session "${givenTitle(own)}" and must stay on its branch and after the commit it started at. ${back ? 'ADE put it back.' : 'ADE could not put it back: use the reflog.'}`;
         status = 'failed';
         change = null;
       }

@@ -1,6 +1,7 @@
 import type { DiffText, GitBranch, GitCommit, GitCommitDetail, GitGraph, Session } from '@ade/contracts';
 import { changedFiles, fileAt, git, looksBinary } from '@ade/git';
 import { resolve } from 'node:path';
+import { givenTitle } from '@ade/session-core';
 
 const SEP = '\u001f';
 const MAX_AHEAD_BEHIND = 60;
@@ -74,7 +75,7 @@ export async function gitGraph(root: string, sessions: Session[], opts: { limit:
       ahead: null,
       behind: null,
       worktree: wt && resolve(wt) !== resolve(root) ? wt : null,
-      session: session ? { id: session.id, title: session.title, state: session.state, agentId: session.agentId } : null,
+      session: session ? { id: session.id, title: givenTitle(session), state: session.state, agentId: session.agentId } : null,
     });
   }
   if (head) {

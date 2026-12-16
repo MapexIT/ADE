@@ -33,7 +33,7 @@ import {
   ANSWER_KINDS,
 } from '@ade/contracts';
 import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, diffPatch, git, restoreWorktree, revParse, slugify, snapshot } from '@ade/git';
-import { assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
+import { givenTitle, assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
 import { limitRemainingMs, SLEEP_RECORD_STATES, type SleepSpan } from '@ade/session-core'; // PL-16
 // AP-13
 import { foldPlanReviews, formatPlanNote, inDocumentOrder, isPlanRequest, planVersionOf, rejectOptionOf } from '@ade/session-core';
@@ -507,6 +507,8 @@ export class SessionService {
     this.audit(session, 'session.identity', { ...next });
     const updated = this.repos.sessions.require(session.id);
     this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
+    // What waits for the user names its session.
+    this.refreshInbox();
     return updated;
   }
 
@@ -685,7 +687,7 @@ export class SessionService {
       throw new RpcError('in_place_conflict', 'A session in your checkout cannot bring changes, load skills or start from another commit.');
     }
     const busy = this.repos.sessions.list(workspaceId).find((s) => s.inPlace && !isTerminal(s.state));
-    if (busy) throw new RpcError('in_place_busy', `"${busy.title}" is already working in your checkout. Land or discard it first.`);
+    if (busy) throw new RpcError('in_place_busy', `"${givenTitle(busy)}" is already working in your checkout. Land or discard it first.`);
     const trial = this.trialBlocks?.(workspaceId); // RV-26: mutually exclusive with a trial
     if (trial) throw new RpcError('in_place_busy', trial);
   }
@@ -1538,8 +1540,8 @@ export class SessionService {
       if (!fresh.length) continue;
       for (const f of fresh) this.flaggedOverlaps.add(`${pair}:${f}`);
       const list = fresh.slice(0, 10).join(', ') + (fresh.length > 10 ? ` and ${fresh.length - 10} more` : '');
-      this.append(sessionId, { type: 'notice', level: 'warning', text: `Overlap: "${other.title}" also changed ${list}. Landing both may conflict.` });
-      this.append(other.id, { type: 'notice', level: 'warning', text: `Overlap: "${session.title}" also changed ${list}. Landing both may conflict.` });
+      this.append(sessionId, { type: 'notice', level: 'warning', text: `Overlap: "${givenTitle(other)}" also changed ${list}. Landing both may conflict.` });
+      this.append(other.id, { type: 'notice', level: 'warning', text: `Overlap: "${givenTitle(session)}" also changed ${list}. Landing both may conflict.` });
       this.notify(sessionId, 'Two sessions changed the same files', `${sessionName(this.repos, session)} and ${sessionName(this.repos, other)}: ${list}`);
     }
   }

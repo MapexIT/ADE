@@ -18,7 +18,7 @@ import {
   type Session,
 } from '@ade/contracts';
 import { CHECKPOINT_IDENTITY, changedFiles, copyFiles, currentBranch, deleteRefs, git, restoreSnapshot, revParse, snapshot } from '@ade/git';
-import { isLive, isTerminal } from '@ade/session-core';
+import { givenTitle, isLive, isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import type { ChecksService } from './checks.ts';
 import type { Database } from './db.ts';
@@ -219,7 +219,7 @@ export class IntegrateService {
       const files = [...new Set(changes.flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path])))].sort();
       loaded.push({
         sessionId: s.id,
-        title: s.title,
+        title: givenTitle(s),
         agentId: s.agentId,
         state: s.state,
         ready,
@@ -292,7 +292,7 @@ export class IntegrateService {
       const s = this.deps.repos.sessions.get(id);
       if (!s || s.workspaceId !== workspaceId) throw new RpcError('not_found', 'That session is not in this workspace.');
       if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
-      if (!IntegrateService.worktreeSession(s) || !IntegrateService.isReady(s)) throw new RpcError('not_ready', `"${s.title}" is not ready to integrate.`);
+      if (!IntegrateService.worktreeSession(s) || !IntegrateService.isReady(s)) throw new RpcError('not_ready', `"${givenTitle(s)}" is not ready to integrate.`);
       return s;
     });
     // One trial per workspace: a new one replaces the last (and its refs).
@@ -305,7 +305,7 @@ export class IntegrateService {
       order,
       head,
       members: members.map((s) => ({ sessionId: s.id, checkpoint: this.mark(s), tree: null })),
-      steps: members.map((s) => ({ sessionId: s.id, title: s.title, status: 'pending', commit: null, conflicts: [], changed: [] })),
+      steps: members.map((s) => ({ sessionId: s.id, title: givenTitle(s), status: 'pending', commit: null, conflicts: [], changed: [] })),
       runChecks,
       checks: [],
       sandboxed: false,
@@ -346,7 +346,7 @@ export class IntegrateService {
           save();
           return;
         }
-        current = (await git(['commit-tree', tree, '-p', current, '-m', `ADE integrate ${i + 1}: ${s.title}`], { cwd: root, env: CHECKPOINT_IDENTITY })).trim();
+        current = (await git(['commit-tree', tree, '-p', current, '-m', `ADE integrate ${i + 1}: ${givenTitle(s)}`], { cwd: root, env: CHECKPOINT_IDENTITY })).trim();
         await git(['update-ref', `${integrateRefPrefix(row.id)}${i + 1}`, current], { cwd: root });
         step.status = 'fits';
         step.commit = current;
@@ -439,7 +439,7 @@ export class IntegrateService {
     const members: Record<string, { checkpoint: string | null; ended: boolean; title: string } | undefined> = {};
     for (const id of row.order) {
       const s = this.deps.repos.sessions.get(id);
-      if (s) members[id] = { checkpoint: this.mark(s), ended: isTerminal(s.state), title: s.title };
+      if (s) members[id] = { checkpoint: this.mark(s), ended: isTerminal(s.state), title: givenTitle(s) };
     }
     return staleness(row, { head, members });
   }
@@ -504,7 +504,7 @@ export class IntegrateService {
         .listOfTypes(id, ['agent.message'])
         .flatMap((e) => (e.type === 'agent.message' && !e.parentToolCallId ? [e.text] : []))
         .pop();
-      return { title: s?.title ?? 'A session', files: row.steps[j]!.changed, lastMessage: lastMessage ?? null };
+      return { title: (s && givenTitle(s)) ?? 'A session', files: row.steps[j]!.changed, lastMessage: lastMessage ?? null };
     });
     const prompt = briefing({
       order: row.steps.map((s) => s.title),
@@ -577,7 +577,7 @@ export class IntegrateService {
       } catch {
         receiptItems = [];
       }
-      out.push({ sessionId: id, title: s.title, files, unreviewed, receiptItems });
+      out.push({ sessionId: id, title: givenTitle(s), files, unreviewed, receiptItems });
     }
     return out;
   }
@@ -597,7 +597,7 @@ export class IntegrateService {
       if (row.landed.includes(m.sessionId)) continue;
       const s = this.deps.repos.sessions.require(m.sessionId);
       const tree = s.worktreePath ? (await git(['rev-parse', `${await snapshot(s.worktreePath, null, 'ADE integrate check')}^{tree}`], { cwd: s.worktreePath })).trim() : null;
-      if (tree !== m.tree) throw new RpcError('out_of_date', `This trial is out of date: "${s.title}" changed since the trial. Try again first.`);
+      if (tree !== m.tree) throw new RpcError('out_of_date', `This trial is out of date: "${givenTitle(s)}" changed since the trial. Try again first.`);
     }
     const landed: string[] = [];
     let failed: IntegrateLandResult['failed'] = null;

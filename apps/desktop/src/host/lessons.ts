@@ -19,6 +19,7 @@ import {
   type SessionEvent,
 } from '@ade/contracts';
 import {
+  givenTitle,
   applyLessonsBlock,
   commandsOf,
   foldCorrections,
@@ -112,7 +113,7 @@ export class LessonService {
   private corrections(workspaceId: string) {
     return foldCorrections(this.deps.events(workspaceId, CORRECTION_EVENTS, LESSON_HISTORY_EVENTS), (id) => {
       const s = this.deps.session(id);
-      return s ? { title: s.title, agentId: s.agentId } : null;
+      return s ? { title: givenTitle(s), agentId: s.agentId } : null;
     });
   }
 

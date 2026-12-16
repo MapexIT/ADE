@@ -9,3 +9,7 @@ import type { Repositories } from './repositories.ts';
 export function sessionName(repos: Pick<Repositories, 'sessions'>, session: Session): string {
   return distinctNames(repos.sessions.list(session.workspaceId)).get(session.id) ?? session.title;
 }
+
+/** `givenTitle` for a query that reads rows of `sessions` itself: the latest name the user gave, else the title. */
+export const GIVEN_TITLE_SQL = `COALESCE((SELECT json_extract(named.payload_json, '$.name') FROM events named
+  WHERE named.session_id = sessions.id AND named.type = 'session.identity' ORDER BY named.seq DESC LIMIT 1), sessions.title)`;

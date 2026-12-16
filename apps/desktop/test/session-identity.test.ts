@@ -78,6 +78,22 @@ describe('PL-11 session identity', () => {
     await expect(host.handlers['sessions.setIdentity']({ sessionId: 'nope', name: 'x' })).rejects.toMatchObject({ code: 'not_found' });
   }, 40_000);
 
+  it('a renamed session has its new name on every page, and is found by it and by its old title', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const s = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: text('say hi'), permissionProfile: 'ask', title: 'First words' });
+    await waitFor(() => host.repos.sessions.require(s.id).state === 'ready');
+    await host.handlers['sessions.setIdentity']({ sessionId: s.id, name: 'Login work' });
+    const graph = await host.handlers['git.graph']({ workspaceId: ws.id, limit: 400, remotes: false });
+    expect(graph.branches.find((b) => b.name === s.branch)?.session?.title).toBe('Login work');
+    expect((await host.handlers['catchUp.list']({ workspaceId: ws.id })).map((i) => i.title)).toEqual(['Login work']);
+    const search = (query: string) => host.handlers['history.sessions']({ workspaceId: ws.id, query });
+    expect((await search('login'))[0]).toMatchObject({ sessionId: s.id, title: 'Login work' });
+    expect((await search('first words'))[0]).toMatchObject({ sessionId: s.id, title: 'Login work' });
+    expect(await search('nothing like it')).toEqual([]);
+    await host.handlers['sessions.setIdentity']({ sessionId: s.id, name: null });
+    expect((await host.handlers['catchUp.list']({ workspaceId: ws.id })).map((i) => i.title)).toEqual(['First words']);
+  }, 40_000);
+
   it('numbers two live sessions with the same name in notifications', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     const a = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: text('say same'), permissionProfile: 'ask' });

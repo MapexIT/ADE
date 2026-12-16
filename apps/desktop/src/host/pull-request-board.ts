@@ -20,6 +20,7 @@ import {
 } from '@ade/contracts';
 import { git, snapshot } from '@ade/git';
 import {
+  givenTitle,
   addToLedger,
   checkKey,
   checksPrompt,
@@ -453,7 +454,7 @@ export class PullRequestBoard {
       const { notChecked, ...row } = facts;
       rows.push({
         ...row,
-        sessionTitle: session.title,
+        sessionTitle: givenTitle(session),
         agentId: session.agentId,
         sessionState: session.state,
         next: nextStep({ ...row, base: row.base || 'the base', sessionState: session.state, agentWorking, ...(notChecked ? { notChecked } : {}) }, now),

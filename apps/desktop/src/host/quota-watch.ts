@@ -19,6 +19,7 @@ import {
   type SwitchPreview,
 } from '@ade/contracts';
 import {
+  givenTitle,
   agentQuota,
   applyQuotaEvent,
   briefInputFrom,
@@ -144,7 +145,7 @@ export class QuotaWatch {
       items.push({
         id: `quota:${sessionId}`,
         sessionId,
-        sessionTitle: s.title,
+        sessionTitle: givenTitle(s),
         kind: 'quota',
         title: v.missed ? 'The resume time passed while ADE was closed' : quotaTitle(AGENT_LABELS[v.reached.agentId], v.reached.kind),
         createdAt: v.reached.ts,

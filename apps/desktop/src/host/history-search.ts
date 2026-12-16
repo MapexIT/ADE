@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { redactSecrets, type AuditEntry, type SessionSearchResult } from '@ade/contracts';
 import type { Repositories } from './repositories.ts';
+import { baseSessionName, givenTitle } from '@ade/session-core';
 
 type Row = { session_id: string; ts: string; type: string; payload_json: string };
 
@@ -29,6 +30,12 @@ export function searchSessions(repos: Repositories, query: string, workspaceId?:
   const like = searchPattern(query);
   const bySession = new Map<string, SessionSearchResult>();
   const q = query.toLowerCase();
+  // PL-11: a session is also found by its name, and by the title it had before it was renamed. Those come first.
+  for (const s of workspaceId ? repos.sessions.list(workspaceId) : []) {
+    if (bySession.size >= SEARCH_SESSIONS) break;
+    if (![baseSessionName(s), givenTitle(s), s.title].some((name) => name.toLowerCase().includes(q))) continue;
+    bySession.set(s.id, { sessionId: s.id, title: givenTitle(s), agentId: s.agentId, state: s.state, matches: [] });
+  }
   // SQLite only narrows: the pattern also matches JSON keys and values that are not the text ("kind":"read"), so the
   // rows are read page by page, newest first, until 50 sessions matched, never cut at a fixed number of candidate
   // rows. Pages follow the row id (events are appended as they happen), so a long history costs no OFFSET rescans.
@@ -51,7 +58,7 @@ export function searchSessions(repos: Repositories, query: string, workspaceId?:
         const s = repos.sessions.get(r.session_id);
         if (!s) continue;
         if (bySession.size >= SEARCH_SESSIONS) continue;
-        entry = { sessionId: s.id, title: s.title, agentId: s.agentId, state: s.state, matches: [] };
+        entry = { sessionId: s.id, title: givenTitle(s), agentId: s.agentId, state: s.state, matches: [] };
         bySession.set(s.id, entry);
       }
       if (entry.matches.length < 5) entry.matches.push({ kind: found.kind, snippet: snippet(found.text, query), at: r.ts });
