@@ -99,6 +99,16 @@ test('PL-14: session tabs are independent: the list changes the current one, and
   await expect(page.getByText('Beta reply here').last()).toBeVisible();
   await expect(card(page, 'Beta task')).toContainText('In another tab');
 
+  // In narrow tabs the box wraps its words; Send and the fold button sit at its middle.
+  for (const row of await page.getByTestId('composer-row').all()) {
+    const box = (await row.getByRole('textbox').boundingBox())!;
+    expect(box.height).toBeGreaterThan(40);
+    for (const button of await row.getByRole('button').all()) {
+      const b = (await button.boundingBox())!;
+      expect(Math.abs(b.y + b.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
+    }
+  }
+
   // Using the first tab selects its session; the list now changes that one.
   const bars = page.getByTestId('session-tab-bar');
   await expect(bars).toHaveCount(2);
@@ -160,7 +170,6 @@ test('PL-14: a click in a session tab makes it current, and deleting its session
   await expect(card(page, 'Alpha task')).toContainText('In another tab');
 
   // Alpha ends and is deleted while Beta's tab is current.
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await page.getByRole('button', { name: /^Close session .*Alpha task/ }).click();
   await page.getByRole('button', { name: /^Confirm closing session .*Alpha task/ }).click();
   await page.getByRole('button', { name: /Done · show 1/ }).click();

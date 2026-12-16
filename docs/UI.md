@@ -554,7 +554,8 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   "How to turn on the sandbox" folded under it when the sandbox is not available), the permission profile with the
   full access confirmation (CN-12) on the accent tint, and the checkboxes. No column ends with a large empty area.
 - Composer row (WA-04): the message box, Send (or the busy-turn buttons) and the fold button share one row, open or
-  folded; Attach file, Mode, Agent settings, Commands and Ask aside sit on the row under it, all 36 px high.
+  folded; Attach file, Mode, Agent settings, Commands and Ask aside sit on the row under it, all 36 px high. When the box is taller (wrapped
+  words in a narrow tab, or a long message), the buttons sit at its vertical middle; beside the board, at the bottom.
 - Slash commands (ST-04, `CommandPicker.tsx`), the same in the session composer and New session's first prompt:
   - Typing `/` opens a menu above the box: each row is `/name` in mono, the input it takes as `<hint>` in muted mono,
     and the agent's description under it. It matches the name first, then the description; recently used commands
