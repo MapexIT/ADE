@@ -86,12 +86,18 @@ interface Terminal {
   pending: PendingRun[];
   /** The folder it started in; `info.cwd` follows the shell's `cd`. */
   startCwd: string;
+  /** SM-02: fell back to plain because the shell was slow to start; it becomes smart when its integration speaks. */
+  late: boolean;
+  /** SM-22: the Telegram choice it started with, for when it becomes smart late. */
+  telegramChoice: boolean;
   /** TM-06: told when the pty has exited. */
   exitWaiters: (() => void)[];
 }
 
 const AGENT_IDLE_MS = 3000;
 const INTEGRATION_GRACE_MS = 5000;
+/** Only ADE's shell integration marks these, in a terminal ADE started with it. */
+const LATE_EVENTS = new Set<ShellEvent['type']>(['prompt-start', 'command-start', 'output-start']);
 const RUN_OUTPUT_LIMIT = 200_000;
 /** SM-21: how long `runWhenReady` waits for a prompt. */
 export const READY_TIMEOUT_MS = 15_000;
@@ -281,6 +287,8 @@ export class TerminalManager {
       promptTimer: null,
       pending: [],
       startCwd: opts.cwd,
+      late: false,
+      telegramChoice: opts.telegram ?? true,
       exitWaiters: [],
     };
     this.terminals.set(id, term);
@@ -288,16 +296,17 @@ export class TerminalManager {
     if (note) this.events.data(id, `\x1b[2m${note}\x1b[0m\r\n`);
 
     if (smart) {
-      // SM-02: a shell that never reports integration falls back to a plain terminal with a notice.
+      // SM-02: a shell that does not report integration falls back to a plain terminal with a notice. The parser keeps
+      // listening, so a slow profile (conda, a network drive) gets its smart terminal once the shell is ready.
       term.fallbackTimer = setTimeout(() => {
         if (term.builder && !term.builder.integrated) {
           term.builder = null;
-          term.parser = null;
+          term.late = true;
           this.clearWatch(term);
           this.clearAlert(term);
           this.update(term, { smart: false, watch: null, telegram: null });
           this.settlePending(term, { started: false, reason: 'not-smart' });
-          this.events.data(id, '\r\n\x1b[33m[ADE] Shell integration did not start; this terminal runs as a plain terminal.\x1b[0m\r\n');
+          this.events.data(id, '\r\n\x1b[33m[ADE] Shell integration has not started yet; this terminal runs as a plain terminal until it does.\x1b[0m\r\n');
         }
       }, INTEGRATION_GRACE_MS);
     }
@@ -305,6 +314,15 @@ export class TerminalManager {
     pty.onData((data) => this.onData(term, data));
     pty.onExit(({ exitCode }) => this.onExit(term, exitCode));
     return info;
+  }
+
+  /** SM-02: the integration of a slow shell arrived after the fallback: blocks, watches and alerts work from here on. */
+  private becomeSmart(term: Terminal) {
+    const { id, kind, shell } = term.info;
+    term.late = false;
+    term.builder = new BlockBuilder((b) => this.events.block(id, b), Date.now, `${id.slice(0, 4)}-`);
+    this.update(term, { smart: true, telegram: alertEligible({ kind, shell, smart: true }) ? term.telegramChoice : null });
+    this.events.data(id, '\r\n\x1b[2m[ADE] The shell is ready; this is a smart terminal now.\x1b[0m\r\n');
   }
 
   private update(term: Terminal, patch: Partial<TerminalInfo>) {
@@ -325,9 +343,10 @@ export class TerminalManager {
         for (const raw of term.parser.feed(data)) {
           // SM-13: OSC 7 gives `C:/x` (PowerShell) or `/c/x` (Git Bash) on Windows; ADE uses the native form.
           const e: ShellEvent = raw.type === 'cwd' ? { ...raw, path: normaliseShellPath(raw.path, this.platform) } : raw;
+          if (term.late && LATE_EVENTS.has(e.type)) this.becomeSmart(term);
           term.builder?.push(e);
           if (term.builder) this.onShellEvent(term, e);
-          if (e.type === 'cwd' && e.path !== term.info.cwd) this.update(term, { cwd: e.path });
+          if (e.type === 'cwd' && !term.late && e.path !== term.info.cwd) this.update(term, { cwd: e.path });
           if (e.type === 'notify' && term.info.kind === 'agent-ui') {
             notified = true;
             this.update(term, { agentState: 'waiting' });

@@ -47,6 +47,8 @@ export interface RunState {
   /** WF-17: how many times each back edge (by index) has sent the run round its cycle. */
   rounds: Record<string, number>;
   used: { turns: number; minutes: number; loops: number; costUsd: number };
+  /** The cost limit the user raised when resuming; left out, the workflow's own limit holds. */
+  costLimitUsd?: number;
   packet: HandOff;
   pauseReason: string | null;
   log: string[];
@@ -65,7 +67,8 @@ export type RunEvent =
   | { type: 'node.finished'; nodeId: string; outcome: 'pass' | 'fail'; packet: Partial<HandOff>; turns?: number; costUsd?: number; launch?: number; at: number }
   | { type: 'gate.decided'; nodeId: string; approved: boolean; at: number }
   | { type: 'tick'; minutes: number }
-  | { type: 'resume'; at: number }
+  /** `costLimitUsd`: a higher cost limit for the rest of this run. Spent money is never forgotten, so a run over its limit needs one. */
+  | { type: 'resume'; costLimitUsd?: number; at: number }
   | { type: 'retry-from'; nodeId: string; at: number }
   /**
    * WF-07: the steps that were running have lost their executors (ADE closed). The run pauses and each of those steps
@@ -111,12 +114,16 @@ export function upgradeState(wf: Workflow, s: RunState): RunState {
   return { ...s, nodes, active: s.active ?? (s.current ? [s.current] : []), rounds: s.rounds ?? {}, inbox: s.inbox ?? {}, blocked: s.blocked ?? [], failedBranch: s.failedBranch ?? false };
 }
 
+/** What the run may cost: the limit raised on a resume, else the workflow's. */
+export const costLimit = (wf: Workflow, s: RunState): number | undefined => s.costLimitUsd ?? wf.budgets.costUsd;
+
 function overBudget(wf: Workflow, s: RunState): string | null {
   const b = wf.budgets;
   if (b.turns !== undefined && s.used.turns >= b.turns) return `The run used its ${b.turns} turns.`;
   if (b.minutes !== undefined && s.used.minutes >= b.minutes) return `The run used its ${b.minutes} minutes.`;
   if (b.loops !== undefined && s.used.loops > b.loops) return `The run looped more than ${b.loops} times.`;
-  if (b.costUsd !== undefined && s.used.costUsd >= b.costUsd) return `The run reached its cost limit of $${b.costUsd}.`;
+  const cost = costLimit(wf, s);
+  if (cost !== undefined && s.used.costUsd >= cost) return `The run reached its cost limit of $${cost}.`;
   return null;
 }
 
@@ -345,8 +352,10 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
     }
     case 'resume': {
       if (s.status !== 'paused') throw new RunError('Only a paused run can resume.');
+      const cost = e.costLimitUsd ?? costLimit(wf, s);
+      if (cost !== undefined && s.used.costUsd >= cost) throw new RunError(`The run has cost $${s.used.costUsd.toFixed(2)}. Raise its cost limit above that to resume.`);
       // Resuming grants the run its budget, loops and cycle rounds again from here (the user chose to continue).
-      let step: Step = { state: { ...s, status: 'running', pauseReason: null, blocked: [], used: { turns: 0, minutes: 0, loops: 0, costUsd: s.used.costUsd }, loops: {}, rounds: {} }, effects: [] };
+      let step: Step = { state: { ...s, ...(e.costLimitUsd !== undefined ? { costLimitUsd: e.costLimitUsd } : {}), status: 'running', pauseReason: null, blocked: [], used: { turns: 0, minutes: 0, loops: 0, costUsd: s.used.costUsd }, loops: {}, rounds: {} }, effects: [] };
       for (const b of s.blocked) {
         const next = enter(wf, step.state, b.nodeId, b.token, e.at);
         step = { state: next.state, effects: [...step.effects, ...next.effects] };

@@ -10,6 +10,7 @@ import { attempt, useStore } from '../../lib/store.ts';
 import { EDGE_TYPES, NODE_KINDS, buildGraph, fitOptions, hasLoops, useCanvasState } from './graph.tsx';
 import { FollowActive, RunStrip, useRunClock } from './RunProgress.tsx';
 import { PageEmblem } from '../ambient/PageEmblem.tsx';
+import { inputClass } from '../Modal.tsx';
 
 export const RUN_STATUS: Record<
   WorkflowRunView['status'],
@@ -34,6 +35,34 @@ function budgetLine(run: WorkflowRunView): string {
   if (run.used.costUsd || b.costUsd)
     parts.push(`$${run.used.costUsd.toFixed(2)}${b.costUsd ? ` of $${b.costUsd}` : ''}`);
   return parts.join(' · ');
+}
+
+const overCost = (run: WorkflowRunView) => run.budgets.costUsd !== undefined && run.used.costUsd >= run.budgets.costUsd;
+
+/** A run that stopped at its cost limit resumes only with a higher one: what it has cost is never forgotten. */
+function RaiseCostLimit({ run }: { run: WorkflowRunView }) {
+  const spent = run.used.costUsd;
+  const [limit, setLimit] = useState(() => String(Math.ceil((spent + (run.budgets.costUsd ?? 0)) * 100) / 100));
+  const value = Number(limit);
+  const enough = Number.isFinite(value) && value > spent && value <= 100_000;
+  return (
+    <form
+      className="flex w-full flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (enough) void attempt(() => host.call('workflows.resume', { runId: run.id, costLimitUsd: value }));
+      }}
+    >
+      <label className="flex flex-col gap-1 text-[12px] font-semibold text-ink-muted">
+        New cost limit for this run (USD)
+        <input type="number" min={0} step="0.01" value={limit} onChange={(e) => setLimit(e.target.value)} className={inputClass} />
+      </label>
+      {enough ? null : <span className="text-[12px] text-ink-muted">Enter more than the ${spent.toFixed(2)} it has cost so far.</span>}
+      <Button type="submit" variant="attention" size="dense" disabled={!enough} className="self-start" icon={<Play className="size-4" aria-hidden="true" />}>
+        Raise the limit and resume
+      </Button>
+    </form>
+  );
 }
 
 /** WF-06: node status, the session behind each node, time per node, and the decisions the run waits for. */
@@ -167,7 +196,9 @@ export function RunView({ run }: { run: WorkflowRunView }) {
         ))}
 
         <div className="flex flex-wrap gap-2">
-          {run.status === 'paused' ? (
+          {run.status === 'paused' && overCost(run) ? (
+            <RaiseCostLimit key={run.budgets.costUsd} run={run} />
+          ) : run.status === 'paused' ? (
             <Button icon={<Play className="size-4" aria-hidden="true" />}
               variant="attention"
               size="dense"

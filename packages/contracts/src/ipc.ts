@@ -1237,7 +1237,7 @@ export const hostApi = defineApi({
   /** HI-13: deletes finished runs (succeeded, failed or cancelled); all finished ones without ids. */
   'workflows.deleteRuns': method(z.object({ workspaceId: Id, runIds: z.array(Id).min(1).max(500).optional() }), z.object({ deleted: z.number().int() })),
   'workflows.decideGate': method(z.object({ runId: Id, nodeId: z.string(), approved: z.boolean() }), Ok),
-  'workflows.resume': method(z.object({ runId: Id }), Ok),
+  'workflows.resume': method(z.object({ runId: Id, /** A higher cost limit for this run, when it stopped at the old one. */ costLimitUsd: z.number().positive().max(100_000).optional() }), Ok),
   'workflows.retryFrom': method(z.object({ runId: Id, nodeId: z.string() }), Ok),
   'workflows.cancel': method(z.object({ runId: Id }), Ok),
   'skills.list': method(z.object({ workspaceId: Id.nullable() }), z.array(Skill)),

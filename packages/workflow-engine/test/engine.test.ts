@@ -140,6 +140,32 @@ edges:
     expect(agent.calls).toEqual(['a', 'b', 'c']);
   });
 
+  it('a run over its cost limit resumes only with a higher one, and keeps what it has cost', async () => {
+    const wf = parseWorkflow(`
+name: Cost
+budgets: { costUsd: 1 }
+nodes:
+  - { id: a, type: agent, agent: fake, prompt: a }
+  - { id: b, type: agent, agent: fake, prompt: b }
+  - { id: c, type: agent, agent: fake, prompt: c }
+edges:
+  - { from: a, to: b }
+  - { from: b, to: c }
+`);
+    const agent = fake('agent', () => ({ outcome: 'pass', packet: {}, costUsd: 1.2 }));
+    const runner = new WorkflowRunner(wf, 'cost', new MemoryRunStore(), [agent]);
+    await runner.start();
+    expect(runner.current).toMatchObject({ status: 'paused', pauseReason: 'The run reached its cost limit of $1.' });
+    expect(() => reduce(wf, runner.current, { type: 'resume', at: 0 })).toThrow('Raise its cost limit');
+    expect(() => reduce(wf, runner.current, { type: 'resume', costLimitUsd: 1.1, at: 0 })).toThrow('Raise its cost limit');
+    expect(runner.current.status).toBe('paused');
+    await runner.resume(2);
+    expect(agent.calls).toEqual(['a', 'b']);
+    expect(runner.current).toMatchObject({ status: 'paused', pauseReason: 'The run reached its cost limit of $2.', used: { costUsd: 2.4 } });
+    await runner.resume(10);
+    expect(runner.current.status).toBe('succeeded');
+  });
+
   it('retries from a step, resetting the nodes after it (WF-08)', async () => {
     const agent = fake('agent', () => ({ outcome: 'pass', packet: {} }));
     const runner = new WorkflowRunner(story, 'run4', new MemoryRunStore(), [agent, fake('command', [{ outcome: 'pass', packet: {} }]), fake('land', [])]);

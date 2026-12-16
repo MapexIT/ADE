@@ -1474,7 +1474,7 @@ export function createHost(config: HostConfig) {
     'workflows.save': ({ workspaceId, file, definition }) => workflows.save(workspaceId, file, definition),
     'workflows.testNode': (input) => workflows.testNode(input),
     'workflows.decideGate': ({ runId, nodeId, approved }) => workflows.decideGate(runId, nodeId, approved),
-    'workflows.resume': ({ runId }) => workflows.resume(runId),
+    'workflows.resume': ({ runId, costLimitUsd }) => workflows.resume(runId, costLimitUsd),
     'workflows.retryFrom': ({ runId, nodeId }) => workflows.retryFrom(runId, nodeId),
     'workflows.cancel': ({ runId }) => workflows.cancel(runId),
     'skills.list': ({ workspaceId }) => skills.list(rootOrNull(workspaceId)),

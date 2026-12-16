@@ -174,8 +174,8 @@ export class WorkflowRunner {
     return this.enqueue({ type: 'gate.decided', nodeId, approved, at: Date.now() });
   }
 
-  resume(): Promise<void> {
-    return this.enqueue({ type: 'resume', at: Date.now() });
+  resume(costLimitUsd?: number): Promise<void> {
+    return this.enqueue({ type: 'resume', ...(costLimitUsd !== undefined ? { costLimitUsd } : {}), at: Date.now() });
   }
 
   retryFrom(nodeId: string): Promise<void> {
