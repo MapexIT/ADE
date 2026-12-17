@@ -1916,6 +1916,11 @@ export function createHost(config: HostConfig) {
     },
     async dispose() {
       disposed = true;
+      // The agents first: when ADE is ended before all of this is done, none of them may stay behind. Workflows and
+      // reasoning are told before, so a stopped agent does not read as a failed step.
+      const ending = [workflows.dispose(), reasoning.dispose()]; // GN-01
+      await sessions.shutdown();
+      await Promise.all(ending);
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
       reviewRequests.dispose();
@@ -1940,8 +1945,6 @@ export function createHost(config: HostConfig) {
       await lsp.dispose();
       await preview.dispose();
       await crosstalk.dispose(); // CO-16
-      await workflows.dispose();
-      await reasoning.dispose(); // GN-01
       await integrate.dispose();
       await baseline.dispose();
       await coverage.dispose(); // RV-25
@@ -1951,7 +1954,6 @@ export function createHost(config: HostConfig) {
       await turnSearch.dispose();
       await landings.dispose(); // RV-22
       await bench.dispose(); // HI-16
-      await sessions.shutdown();
       await remote.dispose(); // HI-17: after the sessions, so their remote processes end first
       db.close();
     },

@@ -97,7 +97,7 @@ host.bus.on('session.changed', (e) => {
 });
 // PL-05: switching "Keep sessions running when the window is closed" takes effect at once, not at the next change.
 host.bus.on('settings.changed', ({ key }) => {
-  if (key === KEEP_RUNNING_SETTING || key === ALWAYS_ON_SETTING) reportBackground();
+  if (key === KEEP_RUNNING_SETTING || key === ALWAYS_ON_SETTING || key === NOTIFICATIONS_MUTED_SETTING) reportBackground();
 });
 
 /** PL-05: main keeps the app running in the background while sessions are live. */
@@ -107,7 +107,7 @@ function reportBackground() {
   const states = host.repos.sessions.inStates([...SLEEP_RECORD_STATES]).map((s) => s.state);
   const saved = StayAwakeSettings.safeParse(host.repos.settings.raw(STAY_AWAKE_SETTING) ?? {});
   const settings = saved.success ? saved.data : StayAwakeSettings.parse({});
-  parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true), alwaysOn: host.repos.settings.get<boolean>(ALWAYS_ON_SETTING, false) === true, awake: { states, settings } });
+  parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true), alwaysOn: host.repos.settings.get<boolean>(ALWAYS_ON_SETTING, false) === true, muted: host.repos.settings.get<boolean>(NOTIFICATIONS_MUTED_SETTING, false) === true, awake: { states, settings } });
 }
 host.bus.on('awake.setting', () => reportBackground());
 host.bus.on('inbox.changed', (e) => broadcast('inbox.changed', e));
