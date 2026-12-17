@@ -59,6 +59,10 @@ test('SM-23: a session continues in a smart terminal and comes back, by the butt
 
   await page.getByTestId('continue-in-terminal').click();
   const toSessions = page.getByRole('button', { name: 'Continue in Sessions' }).filter({ visible: true }).first();
+  // Where the session is sandboxed (Linux), ADE first says that the terminal is not.
+  const ask = page.getByRole('button', { name: 'Continue', exact: true });
+  await expect(ask.or(toSessions)).toBeVisible();
+  if (await ask.isVisible()) await ask.click();
   await expect(toSessions).toBeVisible();
   const screen = page.locator('.xterm').filter({ visible: true }).first();
   await expect.poll(said, { timeout: 60_000 }).toContain('Resumed with');
