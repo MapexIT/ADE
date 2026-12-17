@@ -794,3 +794,14 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   `apps/desktop/test/review-start.test.ts` and `packages/session-core/test/review-start.test.ts` pass.
 - [x] **AP-14-T02** The dialog, opened from Needs you, the notification and the toast. Done when
   `e2e/review-with-skill.spec.ts` passes.
+
+## Sentinel (CO-17) and Always on (PL-18)
+
+- [x] **CO-17-T01** Contracts and the pure rules (what is news, trust, prompt, signature). Done when
+  `packages/session-core/test/sentinel.test.ts` passes.
+- [x] **CO-17-T02** `SentinelService` with its GitHub and Shortcut sources, tables and activity log. Done when
+  `apps/desktop/test/sentinel.test.ts` passes with the fake agent and a scripted `gh`.
+- [x] **CO-17-T03** The page, the button in Needs you, the settings and the mark on its sessions. Done when
+  `e2e/sentinel.spec.ts` passes.
+- [x] **PL-18-T01** Always on: closing hides the window. Done when `apps/desktop/test/background.test.ts` and
+  `e2e/sentinel.spec.ts` pass.
