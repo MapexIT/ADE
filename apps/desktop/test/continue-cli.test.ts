@@ -103,7 +103,9 @@ describe('SR-10 continue a conversation from the agent CLI', () => {
     expect(host.repos.queue.list(session.id)).toHaveLength(0);
     const events = host.repos.events.list(session.id);
     expect(events.some((e) => e.type === 'agent.message' && e.text === 'Earlier answer from the CLI')).toBe(true);
-    expect(events.some((e) => e.type === 'user.message')).toBe(false);
+    // Only what was said in the CLI shows, marked as such; nothing was sent.
+    expect(events.flatMap((e) => (e.type === 'user.message' ? [e.origin] : []))).toEqual(['cli']);
+    expect(events.some((e) => e.type === 'turn.started')).toBe(false);
   });
 
   it('needs a first message unless it continues a conversation', () => {

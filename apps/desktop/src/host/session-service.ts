@@ -47,6 +47,7 @@ import { sessionName } from './session-names.ts';
 import { commandResolver } from './executors.ts';
 import { runArgv, type ResolveCommand } from './run-command.ts';
 import { sentinelRefuses } from '@ade/session-core'; // CO-17
+import { sinceLastKnown } from '@ade/session-core'; // SM-23
 import { neverMergeEnv, SENTINEL_REFUSED } from './sentinel/never-merge.ts'; // CO-17
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
 
@@ -180,7 +181,7 @@ type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 const PROTOCOL_RING = 2000;
 /** What a queued session starts with (bring my changes, mode, model, skills), kept so it survives a restart. */
 const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
-type BootOptions = { bringChanges: boolean; modeId?: string; modelId?: string; /** The model was chosen for another agent: used when this one offers it. */ modelOptional?: boolean; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean; retry?: boolean };
+type BootOptions = { bringChanges: boolean; bringFrom?: string; modeId?: string; modelId?: string; /** The model was chosen for another agent: used when this one offers it. */ modelOptional?: boolean; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean; retry?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
 /** AP-01: whether a permission request names a file outside the worktree. A remote folder is not judged here. */
 export const namesOutside = (worktree: string | null, locations: readonly string[] | undefined): boolean =>
@@ -567,7 +568,7 @@ export class SessionService {
     return { workspace, runtime, remote, containment, sandboxState, fullAccess, inPlace, baseCommit };
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel' } = {}): Promise<Session> {
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel'; /** SM-23: the folder whose changes are brought, when not the checkout. */ bringFrom?: string } = {}): Promise<Session> {
     const checked = await this.startCheck(input, extra);
     const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
     let baseCommit = checked.baseCommit;
@@ -631,6 +632,7 @@ export class SessionService {
     if (!reasoned && prompt.length) this.origins.set(this.repos.queue.push(id, prompt), extra.startedBy ?? 'composer');
     const boot: BootOptions = {
       bringChanges: input.bringChanges ?? false,
+      ...(extra.bringFrom ? { bringFrom: extra.bringFrom } : {}),
       ...(input.modeId ? { modeId: input.modeId } : {}),
       ...(input.modelId ? { modelId: input.modelId, ...(extra.modelOptional ? { modelOptional: true } : {}) } : {}),
       ...(input.skills?.length ? { skills: input.skills } : {}),
@@ -773,8 +775,8 @@ export class SessionService {
           return;
         }
         if (opts.bringChanges) {
-          const res = await bringChanges(workspace.rootPath, session.worktreePath!);
-          this.append(sessionId, { type: 'notice', level: 'info', text: `Brought ${res.files.length} changed file(s) from your checkout.` });
+          const res = await bringChanges(opts.bringFrom ?? workspace.rootPath, session.worktreePath!);
+          if (res.files.length || !opts.bringFrom) this.append(sessionId, { type: 'notice', level: 'info', text: `Brought ${res.files.length} changed file(s) from ${opts.bringFrom && opts.bringFrom !== workspace.rootPath ? 'the folder the conversation was in' : 'your checkout'}.` });
         }
         if (opts.skills?.length) {
           if (!this.installSkills) throw new Error('Skills are not available.');
@@ -958,8 +960,8 @@ export class SessionService {
     }
   }
 
-  /** `resume`: true reconnects ADE's own conversation; 'cli' continues one started in the agent's CLI (SR-10). */
-  private async startAgent(sessionId: string, resume: boolean | 'cli' = false): Promise<LiveSession> {
+  /** `resume`: true reconnects ADE's own conversation; 'cli' continues one started in the agent's CLI (SR-10); 'terminal' takes ADE's own back from a terminal, with what was said there (SM-23). */
+  private async startAgent(sessionId: string, resume: boolean | 'cli' | 'terminal' = false): Promise<LiveSession> {
     const session = this.repos.sessions.require(sessionId);
     const runtime = this.runtimes.get(session.agentId);
     if (!runtime) throw new Error(`Agent ${session.agentId} is not available`);
@@ -999,7 +1001,7 @@ export class SessionService {
         permissionProfile: session.permissionProfile,
         mcpServers,
         ...(resumeSessionId ? { resumeSessionId } : {}),
-        ...(resume === 'cli' ? { replayHistory: true } : {}),
+        ...(resume === 'cli' || resume === 'terminal' ? { replayHistory: true } : {}),
         promptSuggestions: this.repos.settings.get<boolean>(PROMPT_SUGGESTIONS_SETTING, true) !== false,
         baseEnv: {
           ...process.env,
@@ -1019,7 +1021,8 @@ export class SessionService {
           agent = await launch(session.agentSessionId);
           reloaded = agent.capabilities.loadSession;
         } catch (err) {
-          if (abort.signal.aborted) throw err;
+          // A fresh start would drop the conversation the user is bringing back; it stays where it is, and can be tried again.
+          if (abort.signal.aborted || resume === 'terminal') throw err;
           agent = await launch(null);
         }
       } else agent = await launch(null);
@@ -1045,7 +1048,12 @@ export class SessionService {
     } catch {
       // never fails a start
     }
-    agent.onEvent((e) => this.onAgentEvent(sessionId, live, e));
+    // The first listener gets the replayed conversation at once, before this call returns.
+    let replayed: AgentEvent[] | null = [];
+    agent.onEvent((e) => (replayed ? replayed.push(e) : this.onAgentEvent(sessionId, live, e)));
+    const replay = replayed;
+    replayed = null;
+    const missed = this.replay(sessionId, live, replay, resume === 'terminal');
     // WA-13: usage reports go to the context watch as they arrive; the last one is also stored with the turn end.
     // WA-14: a report with only a cost goes out too, for the live usage in the Now strip; the context watch reads
     // only reports with both `used` and `size`.
@@ -1071,7 +1079,13 @@ export class SessionService {
     void agent.exited.then((exit) => {
       if (this.live.get(sessionId) === live && !live.closing) this.onCrash(sessionId, live, exit.error ?? `The agent exited (code ${exit.code}).`);
     });
-    if (resume === 'cli') {
+    if (resume === 'terminal') {
+      this.append(sessionId, {
+        type: 'notice',
+        level: missed === null ? 'warning' : 'info',
+        text: missed === null ? 'Back from the terminal. The agent knows what was said there, but ADE could not tell which part is new, so it is not shown here.' : missed ? 'Back from the terminal, with what was said there.' : 'Back from the terminal. Nothing new was said there.',
+      });
+    } else if (resume === 'cli') {
       this.append(sessionId, {
         type: 'notice',
         level: reloaded ? 'info' : 'warning',
@@ -1727,15 +1741,45 @@ export class SessionService {
     return reply?.type === 'agent.message' ? reply.text : '';
   }
 
+  /**
+   * SR-10, SM-23: writes a replayed conversation to the timeline. Its messages come in pieces, so the user's are put
+   * together. `onlyNew` leaves out what the session already has; null when that could not be told.
+   */
+  private replay(sessionId: string, live: LiveSession, events: readonly AgentEvent[], onlyNew: boolean): number | null {
+    const whole: AgentEvent[] = [];
+    for (const e of events) {
+      const before = whole.at(-1);
+      if (e.type === 'user.message' && before?.type === 'user.message') whole[whole.length - 1] = { ...before, content: [{ type: 'text', text: [...before.content, ...e.content].map((c) => (c.type === 'text' ? c.text : '')).join('') }] };
+      else whole.push(e);
+    }
+    const known = onlyNew ? this.repos.events.list(sessionId).flatMap((e) => (e.type === 'user.message' ? [e] : [])) : [];
+    const talk = onlyNew ? whole.filter((e) => e.type === 'user.message' || e.type === 'agent.message.chunk' || e.type === 'agent.thought.chunk' || e.type === 'tool.call' || e.type === 'tool.update') : whole;
+    const fresh = onlyNew ? sinceLastKnown(talk, known) : talk;
+    for (const e of fresh ?? []) this.onAgentEvent(sessionId, live, e);
+    if (fresh?.length) this.flush(sessionId, live);
+    return fresh ? fresh.length : null;
+  }
+
+  /** SM-23: the conversation comes back from a terminal, where it may have gone on under another id. */
+  async takeBack(sessionId: string, conversationId: string): Promise<void> {
+    const session = this.repos.sessions.require(sessionId);
+    if (this.hasActiveTurn(sessionId) || ['queued', 'starting', 'working', 'waiting-on-user'].includes(session.state)) return;
+    await this.stopAgent(sessionId);
+    if (session.agentSessionId !== conversationId) this.repos.sessions.update(sessionId, { agentSessionId: conversationId });
+    await this.startAgent(sessionId, 'terminal');
+    if (this.repos.sessions.require(sessionId).state === 'interrupted') this.fire(sessionId, 'reopen', 'Back from the terminal');
+  }
+
   /** SR-08: stops ADE's agent process so the agent's own terminal UI can resume the same conversation. */
-  async detach(sessionId: string): Promise<{ agentSessionId: string | null }> {
+  async detach(sessionId: string): Promise<{ agentSessionId: string | null; env: Record<string, string> }> {
     const session = this.repos.sessions.require(sessionId);
     if (this.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish or cancel it first.');
     if (this.live.has(sessionId)) {
       await this.stopAgent(sessionId);
-      this.append(sessionId, { type: 'notice', level: 'info', text: "Stopped ADE's connection so the agent's own terminal UI can continue. Sending a message here reconnects." });
+      this.append(sessionId, { type: 'notice', level: 'info', text: "Stopped ADE's connection so the conversation can go on in a terminal. Continue here, or sending a message, brings it back." });
     }
-    return { agentSessionId: session.agentSessionId };
+    // CO-17: a Sentinel session does not merge or push from a terminal either.
+    return { agentSessionId: session.agentSessionId, env: session.startedBy === 'sentinel' && session.worktreePath ? await neverMergeEnv(session.worktreePath) : {} };
   }
 
   /** Stops the agent process tree (used before landing or discarding, and on shutdown). */

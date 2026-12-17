@@ -16,6 +16,7 @@ import { SmartBlocks } from './SmartBlocks.tsx';
 import { SplitPane } from '../SplitPane.tsx';
 import { TerminalView } from './TerminalView.tsx';
 import { WatchControl } from './WatchControl.tsx';
+import { ContinueInSessions } from './ContinueInSessions.tsx';
 import { TelegramAlertButton } from './TelegramAlertButton.tsx';
 
 import { AGENT_COMMANDS } from '../../lib/agent-ui.ts';
@@ -229,6 +230,7 @@ export function TerminalsScreen() {
               <Badge>{current.smart ? 'Smart' : current.kind === 'agent-ui' ? 'Agent UI' : 'Plain · no blocks, no status bar'}</Badge>
               <span className="truncate font-mono text-[12px] text-ink-muted">{current.cwd}</span>
               <span className="ml-auto" />
+              <ContinueInSessions terminal={current} />
               <SubagentsButton terminal={current} />
               <IdleWatch terminal={current} />
               <TelegramAlertButton terminal={current} />
@@ -314,6 +316,7 @@ export function TerminalPanel() {
         <NewTerminalMenu cwd={cwd} sessionId={sessionId} compact />
         {current ? (
           <span className="ml-auto flex items-center gap-1">
+            <ContinueInSessions terminal={current} />
             <SubagentsButton terminal={current} />
             <IdleWatch terminal={current} />
             <TelegramAlertButton terminal={current} />

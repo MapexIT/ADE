@@ -22,7 +22,7 @@ interface TerminalState {
   shells: { id: ShellKind; label: string; path: string }[];
   active: string | null;
   setActive(id: string | null): void;
-  create(opts: { kind: TerminalKind; cwd: string; sessionId: string | null; shell?: ShellKind; command?: string[]; title?: string; agentId?: AgentId; telegram?: boolean }): Promise<TerminalInfo>;
+  create(opts: { kind: TerminalKind; cwd: string; sessionId: string | null; shell?: ShellKind; command?: string[]; title?: string; agentId?: AgentId; telegram?: boolean; env?: Record<string, string> }): Promise<TerminalInfo>;
   close(id: string): Promise<void>;
 }
 

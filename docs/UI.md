@@ -285,6 +285,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   `aria-disabled` at 45% opacity (still focusable so its tooltip shows), named "Telegram alerts unavailable for this
   terminal" plus the reason, and the tooltip says "Set up Telegram in Settings to turn this on" or "Turn Telegram
   notifications on in Settings to turn this on". The state is always in words, never colour alone. No new shortcut.
+- Continue in terminal (SM-23, `components/session/ContinueInTerminal.tsx`): a terminal icon button among the session
+  actions in the header. Continue in Sessions (`components/terminal/ContinueInSessions.tsx`): a speech bubbles icon
+  button, first among the actions of the terminal header and the terminal strip. Both stay focusable and say why while
+  they cannot be used (`aria-disabled`); the second shows a spinner while the CLI closes and the session opens.
 - Context gauge (WA-13): a chip beside the fence chip says "Context 62%" with a thin violet bar, "Context 84% · nearly
   full" on the attention tint, or muted "Context not reported"; its popover lists the fill at each turn end with the
   growth in words. The compaction card uses the attention tokens; the fresh-start divider is a soft violet separator

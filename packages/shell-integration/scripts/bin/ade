@@ -1,0 +1,15 @@
+#!/bin/sh
+# SM-23: the `ade` command of terminals in ADE. It leaves a request in a folder ADE watches, so it also works from
+# inside an agent's CLI, where a program's output does not reach the terminal.
+if [ "$1" != continue ]; then
+  echo "ade continue   Continue the agent's conversation of this terminal on ADE's Sessions page."
+  echo "               Run it after the CLI has ended, or from inside it (in Claude Code: ! ade continue)."
+  [ -z "$1" ] || [ "$1" = help ] || [ "$1" = --help ] || [ "$1" = -h ]
+  exit
+fi
+if [ -z "$ADE_TERMINAL" ] || [ ! -d "$ADE_INBOX" ]; then
+  echo "ade: this works in a terminal inside ADE." >&2
+  exit 1
+fi
+ask="$ADE_INBOX/$ADE_TERMINAL.$$"
+echo continue > "$ask.tmp" && mv "$ask.tmp" "$ask.ask" && echo "ADE continues this conversation on the Sessions page."

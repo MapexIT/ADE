@@ -392,6 +392,7 @@ export const ORIGIN_WORDS: Record<MessageOrigin, string> = {
   'quota-resume': 'Resume after a usage limit',
   crosstalk: 'Note from another session',
   sentinel: 'Sentinel',
+  cli: 'Said in the CLI',
 };
 
 export const ROUTE_WORDS = {

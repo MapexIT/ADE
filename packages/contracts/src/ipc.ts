@@ -1180,7 +1180,21 @@ export const hostApi = defineApi({
     z.object({ workspaceId: Id }),
     z.array(z.object({ sessionId: z.string(), otherSessionId: z.string(), files: z.array(z.string()) })),
   ),
-  'sessions.detach': method(z.object({ sessionId: Id }), z.object({ agentSessionId: z.string().nullable() })),
+  /** SM-23: ADE's agent stops so the CLI can go on in a terminal; `env` is what that terminal must run with. */
+  'sessions.detach': method(z.object({ sessionId: Id }), z.object({ agentSessionId: z.string().nullable(), env: z.record(z.string(), z.string()) })),
+  /** SM-23: the conversation of the agent CLI that runs, or ran, in a terminal goes on in a session. */
+  'sessions.fromTerminal': method(
+    z.object({
+      agentId: AgentId,
+      /** The command line that started the CLI, the folder it started in and when. */
+      command: z.string().max(10_000),
+      cwd: AbsPath,
+      startedAt: z.number().nullable(),
+      /** The session the terminal belongs to, if any. */
+      sessionId: Id.nullable(),
+    }),
+    z.object({ session: Session, created: z.boolean() }),
+  ),
 
   'inbox.list': method(z.object({}), z.array(NeedsYouItem)),
   /** AP-12: dismisses every Needs you item that does not wait for an answer; returns how many went. */
@@ -1628,6 +1642,8 @@ export const ptyApi = defineApi({
   ),
   /** SM-19: watches the running command, or the next one; null stops watching. */
   'pty.watch': method(z.object({ id: Id, rule: WatchRule.nullable() }), Ok),
+  /** SM-23: closes the agent CLI that runs in a terminal (Ctrl C, as the user would); false when it stays open. */
+  'pty.endCli': method(z.object({ id: Id }), z.object({ ended: z.boolean() })),
   /** SM-22: turns Telegram alerts on or off for one terminal. */
   'pty.setTelegram': method(z.object({ id: Id, on: z.boolean() }), Ok),
   /** SM-21: types one command into a smart shell once its prompt is ready. */
@@ -1646,6 +1662,8 @@ export const ptyTopics = defineTopics({
   'pty.runFinished': z.object({ runId: z.string(), exitCode: z.number().int().nullable(), output: z.string() }),
   'pty.watchFired': WatchFired,
   'pty.agentFinished': AgentCliFinished,
+  /** SM-23: `ade continue` was run in this terminal. */
+  'pty.continueHere': z.object({ id: z.string() }),
 });
 export type PtyTopics = typeof ptyTopics;
 
