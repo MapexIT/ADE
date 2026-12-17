@@ -14,6 +14,7 @@ import { terminalShortcut } from '../../lib/terminal-shortcuts.ts';
 import { pageForShiftKey } from '../../lib/pages.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
 import { Tooltip } from '../Tooltip.tsx';
+import { useCommandSuggestions } from './use-command-suggestions.tsx'; // SM-24
 
 // Terminal output stays inside black, white and violet: every ANSI hue maps onto them.
 const THEME = {
@@ -48,6 +49,7 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
   const ref = useRef<HTMLDivElement>(null);
   const searchRef = useRef<SearchAddon | null>(null);
   const [search, setSearch] = useState<string | null>(null);
+  const { suggest, popup } = useCommandSuggestions(id);
 
   useEffect(() => {
     const el = ref.current;
@@ -66,6 +68,7 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
     term.loadAddon(fit);
     term.loadAddon(searchAddon);
     term.open(el);
+    const suggesting = suggest.current(term, el);
     try {
       term.loadAddon(new WebglAddon());
     } catch {
@@ -88,6 +91,7 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
         setSearch('');
         return false;
       }
+      if (suggesting.onKey(e)) return false;
       // SM-14: Enter on a destructive command line asks first. The line is read from the terminal buffer.
       if (e.type === 'keydown' && e.key === 'Enter' && !e.shiftKey && !confirmed) {
         // The whole line: a long command wraps over several rows.
@@ -145,9 +149,10 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
       ro.disconnect();
       off();
       input.dispose();
+      suggesting.dispose();
       term.dispose();
     };
-  }, [id, autoFocus]);
+  }, [id, autoFocus, suggest]);
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-surface-sunken">
@@ -216,6 +221,7 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
         </Tooltip>
       )}
       <div ref={ref} data-terminal={id} className="min-h-0 flex-1" />
+      {popup}
     </div>
   );
 }

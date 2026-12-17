@@ -1,7 +1,8 @@
 import { useSendGuardSetting } from '../lib/session-identity.ts';
 import { setNotificationsMuted, useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
-import { maybeTitle, PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
+import { useCommandHelpSetting } from '../lib/command-help.ts'; // SM-24
+import { COMMAND_HELP_SETTING, maybeTitle, PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
@@ -555,6 +556,7 @@ export function SettingsDialog() {
   const [sendGuardOn, setSendGuardOn] = useState(true);
   // ST-11: ask agents for a suggested next prompt.
   const [suggestionsOn, setSuggestionsOn] = useState(true);
+  const [commandHelpOn, setCommandHelpOn] = useState(true);
   // Save waits for the values to load, so it never writes the defaults over what is stored.
   const [loaded, setLoaded] = useState(false);
   // Workspace rules have their own Save; unsaved rule changes are saved by the footer Save too, or closing warns.
@@ -629,6 +631,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: AUTO_WATCH_SETTING }).then((v) => setAutoWatchState(v.value !== false));
     void host.call('settings.get', { key: SEND_GUARD_SETTING }).then((v) => setSendGuardOn(v.value !== false));
     void host.call('settings.get', { key: PROMPT_SUGGESTIONS_SETTING }).then((v) => setSuggestionsOn(v.value !== false));
+    void host.call('settings.get', { key: COMMAND_HELP_SETTING }).then((v) => setCommandHelpOn(v.value !== false));
     void main('main.credentials.status', {}).then(setCreds);
     void host.call('settings.get', { key: 'connectors.shareWithAgents' }).then((v) => setShare(v.value === true));
     void host.call('settings.get', { key: 'workflows.autoTriggers' }).then((v) => setAutoTriggers(v.value === true));
@@ -704,6 +707,7 @@ export function SettingsDialog() {
     if (await attempt(() => host.call('settings.set', { key: AUTO_WATCH_SETTING, value: autoWatch }))) setAutoWatch(autoWatch);
     if (await attempt(() => host.call('settings.set', { key: SEND_GUARD_SETTING, value: sendGuardOn }))) useSendGuardSetting.getState().put(sendGuardOn);
     if (await attempt(() => host.call('settings.set', { key: PROMPT_SUGGESTIONS_SETTING, value: suggestionsOn }))) useSuggestionSetting.getState().put(suggestionsOn);
+    if (await attempt(() => host.call('settings.set', { key: COMMAND_HELP_SETTING, value: commandHelpOn }))) useCommandHelpSetting.getState().put(commandHelpOn);
     if (workspaceId) useStore.getState().refreshRuleAdvice(workspaceId);
     if (workspaceId) useStore.getState().refreshLessonAdvice(workspaceId);
     if (failed) return toast(failed === 1 ? 'One setting was not saved. The others were.' : `${failed} settings were not saved. The others were.`, 'danger');
@@ -837,6 +841,13 @@ export function SettingsDialog() {
             <span>
               Show the agent&apos;s suggested next prompt
               <span className="block text-[12px] text-ink-muted">After a turn the chat box offers what to ask next; Tab takes it. Claude Code makes one extra request per turn for this, on your account. Applies to sessions started or reconnected after saving.</span>
+            </span>
+          </label>
+          <label className="flex min-h-11 items-start gap-2">
+            <input type="checkbox" checked={commandHelpOn} onChange={(e) => setCommandHelpOn(e.target.checked)} data-testid="set-command-help" className="mt-1 size-5 accent-[var(--accent)]" />
+            <span>
+              Help with commands in smart terminals
+              <span className="block text-[12px] text-ink-muted">Suggests commands and options while you type, and explains the command over the command history once its name is complete.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
