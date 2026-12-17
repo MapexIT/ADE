@@ -2,6 +2,7 @@ import type { Session } from '@ade/contracts';
 import type { DockviewPanelApi } from 'dockview-react';
 import { createContext, useContext, useEffect } from 'react';
 import { panelSession } from './layout.ts';
+import { DockContext, SESSIONS_DOCK } from './session-tabs.ts';
 import { useStore } from './store.ts';
 
 export { panelSession };
@@ -17,6 +18,12 @@ export const PanelApiContext = createContext<DockviewPanelApi | null>(null);
 
 /** PL-14: the session tab a body is drawn in (lib/session-tabs.ts); null outside one. */
 export const SessionTabContext = createContext<{ id: string; current: boolean; sessionId: string | null } | null>(null);
+
+/** PL-19: whether the page this is drawn in is the one in front. Only its panels follow the selection. */
+export function useInFront(): boolean {
+  const { id } = useContext(DockContext);
+  return useStore((s) => (s.page ?? SESSIONS_DOCK) === id);
+}
 
 /**
  * Whether this is where one-off requests for a session go (a draft, a jump in the timeline, a key). Two tabs may show

@@ -279,8 +279,22 @@ const sentinel: Scene = (pen) => {
   pen.dot(MID.x, MID.y, 1.3, 0.9);
 };
 
+/** A page of the user's: three panels come in one after the other, stay, and go again. */
+const ownPage: Scene = (pen) => {
+  const k = loop(pen.t, 7);
+  pen.box(6, 4, 52, 32, 0.3);
+  const panels = [[10, 8, 14, 24, 0.05], [28, 8, 26, 14, 0.2], [28, 26, 26, 6, 0.35]] as const;
+  for (const [x, y, w, h, at] of panels) {
+    const show = ease((k - at) / 0.12) * (1 - ease((k - 0.85) / 0.12));
+    const lit = Math.max(0, 1 - Math.abs(k - at - 0.12) / 0.12);
+    pen.box(x, y + (1 - show) * 3, w, h, show * (0.35 + lit * 0.4), true);
+    pen.box(x, y + (1 - show) * 3, w, h, 0.15 + show * 0.65);
+    pen.glow(x + w / 2, y + h / 2, 8, lit * show * 0.7);
+  }
+};
+
 /** Sessions has an animation that follows its agents instead (`minds.ts`). */
-export type EmblemTab = Exclude<Tab, 'sessions'>;
+export type EmblemTab = Exclude<Tab, 'sessions'> | 'own-page';
 
 /** One emblem for every other page. A page without one would not compile. */
 export const EMBLEMS: Record<EmblemTab, Scene> = {
@@ -301,4 +315,5 @@ export const EMBLEMS: Record<EmblemTab, Scene> = {
   bench,
   territory,
   sentinel,
+  'own-page': ownPage, // PL-19
 };

@@ -1,3 +1,4 @@
+import { showsSession } from '../../lib/session-tabs.ts';
 import { useSessionIdentity } from '../../lib/session-identity.ts';
 import { Eye } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -159,7 +160,7 @@ function usePeekSync() {
     if (useStore.getState().workspaceId) restore();
     const offStore = useStore.subscribe((s, prev) => {
       if (s.workspaceId !== prev.workspaceId) return restore();
-      if (s.tab !== prev.tab) peek({ type: 'tabChanged', tab: s.tab, selectedSessionId: s.selectedSessionId });
+      if (s.tab !== prev.tab || s.page !== prev.page) peek({ type: 'tabChanged', tab: s.tab, selectedSessionId: s.selectedSessionId });
       else if (s.selectedSessionId !== prev.selectedSessionId) peek({ type: 'selectedChanged', tab: s.tab, selectedSessionId: s.selectedSessionId });
       if (s.sessions !== prev.sessions) {
         const gone = Object.keys(prev.sessions).filter((id) => !s.sessions[id]);
@@ -201,7 +202,7 @@ function PeekChip() {
     const eligible = (sessionId: string) => {
       const s = useStore.getState();
       // No chip on the session the Sessions page is showing, nor on the one already in the peek.
-      if (s.tab === 'sessions' && s.selectedSessionId === sessionId) return false;
+      if (showsSession(s) && s.selectedSessionId === sessionId) return false;
       const p = usePeek.getState();
       return !(p.open && p.sessionId === sessionId);
     };

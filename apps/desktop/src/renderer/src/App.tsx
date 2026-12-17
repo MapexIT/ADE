@@ -18,6 +18,8 @@ import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
 import { pageIn } from './lib/motion.ts';
 import { useEffect, type ReactNode } from 'react';
+import { OwnPagesView } from './components/own-pages/OwnPagesView.tsx';
+import { PageNameDialog } from './components/own-pages/PageNameDialog.tsx';
 import { ConfirmDialog } from './components/Modal.tsx';
 import { SubagentDialog } from './components/session/SubagentPanel.tsx';
 import {
@@ -291,6 +293,7 @@ const OVERLAYS: [where: string, Overlay: () => ReactNode, close?: () => void][] 
   ['Protocol log', ProtocolDialog],
   ['Subagent', SubagentDialog],
   ['Peek', PeekRoot],
+  ['Name a page', PageNameDialog],
   ['Confirm', ConfirmDialog, shut({ confirm: null })],
   ['Usage', UsagePanel],
   ['Errors in ADE', AppErrorsDialog, closeAppErrors],
@@ -303,6 +306,7 @@ export function App() {
   useWindowTitle();
   const openWorkspaceId = useStore((s) => s.workspaceId);
   const tab = useStore((s) => s.tab);
+  const page = useStore((s) => s.page); // PL-19
   // HI-17: a page that does not work on a remote workspace yet says so instead of loading.
   const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);
   const gated = remoteHost ? (REMOTE_GATED_TABS[tab] ?? null) : null;
@@ -319,11 +323,12 @@ export function App() {
       </ErrorBoundary>
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}
-        <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions'}>
+        <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions' || !!page}>
           <ErrorBoundary where="Sessions">
             <SessionsWorkspace />
           </ErrorBoundary>
         </div>
+        <OwnPagesView />
         {tab !== 'sessions' ? (
           <motion.div
             key={tab}

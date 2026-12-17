@@ -82,6 +82,8 @@ interface State {
   workspaceId: string | null;
   agents: AgentStatus[];
   tab: Tab;
+  /** PL-19: the user's own page in front. It is drawn like Sessions, so `tab` is 'sessions' meanwhile. */
+  page: string | null;
   /** The workflow run the Workflows screen should show (set from Needs you). */
   focusRunId: string | null;
   selectedSessionId: string | null;
@@ -181,6 +183,7 @@ interface Actions {
   /** HI-13: drops deleted sessions from the list and their views. */
   removeSessions(ids: string[]): void;
   setTab(tab: Tab): void;
+  openPage(id: string): void;
   attach(sessionId: string, block: PromptBlock): void;
   detach(sessionId: string, index: number): void;
   /** Removes the attachments that were sent (`sent`, by identity), or all of them; one added meanwhile stays. */
@@ -324,7 +327,8 @@ export const lastSessionKey = (workspaceId: string) => `lastSessionId:${workspac
 function withLeaveGuard<T extends { tab: string; workspaceId: string | null }>(creator: StateCreator<T>): StateCreator<T> {
   return (set, get, api) => {
     type Next = T | Partial<T>;
-    const apply = set as (next: Next, replace?: boolean) => void;
+    // PL-19: opening one of ADE's pages, by whatever way, leaves the user's own page.
+    const apply = (next: Next, replace?: boolean) => (set as (next: Next, replace?: boolean) => void)('tab' in next && !('page' in next) ? { ...next, page: null } : next, replace);
     const guarded = ((partial: Next | ((state: T) => Next), replace?: boolean) => {
       const next = typeof partial === 'function' ? partial(get()) : partial;
       const reason = leavesPlan(get(), next);
@@ -383,6 +387,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   workspaceId: null,
   agents: [],
   tab: 'sessions',
+  page: null,
   focusRunId: null,
   selectedSessionId: null,
   sessions: {},
@@ -564,6 +569,10 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     set({ tab });
   },
 
+  openPage(id) {
+    set({ tab: 'sessions', page: id });
+  },
+
   attach(sessionId, block) {
     set((s) => ({ attachments: { ...s.attachments, [sessionId]: [...(s.attachments[sessionId] ?? []), block] } }));
   },
@@ -582,7 +591,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   openEditor(path, sessionId, line) {
     // The same file keeps its revision: a new one means "read it again", which would drop unsaved text.
     const rev = get().editor?.path === path ? get().editor?.rev : undefined;
-    const go = () => set({ editor: { path, sessionId, ...(rev === undefined ? {} : { rev }), ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions' });
+    const go = () => set({ editor: { path, sessionId, ...(rev === undefined ? {} : { rev }), ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions', page: get().page });
     const { editor, editorDirty } = get();
     // Opening another file replaces the editor's text: unsaved changes are never dropped without asking.
     if (editorDirty && editor && editor.path !== path) {

@@ -1,3 +1,4 @@
+import { showsSession } from '../lib/session-tabs.ts';
 import { SessionLabel } from './SessionMark.tsx';
 import type { AgentId, CatchUpItem } from '@ade/contracts';
 import { newsCountText, sinceText, STATE_LABELS } from '@ade/session-core';
@@ -59,7 +60,7 @@ function useSeenTracker() {
     let due = 0;
     const current = () => {
       const s = useStore.getState();
-      return s.tab === 'sessions' ? s.selectedSessionId : null;
+      return showsSession(s) ? s.selectedSessionId : null;
     };
     const looking = () => document.hasFocus() && document.visibilityState === 'visible';
     const clear = () => {
@@ -88,7 +89,7 @@ function useSeenTracker() {
       timer = setTimeout(fire, at - Date.now());
     };
     const offStore = useStore.subscribe((s, prev) => {
-      if (s.tab !== prev.tab || s.selectedSessionId !== prev.selectedSessionId) evaluate();
+      if (s.tab !== prev.tab || s.page !== prev.page || s.selectedSessionId !== prev.selectedSessionId) evaluate();
     });
     const offEvents = host.on('session.event', (e) => {
       if (e.sessionId === watched) evaluate();

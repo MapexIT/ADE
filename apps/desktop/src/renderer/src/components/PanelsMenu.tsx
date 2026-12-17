@@ -16,9 +16,10 @@ export function PanelsMenu() {
   // Re-render on every layout change so the ticks follow panels closed from their tabs.
   useSyncExternalStore(
     workspaceLayout.subscribe,
-    () => workspaceLayout.api?.panels.map((p) => p.id).join(',') ?? '',
+    () => workspaceLayout.api?.panels.map((p) => p.id).join(',') ?? null,
   );
   const api = workspaceLayout.api;
+  const own = useStore((s) => !!s.page);
   const selected = useStore(selectedSession);
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
@@ -69,7 +70,7 @@ export function PanelsMenu() {
           <Menu.Separator className="my-1 h-px bg-line" />
           <Menu.Item onSelect={() => api && defaultLayout(api)} className={itemClass}>
             <RotateCcw className="size-4 text-ink-muted" aria-hidden="true" />
-            Reset layout
+            {own ? 'Remove all panels' : 'Reset layout'}
           </Menu.Item>
         </Menu.Content>
       </Menu.Portal>
