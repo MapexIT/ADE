@@ -50,6 +50,7 @@ interface Lane {
  */
 export class ReasoningService {
   private readonly running = new Map<string, AbortController>();
+  private readonly work = new Set<Promise<void>>();
   /** GN-01: background helper agents of every run share this limit. */
   readonly limiter = new AgentLimiter(() => this.maxAgents());
 
@@ -122,7 +123,11 @@ export class ReasoningService {
     this.running.set(sessionId, ac);
     const runId = randomUUID();
     this.sessions.record(sessionId, { type: 'reasoning.started', runId, method: settings.method, plannedCalls: strategy.plannedCalls(settings) });
-    void this.reason(sessionId, runId, content, settings, runtime, ac).finally(() => this.running.delete(sessionId));
+    const work = this.reason(sessionId, runId, content, settings, runtime, ac).finally(() => {
+      this.running.delete(sessionId);
+      this.work.delete(work);
+    });
+    this.work.add(work);
     return { reasoning: true };
   }
 
@@ -132,6 +137,12 @@ export class ReasoningService {
     if (!ac) return false;
     ac.abort();
     return true;
+  }
+
+  /** ADE closes: the helper agents end with it. */
+  async dispose(): Promise<void> {
+    for (const ac of this.running.values()) ac.abort();
+    await Promise.race([Promise.allSettled([...this.work]), new Promise((r) => setTimeout(r, 3000))]);
   }
 
   private async reason(sessionId: string, runId: string, content: PromptBlock[], settings: ReasoningSettings, runtime: AgentRuntime, ac: AbortController) {

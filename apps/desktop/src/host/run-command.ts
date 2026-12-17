@@ -41,6 +41,7 @@ export function runArgv(
     listen(child.stderr);
     const abort = () => child.pid && void killTree(child.pid);
     opts.signal?.addEventListener('abort', abort);
+    if (opts.signal?.aborted) abort();
     child.on('error', (err) => resolve({ code: null, output: `${out}\n${err.message}` }));
     child.on('close', (c) => {
       opts.signal?.removeEventListener('abort', abort);

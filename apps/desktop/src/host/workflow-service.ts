@@ -32,6 +32,7 @@ import {
   ConnectorExecutor,
   LandExecutor,
   type ExecutorDeps,
+  renewedPacket,
   type RunContext,
   type RunHead,
   lastMessage,
@@ -46,6 +47,8 @@ interface ActiveRun {
   ctx: RunContext;
   workflowId: string;
   createdAt: string;
+  /** Gates whose decision is on its way to the engine, so a second press does nothing. */
+  deciding: Set<string>;
 }
 
 const LIVE_STATUSES = ['running', 'waiting-gate', 'paused'];
@@ -388,7 +391,7 @@ export class WorkflowService {
       // WF-16: parallel branches share the run's worktree, so steps that use it take turns.
       { exclusive: ['agent', 'command', 'land'] },
     );
-    const active: ActiveRun = { runner, wf, ctx, workflowId: row.workflowId, createdAt: row.createdAt };
+    const active: ActiveRun = { runner, wf, ctx, workflowId: row.workflowId, createdAt: row.createdAt, deciding: new Set() };
     this.active.set(row.id, active);
     return active;
   }
@@ -449,8 +452,10 @@ export class WorkflowService {
     const run = this.load(runId);
     const s = run.runner.current;
     // WF-16: a gate can wait while other branches still run, so look at the gate itself, not the run's status.
-    if (s.nodes[nodeId]?.status !== 'waiting' || !(s.active ?? [s.current]).includes(nodeId))
+    if (s.nodes[nodeId]?.status !== 'waiting' || !(s.active ?? [s.current]).includes(nodeId) || run.deciding.has(nodeId))
       throw new RpcError('not_waiting', 'That step is not waiting for a decision.');
+    const head = run.ctx.head?.sessionId;
+    if (approved && head && this.deps.sessions.hasActiveTurn(head)) throw new RpcError('busy', 'The session is still working on it. Wait for it to finish, or stop it, then approve.');
     this.repos.audit.append({
       workspaceId: run.ctx.workspaceId,
       sessionId: run.ctx.head?.sessionId ?? null,
@@ -458,7 +463,19 @@ export class WorkflowService {
       action: approved ? 'workflow.gate.approved' : 'workflow.gate.rejected',
       detail: { runId, nodeId },
     });
-    return this.act(runId, (r) => r.runner.decideGate(nodeId, approved));
+    run.deciding.add(nodeId);
+    return this.act(runId, async (r) => {
+      try {
+        // The next step gets the work as the user approved it, not as it was when the gate opened.
+        const input = s.nodes[nodeId]!.input;
+        const packet = approved && input ? await renewedPacket(r.ctx, this.repos, input).catch(() => null) : null;
+        const decided = r.runner.decideGate(nodeId, approved, packet ?? undefined);
+        r.deciding.delete(nodeId);
+        await decided;
+      } finally {
+        r.deciding.delete(nodeId);
+      }
+    });
   }
 
   resume(runId: string) {
@@ -472,6 +489,9 @@ export class WorkflowService {
     if (!run.wf.nodes.some((n) => n.id === nodeId)) throw new RpcError('not_found', 'Unknown step');
     if (run.runner.current.status === 'running')
       throw new RpcError('busy', 'Wait for the running step to finish, or cancel the run.');
+    // WF-08: the step starts from where the work was before it, not from what its failed try left.
+    const start = run.ctx.starts?.[nodeId];
+    if (start !== undefined) run.ctx.head = start;
     return this.act(runId, (r) => r.runner.retryFrom(nodeId));
   }
 
@@ -562,6 +582,8 @@ export class WorkflowService {
     this.disposed = true;
     clearInterval(this.ticker);
     for (const off of this.offs) off();
+    // Nothing a step started may outlive ADE; the runs come back paused.
+    await Promise.all([...this.active.values()].map((r) => r.runner.stop()));
     for (const [runId, run] of this.active) {
       if (run.ctx.scratchWorktree && !LIVE_STATUSES.includes(run.runner.current.status)) {
         await git(['worktree', 'remove', '--force', run.ctx.scratchWorktree], {
