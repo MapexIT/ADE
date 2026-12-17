@@ -984,8 +984,9 @@ export function SettingsDialog() {
                 <Button icon={<Save className="size-4" aria-hidden="true" />}
                   disabled={!token[k].trim() || !creds?.available}
                   onClick={() =>
-                    void attempt(() => main('main.credentials.set', { key: k, secret: token[k] })).then(async () => {
-                      setToken({ ...token, [k]: '' });
+                    void attempt(() => main('main.credentials.set', { key: k, secret: token[k] }).then(() => true)).then(async (ok) => {
+                      if (!ok) return; // it stays in the box to try again
+                      setToken((t) => ({ ...t, [k]: '' }));
                       setCreds(await main('main.credentials.status', {}));
                     })
                   }

@@ -154,8 +154,10 @@ export function startClock(limitMs: number, paused: () => boolean, onExpire: () 
 const INBOX_DISMISSED_KEY = 'inbox.dismissed';
 const ANSWER = new Set<string>(ANSWER_KINDS);
 const dismissable = (i: NeedsYouItem) => !ANSWER.has(i.kind);
-/** An item comes back when it changes: a new title, or a newer review of a pull request. */
-const dismissKey = (i: NeedsYouItem) => `${i.kind}|${i.id}|${i.reviewKey ?? i.title}`;
+/** One of these per session, in the same words each time: a later one is told apart by when it began. */
+const AGAIN = new Set<string>(['interrupted', 'setup-failed', 'quota', 'loop']);
+/** An item comes back when it changes: a new title, a newer review of a pull request, or the same trouble another time. */
+const dismissKey = (i: NeedsYouItem) => `${i.kind}|${i.id}|${i.reviewKey ?? i.title}${AGAIN.has(i.kind) ? `|${i.createdAt}` : ''}`;
 
 interface PendingPermission {
   info: PermissionRequestInfo;
