@@ -22,6 +22,7 @@ import {
 import { deleteRefs, git, ignoredAt, keepEditsIn, operationInProgress, snapshot, trialChanges, trialChangesWithHash, trialPreflight, trialRestore, trialWrite, TrialWriteError, type TrialPlan } from '@ade/git';
 import { isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
+import { onCurrentBase } from './moved-base.ts';
 import type { Repositories } from './repositories.ts';
 import { sessionName } from './session-names.ts';
 
@@ -188,7 +189,7 @@ export class TrialService {
     if (turnIndex !== null) {
       const t = this.deps.repos.turns.byIndex(s.id, turnIndex);
       if (!t?.endCheckpoint) throw new RpcError('no_checkpoint', 'That turn has no checkpoint.');
-      return { from: s.baseCommit!, to: t.endCheckpoint, turnNumber: turnIndex + 1 };
+      return { from: s.baseCommit!, to: await onCurrentBase(this.deps.repos, s as Session & { worktreePath: string; baseCommit: string }, t.endCheckpoint, t.endedAt), turnNumber: turnIndex + 1 };
     }
     const to = await snapshot(s.worktreePath!, null, 'ADE trial');
     return { from: s.baseCommit!, to, turnNumber: this.newestTurn(s.id)?.number ?? null };
