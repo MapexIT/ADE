@@ -215,6 +215,15 @@ export function parseReset(text: string, now: Date, timeZone: string = localTime
       zoneToken = h24![3];
     }
     const zone = zoneOf(zoneToken);
+    const day = dateIn(text, (ampm ?? h24)!.index);
+    if (day === 'unclear') return none;
+    if (day) {
+      const at = (y: number) => (zone?.kind === 'offset' ? Date.UTC(y, day.mo - 1, day.d, hour, minute) - zone.ms : wallToInstant(y, day.mo, day.d, hour, minute, zone?.kind === 'iana' ? zone.zone : timeZone));
+      const year = day.y ?? new Date(nowMs).getUTCFullYear();
+      // Without a year, January read in December is next year's.
+      const t = day.y === null && at(year) < nowMs - 86_400_000 ? at(year + 1) : at(year);
+      return { resetAt: new Date(t), localAssumed: zone === null };
+    }
     return { resetAt: new Date(nextClock(nowMs, hour, minute, zone, timeZone)), localAssumed: zone === null };
   }
 
@@ -229,6 +238,27 @@ export function parseReset(text: string, now: Date, timeZone: string = localTime
     if (total > 0) return { resetAt: new Date(nowMs + total), localAssumed: false };
   }
   return none;
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH = String.raw`(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?`;
+const DAY = String.raw`(\d{1,2})(?:st|nd|rd|th)?`;
+
+/**
+ * The date written just before a clock time: "Dec 3, 3pm", "3 December 2026 at 15:00". 'unclear' for one that is there but
+ * cannot be told ("Monday 3pm", "12/3 3pm"): a limit of a week must not read as one that ends today. Null without one. Pure.
+ */
+function dateIn(text: string, clockAt: number): { y: number | null; mo: number; d: number } | 'unclear' | null {
+  const before = text.slice(Math.max(0, clockAt - 40), clockAt);
+  const end = String.raw`(?:,?\s*(\d{4}))?\s*(?:,|at|@|·|-)?\s*(?:at\s*)?$`;
+  const us = new RegExp(String.raw`\b${MONTH}\s+${DAY}${end}`, 'i').exec(before);
+  const eu = us ? null : new RegExp(String.raw`\b${DAY}\s+${MONTH}${end}`, 'i').exec(before);
+  const [month, day, year] = us ? [us[1], us[2], us[3]] : eu ? [eu[2], eu[1], eu[3]] : [];
+  if (month && day) {
+    const d = Number(day);
+    return d >= 1 && d <= 31 ? { y: year ? Number(year) : null, mo: MONTHS.indexOf(month.toLowerCase()) + 1, d } : 'unclear';
+  }
+  return /(?:\b(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|\b\d{1,2}[/.]\d{1,2}(?:[/.]\d{2,4})?)\s*(?:,|at)?\s*(?:at\s*)?$/i.test(before) ? 'unclear' : null;
 }
 
 /** The next instant after `nowMs` at which the clock in the zone reads hour:minute. */

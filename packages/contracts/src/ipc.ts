@@ -1281,6 +1281,8 @@ export const hostApi = defineApi({
       description: z.string().min(1).max(1024),
       body: z.string().max(200_000),
       overwrite: z.boolean().default(false),
+      /** The skill being edited: it is written where it is, whatever its name says. */
+      id: z.string().max(300).optional(),
     }),
     Skill,
   ),

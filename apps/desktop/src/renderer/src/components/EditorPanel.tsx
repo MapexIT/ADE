@@ -11,7 +11,7 @@ import { basename, languageOf } from '../lib/format.ts';
 import { EDITOR_OPTIONS } from '../lib/monaco.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
 import { shortcut } from '../lib/shortcuts.ts';
-import { editorKeyAction, editorText, isShown, readFailure } from '../lib/editor-keys.ts';
+import { editorKeyAction, editorText, isShown, readFailure, splitBom } from '../lib/editor-keys.ts';
 import { setUnsaved } from '../lib/unsaved.ts';
 import { FilePicker } from './FilePicker.tsx';
 import { Tooltip } from './Tooltip.tsx';
@@ -24,6 +24,7 @@ interface KeptText {
   content: string;
   saved: string;
   mtime: number | null;
+  bom: string;
 }
 let keptText: KeptText | null = null;
 
@@ -47,6 +48,10 @@ function EditorPane() {
   const [content, setContent] = useState<string | null>(restored?.content ?? null);
   const [saved, setSaved] = useState(restored?.saved ?? '');
   const [mtime, setMtime] = useState<number | null>(restored?.mtime ?? null);
+  /** The file's byte order mark, put back when it is saved. */
+  const [bom, setBom] = useState(restored?.bom ?? '');
+  /** The revision that is shown: a line is only looked up in the text it was meant for. */
+  const [shown, setShown] = useState<number | undefined | null>(restored ? restored.rev : null);
   const [goTo, setGoTo] = useState(false);
   const [missing, setMissing] = useState(false);
   const [notText, setNotText] = useState(false);
@@ -68,7 +73,7 @@ function EditorPane() {
   );
 
   const loads = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async (dropTyped = false) => {
     if (!editor) return;
     const mine = ++loads.current;
     // Follow mode can open a file the agent has not written yet; that is not an error.
@@ -78,20 +83,25 @@ function EditorPane() {
       return null;
     });
     if (mine !== loads.current) return;
+    // Typed while it was being read again: that text stays, and saving it asks about the file.
+    if (now.current.dirty && !dropTyped) return setShown(editor.rev);
     setMissing(!file && failure === null);
     setReadError(failure);
     setNotText(!!file?.notText);
     if (file) {
-      setContent(file.content);
-      setSaved(file.content);
+      const read = splitBom(file.content);
+      setContent(read.text);
+      setSaved(read.text);
+      setBom(read.bom);
       setMtime(file.mtimeMs);
-    }
+    } else setContent(null);
+    setShown(editor.rev);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor?.path, editor?.rev]);
 
   useEffect(() => {
     if (restored && restored.rev === editor?.rev) return;
-    setContent(null);
+    // Read again, the text before stays until the new one is there, and the cursor with it.
     void load();
     // `load` changes with the path and the revision.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -137,11 +147,11 @@ function EditorPane() {
   useEffect(() => {
     const ed = monacoRef.current;
     // A disposed editor (the file is being swapped) has no model; the next mount runs this again.
-    if (!editor?.line || !editor.lineSeq || !loaded || !ed?.getModel() || revealed.current === editor.lineSeq) return;
+    if (!editor?.line || !editor.lineSeq || !loaded || shown !== editor.rev || !ed?.getModel() || revealed.current === editor.lineSeq) return;
     revealed.current = editor.lineSeq;
     ed.setPosition({ lineNumber: editor.line, column: 1 });
     ed.revealLineInCenter(editor.line);
-  }, [editor?.line, editor?.lineSeq, loaded, mounted]);
+  }, [editor?.line, editor?.lineSeq, editor?.rev, shown, loaded, mounted]);
 
   const dirtyNow = content !== null && content !== saved;
   useEffect(() => {
@@ -154,14 +164,16 @@ function EditorPane() {
       // Read the text from the editor itself: a save right after typing must not miss the last keystrokes.
       const text = monacoRef.current ? editorText(monacoRef.current) : content;
       const res = await attempt(() =>
-        host.call('files.write', { path: editor.path, content: text, expectedMtimeMs: force ? null : mtime, ...(editor.sessionId ? { sessionId: editor.sessionId } : {}) }),
+        host.call('files.write', { path: editor.path, content: bom + text, expectedMtimeMs: force ? null : mtime, ...(editor.sessionId ? { sessionId: editor.sessionId } : {}) }),
       );
       if (!res) return false;
       if (!res.ok) {
         ask({
           title: 'The file changed on disk',
-          body: `${basename(editor.path)} was changed outside the editor after you opened it. Saving now replaces those changes with yours.`,
+          body: `${basename(editor.path)} was changed or deleted outside the editor after you opened it. Save anyway writes your text over it; Load the file drops your text and shows what is on disk.`,
           confirmLabel: 'Save anyway',
+          cancelLabel: 'Go back',
+          alternative: { label: 'Load the file', onSelect: () => void load(true) },
           danger: true,
           onConfirm: () => void save(true),
         });
@@ -179,7 +191,7 @@ function EditorPane() {
       toast(`Saved ${basename(editor.path)}.`);
       return true;
     },
-    [editor, content, mtime, notText, ask, toast, set],
+    [editor, content, bom, mtime, notText, ask, toast, set, load],
   );
 
   // PL-05: closing or quitting ADE asks before this text is lost; Save all saves it like the Save button.
@@ -193,15 +205,15 @@ function EditorPane() {
     setUnsaved('editor', { kind: 'file', name: basename(editorPath), save: notText ? null : () => saveRef.current() });
   }, [dirtyNow, editorPath, notText]);
   // Closing the panel keeps unsaved text (and the question before ADE closes); opening another file lets it go.
-  const now = useRef({ path: editorPath, rev: editor?.rev, content, saved, mtime, dirty: dirtyNow });
+  const now = useRef({ path: editorPath, rev: editor?.rev, content, saved, mtime, bom, dirty: dirtyNow });
   useEffect(() => {
-    now.current = { path: editorPath, rev: editor?.rev, content, saved, mtime, dirty: dirtyNow };
+    now.current = { path: editorPath, rev: editor?.rev, content, saved, mtime, bom, dirty: dirtyNow };
   });
   useEffect(
     () => () => {
       monacoRef.current = null;
       const n = now.current;
-      keptText = n.dirty && n.content !== null && n.path !== null && useStore.getState().editor?.path === n.path ? { path: n.path, rev: n.rev, content: n.content, saved: n.saved, mtime: n.mtime } : null;
+      keptText = n.dirty && n.content !== null && n.path !== null && useStore.getState().editor?.path === n.path ? { path: n.path, rev: n.rev, content: n.content, saved: n.saved, mtime: n.mtime, bom: n.bom } : null;
       if (!keptText) setUnsaved('editor', null);
     },
     [],
@@ -260,7 +272,8 @@ function EditorPane() {
   /** CR-05: the saved file, or the selection written to a temporary file, with the right interpreter. */
   const runFile = async () => {
     if (!runner) return;
-    if (dirty) await save();
+    // Not saved (a conflict, a full disk): running would run the old text.
+    if (dirty && !(await save())) return;
     await startRun({ command: [...runner, editor.path], cwd: folder, sessionId: editor.sessionId, label: basename(editor.path) });
   };
   const runSelection = async () => {

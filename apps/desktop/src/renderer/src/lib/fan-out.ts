@@ -1,5 +1,6 @@
 import { givenTitle } from '@ade/session-core';
 import type { AgentId, CommandBlock } from '@ade/contracts';
+import { joinPath } from './format.ts';
 import { destructiveReason, isMultiLinePaste } from './terminal-intel.ts';
 
 /**
@@ -35,25 +36,37 @@ interface SessionLike {
 
 const live = (s: SessionLike) => !!s.worktreePath && !s.inPlace && s.state !== 'landed' && s.state !== 'discarded';
 
+/** `folder` relative to `root` with forward slashes, '' when it is the root itself or somewhere else. Pure. */
+function folderIn(root: string, folder: string): string {
+  const plain = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+  const [r, f] = [plain(root), plain(folder)];
+  // Windows paths ignore case.
+  const same = /^[a-z]:/i.test(r) ? f.toLowerCase().startsWith(`${r.toLowerCase()}/`) : f.startsWith(`${r}/`);
+  return same ? f.slice(r.length + 1) : '';
+}
+
 /**
- * The worktrees a command can run in: the origin first ("Ran here"), then every session of the workspace with a live
+ * The worktrees a command can run in, each in the folder the command ran in (`origin.cwd`): the origin first ("Ran here"), then every session of the workspace with a live
  * worktree (newest first, the first six ticked), then the user's checkout, unticked.
  */
-export function planFanOut(sessions: SessionLike[], workspace: { id: string; rootPath: string }, origin: { sessionId: string | null }, limit = FAN_OUT_LIMIT): FanOutTarget[] {
+export function planFanOut(sessions: SessionLike[], workspace: { id: string; rootPath: string }, origin: { sessionId: string | null; cwd?: string | null }, limit = FAN_OUT_LIMIT): FanOutTarget[] {
   const list = sessions.filter((s) => s.workspaceId === workspace.id && live(s)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const out: FanOutTarget[] = [];
   const originSession = origin.sessionId ? list.find((s) => s.id === origin.sessionId) : undefined;
   const checkout: FanOutTarget = { key: 'checkout', label: 'Your checkout', agentId: null, branch: null, cwd: workspace.rootPath, sessionId: null, ranHere: origin.sessionId === null, defaultTicked: false };
   if (originSession) out.push({ key: originSession.id, label: originSession.title, agentId: originSession.agentId, branch: originSession.branch, cwd: originSession.worktreePath!, sessionId: originSession.id, ranHere: true, defaultTicked: false });
   else if (origin.sessionId === null) out.push(checkout);
+  const from = originSession?.worktreePath ?? (origin.sessionId === null ? workspace.rootPath : null);
+  const folder = from && origin.cwd ? folderIn(from, origin.cwd) : '';
+  const at = (root: string) => (folder ? joinPath(root, folder) : root);
   let ticked = 0;
   for (const s of list) {
     if (s.id === origin.sessionId) continue;
     const tick = ticked < limit;
     if (tick) ticked++;
-    out.push({ key: s.id, label: givenTitle(s), agentId: s.agentId, branch: s.branch, cwd: s.worktreePath!, sessionId: s.id, ranHere: false, defaultTicked: tick });
+    out.push({ key: s.id, label: givenTitle(s), agentId: s.agentId, branch: s.branch, cwd: at(s.worktreePath!), sessionId: s.id, ranHere: false, defaultTicked: tick });
   }
-  if (origin.sessionId !== null) out.push(checkout);
+  if (origin.sessionId !== null) out.push({ ...checkout, cwd: at(workspace.rootPath) });
   return out;
 }
 

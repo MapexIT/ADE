@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
@@ -70,6 +70,7 @@ import { StaleReadsService } from './stale-reads.ts';
 import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
+import { onCurrentBase } from './moved-base.ts';
 import { restorePaths, snapshot, revParse, treeSizes } from '@ade/git';
 import { ScorecardService } from './scorecard.ts';
 import { CatchUpService } from './catch-up.ts';
@@ -318,6 +319,7 @@ export function createHost(config: HostConfig) {
     prompt: (sessionId, content, origin) => sessions.prompt(sessionId, content, origin),
     touched: (sessionId) => sessions.touchedFiles(sessionId),
     git: { changedFiles, snapshot, restorePaths },
+    onCurrentBase: (s, checkpoint, at) => onCurrentBase(repos, s as Session & { worktreePath: string; baseCommit: string }, checkpoint, at),
     audit: (entry) => repos.audit.append(entry),
     caseInsensitive: process.platform === 'win32',
   });
@@ -1916,6 +1918,11 @@ export function createHost(config: HostConfig) {
     },
     async dispose() {
       disposed = true;
+      // The agents first: when ADE is ended before all of this is done, none of them may stay behind. Workflows and
+      // reasoning are told before, so a stopped agent does not read as a failed step.
+      const ending = [workflows.dispose(), reasoning.dispose()]; // GN-01
+      await sessions.shutdown();
+      await Promise.all(ending);
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
       reviewRequests.dispose();
@@ -1940,8 +1947,6 @@ export function createHost(config: HostConfig) {
       await lsp.dispose();
       await preview.dispose();
       await crosstalk.dispose(); // CO-16
-      await workflows.dispose();
-      await reasoning.dispose(); // GN-01
       await integrate.dispose();
       await baseline.dispose();
       await coverage.dispose(); // RV-25
@@ -1951,7 +1956,6 @@ export function createHost(config: HostConfig) {
       await turnSearch.dispose();
       await landings.dispose(); // RV-22
       await bench.dispose(); // HI-16
-      await sessions.shutdown();
       await remote.dispose(); // HI-17: after the sessions, so their remote processes end first
       db.close();
     },

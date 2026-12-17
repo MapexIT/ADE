@@ -131,7 +131,21 @@ export class UsageService {
         events.set(String(r.session_id), list);
       }
     }
-    return ids.map((s) => ({ ...s, events: events.get(s.id) ?? [] }));
+    return ids.flatMap((s) => this.byAgent(s, events.get(s.id) ?? []));
+  }
+
+  /** SR-07: a session handed off to another agent counts for each agent what happened while it ran. */
+  private byAgent(s: { id: string; agentId: AgentId }, events: SessionEvent[]): UsageSessionInput[] {
+    const swaps = this.deps.db.all<{ ts: string; detail_json: string }>(`SELECT ts, detail_json FROM audit_log WHERE session_id = ? AND action = 'session.handed_off' ORDER BY ts, rowid`, s.id);
+    const parts: UsageSessionInput[] = [];
+    let rest = events;
+    for (const swap of swaps) {
+      const { from } = JSON.parse(swap.detail_json) as { from?: AgentId };
+      if (!from) continue;
+      parts.push({ id: s.id, agentId: from, events: rest.filter((e) => e.ts < swap.ts) });
+      rest = rest.filter((e) => e.ts >= swap.ts);
+    }
+    return [...parts, { ...s, events: rest }].filter((p) => p.events.length);
   }
 
   /** A live session that has not reported since ADE started: the context its last turn ended with. */

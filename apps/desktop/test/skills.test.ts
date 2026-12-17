@@ -336,6 +336,18 @@ describe('skills written by hand', () => {
     expect(existsSync(join(root, 'elsewhere', 'linked', '.ade-managed'))).toBe(false);
   });
 
+  it('an edit writes to the folder of that skill, never over another one with its name', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const folder = (name: string) => join(repo, '.ade', 'skills', name);
+    skill(folder('copied'), 'name: deploy\ndescription: A copy.');
+    skill(folder('deploy'), 'name: deploy\ndescription: The first.');
+    const copied = (await host.handlers['skills.list']({ workspaceId: ws.id })).find((s) => s.id === 'repo:copied')!;
+    const saved = await host.handlers['skills.save']({ workspaceId: ws.id, location: 'repository', id: copied.id, name: 'deploy', description: 'Changed.', body: 'Steps.', overwrite: true });
+    expect(saved.id).toBe(copied.id);
+    expect(readFileSync(join(folder('copied'), 'SKILL.md'), 'utf8')).toContain('Changed.');
+    expect(readFileSync(join(folder('deploy'), 'SKILL.md'), 'utf8')).toContain('The first.');
+  });
+
   it('keeps the rest of the frontmatter when a skill is edited', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     skill(join(repo, '.ade', 'skills', 'deploy'), 'name: deploy\ndescription: Old.\nallowed-tools: Read, Grep\nmetadata:\n  team: web');

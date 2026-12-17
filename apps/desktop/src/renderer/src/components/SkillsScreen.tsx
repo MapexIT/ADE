@@ -49,7 +49,7 @@ type Pane =
   | { kind: 'view'; id: string }
   | {
       kind: 'build';
-      from?: { name: string; description: string; body: string; location: 'repository' | 'personal' };
+      from?: { id: string; name: string; description: string; body: string; location: 'repository' | 'personal' };
     }
   | { kind: 'draft' }
   | null;
@@ -228,6 +228,7 @@ function SkillDetail({
   workspaceId: string | null;
   onChanged: () => void;
   onEdit: (from: {
+    id: string;
     name: string;
     description: string;
     body: string;
@@ -273,6 +274,7 @@ function SkillDetail({
             size="dense"
             onClick={() =>
               onEdit({
+                id: skill.id,
                 name: skill.name,
                 description: skill.description,
                 body: bodyOf(content),
@@ -326,7 +328,7 @@ function SkillBuilder({
   onSaved,
 }: {
   workspaceId: string | null;
-  from: { name: string; description: string; body: string; location: 'repository' | 'personal' } | undefined;
+  from: { id: string; name: string; description: string; body: string; location: 'repository' | 'personal' } | undefined;
   onSaved: (s: Skill) => void | Promise<void>;
 }) {
   const [name, setName] = useState(from?.name ?? '');
@@ -358,6 +360,7 @@ function SkillBuilder({
               description: description.trim(),
               body,
               overwrite: !!from,
+              ...(from ? { id: from.id } : {}),
             }),
           ).then((s) => s && onSaved(s));
         }}

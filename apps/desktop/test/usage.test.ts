@@ -124,4 +124,17 @@ describe('ST-08 usage per CLI with the fake agent', () => {
     // Nothing runs after a restart.
     expect(after?.live).toEqual([]);
   });
+
+  it('counts a session handed to another agent for each agent what it did itself (SR-07)', async () => {
+    const s = await start('tokens 100 10\nsay Before.');
+    await waitFor(() => endedTurns(s.id) === 1 && state(s.id) === 'ready');
+    // As a hand-off from Codex after the first turn leaves it.
+    host.repos.audit.append({ workspaceId: s.workspaceId, sessionId: s.id, actor: 'user', action: 'session.handed_off', detail: { from: 'codex', to: 'fake' } });
+    await turn(s.id, 'tokens 50 5\nsay After.');
+    await host.dispose();
+    host = makeHost();
+    const view = await host.handlers['usage.get']({});
+    expect(fake(view)!.today).toMatchObject({ turns: 1, input: 50 });
+    expect(view.agents.find((a) => a.agentId === 'codex')!.today).toMatchObject({ turns: 1, input: 100 });
+  });
 });

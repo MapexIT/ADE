@@ -6,6 +6,8 @@ export interface BackgroundState {
   keepRunning: boolean;
   /** PL-18: "Always on": closing the window always hides it (off by default). */
   alwaysOn?: boolean;
+  /** AP-12: desktop notifications are muted. */
+  muted?: boolean;
 }
 
 export const KEEP_RUNNING_SETTING = 'app.keepRunningInBackground';

@@ -21,7 +21,10 @@ const REFUSED = [
   /\brepos\/[^\s"']+\/(?:merges|merge-upstream|git\/refs)\b/i,
   /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|updateRefs?|createCommitOnBranch)\b/i,
   // Tools of MCP servers: merge_pull_request, mergePullRequest, push_files
-  /(?:^|[^a-z])(?:merge[_-]?(?:pull[_-]?request|pr)|(?:enable|set)[_-]?(?:pr[_-]?)?auto[_-]?merge|push[_-]files)(?![a-z])/i,
+  /(?:^|[^a-z])(?:merge[_-]?(?:pull[_-]?request|pr)|(?:enable|set)[_-]?(?:pr[_-]?)?auto[_-]?merge|push[_-]files|(?:create[_-]or[_-]update|createOrUpdate)[_-]?file|update[_-]?pull[_-]?request[_-]?branch|pull[_-]?request[_-]?review[_-]?write|add[_-]?issue[_-]?comment)(?![a-z])/i,
+  /github[\s\S]*delete[_-]file\b|\bdelete[_-]file\b[\s\S]*github/i,
+  // A file written straight to a branch over the API; reading one is fine
+  /(?=[\s\S]*\b(?:PUT|DELETE)\b)[\s\S]*\brepos\/[^\s"']+\/contents\b/i,
   // The login and the Git settings ADE gave it, taken away or replaced
   /(?:\bunset\s+|\s-u\s*|\benv:\\?|\bexport\s+|\bset\s+)(?:GH_(?:ENTERPRISE_)?TOKEN|GITHUB_TOKEN|GIT_CONFIG_\w+)|\b(?:GH_(?:ENTERPRISE_)?TOKEN|GITHUB_TOKEN|GIT_CONFIG_\w+)["']?\s*=|\bgh(?:\.exe)?\s+auth\b/i,
 ];
@@ -62,5 +65,5 @@ export function sentinelEnv(remotes: { urls: readonly string[]; pushUrls: readon
  * "@dependabot squash and merge", "@mergifyio queue". A comment with such a line is not posted. Pure.
  */
 const BOT_ORDER =
-  /^[\s>*_`-]*(?:\/(?:merge|squash|rebase-merge|automerge|auto-merge|lgtm|approve|shipit|ship-it|queue)\b|bors\b.*\b(?:r\+|r=|merge|p=)|@[\w-]+(?:\[bot\])?[\s,:]+(?:please\s+)?(?:merge|squash|queue|r\+|automerge|auto-merge|approve)\b)/im;
+  /^[\s>*_`-]*(?:\/(?:merge|squash|rebase-merge|automerge|auto-merge|lgtm|approve|shipit|ship-it|queue|integrate|submit)\b|bors\b.*\b(?:r\+|r=|merge|p=)|@[\w-]+(?:\[bot\])?[\s,:]+(?:please\s+)?(?:r\+|r=|(?:merge|squash|queue|automerge|auto-merge|approve|integrate|submit)\b))/im;
 export const ordersMerge = (comment: string): boolean => BOT_ORDER.test(comment);

@@ -154,8 +154,10 @@ export function startClock(limitMs: number, paused: () => boolean, onExpire: () 
 const INBOX_DISMISSED_KEY = 'inbox.dismissed';
 const ANSWER = new Set<string>(ANSWER_KINDS);
 const dismissable = (i: NeedsYouItem) => !ANSWER.has(i.kind);
-/** An item comes back when it changes: a new title, or a newer review of a pull request. */
-const dismissKey = (i: NeedsYouItem) => `${i.kind}|${i.id}|${i.reviewKey ?? i.title}`;
+/** One of these per session, in the same words each time: a later one is told apart by when it began. */
+const AGAIN = new Set<string>(['interrupted', 'setup-failed', 'quota', 'loop']);
+/** An item comes back when it changes: a new title, a newer review of a pull request, or the same trouble another time. */
+const dismissKey = (i: NeedsYouItem) => `${i.kind}|${i.id}|${i.reviewKey ?? i.title}${AGAIN.has(i.kind) ? `|${i.createdAt}` : ''}`;
 
 interface PendingPermission {
   info: PermissionRequestInfo;
@@ -1058,7 +1060,7 @@ export class SessionService {
     this.audit(session, 'agent.started', { agent: session.agentId, version: agent.capabilities.agentVersion ?? null, resumed: !!resume });
     // Started again in the same conversation: an agent that begins in its own default mode goes back to the one this
     // session was in, so a session in Plan does not start to edit.
-    const was = resume === true ? this.repos.events.listOfTypes(sessionId, ['mode.changed']).at(-1) : undefined;
+    const was = resume === true || resume === 'terminal' ? this.repos.events.listOfTypes(sessionId, ['mode.changed']).at(-1) : undefined;
     if (was?.type === 'mode.changed' && agent.currentModeId && was.modeId !== agent.currentModeId && agent.modes.some((m) => m.id === was.modeId) && !modeRefusal(session.permissionProfile, was.modeId)) {
       const name = agent.modes.find((m) => m.id === was.modeId)!.name;
       const back = await agent.setMode(was.modeId).then(() => true, () => false);

@@ -113,10 +113,11 @@ export class ProcessSupervisor {
     const child = this.child;
     if (!child) return;
     await new Promise<void>((resolve) => {
+      // Long enough for the host to end every agent with its process tree; killed sooner, it would leave them running.
       const timer = setTimeout(() => {
         child.kill();
         resolve();
-      }, 3000);
+      }, 12_000);
       child.once('exit', () => {
         clearTimeout(timer);
         resolve();

@@ -63,6 +63,10 @@ export const sentinelSignature = (user: string, cli: string) => `(Created by @${
 /** True for a comment a Sentinel posted, so two of them never answer each other. */
 export const isSentinelComment = (text: string) => SIGNATURE.test(text);
 
+/** CO-08: the line under ADE's own progress notes, so the Sentinel does not take them for news. */
+export const ADE_NOTE = '(Progress note by ADE)';
+const isAdeNote = (text: string) => text.trimEnd().endsWith(ADE_NOTE);
+
 const commentSummary = (c: SentinelComment) => {
   const what = c.where === 'review' ? `Review by ${c.author}${c.verdict ? ` (${c.verdict})` : ''}` : c.where === 'line' ? `Comment by ${c.author} on ${c.place ?? 'a line'}` : `Comment by ${c.author}`;
   return c.text.trim() ? `${what}: ${oneLine(c.text)}` : what;
@@ -78,7 +82,7 @@ export function sentinelChanges(before: SentinelCursor | null, now: SentinelSnap
   const comments = now.comments ?? [];
   const seen = new Set(before?.seen ?? []);
   if (before) {
-    const fresh = comments.filter((c) => !seen.has(c.id) && c.at >= before.since && !isSentinelComment(c.text)).sort((a, b) => a.at.localeCompare(b.at));
+    const fresh = comments.filter((c) => !seen.has(c.id) && c.at >= before.since && !isSentinelComment(c.text) && !isAdeNote(c.text)).sort((a, b) => a.at.localeCompare(b.at));
     for (const c of fresh) {
       changes.push({
         type: c.where === 'review' ? 'review' : 'comment',

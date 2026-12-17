@@ -4,6 +4,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, Tray, type NativeImage } from 'electron';
 import { backgroundMessage, hideOnClose, type BackgroundState } from './background.ts';
+import { safeToOpen } from './open-file.ts';
 import { isLocalPreviewUrl } from './preview.ts';
 import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
 import { EXPORT_MAX_BYTES, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
@@ -125,7 +126,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
       if ((msg as { type?: string } | null)?.type === 'app-error') return errors.add((msg as { report?: unknown }).report);
       const checks = smokeChecks(msg);
       if (checks) return smoke?.add('host', checks);
-      const m = msg as { type?: string; sessionId?: string; target?: string; reviewUrl?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; alwaysOn?: boolean; id?: number; action?: string; args?: Record<string, string> };
+      const m = msg as { type?: string; sessionId?: string; target?: string; reviewUrl?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; alwaysOn?: boolean; muted?: boolean; id?: number; action?: string; args?: Record<string, string> };
       if (m.type === 'preview-request' && m.id !== undefined) {
         void drivePreview(m.action ?? '', m.args ?? {}).then(
           (result) => supervisors.host.post({ type: 'preview-response', id: m.id, ok: true, result }),
@@ -140,7 +141,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
       if (m.type === 'notify' && m.sessionId) notify(m.title ?? 'ADE', m.body ?? '', m.sessionId);
       else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true, m.reviewUrl);
       if (m.type === 'background') {
-        background = { live: m.live ?? 0, keepRunning: m.keepRunning !== false, alwaysOn: m.alwaysOn === true };
+        background = { live: m.live ?? 0, keepRunning: m.keepRunning !== false, alwaysOn: m.alwaysOn === true, muted: m.muted === true };
         const awakeInput = AwakeInput.safeParse((msg as { awake?: unknown }).awake);
         if (awakeInput.success) stayAwake.update(awakeInput.data);
         updateTray();
@@ -226,7 +227,8 @@ function updateTray() {
 
 /** AP-05: a desktop notification; clicking it focuses that session. Skipped while the window has focus. */
 function notify(title: string, body: string, sessionId?: string, inbox = false, reviewUrl?: string) {
-  if (quiet || !Notification.isSupported() || window?.isFocused()) return;
+  // AP-12: muted, nothing reaches the desktop, whichever process says it.
+  if (quiet || background.muted || !Notification.isSupported() || window?.isFocused()) return;
   const n = new Notification({ title, body, silent: false, icon: appIcon() });
   n.on('click', () => {
     showWindow();
@@ -318,6 +320,11 @@ const handlers: Handlers<MainApi> = {
       });
       child.unref();
     } else {
+      // Without an editor of the user's choice the system decides, and for a script that means running it.
+      if (!safeToOpen(path) && !(await stat(path).then((f) => f.isDirectory(), () => false))) {
+        shell.showItemInFolder(path);
+        throw new RpcError('open_failed', 'ADE shows this file in its folder instead: opening it could run it, not edit it. Set ADE_EDITOR to your editor to open files like this one.');
+      }
       const err = await shell.openPath(path);
       if (err) throw new RpcError('open_failed', err);
     }

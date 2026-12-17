@@ -298,6 +298,8 @@ export function PullRequestPanel({ session, status, onRefresh }: { session: Sess
   const [working, setWorking] = useState<string | null>(null);
   const busy = isLive(session.state);
   const failing = status.checks.filter((c) => c.bucket === 'fail');
+  /** Merged or closed: a push would reach nobody, so new changes land from Review. */
+  const over = status.state === 'MERGED' || status.state === 'CLOSED';
   const pending = status.checks.filter((c) => c.bucket === 'pending');
   const act = async (label: string, work: () => Promise<unknown>) => {
     setWorking(label);
@@ -362,11 +364,11 @@ export function PullRequestPanel({ session, status, onRefresh }: { session: Sess
         <label htmlFor="push-msg" className="sr-only">
           Commit message for the update
         </label>
-        <input id="push-msg" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Commit message for the new changes" className={cx(inputClass, 'min-h-9 min-w-64 flex-1')} />
+        <input id="push-msg" value={message} onChange={(e) => setMessage(e.target.value)} placeholder={over ? `The pull request is ${status.state.toLowerCase()}; land new changes below` : 'Commit message for the new changes'} disabled={over} className={cx(inputClass, 'min-h-9 min-w-64 flex-1')} />
         <Button icon={<Upload className="size-4" aria-hidden="true" />}
           size="dense"
           variant="primary"
-          disabled={busy || !!working || !message.trim()}
+          disabled={busy || !!working || !message.trim() || over}
           onClick={() =>
             void act('push', async () => {
               if (await attempt(() => host.call('sessions.pushUpdate', { sessionId: session.id, message: message.trim() }))) {

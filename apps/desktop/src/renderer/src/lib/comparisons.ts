@@ -98,7 +98,7 @@ async function startRow(id: string, row: CompareRow) {
       patchRow(id, row.key, { terminalId, known: [] });
     } catch (err) {
       const code = (err as { code?: string }).code;
-      return failed(code === 'not_found' ? 'the worktree no longer exists.' : (err as Error).message);
+      return failed(code === 'not_found' ? 'this folder does not exist there.' : (err as Error).message);
     }
   }
   try {

@@ -246,6 +246,10 @@ export const Run = z.object({
   endedAt: z.string().nullable(),
   exitCode: z.number().int().nullable(),
   output: z.string(),
+  /** CR-06: the command before it was narrowed to some tests, which the next re-run builds on. */
+  base: z.array(z.string()).optional(),
+  /** CR-11: the environment set it ran with. */
+  envSetId: z.string().optional(),
 });
 export type Run = z.infer<typeof Run>;
 

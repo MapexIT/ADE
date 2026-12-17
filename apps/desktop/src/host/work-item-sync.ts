@@ -1,9 +1,10 @@
+import { redactSecrets } from '@ade/contracts';
 import type { Board, BoardSettings, Session, SyncSettings } from '@ade/contracts';
 import type { CredentialCache, Runner } from './connectors.ts';
 import type { Repositories } from './repositories.ts';
 import type { ShortcutActions } from './shortcut-actions.ts';
 import type { SessionService } from './session-service.ts';
-import { givenTitle } from '@ade/session-core';
+import { ADE_NOTE, givenTitle, ordersMerge } from '@ade/session-core';
 
 export const DEFAULT_SYNC: SyncSettings = { moveOnStart: null, moveOnPullRequest: null, moveOnMerge: null, progressNotes: false, closeIssues: false };
 export const DEFAULT_BOARD: BoardSettings = { source: 'shortcut', githubRepo: null, githubOwner: null, githubProject: null };
@@ -65,7 +66,8 @@ export class WorkItemSync {
     if (res.code !== 0) throw new Error(res.stderr.trim() || 'gh issue comment failed');
   }
 
-  private async note(session: Session, text: string) {
+  private async note(session: Session, said: string) {
+    const text = `${redactSecrets(said)}\n\n${ADE_NOTE}`;
     const story = shortcutId(session.workItemRef);
     const issue = githubIssue(session.workItemRef);
     const sc = this.shortcut();
@@ -80,8 +82,14 @@ export class WorkItemSync {
     await this.attempt(session, `Moved to the "${label}" state`, () => sc.moveStory(story, stateId, link));
   }
 
+  /**
+   * What the agent said last. Nothing for a Sentinel's session, which answers on the item itself, and nothing that a bot
+   * would take as an order to merge.
+   */
   private summary(session: Session) {
+    if (session.startedBy === 'sentinel') return '';
     const last = this.repos.events.list(session.id).flatMap((e) => (e.type === 'agent.message' && !e.parentToolCallId ? [e.text] : [])).at(-1) ?? '';
+    if (ordersMerge(last)) return '';
     return last.length > 1500 ? `${last.slice(0, 1500)}…` : last;
   }
 

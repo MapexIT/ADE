@@ -16,6 +16,8 @@ export const checksKey = (workspaceId: string) => `checks.${workspaceId}`;
 export class ChecksService {
   private readonly results = new Map<string, CheckResult[]>();
   private readonly running = new Set<string>();
+  /** Sessions whose agent ended another turn while their checks ran. */
+  private readonly again = new Set<string>();
   /** TM-06: what runs for each session; aborting one kills its process tree (see `runArgv`). */
   private readonly active = new Map<string, Set<AbortController>>();
 
@@ -70,6 +72,8 @@ export class ChecksService {
   async afterTurn(sessionId: string): Promise<void> {
     const session = this.repos.sessions.get(sessionId);
     if (!session || !this.settings(session.workspaceId).afterTurn) return;
+    // What runs now checks older files: the newest turn gets its own run as soon as it is done.
+    if (this.running.has(sessionId)) return void this.again.add(sessionId);
     await this.run(sessionId);
   }
 
@@ -146,6 +150,7 @@ export class ChecksService {
     } finally {
       tracked.done();
       this.running.delete(sessionId);
+      if (this.again.delete(sessionId) && !tracked.signal.aborted) void this.afterTurn(sessionId).catch(() => undefined);
     }
   }
 }

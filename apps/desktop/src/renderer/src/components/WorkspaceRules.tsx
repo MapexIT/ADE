@@ -34,9 +34,15 @@ export function WorkspaceRules({ workspaceId, onPending }: { workspaceId: string
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
+  // The rules the host had when they were last read: one it has since is new, one missing here was removed here.
+  const known = useRef(new Set<string>());
+
   useEffect(() => {
-    if (dirtyRef.current) return;
     void attempt(() => host.call('rules.list', { workspaceId })).then((r) => {
+      const added = (r ?? []).filter((x) => !known.current.has(x.id));
+      known.current = new Set((r ?? []).map((x) => x.id));
+      // Unsaved changes stay, and a rule added from a suggestion meanwhile joins them, or Save would drop it.
+      if (dirtyRef.current) return setRules((mine) => [...mine, ...added.filter((x) => !mine.some((m) => m.id === x.id))]);
       setRules(r ?? []);
       setDirty(false);
     });
@@ -59,6 +65,7 @@ export function WorkspaceRules({ workspaceId, onPending }: { workspaceId: string
   const save = async (quiet = false): Promise<boolean> => {
     const valid = rules.filter((r) => r.pattern.trim());
     if (!(await attempt(() => host.call('rules.save', { workspaceId, rules: valid })))) return false;
+    known.current = new Set(valid.map((r) => r.id));
     setRules(valid);
     setDirty(false);
     if (!quiet) toast('Workspace rules saved.');

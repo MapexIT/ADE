@@ -43,6 +43,7 @@ export function PlanStartDialog({ workspaceId, request, onClose }: { workspaceId
     if (!request) return;
     let live = true;
     setPreviews(null);
+    setAgentFor({}); // T1 of another plan, or with another agent since, is not the T1 chosen for before
     setBusy(false);
     setBase('HEAD');
     setProfile('ask');
@@ -93,6 +94,7 @@ export function PlanStartDialog({ workspaceId, request, onClose }: { workspaceId
     setBusy(false);
     if (!res) return;
     useStore.getState().toast(res.started.length === 1 ? `Started ${res.started[0]!.taskId}.` : `Started ${res.started.length} tasks.`, 'info');
+    if (res.failed?.length) useStore.getState().toast(`Not as planned: ${res.failed.map((f) => `${f.taskId}, ${f.error}`).join('; ')}`, 'danger');
     onClose();
   };
 

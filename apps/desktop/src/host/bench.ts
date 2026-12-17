@@ -391,6 +391,15 @@ export class BenchService {
         },
         { benchRunId: runId, ...(isolated ? { isolatedRepo: isolated } : {}) },
       );
+      const now = this.get(runId);
+      const mine = now?.attempts.find((a) => a.id === attemptId);
+      if (now?.status !== 'running' || !mine || attemptDone(mine)) {
+        // The bench was stopped while this session was made: its agent must not go on working.
+        if (mine) this.update(runId, (r) => void (r.attempts.find((x) => x.id === attemptId)!.sessionId = session.id));
+        await this.halt(session.id);
+        await this.maybeFinish(runId);
+        return;
+      }
       this.update(runId, (r) => {
         const a = r.attempts.find((x) => x.id === attemptId)!;
         a.sessionId = session.id;

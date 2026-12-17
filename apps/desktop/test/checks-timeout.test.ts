@@ -14,7 +14,7 @@ afterEach(() => {
 /** A check that writes its pid to `pid.txt` and then runs forever. */
 const FOREVER = "require('fs').writeFileSync('pid.txt', String(process.pid)); setInterval(() => {}, 1000)";
 
-function setup(timeoutMs: number) {
+function setup(timeoutMs: number, afterTurn = false) {
   const worktree = mkdtempSync(join(tmpdir(), 'ade-checks-'));
   dirs.push(worktree);
   const config: RunConfig = { id: 'c1', name: 'Forever', command: ['node', '-e', FOREVER], cwd: '' } as RunConfig;
@@ -24,7 +24,7 @@ function setup(timeoutMs: number) {
   const repos = {
     sessions: { require: () => session, get: () => session },
     workspaces: { get: () => ({ id: 'w1', rootPath: worktree }) },
-    settings: { get: () => ({ configIds: ['c1'], afterTurn: false }) },
+    settings: { get: () => ({ configIds: ['c1'], afterTurn }) },
     runs: {
       configs: () => [config],
       record: (r: { exitCode: number | null; output: string }) => (recorded.push(r), { id: `r${recorded.length}` }),
@@ -81,6 +81,17 @@ describe('RV-10 checks: time limit and session end', () => {
     await expect(checks.run('s1')).rejects.toMatchObject({ code: 'busy' });
     checks.cancel('s1');
     await again;
+  });
+
+  it('a turn that ends while the checks run is checked too, once', async () => {
+    const { checks, recorded } = setup(400, true);
+    const first = checks.run('s1');
+    await checks.afterTurn('s1');
+    await checks.afterTurn('s1');
+    await first;
+    for (let i = 0; i < 200 && recorded.length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    await new Promise((r) => setTimeout(r, 700));
+    expect(recorded).toHaveLength(2);
   });
 
   it('stops a running check when the session ends, and starts no other', async () => {

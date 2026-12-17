@@ -273,7 +273,7 @@ export class TelegramNotifier {
       const lock = this.failures.get(chat);
       if (lock && lock.until > this.now()) return void (await reply('Too many wrong passwords. Try again in 15 minutes.'));
       const password = this.deps.secret('telegram-password');
-      if (!password || !cmd.arg || !passwordMatches(cmd.arg, password)) {
+      if (!password || !cmd.arg || !(passwordMatches(cmd.arg, password) || passwordMatches(cmd.arg, password.trim()))) {
         const count = (lock && lock.until > this.now() ? 0 : (lock?.count ?? 0)) + 1;
         this.failures.set(chat, { count: count >= MAX_FAILURES ? 0 : count, until: count >= MAX_FAILURES ? this.now() + LOCKOUT_MS : 0 });
         this.deps.log?.(`telegram: failed sign-in from chat ${chat}`);

@@ -179,6 +179,18 @@ describe('sharing by export and import (HI-15)', () => {
     expect(result).toEqual({ added: 0, replaced: 0, skipped: 1 });
   });
 
+  it('a file that would pass a limit imports nothing at all', async () => {
+    const { host, ws } = await workspace('a');
+    const items = [
+      { kind: 'lesson', text: 'Use pnpm.', route: 'first-prompt', pattern: null, enabled: true },
+      { kind: 'command', name: 'One', command: 'echo one' },
+      ...Array.from({ length: 201 }, (_, i) => ({ kind: 'rule', decision: 'allow', toolKind: 'read', pattern: `f${i}` })),
+    ];
+    const content = JSON.stringify({ format: 'ade-export', version: 1, exportedAt: new Date().toISOString(), items });
+    await expect(host.handlers['sharing.import']({ workspaceId: ws.id, content, decisions: items.map((_, index) => ({ index, resolution: 'add' as const })) })).rejects.toThrow(/limit of 200 workspace rules.*Nothing was imported/);
+    expect(await host.handlers['commands.list']({ workspaceId: ws.id })).toEqual([]);
+  });
+
   it('refuses invalid files and invalid workflows before changing anything', async () => {
     const { host, ws, repo } = await workspace('a');
     await expect(host.handlers['sharing.preview']({ workspaceId: ws.id, content: '{"format":"other"}' })).rejects.toMatchObject({ code: 'invalid_export', message: 'This file is not an ADE export.' });

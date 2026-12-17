@@ -13,6 +13,7 @@ import {
 } from '@ade/contracts';
 import { diffPatch, git, revParse, snapshot } from '@ade/git';
 import {
+  downstream,
   initialState,
   parseWorkflow,
   reduce,
@@ -28,6 +29,7 @@ import { parse, stringify } from 'yaml';
 import type { EventBus } from './bus.ts';
 import {
   AgentExecutor,
+  rewind,
   CommandExecutor,
   ConnectorExecutor,
   LandExecutor,
@@ -490,8 +492,7 @@ export class WorkflowService {
     if (run.runner.current.status === 'running')
       throw new RpcError('busy', 'Wait for the running step to finish, or cancel the run.');
     // WF-08: the step starts from where the work was before it, not from what its failed try left.
-    const start = run.ctx.starts?.[nodeId];
-    if (start !== undefined) run.ctx.head = start;
+    rewind(run.ctx, nodeId, new Set(downstream(run.wf, nodeId)));
     return this.act(runId, (r) => r.runner.retryFrom(nodeId));
   }
 

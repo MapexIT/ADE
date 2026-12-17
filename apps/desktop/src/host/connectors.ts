@@ -152,6 +152,7 @@ export class McpHttpConnection {
   private client: Client | null = null;
   private pending: Promise<Client> | null = null;
   private generation = 0;
+  private readonly plain = new WeakMap<Client, Pick<Client, 'callTool' | 'listTools'>>();
   constructor(
     private readonly url: string,
     private readonly token: () => string | null,
@@ -179,8 +180,30 @@ export class McpHttpConnection {
       await client.close().catch(() => undefined);
       throw new Error('The connector was disconnected or its token changed. Try again.');
     }
+    this.reopenWhenGone(client);
     this.client = client;
     return client;
+  }
+
+  /**
+   * A server forgets a connection after a while or when it is updated, and answers 404 to it from then on (MCP,
+   * Streamable HTTP). It did nothing with the request, so that one is sent once more over a new connection.
+   */
+  private reopenWhenGone(client: Client): void {
+    const plain = { callTool: client.callTool?.bind(client), listTools: client.listTools?.bind(client) };
+    this.plain.set(client, plain);
+    const again = async <T>(send: (p: typeof plain) => Promise<T>): Promise<T> => {
+      try {
+        return await send(plain);
+      } catch (err) {
+        if ((err as { code?: unknown }).code !== 404) throw err;
+        if (this.client === client) await this.close();
+        const next = await this.ensure();
+        return send(this.plain.get(next)!);
+      }
+    };
+    client.callTool = ((...args: Parameters<Client['callTool']>) => again((p) => p.callTool(...args))) as Client['callTool'];
+    client.listTools = ((...args: Parameters<Client['listTools']>) => again((p) => p.listTools(...args))) as Client['listTools'];
   }
 
   async close() {
