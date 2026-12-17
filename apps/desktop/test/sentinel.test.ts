@@ -146,7 +146,7 @@ describe('CO-17 Sentinel', () => {
     const session = only().session!;
     expect(session.title).toBe('Sentinel: acme/web#3 Bug');
     expect(host.repos.sessions.require(session.id)).toMatchObject({ startedBy: 'sentinel', agentId: 'fake', permissionProfile: 'auto-edit', workItemRef: ISSUE.ref });
-    const [posted] = await until(() => gh.posted.length && gh.posted);
+    const [posted] = await until(() => gh.posted.length > 0 && gh.posted);
     expect(posted).toEqual({ id: 'I3', body: 'On it, token=[redacted]\n\n(Created by @me + ADE Sentinel + Fake agent)' });
     await ready(session.id);
     expect(prompts(session.id)[0]).not.toContain('say old');
