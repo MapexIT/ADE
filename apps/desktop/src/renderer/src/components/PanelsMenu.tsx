@@ -53,7 +53,7 @@ export function PanelsMenu() {
             );
           })}
           <Menu.Separator className="my-1 h-px bg-line" />
-          {/* PL-14: another panel of the same type; inspector and terminal ones pin to the selected session, a session one is a tab of its own. */}
+          {/* PL-14: another panel of the same type; inspector and terminal ones pin to the selected session, a session one or a Sessions list is independent. */}
           <Menu.Label className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Add another</Menu.Label>
           {PANELS.map((p) => {
             const pins = PINNABLE.includes(p.id) && !!selected;
@@ -61,7 +61,7 @@ export function PanelsMenu() {
               <Menu.Item key={`add-${p.id}`} onSelect={() => api && addAnotherPanel(api, p.id, pins ? selected!.id : null)} className={itemClass}>
                 <Plus className="size-4 text-ink-muted" aria-hidden="true" />
                 <span className="min-w-0 truncate">
-                  {p.title} panel{pins ? <span className="text-ink-muted"> · pinned to {givenTitle(selected!).length > 28 ? `${givenTitle(selected!).slice(0, 27)}…` : givenTitle(selected!)}</span> : p.id === 'session' ? <span className="text-ink-muted"> · keeps its own session</span> : null}
+                  {p.title} panel{pins ? <span className="text-ink-muted"> · pinned to {givenTitle(selected!).length > 28 ? `${givenTitle(selected!).slice(0, 27)}…` : givenTitle(selected!)}</span> : p.id === 'session' ? <span className="text-ink-muted"> · keeps its own session</span> : p.id === 'sessions' ? <span className="text-ink-muted"> · keeps its own choice</span> : null}
                 </span>
               </Menu.Item>
             );

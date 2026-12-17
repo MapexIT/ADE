@@ -10,9 +10,10 @@ import { defaultLayout, PANELS, showPanel, workspaceLayout, type PanelParams } f
 import { useStore } from '../lib/store.ts';
 import { PanelApiContext, PanelSessionContext, panelSession, SessionTabContext } from '../lib/panel-session.ts';
 import { tabSession, useSessionTabs } from '../lib/session-tabs.ts';
-import { SESSION_TABS_KEY, wireSessionTabs } from '../lib/session-tabs-wire.ts';
+import { SessionListContext } from '../lib/session-lists.ts';
+import { SESSION_LISTS_KEY, SESSION_TABS_KEY, wireSessionTabs } from '../lib/session-tabs-wire.ts';
 import { PinnedBar } from './PinnedBar.tsx';
-import { SessionTabBar } from './SessionTabBar.tsx';
+import { SessionListBar, SessionTabBar } from './SessionTabBar.tsx';
 import { CatchUpRoot } from './CatchUp.tsx';
 import { EditorPanel } from './EditorPanel.tsx';
 import { Inspector } from './Inspector.tsx';
@@ -90,7 +91,16 @@ function SessionsPanel({ api }: IDockviewPanelProps) {
   useEffect(() => {
     api.setTitle(count ? `Sessions · ${count}` : 'Sessions');
   }, [api, count]);
-  return <SessionsList />;
+  return (
+    <SessionListContext.Provider value={api.id}>
+      <div className="flex h-full min-h-0 flex-col">
+        <SessionListBar />
+        <div className="min-h-0 flex-1">
+          <SessionsList />
+        </div>
+      </div>
+    </SessionListContext.Provider>
+  );
 }
 
 const components: Record<string, React.FunctionComponent<IDockviewPanelProps>> = {
@@ -162,8 +172,8 @@ export function SessionsWorkspace() {
       .catch(() => defaultLayout(event.api))
       // A file opened before the saved layout loaded still gets its editor.
       .finally(async () => {
-        const tabs = await host.call('settings.get', { key: SESSION_TABS_KEY }).catch(() => null);
-        wireSessionTabs(event.api, tabs?.value);
+        const [tabs, lists] = await Promise.all([SESSION_TABS_KEY, SESSION_LISTS_KEY].map((key) => host.call('settings.get', { key }).catch(() => null)));
+        wireSessionTabs(event.api, tabs?.value, lists?.value);
         if (useStore.getState().editor) showPanel(event.api, 'editor');
       });
     let timer: ReturnType<typeof setTimeout> | null = null;

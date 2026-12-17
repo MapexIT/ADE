@@ -1,6 +1,6 @@
 import type { Session } from '@ade/contracts';
 import type { AddPanelOptions, DockviewApi } from 'dockview-react';
-import { forgetSessionTabs, useSessionTabs } from './session-tabs.ts';
+import { forgetSessionTabs, useSessionLists, useSessionTabs } from './session-tabs.ts';
 
 /**
  * The panel types of the sessions workspace. Each can be closed and shown again, and added more than once: the first
@@ -131,10 +131,11 @@ export function placePanel(id: PanelId, open: (id: string) => boolean): AddPanel
 /** The open panels of a type, the first one added first. */
 export const panelsOf = (api: DockviewApi, type: PanelId) => api.panels.filter((p) => panelType(p.id) === type);
 
-/** Shows a panel type: focuses the first open one (of session tabs, the current one), otherwise adds it back in a sensible place. */
+/** Shows a panel type: focuses the first open one (of session tabs and Sessions lists, the current one), otherwise adds it back in a sensible place. */
 export function showPanel(api: DockviewApi, id: PanelId) {
   const open = panelsOf(api, id);
-  const existing = (id === 'session' && open.find((p) => p.id === useSessionTabs.getState().current)) || open[0];
+  const current = id === 'session' ? useSessionTabs.getState().current : id === 'sessions' ? useSessionLists.getState().current : null;
+  const existing = open.find((p) => p.id === current) ?? open[0];
   if (existing) {
     existing.api.setActive();
     return;

@@ -67,5 +67,14 @@ export function tabsFrom(value: unknown): Pick<SessionTabs, 'current' | 'own'> {
 
 export const useSessionTabs = create<SessionTabs>(() => NO_TABS);
 
-/** Before the layout is reset: the tabs are forgotten, and the selected session stays selected. */
-export const forgetSessionTabs = () => useSessionTabs.setState(NO_TABS);
+/**
+ * The same for several Sessions lists: each marks a session of its own. The current one, where the user last chose
+ * something, follows the selection. Looking at or scrolling another list does not make it current.
+ */
+export const useSessionLists = create<SessionTabs>(() => NO_TABS);
+
+/** Before the layout is reset: the tabs and lists are forgotten, and the selected session stays selected. */
+export function forgetSessionTabs(): void {
+  useSessionTabs.setState(NO_TABS);
+  useSessionLists.setState(NO_TABS);
+}

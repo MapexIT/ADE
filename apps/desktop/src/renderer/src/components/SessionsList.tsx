@@ -1,6 +1,7 @@
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
 import { CatchUpButton, NewsDot, useNewsIds } from './CatchUp.tsx';
 import { Columns2, BellRing, ChevronRight, History, MessagesSquare, Plus, Search } from 'lucide-react';
+import { useSessionList } from '../lib/session-lists.ts';
 import { otherTabSessions, useSessionTabs } from '../lib/session-tabs.ts';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, cx, EmptyState, SectionLabel } from '@ade/ui';
@@ -41,8 +42,8 @@ const GROUPS: { id: ListGroup; label: string }[] = [
 /** PL-01: every session grouped by what it needs from the user; updates live. */
 export function SessionsList() {
   const sessions = useStore((s) => s.sessions);
-  const selected = useStore((s) => s.selectedSessionId);
-  const select = useStore((s) => s.selectSession);
+  // PL-14: with several lists open, each marks its own session; choosing makes this one current.
+  const list = useSessionList();
   // PL-14: what the session tabs other than the current one show.
   const shownIn = useStore((s) => s.workspaceId);
   const otherTabs = useSessionTabs(useShallow((t) => otherTabSessions(t, shownIn)));
@@ -63,7 +64,7 @@ export function SessionsList() {
   // PL-07: sessions that moved since the user last had them on screen.
   const news = useNewsIds();
   const names = useSessionIdentities();
-  const renaming = useRename((r) => (r.at?.place === 'list' ? r.at.sessionId : null));
+  const renaming = useRename((r) => (r.at?.place === 'list' && (r.at.list ?? list.id) === list.id ? r.at.sessionId : null));
   /** HI-13: deletes ended sessions (one, or every ended one) with their stored history. */
   const deleteEnded = async (sessionIds?: string[]) => {
     if (!workspaceId) return;
@@ -92,7 +93,11 @@ export function SessionsList() {
   };
 
   // CO-15: "Only these sessions" on a bulk start card narrows the list to that run's sessions.
-  const bulkFilter = useStore((s) => s.bulkFilter);
+  const bulkFilter = useStore((s) => s.bulkFilter[list.id] ?? null);
+  const setFilter = (runId: string | null) => {
+    const { [list.id]: _before, ...others } = useStore.getState().bulkFilter;
+    set({ bulkFilter: runId ? { ...others, [list.id]: runId } : others });
+  };
   const filterRun = useBulk((b) => (bulkFilter ? (b.runs[bulkFilter] ?? null) : null));
   const [onlyIds, setOnlyIds] = useState<Set<string> | null>(null);
 
@@ -151,7 +156,7 @@ export function SessionsList() {
       <Tooltip label="New session" description="An agent at work in its own worktree" shortcut={shortcut('session.new').label}>
         <Button
           variant="primary"
-          onClick={() => set({ newSession: {} })}
+          onClick={() => (list.use(), set({ newSession: {} }))}
           aria-keyshortcuts={shortcut('session.new').aria}
           icon={<Plus className="size-4" aria-hidden="true" />}
         >
@@ -161,7 +166,7 @@ export function SessionsList() {
       <Button
         variant="ghost"
         className="justify-start!"
-        onClick={() => set({ sessionSearchOpen: true })}
+        onClick={() => (list.use(), set({ sessionSearchOpen: true }))}
         icon={<Search className="size-4" aria-hidden="true" />}
       >
         Search sessions
@@ -169,23 +174,23 @@ export function SessionsList() {
       <Button
         variant="ghost"
         className="justify-start!"
-        onClick={() => set({ cliSessionsOpen: true })}
+        onClick={() => (list.use(), set({ cliSessionsOpen: true }))}
         icon={<History className="size-4" aria-hidden="true" />}
       >
         Continue from a CLI
       </Button>
-      <BulkRunCards />
+      <BulkRunCards filter={bulkFilter} onFilter={setFilter} onOpen={list.choose} />
       {filterRun ? <BulkFilterIds run={filterRun} onIds={setOnlyIds} /> : null}
       {bulkFilter && onlyIds ? (
         <p className="m-0 flex flex-wrap items-center gap-2 text-[12px] text-ink-muted" role="status">
           Showing the {onlyIds.size} session(s) of one bulk start.
-          <Button size="dense" variant="ghost" onClick={() => (set({ bulkFilter: null }), setOnlyIds(null))}>
+          <Button size="dense" variant="ghost" onClick={() => (setFilter(null), setOnlyIds(null))}>
             Show all
           </Button>
         </p>
       ) : null}
       {/* PL-07: shown whenever there are sessions to catch up on later, with or without news. */}
-      {Object.keys(sessions).length ? <CatchUpButton /> : null}
+      {Object.keys(sessions).length ? <CatchUpButton onOpen={list.use} /> : null}
       {Object.keys(sessions).length === 0 ? (
         // Bottom padding equals the three buttons above (3 × 44 px + 2 × 12 px gaps) plus the gap below them, so the empty state
         // sits at the same height as the Inspector's on the other side. The animation below the list takes 112 px of that.
@@ -201,8 +206,8 @@ export function SessionsList() {
         </div>
       ) : null}
       {GROUPS.map((g) => {
-        const list = grouped[g.id];
-        if (!list.length) return null;
+        const group = grouped[g.id];
+        if (!group.length) return null;
         if (g.id === 'done' && !showDone) {
           return (
             <Button
@@ -210,14 +215,14 @@ export function SessionsList() {
               className="justify-start border-dashed text-ink-muted"
               onClick={() => setShowDone(true)}
             >
-              Done · show {list.length}
+              Done · show {group.length}
             </Button>
           );
         }
         if (g.id === 'bench' && !showBench) {
           return (
             <Button key={g.id} className="justify-start border-dashed text-ink-muted" onClick={() => setShowBench(true)}>
-              Bench · show {list.length}
+              Bench · show {group.length}
             </Button>
           );
         }
@@ -225,26 +230,26 @@ export function SessionsList() {
           <section key={g.id} className="flex flex-col gap-2" aria-label={g.label}>
             <div className="flex items-center gap-2">
               <SectionLabel className={cx(g.id === 'needs-you' && 'text-attention')}>
-                {g.label} · {list.length}
+                {g.label} · {group.length}
               </SectionLabel>
               {g.id === 'done' ? <ClearHistoryButton className="ml-auto" label="Delete all" confirmLabel="Delete all ended sessions" onConfirm={() => deleteEnded()} /> : null}
             </div>
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               <AnimatePresence initial={false}>
-              {list.map((s) => {
+              {group.map((s) => {
                 const d = detail(s);
-                const isSel = s.id === selected;
+                const isSel = s.id === list.marked;
                 return (
                   <motion.li key={s.id} className="group/card relative" layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
                     <button
                       type="button"
                       {...peekTarget(s.id)}
-                      onClick={() => select(s.id)}
-                      onDoubleClick={() => useRename.getState().start(s.id, 'list')}
+                      onClick={() => list.choose(s.id)}
+                      onDoubleClick={() => useRename.getState().start(s.id, 'list', list.id)}
                       onKeyDown={(e) => {
                         if (e.key !== 'F2') return;
                         e.preventDefault();
-                        useRename.getState().start(s.id, 'list');
+                        useRename.getState().start(s.id, 'list', list.id);
                       }}
                       aria-keyshortcuts={shortcut('session.rename').aria}
                       aria-current={isSel ? 'true' : undefined}
@@ -271,7 +276,7 @@ export function SessionsList() {
                         {/* PL-11: mark, then name; agent and branch below. */}
                         <SessionLabel session={s} />
                       </span>
-                      {isSel ? (
+                      {isSel && list.current ? (
                         // Points at the Session panel, which shows this session.
                         <ChevronRight className={cx('absolute bottom-3 right-2 size-5', d.attention ? 'text-attention' : 'text-accent-soft')} aria-hidden="true" />
                       ) : null}
@@ -301,6 +306,7 @@ export function SessionsList() {
                       <RenameButton
                         sessionId={s.id}
                         place="list"
+                        list={list.id}
                         name={names.get(s.id)?.name ?? s.title}
                         className={isSel ? undefined : 'opacity-0 focus-visible:opacity-100 group-focus-within/card:opacity-100 group-hover/card:opacity-100'}
                       />

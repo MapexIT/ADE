@@ -127,7 +127,7 @@ function useCatchUpShortcut() {
  * "Catch up" in the Sessions list header, always shown so the feature is reachable without the shortcut; the count
  * of sessions with news follows the label when there is any.
  */
-export function CatchUpButton() {
+export function CatchUpButton({ onOpen }: { onOpen: () => void }) {
   const count = useCatchUp((s) => visibleItems(s).length);
   return (
     <Tooltip label="Catch up" description="What moved in each session since you last looked" shortcut={shortcut('catch-up.open').label}>
@@ -135,6 +135,7 @@ export function CatchUpButton() {
         variant="ghost"
         className="justify-start!"
         onClick={() => {
+          onOpen();
           void useCatchUp.getState().refresh();
           useCatchUp.getState().set({ open: true });
         }}

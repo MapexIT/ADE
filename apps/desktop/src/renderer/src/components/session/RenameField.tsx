@@ -10,10 +10,10 @@ const iconButton =
   'inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-small)] text-ink-muted transition-[background-color,color,opacity] duration-[var(--motion)] ease-[var(--ease)] hover:bg-surface-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
 /** PL-11: the pencil beside a session's name. `name` is said when several are on screen. */
-export function RenameButton({ sessionId, place, name, className }: { sessionId: string; place: RenamePlace; name?: string; className?: string }) {
+export function RenameButton({ sessionId, place, list, name, className }: { sessionId: string; place: RenamePlace; list?: string; name?: string; className?: string }) {
   return (
     <Tooltip label="Rename" {...(place === 'list' ? { shortcut: shortcut('session.rename').label } : {})}>
-      <button type="button" aria-label={name ? `Rename session ${name}` : 'Rename'} className={cx(iconButton, className)} onClick={() => useRename.getState().start(sessionId, place)}>
+      <button type="button" aria-label={name ? `Rename session ${name}` : 'Rename'} className={cx(iconButton, className)} onClick={() => useRename.getState().start(sessionId, place, list)}>
         <Pencil className="size-3.5" aria-hidden="true" />
       </button>
     </Tooltip>
