@@ -22,6 +22,8 @@ const when = (iso: string | null) => {
 export function ContinueCliDialog() {
   const open = useStore((s) => s.cliSessionsOpen);
   const workspaceId = useStore((s) => s.workspaceId);
+  // HI-17: in a remote workspace the agents are asked on that machine.
+  const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);
   const set = useStore((s) => s.set);
   const [result, setResult] = useState<{ sessions: CliSession[]; problems: { agentId: string; message: string }[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export function ContinueCliDialog() {
       open={open}
       onOpenChange={(o) => !o && close()}
       title="Continue from a CLI"
-      description="Conversations you started in Claude Code, Codex or OpenCode in this repository, its subfolders or its other worktrees. The one you choose continues in its own worktree."
+      description={`Conversations you started in Claude Code, Codex or OpenCode in this repository, its subfolders or its other worktrees${remoteHost ? `, as kept on ${remoteHost}` : ''}. The one you choose continues in its own worktree${remoteHost ? ` on ${remoteHost}` : ''}.`}
       wide
       footer={
         <>
@@ -122,7 +124,7 @@ export function ContinueCliDialog() {
                       <span className="truncate font-semibold">{s.title ?? 'Untitled conversation'}</span>
                       <span className="text-[12px] text-ink-muted">
                         {AGENT_LABELS[s.agentId]}
-                        {s.outside ? ` · in ${s.cwd}` : s.where ? ` · in ${s.where}` : ''}
+                        {s.where ? ` · in ${s.where}` : ''}
                         {when(s.updatedAt) ? ` · ${when(s.updatedAt)}` : ''}
                       </span>
                     </span>

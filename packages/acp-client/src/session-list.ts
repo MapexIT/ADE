@@ -2,6 +2,7 @@ import { Readable, Writable } from 'node:stream';
 import { client as acpClient, ndJsonStream, type InitializeResponse } from '@agentclientprotocol/sdk';
 import { ADE_CLIENT_INFO } from './acp-session.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
+import type { ChildLike, LaunchWrapper } from './types.ts';
 
 /** One conversation the agent's own CLI keeps, as `session/list` reports it. */
 export interface ListedSession {
@@ -18,8 +19,12 @@ export interface ListedSession {
  * prompt. Returns null when the agent does not advertise listing. Verified 2026-11-27: claude-agent-acp 0.109,
  * codex-acp 2.8 and OpenCode 1.19 all advertise `list` and `loadSession`.
  */
-export async function listAgentSessions(cmd: Command, env: Record<string, string>, cwd: string, opts: { maxPages?: number; timeoutMs?: number } = {}): Promise<ListedSession[] | null> {
-  const child = spawnCommand(cmd, { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
+export async function listAgentSessions(cmd: Command, env: Record<string, string>, cwd: string, opts: { maxPages?: number; timeoutMs?: number; wrapper?: LaunchWrapper } = {}): Promise<ListedSession[] | null> {
+  // HI-17: on a remote machine the agent is started there, through the workspace's connection; folders go both ways.
+  const wrapper = opts.wrapper?.spawn ? opts.wrapper : undefined;
+  const child: ChildLike = wrapper ? wrapper.spawn!(cmd, { cwd, env, stdin: true }) : spawnCommand(cmd, { cwd, env, stdio: ['pipe', 'pipe', 'ignore'] });
+  const agentCwd = wrapper ? wrapper.toAgentPath(cwd) : cwd;
+  const hostPath = (p: string) => (wrapper ? wrapper.toHostPath(p) : p);
   const stream = ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as ReadableStream<Uint8Array>);
   const connection = acpClient({ name: 'ade' }).connect(stream);
   let timer: NodeJS.Timeout | undefined;
@@ -48,10 +53,10 @@ export async function listAgentSessions(cmd: Command, env: Record<string, string
           const ask = () => agent.request('session/list', { ...filter, ...(cursor ? { cursor } : {}) });
           const res = await ask().catch((err: unknown) => {
             if (page > 0 || filter.cwd) throw err;
-            filter = { cwd };
+            filter = { cwd: agentCwd };
             return ask();
           });
-          for (const s of res.sessions ?? []) out.push({ sessionId: s.sessionId, cwd: s.cwd, title: s.title ?? null, updatedAt: s.updatedAt ?? null });
+          for (const s of res.sessions ?? []) out.push({ sessionId: s.sessionId, cwd: hostPath(s.cwd), title: s.title ?? null, updatedAt: s.updatedAt ?? null });
           cursor = res.nextCursor;
           if (!cursor) break;
         }
@@ -62,12 +67,15 @@ export async function listAgentSessions(cmd: Command, env: Record<string, string
     ]);
   } finally {
     clearTimeout(timer);
-    child.removeAllListeners('exit');
+    (child as { removeAllListeners?(e: string): unknown }).removeAllListeners?.('exit');
     try {
       connection.close();
     } catch {
       // already closed
     }
-    if (child.pid && child.exitCode === null) await killTree(child.pid);
+    if (child.exitCode === null) {
+      if (wrapper?.killTree) await wrapper.killTree(child);
+      else if (child.pid) await killTree(child.pid);
+    }
   }
 }

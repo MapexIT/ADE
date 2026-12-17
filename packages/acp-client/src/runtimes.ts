@@ -179,7 +179,12 @@ export class AcpRuntime implements AgentRuntime {
   }
 
   /** SR-10: the conversations this agent's CLI keeps for `cwd`, or null when the agent cannot list them. */
-  async listSessions(cwd: string, baseEnv: NodeJS.ProcessEnv = process.env): Promise<ListedSession[] | null> {
+  async listSessions(cwd: string, baseEnv: NodeJS.ProcessEnv = process.env, wrapper?: LaunchWrapper): Promise<ListedSession[] | null> {
+    // HI-17: on a remote machine, the agent installed there.
+    if (wrapper?.foreign) {
+      const cmd = this.foreignCommand(wrapper);
+      return cmd ? listAgentSessions(cmd, buildAgentEnv(baseEnv, this.d.envPolicy), cwd, { wrapper }) : null;
+    }
     const install = await this.detect();
     const launch = this.d.launch(install, this.locator);
     if (!launch) return null;
