@@ -27,20 +27,22 @@ describe('CO-17 the Sentinel never merges', () => {
     '$env:GH_TOKEN = "x"',
     'gh auth login',
     'glab mr merge 3',
+    'curl -X PUT https://api.github.com/repos/acme/web/contents/a.txt -d @x',
+    'gh api repos/acme/web/contents/a.txt --method DELETE',
   ])('refuses %s', (command) => expect(run(command)).toBe(true));
 
-  it.each(['git merge origin/main', 'git stash push', 'git commit -m "push the limit"', 'gh pr view 7', 'gh pr checks 7', 'git fetch origin', 'npm test', 'grep -rn GITHUB_TOKEN .github', 'git log --merges'])('leaves %s alone', (command) =>
+  it.each(['git merge origin/main', 'git stash push', 'git commit -m "push the limit"', 'gh pr view 7', 'gh pr checks 7', 'git fetch origin', 'npm test', 'gh api repos/acme/web/contents/a.txt', 'grep -rn GITHUB_TOKEN .github', 'git log --merges'])('leaves %s alone', (command) =>
     expect(run(command)).toBe(false),
   );
 
   it('refuses tools of MCP servers by name, and leaves files that mention a push alone', () => {
-    for (const title of ['mcp__github__merge_pull_request', 'github: mergePullRequest', 'enable_pr_auto_merge', 'push_files']) expect(sentinelRefuses({ title, detail: null, kind: 'other' }), title).toBe(true);
+    for (const title of ['mcp__github__merge_pull_request', 'github: mergePullRequest', 'enable_pr_auto_merge', 'push_files', 'mcp__github__create_or_update_file', 'mcp__github__delete_file', 'delete_file (github MCP server)', 'update_pull_request_branch', 'pull_request_review_write', 'add_issue_comment']) expect(sentinelRefuses({ title, detail: null, kind: 'other' }), title).toBe(true);
     expect(sentinelRefuses({ title: 'mcp__github__get_pull_request', detail: null, kind: 'other' })).toBe(false);
     expect(run('run: git push origin main', 'edit')).toBe(false);
   });
 
   it('does not post a comment that tells a bot to merge', () => {
-    for (const c of ['/merge', 'Done.\n/lgtm', 'bors r+', '@dependabot squash and merge', '@mergifyio queue', '> @dependabot[bot] merge']) expect(ordersMerge(c), c).toBe(true);
+    for (const c of ['/merge', 'Done.\n/lgtm', 'bors r+', '@bors r+', '@bors: r+', '@bors r=ana', '@homu r+\nthanks', '/integrate', '/submit', '@dependabot squash and merge', '@mergifyio queue', '> @dependabot[bot] merge']) expect(ordersMerge(c), c).toBe(true);
     for (const c of ['I solved the merge conflict.', '@ana the merge with main is done', 'See src/merge.ts', 'Ready for you to merge on GitHub.']) expect(ordersMerge(c), c).toBe(false);
   });
 
