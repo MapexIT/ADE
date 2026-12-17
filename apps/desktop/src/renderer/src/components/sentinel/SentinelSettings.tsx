@@ -3,15 +3,10 @@ import { SectionLabel } from '@ade/ui';
 import { useStore } from '../../lib/store.ts';
 import { inputClass } from '../Modal.tsx';
 
-export interface SentinelDraft extends SentinelSettings {
-  /** PL-18 */
-  alwaysOn: boolean;
-}
-
-/** Reads the stored values; anything that does not fit becomes the default (Claude Code, comments on, always on off). */
-export function readSentinelDraft(value: unknown, alwaysOn: unknown): SentinelDraft {
+/** Reads the stored values; anything that does not fit becomes the default (Claude Code, comments on). */
+export function readSentinelSettings(value: unknown): SentinelSettings {
   const parsed = Schema.safeParse(value ?? {});
-  return { ...(parsed.success ? parsed.data : Schema.parse({})), alwaysOn: alwaysOn === true };
+  return parsed.success ? parsed.data : Schema.parse({});
 }
 
 const PROFILES: { value: SentinelSettings['permissionProfile']; label: string }[] = [
@@ -20,8 +15,8 @@ const PROFILES: { value: SentinelSettings['permissionProfile']; label: string }[
   { value: 'read-only', label: 'Read only: answer, but change nothing' },
 ];
 
-/** CO-17 and PL-18: Settings, Sentinel. Saved with the dialog's Save button. */
-export function SentinelSettingsSection({ value, onChange }: { value: SentinelDraft; onChange: (next: SentinelDraft) => void }) {
+/** CO-17: Settings > Sentinel. Saved with the dialog's Save button. */
+export function SentinelSettingsSection({ value, onChange }: { value: SentinelSettings; onChange: (next: SentinelSettings) => void }) {
   const agents = useStore((s) => s.agents);
   // The chosen CLI stays in the list when it is not installed (any more), and says so.
   const choices = agents.filter((a) => a.health !== 'not-installed' || a.id === value.agentId);
@@ -56,13 +51,6 @@ export function SentinelSettingsSection({ value, onChange }: { value: SentinelDr
         <span>
           Comment on watched items
           <span className="block text-[12px] text-ink-muted">When people on the item should get an answer, ADE posts it from your account and signs it: (Created by @you + ADE Sentinel + the CLI).</span>
-        </span>
-      </label>
-      <label className="flex min-h-11 items-start gap-2">
-        <input type="checkbox" checked={value.alwaysOn} onChange={(e) => onChange({ ...value, alwaysOn: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
-        <span>
-          Always on
-          <span className="block text-[12px] text-ink-muted">Closing the window only hides it, and leaves the taskbar too. ADE keeps running behind its icon in the system tray, under the up arrow on Windows; open or quit it from there.</span>
         </span>
       </label>
     </section>
