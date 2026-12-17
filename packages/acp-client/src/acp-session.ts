@@ -244,6 +244,10 @@ export class AcpAgentSession implements AgentSession {
           this.readModels(update.configOptions);
           this.emit({ type: 'options.changed', options: this.options, chosen: null });
         }
+        // SR-10: what the user said in the CLI, only while a conversation is replayed; a live turn's words are ADE's own.
+        if (update.sessionUpdate === 'user_message_chunk' && update.content.type === 'text' && this.opts.replayHistory && !this.listeners.size) {
+          this.emit({ type: 'user.message', content: [{ type: 'text', text: update.content.text }], queued: false, origin: 'cli' });
+        }
         for (const e of mapSessionUpdate(update, this.currentMessage)) this.emit(e);
         if (update.sessionUpdate === 'tool_call') this.currentMessage = this.nextMessageId();
       })

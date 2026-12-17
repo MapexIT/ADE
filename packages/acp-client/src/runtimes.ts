@@ -305,7 +305,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
     const entry = opts.fakeAgentEntry;
     for (const [i, d] of descriptors.entries()) {
       if (d.id === 'fake' || !opts.fakeStandIns.includes(d.id)) continue;
-      descriptors[i] = { id: d.id, binary: null, requiresBinary: false, versionArgs: [], envPolicy: { prefixes: ['ADE_FAKE_'] }, launch: () => nodeLaunch(locator, entry) };
+      descriptors[i] = { id: d.id, binary: d.binary, requiresBinary: false, versionArgs: d.versionArgs, envPolicy: { prefixes: ['ADE_FAKE_'] }, launch: () => nodeLaunch(locator, entry) };
     }
   }
   return new Map(descriptors.map((d) => [d.id, new AcpRuntime(d, locator)]));
