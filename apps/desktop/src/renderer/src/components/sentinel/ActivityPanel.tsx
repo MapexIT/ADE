@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from 'react';
 import { host, main } from '../../lib/bridge.ts';
 import { openSession } from '../../lib/open-session.ts';
 import { ACTIVITY_TYPES, useSentinel } from '../../lib/sentinel.ts';
+import { peek, usePeek } from '../../lib/peek.ts';
 import { attempt } from '../../lib/store.ts';
-import { Tooltip } from '../Tooltip.tsx';
+import { SideFlyout } from '../SideFlyout.tsx';
 
 const ICONS: Record<SentinelActivityType, LucideIcon> = { watch: Eye, change: Bell, held: Hand, session: MessagesSquare, comment: MessageSquare, push: GitPullRequestArrow, problem: AlertTriangle };
 const LABELS = new Map(ACTIVITY_TYPES.map((t) => [t.type, t.label]));
@@ -14,12 +15,34 @@ const PAGE = 100;
 
 const time = (iso: string) => new Date(iso).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-/** CO-17: everything the Sentinel did in the last 30 days, newest first, by type. */
+/** CO-17: everything the Sentinel did in the last 30 days, newest first, by type, in the same flyout as Peek. */
 export function ActivityPanel({ onClose }: { onClose: () => void }) {
   const watches = useSentinel((s) => s.watches);
   const [types, setTypes] = useState<SentinelActivityType[]>([]);
   const [page, setPage] = useState<{ entries: SentinelActivity[]; more: boolean } | null>(null);
   const request = useRef(0);
+  const panel = useRef<HTMLElement>(null);
+  const shut = useRef(onClose);
+  shut.current = onClose;
+
+  // One flyout at a time: this one closes an open Peek, and Peek closes this one. A pinned Peek stays beside it.
+  useEffect(() => {
+    const p = usePeek.getState();
+    if (p.open && !p.pinned) peek({ type: 'close' });
+    panel.current?.focus();
+    return usePeek.subscribe((now, before) => {
+      if (now.open && !before.open && !now.pinned) shut.current();
+    });
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !panel.current?.contains(document.activeElement)) return;
+      e.preventDefault();
+      shut.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Every change of the watched items may have added entries. What was paged in below stays.
   useEffect(() => {
@@ -45,12 +68,12 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <aside id="sentinel-activity" aria-label="Sentinel activity" className="ade-fade-in z-10 flex w-[22rem] max-w-full shrink-0 flex-col border-r border-line bg-surface max-xl:absolute max-xl:inset-y-0 max-xl:left-0 max-xl:shadow-[var(--shadow-pop)]">
-      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
+    <SideFlyout ref={panel} id="sentinel-activity" label="Sentinel activity" beside>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
         <SectionLabel>Activity, last 30 days</SectionLabel>
-        <Tooltip label="Close activity">
-          <Button size="icon" variant="ghost" aria-label="Close activity" icon={<X className="size-4" aria-hidden="true" />} onClick={onClose} />
-        </Tooltip>
+        <Button size="dense" variant="ghost" aria-label="Close the activity" icon={<X className="size-4" aria-hidden="true" />} onClick={onClose}>
+          Close
+        </Button>
       </div>
       <div role="group" aria-label="Show only" className="flex flex-wrap gap-1.5 border-b border-line px-4 py-3">
         {ACTIVITY_TYPES.map(({ type, label }) => {
@@ -112,6 +135,7 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
           </div>
         ) : null}
       </div>
-    </aside>
+      <p className="m-0 border-t border-line px-4 py-2 text-[12px] text-ink-muted">Esc closes</p>
+    </SideFlyout>
   );
 }

@@ -18,18 +18,14 @@ export const START: SentinelPath = { source: null, kind: null, place: null };
 interface SentinelStore {
   watches: SentinelWatch[] | null;
   path: SentinelPath;
-  activityOpen: boolean;
   go(path: SentinelPath): void;
-  showActivity(open: boolean): void;
   load(): Promise<void>;
 }
 
 export const useSentinel = create<SentinelStore>((set) => ({
   watches: null,
   path: START,
-  activityOpen: false,
   go: (path) => set({ path }),
-  showActivity: (activityOpen) => set({ activityOpen }),
   async load() {
     set({ watches: (await host.call('sentinel.view', {})).watches });
   },

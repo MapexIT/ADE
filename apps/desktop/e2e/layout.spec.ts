@@ -112,7 +112,8 @@ test('PL-14: session tabs are independent: the list changes the current one, and
   // Using the first tab selects its session; the list now changes that one.
   const bars = page.getByTestId('session-tab-bar');
   await expect(bars).toHaveCount(2);
-  await bars.getByRole('button', { name: 'Make current' }).click();
+  // The whole bar is the button, not only its words.
+  await bars.getByRole('button', { name: 'Make current' }).click({ position: { x: 4, y: 4 } });
   await expect(card(page, 'Beta task')).toHaveAttribute('aria-current', 'true');
   await card(page, 'Gamma task').click();
   await expect(tab(page, 'Session · Gamma task')).toHaveCount(1);
