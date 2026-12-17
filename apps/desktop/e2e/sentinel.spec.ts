@@ -59,7 +59,8 @@ const shot = async (page: Page, name: string) => {
 };
 
 async function chooseFakeAgent(page: Page) {
-  await page.getByRole('button', { name: 'Sentinel settings' }).click();
+  await page.keyboard.press('Control+,');
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Sentinel' }).click();
   const cli = page.getByLabel('CLI for new sessions');
   await expect(cli).toHaveValue('claude-code');
   await cli.selectOption('fake');
@@ -111,6 +112,22 @@ test('CO-17: watch an issue, a comment starts a session that answers, and it all
     await activity.getByRole('button', { name: 'Comments' }).click();
     await expect(activity.getByRole('listitem')).toHaveCount(1);
     await expect(activity.getByRole('listitem')).toContainText('Commented on acme/demo#3 on behalf of @e2e, using Fake agent: It works again.');
+
+    // The same flyout as Peek, on the right: one at a time, and Esc closes it.
+    const box = async (name: string | RegExp) => {
+      await page.waitForTimeout(300);
+      return page.getByRole('complementary', { name }).boundingBox();
+    };
+    const place = await box('Sentinel activity');
+    await page.getByRole('button', { name: 'Peek at a session' }).click();
+    await expect(activity).toHaveCount(0);
+    expect(await box(/^Peek:/)).toEqual(place);
+    // The open flyout covers the button, so by keyboard.
+    await page.getByRole('button', { name: 'Activity', exact: true }).press('Enter');
+    await expect(page.getByRole('complementary', { name: /^Peek:/ })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(activity).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Activity', exact: true })).toBeFocused();
 
     await card.getByRole('button', { name: 'Open the session for acme/demo#3' }).click();
     await expect(page.getByRole('main', { name: 'Session' }).getByText('Sentinel', { exact: true })).toBeVisible();
@@ -178,19 +195,20 @@ test('PL-18: with Always on, closing the window hides it and ADE keeps running',
   const { app, page } = await launch(userDataDir(), f.env);
   try {
     await page.getByRole('button', { name: 'Done' }).click();
-    await openPage(page, 'Sentinel');
-    const always = page.getByRole('switch', { name: 'Always on' });
-    await expect(always).toHaveAttribute('aria-checked', 'false');
-    await always.click();
-    await expect(always).toHaveAttribute('aria-checked', 'true');
+    const save = page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Save', exact: true });
+    const always = page.getByRole('checkbox', { name: /^Always on/ });
+    await page.keyboard.press('Control+,');
+    await expect(always).not.toBeChecked();
+    await always.check();
+    await shot(page, 'always-on');
+    await save.click();
     await page.waitForTimeout(300);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()))).toEqual([false]);
-    // The page behind the hidden window still works.
-    await expect(always).toHaveAttribute('aria-checked', 'true');
+    // The page behind the hidden window still works, and the choice was kept.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.showInactive());
-    await always.click();
-    await expect(always).toHaveAttribute('aria-checked', 'false');
+    await page.keyboard.press('Control+,');
+    await expect(always).toBeChecked();
   } finally {
     await app.close();
     removeTemp(f.root);

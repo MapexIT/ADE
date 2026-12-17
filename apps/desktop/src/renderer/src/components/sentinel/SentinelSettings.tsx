@@ -1,6 +1,5 @@
 import { AGENT_LABELS, SentinelSettings as Schema, type AgentId, type SentinelSettings } from '@ade/contracts';
 import { SectionLabel } from '@ade/ui';
-import { useEffect } from 'react';
 import { useStore } from '../../lib/store.ts';
 import { inputClass } from '../Modal.tsx';
 
@@ -24,16 +23,6 @@ const PROFILES: { value: SentinelSettings['permissionProfile']; label: string }[
 /** CO-17 and PL-18: Settings, Sentinel. Saved with the dialog's Save button. */
 export function SentinelSettingsSection({ value, onChange }: { value: SentinelDraft; onChange: (next: SentinelDraft) => void }) {
   const agents = useStore((s) => s.agents);
-  const section = useStore((s) => s.settingsSection);
-  const set = useStore((s) => s.set);
-  // Opened from the Sentinel page: start here.
-  useEffect(() => {
-    if (section !== 'sentinel') return;
-    const part = document.getElementById('settings-sentinel');
-    part?.scrollIntoView({ block: 'start' });
-    part?.focus({ preventScroll: true });
-    set({ settingsSection: null });
-  }, [section, set]);
   // The chosen CLI stays in the list when it is not installed (any more), and says so.
   const choices = agents.filter((a) => a.health !== 'not-installed' || a.id === value.agentId);
   const listed = choices.some((a) => a.id === value.agentId) ? choices : [{ id: value.agentId, label: AGENT_LABELS[value.agentId], health: 'ready' as const }, ...choices];

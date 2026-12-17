@@ -1,33 +1,25 @@
-import { ALWAYS_ON_SETTING } from '@ade/contracts';
 import { Button, PageHeader } from '@ade/ui';
-import { PanelLeftClose, PanelLeftOpen, Radar, Settings } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { host } from '../lib/bridge.ts';
+import { PanelRightClose, PanelRightOpen, Radar } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { PAGES } from '../lib/pages.ts';
-import { useSentinel } from '../lib/sentinel.ts';
-import { attempt, useStore } from '../lib/store.ts';
 import { ActivityPanel } from './sentinel/ActivityPanel.tsx';
 import { Picker } from './sentinel/Picker.tsx';
 import { Watched } from './sentinel/Watched.tsx';
-import { Switch } from './Switch.tsx';
-import { Tooltip } from './Tooltip.tsx';
 
-/** CO-17 Sentinel: choose an item in the middle, the watched ones are pinned on the right, the activity opens on the left. */
+const TOGGLE_ID = 'sentinel-activity-button';
+
+/** CO-17 Sentinel: choose an item in the middle, the watched ones are pinned on the right, the activity opens over them. */
 export function SentinelScreen() {
-  const activityOpen = useSentinel((s) => s.activityOpen);
-  const showActivity = useSentinel((s) => s.showActivity);
-  const set = useStore((s) => s.set);
-  const settingsOpen = useStore((s) => s.settingsOpen);
-  const [alwaysOn, setAlwaysOn] = useState<boolean | null>(null);
-  // PL-18: also read again when Settings closes, where it can be changed too.
-  useEffect(() => {
-    if (!settingsOpen) void attempt(() => host.call('settings.get', { key: ALWAYS_ON_SETTING })).then((v) => setAlwaysOn(v?.value === true));
-  }, [settingsOpen]);
-  const change = async (on: boolean) => {
-    setAlwaysOn(on);
-    if (!(await attempt(() => host.call('settings.set', { key: ALWAYS_ON_SETTING, value: on })))) setAlwaysOn(!on);
+  // Like Peek, the activity belongs to the visit: leaving the page closes it.
+  const [activityOpen, setActivityOpen] = useState(false);
+  const close = () => {
+    // Focus inside the flyout goes back to its button.
+    if (document.getElementById('sentinel-activity')?.contains(document.activeElement)) document.getElementById(TOGGLE_ID)?.focus();
+    setActivityOpen(false);
   };
-  const Toggle = activityOpen ? PanelLeftClose : PanelLeftOpen;
+  const Toggle = activityOpen ? PanelRightClose : PanelRightOpen;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
@@ -35,27 +27,17 @@ export function SentinelScreen() {
         icon={<Radar className="size-5" />}
         description={PAGES.find((p) => p.tab === 'sentinel')?.description}
         actions={
-          <>
-            <Tooltip label="Always on" description="Closing the window only hides it; ADE keeps watching behind its icon in the system tray">
-              <label className="flex min-h-9 items-center gap-2 px-2">
-                Always on
-                <Switch checked={alwaysOn === true} disabled={alwaysOn === null} onCheckedChange={(on) => void change(on)} />
-              </label>
-            </Tooltip>
-            <Button size="dense" aria-expanded={activityOpen} aria-controls={activityOpen ? 'sentinel-activity' : undefined} icon={<Toggle className="size-4" aria-hidden="true" />} onClick={() => showActivity(!activityOpen)}>
-              Activity
-            </Button>
-            <Tooltip label="Sentinel settings">
-              <Button size="icon" aria-label="Sentinel settings" icon={<Settings className="size-4" aria-hidden="true" />} onClick={() => set({ settingsOpen: true, settingsSection: 'sentinel' })} />
-            </Tooltip>
-          </>
+          <Button id={TOGGLE_ID} size="dense" aria-expanded={activityOpen} aria-controls={activityOpen ? 'sentinel-activity' : undefined} icon={<Toggle className="size-4" aria-hidden="true" />} onClick={() => (activityOpen ? close() : setActivityOpen(true))}>
+            Activity
+          </Button>
         }
       />
       <div className="relative flex min-h-0 flex-1">
-        {activityOpen ? <ActivityPanel onClose={() => showActivity(false)} /> : null}
         <Picker />
         <Watched />
       </div>
+      {/* Outside the page, which moves while it opens and would carry a fixed panel with it. */}
+      {createPortal(<AnimatePresence>{activityOpen ? <ActivityPanel key="activity" onClose={close} /> : null}</AnimatePresence>, document.body)}
     </div>
   );
 }

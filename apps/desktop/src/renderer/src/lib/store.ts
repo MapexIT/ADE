@@ -159,7 +159,7 @@ interface State {
   /** ED-05: bumped when lessons change, so open lists reload. */
   lessonsVersion: number;
   /** A section of the Settings dialog to scroll to when it opens. */
-  settingsSection: 'suggested-rules' | 'sentinel' | null;
+  settingsSection: 'suggested-rules' | null;
   /**
    * WA-12: the open sub-agent view. In the session view for `sessionId`; in a dialog when a terminal outside any
    * session opened it. `cli` reads Claude Code's own transcripts for `cwd`.
