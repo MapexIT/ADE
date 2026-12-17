@@ -26,6 +26,7 @@ import {
   isTerminal,
   onBehalf,
   oneLine,
+  ordersMerge,
   sentinelChanges,
   sentinelKindName,
   sentinelPrompt,
@@ -185,7 +186,7 @@ export class SentinelService {
       ...state,
       ...more,
       cursor,
-      pull: p ? { headRef: p.headRef, headSha: p.headSha, baseRef: p.baseRef, fork: p.fork, ci: p.ci, conflict: !snapshot.closed && inConflict(p.mergeable, state.pull?.conflict ?? false) } : null,
+      pull: p ? { headRef: p.headRef, headSha: p.headSha, baseRef: p.baseRef, fork: p.fork, ci: p.ci, conflict: !snapshot.closed && inConflict(p.mergeable, state.pull?.conflict ?? false), approved: !snapshot.closed && !!p.approved } : null,
       failing: p?.failing ?? [],
       lastPollAt: at,
       lastChangeAt: changes.length ? at : state.lastChangeAt,
@@ -330,6 +331,10 @@ export class SentinelService {
     const session = reply ? this.deps.repos.sessions.get(e.sessionId) : null;
     if (!reply || !session) return;
     const cli = AGENT_LABELS[session.agentId];
+    if (ordersMerge(reply)) {
+      this.log(row, 'problem', `Did not comment on ${row.item.ref}: the comment would tell a bot to merge or approve, and the Sentinel never merges. It is in the session.`, { sessionId: session.id, agent: cli });
+      return this.publish();
+    }
     void this.chain(row.id, async () => {
       const user = await this.who(row.item).catch(() => null);
       const now = this.store.get(row.id);
@@ -464,6 +469,18 @@ export class SentinelService {
     const left = this.store.get(id);
     if (now && left?.state.problem) throw new RpcError('not_ended', left.state.problem);
     return !!left?.state.stopping;
+  }
+
+  /**
+   * ADE merges no pull request the Sentinel is on, or that came out of one of its sessions, also not from its own
+   * buttons: the user merges those on GitHub.
+   */
+  refuseMerge(url: string | null, sessionId: string | null = null): void {
+    const same = (a: string) => a.replace(/\/+$/, '').toLowerCase();
+    const watched = !!url && this.store.list().some((r) => same(r.item.url) === same(url));
+    if (watched || (sessionId && this.deps.repos.sessions.get(sessionId)?.startedBy === 'sentinel')) {
+      throw new RpcError('merge_on_github', 'The Sentinel is on this pull request, so ADE does not merge it. Merge it on GitHub.');
+    }
   }
 
   /** Put on again while it was stopping: the session goes on, and what happened in between is news. */

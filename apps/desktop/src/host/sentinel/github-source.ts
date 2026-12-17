@@ -14,7 +14,7 @@ const LIST = 50;
 const COMMENT = 'id url body createdAt authorAssociation author{login __typename}';
 const READ = `
 fragment I on Issue{id title body state url authorAssociation author{login} comments(last:30){nodes{${COMMENT}}}}
-fragment P on PullRequest{id title body state url isDraft authorAssociation author{login} mergeable headRefName headRefOid baseRefName isCrossRepository
+fragment P on PullRequest{id title body state url isDraft authorAssociation author{login} mergeable reviewDecision headRefName headRefOid baseRefName isCrossRepository
  comments(last:30){nodes{${COMMENT}}}
  reviews(last:20){nodes{id url body state submittedAt authorAssociation author{login __typename}}}
  reviewThreads(last:30){nodes{path line comments(last:10){nodes{${COMMENT}}}}}
@@ -48,6 +48,7 @@ interface GqlContent {
   author?: Author | null;
   creator?: Author | null;
   mergeable?: string;
+  reviewDecision?: string | null;
   headRefName?: string;
   headRefOid?: string;
   baseRefName?: string;
@@ -100,6 +101,7 @@ export function toSnapshot(content: GqlContent | null | undefined, viewer: strin
       fork: !!content.isCrossRepository,
       // Wait for every check, so one broken build is one message and not one per check.
       ci: !checks.length ? 'none' : pending ? 'pending' : failing.length ? 'failing' : 'passing',
+      approved: content.reviewDecision === 'APPROVED',
       mergeable: content.mergeable === 'CONFLICTING' ? 'no' : content.mergeable === 'MERGEABLE' ? 'yes' : 'unknown',
       failing,
     };

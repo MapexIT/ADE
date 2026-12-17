@@ -40,6 +40,13 @@ export function followSentinel(): () => void {
 /** Items that need the user: something waits for them, or the item cannot be read or worked on. */
 export const sentinelAttention = (watches: readonly Pick<SentinelWatch, 'held' | 'problem' | 'stopping'>[] | null) => (watches ?? []).filter((w) => w.held.length || w.problem || w.stopping?.waits).length;
 
+const sameUrl = (a: string, b: string) => a.replace(/\/+$/, '').toLowerCase() === b.replace(/\/+$/, '').toLowerCase();
+/** The Sentinel is on this pull request: it is merged on GitHub only, so ADE's merge buttons lead there. */
+export const useOnSentinel = (url: string) => useSentinel((s) => !!s.watches?.some((w) => sameUrl(w.url, url)));
+
+/** A pull request that can still be merged. Pure. */
+export const isOpenPull = (w: Pick<SentinelWatch, 'kind' | 'state'>) => w.kind === 'pull' && /^open\b/i.test(w.state);
+
 /** The next question the picker asks. Pure. */
 export function stepOf(path: SentinelPath): 'source' | 'kind' | 'place' | 'item' {
   if (!path.source) return 'source';

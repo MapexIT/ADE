@@ -46,6 +46,8 @@ import { QuestionDesk } from './questions.ts';
 import { sessionName } from './session-names.ts';
 import { commandResolver } from './executors.ts';
 import { runArgv, type ResolveCommand } from './run-command.ts';
+import { sentinelRefuses } from '@ade/session-core'; // CO-17
+import { neverMergeEnv, SENTINEL_REFUSED } from './sentinel/never-merge.ts'; // CO-17
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
 
 /** How a setup command ended; `stopped` when the session was closed meanwhile. */
@@ -987,8 +989,10 @@ export class SessionService {
             abort.abort();
           })
         : () => undefined;
+    const extraEnv = session.startedBy === 'sentinel' ? await neverMergeEnv(session.worktreePath!) : undefined; // CO-17
     const launch = (resumeSessionId: string | null) =>
       runtime.start({
+        ...(extraEnv ? { extraEnv } : {}),
         signal: abort.signal,
         ...(wrapper ? { wrapper } : {}),
         cwd: session.worktreePath!,
@@ -1123,6 +1127,15 @@ export class SessionService {
     const session = this.repos.sessions.require(sessionId);
     this.repos.permissions.insert({ id: info.requestId, sessionId, turnId: live.turn?.id ?? null, toolCallId: info.toolCallId, title: info.title, options: info.options });
     this.append(sessionId, { type: 'permission.requested', requestId: info.requestId, toolCallId: info.toolCallId, title: info.title, kind: info.kind, detail: info.detail, options: info.options }, live.turn?.id ?? null);
+
+    // CO-17: a Sentinel session never merges or pushes. Nothing can allow it: no rule, no profile, and it is not asked.
+    if (session.startedBy === 'sentinel' && sentinelRefuses(info)) {
+      const reject = info.options.find((o) => o.kind === 'reject_once') ?? info.options.find((o) => o.kind === 'reject_always');
+      const decision: PermissionDecision = reject ? { outcome: 'selected', optionId: reject.optionId } : { outcome: 'cancelled' };
+      this.recordDecision(sessionId, info.requestId, decision, SENTINEL_REFUSED, 'The Sentinel never merges or pushes. Merge on GitHub; push with Push to pull request on its page.');
+      this.audit(session, 'permission.decided', { requestId: info.requestId, title: info.title, decision }, SENTINEL_REFUSED);
+      return Promise.resolve(decision);
+    }
 
     // AP-06: workspace rules answer first; then the permission profile. Every automatic answer is logged.
     // AP-13: never a plan review: no rule answers one (and no profile does, see permission-policy.ts).

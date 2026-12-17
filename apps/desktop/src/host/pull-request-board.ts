@@ -890,6 +890,10 @@ export class PullRequestBoard {
     this.deps.emit(session.workspaceId);
   }
 
+  urlOf(sessionId: string): string | null {
+    return this.deps.records()[sessionId]?.url ?? null;
+  }
+
   async mergePreview(sessionId: string): Promise<PrMergePreview> {
     const { session, record, cwd } = this.record(sessionId);
     const pr = await this.ghJson<GhPr>(['pr', 'view', record.url, '--json', 'title,headRefOid,headRefName'], cwd);

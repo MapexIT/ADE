@@ -803,5 +803,7 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   `apps/desktop/test/sentinel.test.ts` passes with the fake agent and a scripted `gh`.
 - [x] **CO-17-T03** The page, the button in Needs you, the settings and the mark on its sessions. Done when
   `e2e/sentinel.spec.ts` passes.
+- [x] **CO-17-T04** The Sentinel never merges. Done when `packages/session-core/test/sentinel-guard.test.ts`,
+  `apps/desktop/test/sentinel.test.ts` and `e2e/sentinel.spec.ts` pass.
 - [x] **PL-18-T01** Always on: closing hides the window. Done when `apps/desktop/test/background.test.ts` and
   `e2e/sentinel.spec.ts` pass.
