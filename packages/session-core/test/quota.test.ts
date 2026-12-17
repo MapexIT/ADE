@@ -109,6 +109,23 @@ describe('parseReset', () => {
     expect(parseReset('resets at 13:47', NOW, CPH).resetAt?.toISOString()).toBe('2026-12-01T12:47:00.000Z');
   });
 
+  it('a date before the clock time counts: a weekly limit does not end today', () => {
+    const at = (t: string, now = NOW) => parseReset(t, now, CPH).resetAt?.toISOString() ?? null;
+    expect(at("You've hit your weekly limit · resets Dec 3, 3pm")).toBe('2026-12-03T14:00:00.000Z');
+    expect(at('try again at Dec 20th, 2026 3:05 PM.')).toBe('2026-12-20T14:05:00.000Z');
+    expect(at('resets 3 December at 15:00 UTC')).toBe('2026-12-03T15:00:00.000Z');
+    expect(at('resets Dec 3 at 3pm (America/Los_Angeles)')).toBe('2026-12-03T23:00:00.000Z');
+    // January, read in December, is next year's.
+    expect(at('resets Jan 2, 9am', new Date('2026-12-30T12:00:00Z'))).toBe('2027-01-02T08:00:00.000Z');
+  });
+
+  it('a day that cannot be told gives no time rather than today', () => {
+    expect(parseReset('resets Monday 3pm', NOW, CPH).resetAt).toBeNull();
+    expect(parseReset('resets 12/3 at 3pm', NOW, CPH).resetAt).toBeNull();
+    // A word that only looks like a month or a day is not one.
+    expect(parseReset('You may resume at 3pm', NOW, CPH).resetAt?.toISOString()).toBe('2026-11-30T14:00:00.000Z');
+  });
+
   it('a 24-hour clock time', () => {
     expect(parseReset('The limit resets at 15:00.', NOW, CPH).resetAt?.toISOString()).toBe('2026-11-30T14:00:00.000Z');
   });

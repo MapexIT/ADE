@@ -115,6 +115,17 @@ describe('QuotaWatch scheduler (fake timers)', () => {
     watch.dispose();
   });
 
+  it('is not in Needs you while the session works again', async () => {
+    const watch = makeWatch();
+    await failedTurn('t1', 'Usage limit reached. Try again in 2 hours.');
+    expect(watch.inbox()).toHaveLength(1);
+    session = { ...session, state: 'working' };
+    expect(watch.inbox()).toEqual([]);
+    session = { ...session, state: 'ready' };
+    expect(watch.inbox()).toHaveLength(1);
+    watch.dispose();
+  });
+
   it('cancel clears the timer', async () => {
     const watch = makeWatch();
     await failedTurn('t1', 'Usage limit reached. Try again in 10 minutes.');
