@@ -13,6 +13,7 @@ import { latestProblems, useProblems } from '../../lib/problems.ts';
 import { SavedCommands } from './SavedCommands.tsx';
 import { AskBar, HistoryDialog, SuggestionsBar, useTerminalLayout } from './TerminalExtras.tsx';
 import { SmartBlocks } from './SmartBlocks.tsx';
+import { CommandHelpPanel } from './CommandHelpPanel.tsx';
 import { SplitPane } from '../SplitPane.tsx';
 import { TerminalView } from './TerminalView.tsx';
 import { WatchControl } from './WatchControl.tsx';
@@ -122,7 +123,12 @@ export function TerminalBody({ terminal }: { terminal: TerminalInfo & { exited: 
             storageKey="ade.terminal.blocksShare"
             label="Resize the terminal and its command blocks"
             start={<TerminalView id={terminal.id} autoFocus />}
-            end={<SmartBlocks terminalId={terminal.id} />}
+            end={
+              <div className="relative h-full min-h-0">
+                <SmartBlocks terminalId={terminal.id} />
+                <CommandHelpPanel terminalId={terminal.id} />
+              </div>
+            }
           />
         ) : (
           <div className="min-h-0 min-w-0 flex-1">

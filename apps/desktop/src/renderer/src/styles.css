@@ -281,6 +281,19 @@ header[data-fit='5'] {
   }
 }
 
+/* SM-24: the help slides over the command history from the edge it belongs to. */
+@media (prefers-reduced-motion: no-preference) {
+  .ade-help-panel {
+    animation: ade-help-in var(--motion) var(--ease);
+  }
+}
+@keyframes ade-help-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
 .ade-overlay[data-state='open'] {
   animation: ade-fade-in var(--motion-slow) var(--ease);
 }

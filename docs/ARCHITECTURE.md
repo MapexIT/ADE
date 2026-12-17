@@ -256,6 +256,9 @@ deleted files, renames, binary files and CRLF line endings.
   finds the CLI in the terminal's blocks, has `pty.endCli` close it and calls `sessions.fromTerminal`
   (`src/host/terminal-handover.ts`), which picks the conversation (`heldConversation`) and either hands it back to its
   session (`takeBack`, adding only what `sinceLastKnown` says is new) or creates one.
+- Help with commands (SM-24): `followPrompt` (renderer) marks where the prompt ends (OSC 133;B) and reads the typed line
+  from xterm's own buffer up to the cursor; nothing is asked of the shell. `@ade/shell-integration/command-help` is
+  pure: a catalogue written as plain text (`common.ts`, `shells.ts`), `suggestions` and `helpFor`.
 - Agent CLI Telegram alerts (SM-22): `TerminalInfo.telegram` is true or false in smart PowerShell and bash terminals
   (on by default) and null elsewhere; `pty.setTelegram` switches it and `pty.create` takes a restored choice. The
   pty process feeds the pure `alertStep` reducer (`@ade/shell-integration/agent-alert`) with the running block's
