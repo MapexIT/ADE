@@ -125,7 +125,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
       if ((msg as { type?: string } | null)?.type === 'app-error') return errors.add((msg as { report?: unknown }).report);
       const checks = smokeChecks(msg);
       if (checks) return smoke?.add('host', checks);
-      const m = msg as { type?: string; sessionId?: string; target?: string; reviewUrl?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; id?: number; action?: string; args?: Record<string, string> };
+      const m = msg as { type?: string; sessionId?: string; target?: string; reviewUrl?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; alwaysOn?: boolean; id?: number; action?: string; args?: Record<string, string> };
       if (m.type === 'preview-request' && m.id !== undefined) {
         void drivePreview(m.action ?? '', m.args ?? {}).then(
           (result) => supervisors.host.post({ type: 'preview-response', id: m.id, ok: true, result }),
@@ -140,7 +140,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
       if (m.type === 'notify' && m.sessionId) notify(m.title ?? 'ADE', m.body ?? '', m.sessionId);
       else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true, m.reviewUrl);
       if (m.type === 'background') {
-        background = { live: m.live ?? 0, keepRunning: m.keepRunning !== false };
+        background = { live: m.live ?? 0, keepRunning: m.keepRunning !== false, alwaysOn: m.alwaysOn === true };
         const awakeInput = AwakeInput.safeParse((msg as { awake?: unknown }).awake);
         if (awakeInput.success) stayAwake.update(awakeInput.data);
         updateTray();

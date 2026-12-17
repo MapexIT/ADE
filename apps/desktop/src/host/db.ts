@@ -324,6 +324,27 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE workspaces ADD COLUMN remote_json TEXT;
   `,
+  // CO-17: the Sentinel's watched items (what is known about each is JSON, so a restart misses nothing), the log of what
+  // it did (30 days), and the mark on sessions it started.
+  `
+  ALTER TABLE sessions ADD COLUMN started_by TEXT;
+  CREATE TABLE IF NOT EXISTS sentinel_watches (
+    id TEXT PRIMARY KEY,
+    url TEXT NOT NULL UNIQUE,
+    workspace_id TEXT NOT NULL,
+    session_id TEXT,
+    item_json TEXT NOT NULL,
+    state_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sentinel_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    type TEXT NOT NULL,
+    entry_json TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS sentinel_activity_type ON sentinel_activity(type, id);
+  `,
 ];
 
 export function migrate(db: Database): number {

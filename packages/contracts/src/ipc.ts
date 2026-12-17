@@ -62,6 +62,7 @@ import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from '.
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 import { SendPlanComments } from './plan-review.ts'; // AP-13
 import { CommitSha, ReviewPull } from './review-start.ts'; // AP-14
+import { SentinelActivityPage, SentinelActivityQuery, SentinelHomes, SentinelItem, SentinelListInput, SentinelProject, SentinelRepo, SentinelView, SentinelWatch } from './sentinel.ts'; // CO-17
 // RV-26
 import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
@@ -1195,6 +1196,22 @@ export const hostApi = defineApi({
     z.object({ url: z.string().url().max(500), workspaceId: Id, headSha: CommitSha, base: z.string().min(1).max(300) }),
     z.object({ baseRef: CommitSha }),
   ),
+  /** CO-17: the watched items, with their state, session and what waits for the user. */
+  'sentinel.view': method(z.object({}), SentinelView),
+  'sentinel.repos': method(z.object({}), z.array(SentinelRepo)),
+  'sentinel.projects': method(z.object({}), z.array(SentinelProject)),
+  'sentinel.items': method(SentinelListInput, z.array(SentinelItem)),
+  /** CO-17: a pull request or issue by its address, for the Watch button in Needs you. */
+  'sentinel.lookup': method(z.object({ url: z.string().url().max(500) }), SentinelItem),
+  'sentinel.homes': method(z.object({ repo: z.string().max(200).nullable() }), SentinelHomes),
+  'sentinel.watch': method(z.object({ item: SentinelItem, workspaceId: Id }), SentinelWatch),
+  'sentinel.unwatch': method(z.object({ id: Id }), Ok),
+  'sentinel.poll': method(z.object({ id: Id.optional() }), SentinelView),
+  /** CO-17: hands the changes that waited for the user to the item's session, or drops them. */
+  'sentinel.held': method(z.object({ id: Id, action: z.enum(['handle', 'dismiss']) }), Ok),
+  /** CO-17: commits the session's work and pushes it to the pull request's branch, never forced; only from its button. */
+  'sentinel.push': method(z.object({ id: Id, message: z.string().trim().min(1).max(5000) }), z.object({ committed: z.boolean(), sha: z.string() })),
+  'sentinel.activity': method(SentinelActivityQuery, SentinelActivityPage),
   /** AP-07: whether the GitHub CLI is ready and what the pull request check uses; `recheck` runs a round first. */
   'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),
 
@@ -1489,6 +1506,7 @@ export const hostTopics = defineTopics({
   // PL-15: a turn ended, a session changed state, a fence was set or something landed; an open Territory page reloads.
   'territory.changed': TerritoryChanged,
   'remote.status': RemoteStatus, // HI-17
+  'sentinel.changed': SentinelView, // CO-17
   // PL-12
   'drift.changed': DriftChanged,
   // SR-12: a running aside's answer, piece by piece (the whole answer is stored at the end).

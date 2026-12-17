@@ -53,3 +53,5 @@ export * from './awake.ts';
 export * from './plan-review.ts';
 // AP-14
 export * from './review-start.ts';
+// CO-17
+export * from './sentinel.ts';

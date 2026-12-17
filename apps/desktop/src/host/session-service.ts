@@ -565,7 +565,7 @@ export class SessionService {
     return { workspace, runtime, remote, containment, sandboxState, fullAccess, inPlace, baseCommit };
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean } = {}): Promise<Session> {
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel' } = {}): Promise<Session> {
     const checked = await this.startCheck(input, extra);
     const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
     let baseCommit = checked.baseCommit;
@@ -608,6 +608,7 @@ export class SessionService {
       inPlace,
       compareGroup: extra.compareGroup ?? null,
       benchRunId: extra.benchRunId ?? null,
+      ...(extra.startedBy ? { startedBy: extra.startedBy } : {}), // CO-17
       // SR-10: a conversation from the agent's own CLI is resumed with session/load once the worktree is ready.
       agentSessionId: input.continueFrom ?? null,
       workItemRef: input.workItemRef ?? null,
@@ -625,7 +626,7 @@ export class SessionService {
     const notes = input.prompt.length ? (this.lessonNotes?.(workspace.id, input.lessonIds) ?? null) : null;
     const prompt: PromptBlock[] = notes ? [...input.prompt, { type: 'text', text: notes.text }] : input.prompt;
     const reasoned = input.reasoning && input.reasoning.method !== 'io' && this.firstReasoned ? { content: prompt, settings: ReasoningSettings.parse(input.reasoning) } : undefined;
-    if (!reasoned && prompt.length) this.origins.set(this.repos.queue.push(id, prompt), 'composer');
+    if (!reasoned && prompt.length) this.origins.set(this.repos.queue.push(id, prompt), extra.startedBy ?? 'composer');
     const boot: BootOptions = {
       bringChanges: input.bringChanges ?? false,
       ...(input.modeId ? { modeId: input.modeId } : {}),

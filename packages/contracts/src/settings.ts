@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ALWAYS_ON_SETTING, SENTINEL_SETTING, SentinelSettings } from './sentinel.ts';
 import { ContextSettings } from './context.ts';
 import { LoopSettings, ReceiptSettings, RuleAdviceSettings } from './ipc.ts';
 import { LessonAdviceSettings } from './lessons.ts';
@@ -92,6 +93,8 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   // HI-17: remote connections: the longest wait between reconnect attempts (seconds), and whether ADE retries at all.
   'remote.maxBackoffSeconds': RemoteMaxBackoffSeconds,
   'remote.autoReconnect': z.boolean(),
+  [SENTINEL_SETTING]: SentinelSettings, // CO-17
+  [ALWAYS_ON_SETTING]: z.boolean(), // PL-18
 };
 
 /**
