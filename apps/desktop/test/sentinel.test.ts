@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { SentinelItem } from '@ade/contracts';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
@@ -212,9 +213,10 @@ describe('CO-17 Sentinel', () => {
   it('never merges or pushes by itself, whatever is allowed, and ADE merges nothing it is on', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     await host.handlers['rules.save']({ workspaceId: ws.id, rules: [{ id: 'all', decision: 'allow', kind: 'any', pattern: '*' }] });
-    // A push address of its own, which Git's general rule for pushes leaves out.
+    // A push address of its own, which Git's general rule for pushes leaves out. Blocking it blocks fetching from the
+    // same address too, so it is written differently from origin's, as a push address over SSH would be.
     await git(['remote', 'add', 'mine', bare], { cwd: repo });
-    await git(['config', 'remote.mine.pushurl', bare], { cwd: repo });
+    await git(['config', 'remote.mine.pushurl', pathToFileURL(bare).href], { cwd: repo });
     const refs = () => git(['show-ref'], { cwd: bare });
     const before = await refs();
     set(PULL, {
