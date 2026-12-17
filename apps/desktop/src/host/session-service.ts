@@ -1857,6 +1857,9 @@ export class SessionService {
 
   /** Moves a session to a terminal state after a land or discard. */
   async finish(sessionId: string, trigger: 'land' | 'discard'): Promise<void> {
+    // Asked before anything stops: a refused landing must not leave a session that says Working without an agent.
+    const before = this.repos.sessions.require(sessionId).state;
+    if (trigger === 'land' && isLive(before)) throw new RpcError('invalid_state', `A ${before} session cannot be landed.`);
     await this.stopAgent(sessionId);
     await this.releaseSessionProcesses(sessionId);
     await this.sandbox?.release(sessionId).catch(() => undefined);
