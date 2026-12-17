@@ -57,7 +57,7 @@ describe('SM-23 the ade command', () => {
 describe('SM-23 the CLI of a terminal', () => {
   afterEach(() => removeTemp(root));
   const block = (command: string, endedAt: number | null = 2): CommandBlock => ({ id: command, command, cwd: '/w', startedAt: 1, endedAt, exitCode: 0, output: '', truncated: false });
-  const term = { kind: 'smart' as const, cwd: '/r', exited: false };
+  const term = { kind: 'smart' as const, cwd: '/r', agentId: null, exited: false };
   it('is the one that runs, or the last that ran', () => {
     expect(heldCli(term, [block('claude'), block('codex resume abc'), block('ls'), block('ade continue', null)])).toMatchObject({ agentId: 'codex', running: false, cwd: '/w' });
     expect(heldCli(term, [block('codex'), block('claude --resume x', null)])).toMatchObject({ agentId: 'claude-code', running: true });
