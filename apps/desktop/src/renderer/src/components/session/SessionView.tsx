@@ -7,7 +7,7 @@ import { WorkingLight } from '../ambient/WorkingLight.tsx';
 import { ActivityWave } from '../observe/Teams.tsx';
 import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { PendingApprovals } from './PendingApprovals.tsx';
 import { Tooltip } from '../Tooltip.tsx';
@@ -32,6 +32,7 @@ import { FileMenu, useFileMenu } from './FileMenu.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
 import { tailGrowth } from '../../lib/timeline-follow.ts';
+import { useHeldTimeline } from '../../lib/held-timeline.ts'; // WA-01
 import { FenceChip } from './FenceChip.tsx';
 import { ContextChip } from './ContextChip.tsx';
 import { UsageReadout } from '../UsagePanel.tsx';
@@ -279,6 +280,8 @@ function Timeline({ sessionId }: { sessionId: string }) {
   const finals = useMemo(() => finalAnswers(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  /** Where the user last left the scroll position, so content growing under it is not taken for scrolling up. */
+  const lastTop = useRef(0);
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => parentRef.current,
@@ -286,6 +289,9 @@ function Timeline({ sessionId }: { sessionId: string }) {
     overscan: 8,
     getItemKey: (i) => items[i]?.key ?? i,
   });
+  // WA-01: older items come whole as the timeline nears them, and go back to an outline when it closes.
+  const shown = virtualizer.getVirtualItems();
+  useHeldTimeline(sessionId, items, shown[0]?.index ?? -1, shown.at(-1)?.index ?? -1);
   // Entries that arrive while the timeline is open fade in once. What is already there when it opens (or switches
   // session) does not, a row the virtualiser re-mounts on scroll does not replay, and streaming text never animates.
   const seen = useRef<{ sessionId: string; keys: Set<string> } | null>(null);
@@ -296,9 +302,14 @@ function Timeline({ sessionId }: { sessionId: string }) {
   }, [items, seenKeys]);
   // A reply, thought, command output or tool call growing in place keeps the end in view too, not only a new item.
   const growth = tailGrowth(items.at(-1));
-  useEffect(() => {
-    if (stick.current && items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
-  }, [items.length, growth, virtualizer]);
+  // A conversation always opens at its end, and stays there while it grows and its rows are measured.
+  const total = virtualizer.getTotalSize();
+  useLayoutEffect(() => {
+    const el = parentRef.current;
+    if (!stick.current || !el || !items.length) return;
+    el.scrollTop = el.scrollHeight;
+    lastTop.current = el.scrollTop;
+  }, [items.length, growth, total]);
   // RV-17: Open in timeline scrolls to a tool call and marks it for a moment.
   const currentTab = useIsCurrentTab();
   const focus = useStore((s) => s.timelineFocus);
@@ -358,7 +369,10 @@ function Timeline({ sessionId }: { sessionId: string }) {
       className="min-h-40 flex-1 overflow-auto pl-4 pr-1.5 [scrollbar-gutter:stable]"
       onScroll={(e) => {
         const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        // Only the user's own scrolling up lets go of the end; rows growing or being measured do not.
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stick.current = true;
+        else if (el.scrollTop < lastTop.current - 2) stick.current = false;
+        lastTop.current = el.scrollTop;
         if (currentTab) useStepsUi.getState().setFollowing(sessionId, stick.current);
       }}
     >

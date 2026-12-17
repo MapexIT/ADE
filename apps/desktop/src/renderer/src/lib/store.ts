@@ -1,5 +1,5 @@
 import type { AgentId, AgentStatus, NeedsYouItem, PermissionProfile, PromptBlock, RuleAdvice, RuleSuggestion, Session, SessionEvent, SessionUsage, Turn, WorkItem, Workspace } from '@ade/contracts';
-import { activityFrom, applyActivityAll, applyEvent, applyStepAll, emptyActivity, emptySteps, projectSession, stepsFrom, type Activity, type SessionView, type StepFold } from '@ade/session-core';
+import { applyActivityAll, applyEvent, applyStepAll, emptyActivity, emptySteps, fillItems, outlineItems, storedKey, type Activity, type OpenedSession, type SessionView, type StepFold, type TimelineItem } from '@ade/session-core';
 import { create, type StateCreator } from 'zustand';
 import { host } from './bridge.ts';
 import { canSaveAll, leavesPlan, listUnsaved, saveAll, setUnsaved, unsavedSummary } from './unsaved.ts';
@@ -176,6 +176,10 @@ interface Actions {
   refreshAgents(refresh?: boolean): Promise<void>;
   selectSession(id: string | null): void;
   loadSession(id: string): Promise<void>;
+  /** WA-01: brings these older timeline items whole (they were left out when the session opened). */
+  fillItems(sessionId: string, keys: readonly string[]): Promise<void>;
+  /** WA-01: leaves the heavy parts of older items out again, when no timeline shows the session. */
+  outlineSession(sessionId: string): void;
   onEvent(e: SessionEvent): void;
   /** WA-14: a live usage report. */
   onUsage(u: SessionUsage): void;
@@ -200,6 +204,8 @@ interface Actions {
 }
 
 let toastId = 1;
+/** WA-01: older timeline items being fetched whole, as `sessionId key`. */
+const filling = new Set<string>();
 /** Session loads in flight, with the live events that arrived meanwhile. */
 const loads = new Map<string, { promise: Promise<void>; buffer: SessionEvent[] }>();
 const adviceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -257,7 +263,7 @@ function afterEvent(e: SessionEvent) {
   }
   // Turn boundaries change the turn list and the queue; refresh them from the host.
   if (e.type === 'turn.started' || e.type === 'turn.ended' || e.type === 'user.message') {
-    void host.call('sessions.get', { sessionId: e.sessionId }).then((d) =>
+    void host.call('sessions.brief', { sessionId: e.sessionId }).then((d) =>
       set((s) => ({ turns: { ...s.turns, [e.sessionId]: d.turns }, queued: { ...s.queued, [e.sessionId]: d.queued } })),
     );
   }
@@ -499,19 +505,21 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     const entry: { promise: Promise<void>; buffer: SessionEvent[] } = { promise: Promise.resolve(), buffer: [] };
     entry.promise = (async () => {
       try {
-        const detail = await host.call('sessions.get', { sessionId: id });
-        const lastSeq = detail.events.reduce((max, ev) => Math.max(max, ev.seq), -1);
+        // WA-01: folded in the host, with the newest part whole; the timeline brings older items whole as it nears them.
+        const detail = await host.call('sessions.open', { sessionId: id });
+        const opened = detail.opened as OpenedSession;
+        const lastSeq = opened.view.lastSeq;
         // A chunk of a message the host stored whole before it answered is already in the load; folding it again
         // would repeat the text.
-        const whole = new Set(detail.events.flatMap((ev) => (ev.type === 'agent.message' || ev.type === 'agent.thought' ? [`${ev.type}.chunk\u0000${ev.messageId}`] : [])));
+        const whole = new Set(opened.stored);
         const later = entry.buffer.filter((ev) =>
-          ev.type === 'agent.message.chunk' || ev.type === 'agent.thought.chunk' ? !whole.has(`${ev.type}\u0000${ev.messageId}`) : TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq,
+          ev.type === 'agent.message.chunk' || ev.type === 'agent.thought.chunk' ? !whole.has(storedKey(ev.type === 'agent.message.chunk' ? 'agent.message' : 'agent.thought', ev.messageId)) : TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq,
         );
         set((s) => ({
           sessions: { ...s.sessions, [id]: detail.session },
-          views: { ...s.views, [id]: later.reduce(applyEvent, projectSession(detail.events)) },
-          activity: { ...s.activity, [id]: applyActivityAll(activityFrom(detail.events), later) },
-          steps: { ...s.steps, [id]: applyStepAll(stepsFrom(detail.events), later) },
+          views: { ...s.views, [id]: later.reduce(applyEvent, opened.view) },
+          activity: { ...s.activity, [id]: applyActivityAll(opened.activity, later) },
+          steps: { ...s.steps, [id]: applyStepAll(opened.steps, later) },
           turns: { ...s.turns, [id]: detail.turns },
           queued: { ...s.queued, [id]: detail.queued },
         }));
@@ -524,6 +532,34 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     // reload before batching too): the load replaces the view, so they are not folded onto it again.
     for (const q of queue) if (q.e.sessionId === id) q.fold = false;
     return entry.promise;
+  },
+
+  async fillItems(sessionId, keys) {
+    const wanted = keys.filter((k) => !filling.has(`${sessionId}\u0000${k}`));
+    if (!wanted.length) return;
+    for (const k of wanted) filling.add(`${sessionId}\u0000${k}`);
+    try {
+      const items = (await host.call('sessions.items', { sessionId, keys: wanted.slice(0, 400) })) as TimelineItem[];
+      set((s) => {
+        const view = s.views[sessionId];
+        if (!view) return {};
+        const filled = fillItems(view.items, items);
+        return filled === view.items ? {} : { views: { ...s.views, [sessionId]: { ...view, items: filled } } };
+      });
+    } catch {
+      // Asked for again when the timeline moves.
+    } finally {
+      for (const k of wanted) filling.delete(`${sessionId}\u0000${k}`);
+    }
+  },
+
+  outlineSession(sessionId) {
+    set((s) => {
+      const view = s.views[sessionId];
+      if (!view) return {};
+      const items = outlineItems(view.items);
+      return items === view.items ? {} : { views: { ...s.views, [sessionId]: { ...view, items } } };
+    });
   },
 
   onEvent(e) {
@@ -552,7 +588,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   upsertSession(session) {
     if (session.workspaceId !== get().workspaceId) return;
     set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
-    void host.call('sessions.get', { sessionId: session.id }).then((d) => set((s) => ({ queued: { ...s.queued, [session.id]: d.queued } })));
+    void host.call('sessions.brief', { sessionId: session.id }).then((d) => set((s) => ({ queued: { ...s.queued, [session.id]: d.queued } })));
   },
 
   removeSessions(ids) {
