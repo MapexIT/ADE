@@ -1,4 +1,4 @@
-import { Radar, ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
+import { Radar, Server, ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
 import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { Badge, Button, cx, EmptyState } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
@@ -28,6 +28,7 @@ import { PromptBoard } from './PromptBoard.tsx';
 import { PlanPanel } from './PlanPanel.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { SessionMenu } from './SessionMenu.tsx';
+import { useSessionRemote } from '../remote/RemoteMarker.tsx';
 import { FileMenu, useFileMenu } from './FileMenu.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
@@ -95,6 +96,7 @@ export function SessionHeader({ session }: { session: Session }) {
   const quiet = useQuietOnes(session);
   const allFacts = useQuietFacts((q) => q.shown);
   const show = (fact: QuietFact) => allFacts || !quiet.has(fact);
+  const remoteSide = useSessionRemote(session); // HI-17
   return (
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
     // Two tight rows: who and what state with the actions (icons with tooltips), then the facts as small chips.
@@ -115,6 +117,12 @@ export function SessionHeader({ session }: { session: Session }) {
         <Badge tone={stateTone(session.state)} className="font-semibold">
           {STATE_LABELS[session.state]}
         </Badge>
+        {remoteSide ? (
+          <ExplainedBadge tone={remoteSide.connected ? 'accent' : 'attention'} explanation={remoteSide.full} data-testid="session-remote">
+            <Server className="size-3.5" aria-hidden="true" />
+            {remoteSide.short}
+          </ExplainedBadge>
+        ) : null}
         {loop ? (
           <ExplainedBadge tone="attention" explanation={loopTitle(loop)}>
             <Repeat2 className="size-3.5" aria-hidden="true" />

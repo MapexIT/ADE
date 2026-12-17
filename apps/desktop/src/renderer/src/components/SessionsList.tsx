@@ -18,6 +18,7 @@ import { attempt, useStore } from '../lib/store.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { SessionLabel } from './SessionMark.tsx';
 import { RenameButton, RenameField } from './session/RenameField.tsx';
+import { useSessionRemote } from './remote/RemoteMarker.tsx';
 import { useRename } from '../lib/rename-session.ts';
 import { CloseSessionButton } from './session/CloseSessionButton.tsx';
 import { useSessionIdentities } from '../lib/session-identity.ts';
@@ -288,6 +289,7 @@ export function SessionsList() {
                       <span className="truncate text-ink-muted">
                         {agentLabel(s.agentId)}
                         {s.startedBy === 'sentinel' ? ' · Sentinel' : ''}
+                        <RemoteWords session={s} />
                         {s.workItemRef ? ` · ${s.workItemRef}` : s.branch && !s.inPlace ? ` · ${s.branch}` : ''}
                       </span>
                       {otherTabs.includes(s.id) ? (
@@ -345,4 +347,10 @@ function BulkFilterIds({ run, onIds }: { run: BulkRun; onIds: (ids: Set<string> 
     return () => onIds(null);
   }, [key, onIds]);
   return null;
+}
+
+/** HI-17: a remote workspace's session says where it runs and whether that machine is connected. */
+function RemoteWords({ session }: { session: Session }) {
+  const side = useSessionRemote(session);
+  return side ? <> · {side.short}</> : null;
 }

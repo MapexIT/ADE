@@ -1034,18 +1034,24 @@ export function createHost(config: HostConfig) {
       // SR-10: conversations started in each agent's own CLI in this repository. Ones ADE already continued are left out.
       const known = new Set(repos.sessions.list(workspaceId).flatMap((s) => (s.agentSessionId ? [s.agentSessionId] : [])));
       const baseEnv = { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState };
+      // HI-17: in a remote workspace the agents are asked on that machine, through its connection.
+      const wrapper = workspace.remote ? (await remote.ready(workspace), remote.wrapper(workspace)) : undefined;
+      const real = wrapper ? (p: string) => p : realPath;
       // A conversation in a subfolder or another worktree of the repository belongs to it too (ADE's own are known).
-      const worktrees = worktreePaths(await git(['worktree', 'list', '--porcelain'], { cwd: workspace.rootPath }).catch(() => '')).map(realPath);
+      const worktrees = worktreePaths(await git(['worktree', 'list', '--porcelain'], { cwd: workspace.rootPath }).catch(() => ''))
+        .map((p) => (wrapper ? wrapper.toHostPath(p) : p))
+        .map(real);
       const results = await Promise.all(
         [...runtimes.values()].map(async (rt) => {
           try {
-            const listed = await rt.listSessions(workspace.rootPath, baseEnv);
+            if (wrapper && rt.id !== 'fake') await remote.checkAgent(workspace, rt);
+            const listed = await rt.listSessions(workspace.rootPath, baseEnv, wrapper);
             // Rule 6: an installed agent that does not advertise `session/list` (Gemini CLI) is named as not supported.
             if (listed === null && (await rt.launchable()).ok) return { sessions: [], problem: { agentId: rt.id, message: 'Not supported: it does not list its conversations over ACP.' } };
             const sessions = (listed ?? []).flatMap((x) => {
               if (known.has(x.sessionId)) return [];
-              const where = placeIn(realPath(x.cwd), realPath(workspace.rootPath), worktrees);
-              return [{ agentId: rt.id, ...x, ...(where ? { where } : {}), ...(where === undefined ? { outside: true } : {}) }];
+              const where = placeIn(real(x.cwd), real(workspace.rootPath), worktrees);
+              return [{ agentId: rt.id, ...x, ...(where ? { where } : {}), ...(where === undefined ? { outside: true, where: wrapper ? wrapper.toAgentPath(x.cwd) : x.cwd } : {}) }];
             });
             return { sessions, problem: null };
           } catch (err) {
@@ -2003,7 +2009,6 @@ export const REMOTE_GATES: [RegExp, string][] = [
   [/^aside\.ask$/, 'Ask aside'],
   [/^trial\.(preflight|start|update)$/, 'Try in checkout'], // RV-26
   [/^sessions\.(pullRequest|pullRequestStatus|pushUpdate|sendReviewComments|sendFailedChecks)$/, 'Pull requests'],
-  [/^sessions\.cliList$/, 'Continuing a conversation from an agent’s CLI'],
   [/^sessions\.(draftCommitMessage|reviewAssist|reviewAssessment)$/, 'The review assistant'],
   [/^lessons\.writeFiles$/, 'Writing instruction files'],
   [/^instructions\.status$/, 'Instruction files'],

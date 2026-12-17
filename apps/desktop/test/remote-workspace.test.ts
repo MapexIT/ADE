@@ -236,6 +236,26 @@ describe('remote workspaces (HI-17)', () => {
     expect((await host.handlers['remote.status']({}))[0]).toMatchObject({ kind: 'failed', action: 'retry' });
   });
 
+  it('lists the CLI conversations kept on the remote machine and continues one there (SR-10)', async () => {
+    const ws = await host.handlers['remote.open']({ host: 'devbox', path: repo });
+    // The fake agent's "CLI history" on the remote side; it names the folder as that machine does.
+    const state = join(root, 'userData', 'fake-agent');
+    mkdirSync(state, { recursive: true });
+    const remoteRoot = remoteFor(ws.rootPath)!.toRemote(ws.rootPath);
+    const history = [{ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Answer kept on the remote machine' } }];
+    writeFileSync(join(state, 'r-1.json'), JSON.stringify({ cwd: remoteRoot, modeId: 'build', title: 'Remote work', updatedAt: '2026-12-17T10:00:00Z', history }));
+    writeFileSync(join(state, 'r-2.json'), JSON.stringify({ cwd: '/srv/other', modeId: 'build', title: 'Elsewhere there', updatedAt: '2026-12-16T10:00:00Z', history }));
+    const { sessions: listed } = await host.handlers['sessions.cliList']({ workspaceId: ws.id });
+    const fake = listed.filter((s) => s.agentId === 'fake');
+    expect(fake.find((s) => s.sessionId === 'r-1')).toMatchObject({ title: 'Remote work' });
+    expect(fake.find((s) => s.sessionId === 'r-1')?.outside).toBeUndefined();
+    expect(fake.find((s) => s.sessionId === 'r-2')).toMatchObject({ outside: true, where: '/srv/other' });
+
+    const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: [], permissionProfile: 'ask', bringChanges: false, continueFrom: 'r-1', title: 'Remote work' });
+    await waitFor(() => host.repos.events.list(session.id).some((e) => e.type === 'agent.message' && e.text === 'Answer kept on the remote machine'));
+    expect(remoteFor(host.repos.sessions.require(session.id).worktreePath!)).not.toBeNull();
+  });
+
   it('sends no credential-like variables to the remote machine', () => {
     expect(remoteEnv({ PATH: '/x', HOME: '/h', ANTHROPIC_API_KEY: 'k', OPENAI_API_KEY: 'k', CLAUDE_CODE_OAUTH_TOKEN: 't', CLAUDE_CODE_USE_BEDROCK: '1', ADE_FAKE_STATE_DIR: '/s', INITIAL_AGENT_MODE: 'agent', GITHUB_TOKEN: 'g' })).toEqual({
       CLAUDE_CODE_USE_BEDROCK: '1',
