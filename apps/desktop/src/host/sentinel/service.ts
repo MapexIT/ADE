@@ -590,6 +590,8 @@ export class SentinelService {
     await git(['check-ref-format', `refs/heads/${pull.headRef}`], { cwd });
     const changed = !!(await git(['status', '--porcelain'], { cwd })).trim();
     if (changed) {
+      const unsolved = (await git(['diff', '--name-only', '--diff-filter=U'], { cwd })).trim();
+      if (unsolved) throw new RpcError('conflicts', `The session still has merge conflicts in ${oneLine(unsolved)}. Ask the agent to solve them first.`);
       await git(['add', '-A'], { cwd });
       await git(['commit', '-q', '-m', message], { cwd });
     }

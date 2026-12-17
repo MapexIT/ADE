@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import type { Runner } from '../src/host/connectors.ts';
 import { graphProblem, readGraphAnswer } from '../src/host/github-graph.ts';
-import { githubItemOf, toSnapshot } from '../src/host/sentinel/github-source.ts';
+import { GitHubSource, githubItemOf, toSnapshot } from '../src/host/sentinel/github-source.ts';
 import { removeTemp } from './cleanup.ts';
 
 const REPO = 'acme/web';
@@ -424,6 +424,23 @@ describe('CO-17 reading GitHub', () => {
     expect(toSnapshot({ ...base, statusCheckRollup: checks('COMPLETED') }, 'me')!.snapshot.pull!.ci).toBe('failing');
     const by = (login: string, association: string, type = 'User') => toSnapshot({ ...base, comments: { nodes: [{ id: '1', authorAssociation: association, author: { login, __typename: type } }] } }, 'me')!.snapshot.comments![0]!.trusted;
     expect([by('me', 'NONE'), by('ana', 'COLLABORATOR'), by('x', 'CONTRIBUTOR'), by('bot', 'MEMBER', 'Bot')]).toEqual([true, true, false, false]);
+  });
+  it('counts only the newest run of a check, and does not call a cancelled one passed', () => {
+    const run = (conclusion: string, startedAt: string, event = 'pull_request') => ({ __typename: 'CheckRun', name: 'test', status: 'COMPLETED', conclusion, startedAt, checkSuite: { workflowRun: { event, workflow: { name: 'CI' } } } });
+    const ci = (nodes: object[], more = {}) => toSnapshot({ id: 'x', title: 't', headRefOid: 'a', state: 'OPEN', statusCheckRollup: { state: 'FAILURE', contexts: { nodes, ...more } } }, 'me')!.snapshot.pull!;
+    expect(ci([run('SUCCESS', '2026-01-02'), run('FAILURE', '2026-01-01')])).toMatchObject({ ci: 'passing', failing: [] });
+    expect(ci([run('SUCCESS', '2026-01-02'), run('FAILURE', '2026-01-01', 'push')]).ci).toBe('failing');
+    expect(ci([run('CANCELLED', '2026-01-01')]).ci).toBe('unfinished');
+    expect(ci([run('SUCCESS', '2026-01-01')], { pageInfo: { hasNextPage: true } }).ci).toBe('failing');
+  });
+  it('leaves out line comments of a review the user has not sent yet', () => {
+    const at = (state: string) => ({ id: 'x', title: 't', state: 'OPEN', reviewThreads: { nodes: [{ path: 'a.ts', line: 1, comments: { nodes: [{ id: 'c', body: 'hm', state, createdAt: '2026-01-01', publishedAt: state === 'PENDING' ? null : '2026-01-03' }] } }] } });
+    expect(toSnapshot(at('PENDING'), 'me')!.snapshot.comments).toEqual([]);
+    expect(toSnapshot(at('SUBMITTED'), 'me')!.snapshot.comments).toMatchObject([{ id: 'c', at: '2026-01-03' }]);
+  });
+  it('takes the address GitHub gives, so one item is not watched twice', async () => {
+    const graph = { query: async () => ({ data: { viewer: { login: 'me' }, w0: { __typename: 'PullRequest', id: 'x', title: 't', state: 'OPEN', url: 'https://github.com/Acme/Web/pull/7' } }, errors: [] }) } as never;
+    expect(await new GitHubSource(graph).lookup('https://github.com/acme/WEB/issues/7')).toMatchObject({ kind: 'pull', ref: 'Acme/Web#7', url: 'https://github.com/Acme/Web/pull/7', repo: 'Acme/Web' });
   });
   it('reads addresses', () => {
     expect(githubItemOf('https://github.com/acme/web/pull/7/files')).toEqual({ repo: 'acme/web', number: 7, kind: 'pull' });

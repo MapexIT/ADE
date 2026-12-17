@@ -21,6 +21,8 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
   const [types, setTypes] = useState<SentinelActivityType[]>([]);
   const [page, setPage] = useState<{ entries: SentinelActivity[]; more: boolean } | null>(null);
   const request = useRef(0);
+  const latestTypes = useRef(types);
+  latestTypes.current = types;
   const panel = useRef<HTMLElement>(null);
   const shut = useRef(onClose);
   shut.current = onClose;
@@ -59,8 +61,10 @@ export function ActivityPanel({ onClose }: { onClose: () => void }) {
 
   const older = async () => {
     const before = page?.entries.at(-1)?.id;
+    const filter = types;
     const next = before ? await attempt(() => host.call('sentinel.activity', { types, before, limit: PAGE })) : null;
-    if (next) setPage((cur) => ({ entries: [...(cur?.entries ?? []), ...next.entries.filter((e) => !cur?.entries.some((x) => x.id === e.id))], more: next.more }));
+    // Another filter was chosen meanwhile: these are not its entries.
+    if (next && filter === latestTypes.current) setPage((cur) => ({ entries: [...(cur?.entries ?? []), ...next.entries.filter((e) => !cur?.entries.some((x) => x.id === e.id))], more: next.more }));
   };
   const toggle = (t: SentinelActivityType) => {
     setPage(null);

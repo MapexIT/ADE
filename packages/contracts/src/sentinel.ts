@@ -86,7 +86,8 @@ export const SentinelPull = z.object({
   baseRef: z.string(),
   /** The head branch lives in another repository; ADE does not push there. */
   fork: z.boolean(),
-  ci: z.enum(['passing', 'failing', 'pending', 'none']),
+  /** `unfinished`: a check was cancelled, or waits for someone to let it run. */
+  ci: z.enum(['passing', 'failing', 'pending', 'unfinished', 'none']),
   conflict: z.boolean(),
   /** GitHub says the reviews it needs are there. Missing on items read before ADE asked for it. */
   approved: z.boolean().optional(),
