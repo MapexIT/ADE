@@ -717,6 +717,14 @@ export const SessionDetail = z.object({
   queued: z.array(z.object({ id: z.string(), content: z.array(PromptBlock) })),
 });
 export type SessionDetail = z.infer<typeof SessionDetail>;
+/** A session's turns and queue, without its events (refreshed at every turn boundary). */
+export const SessionBrief = SessionDetail.omit({ events: true });
+export type SessionBrief = z.infer<typeof SessionBrief>;
+/**
+ * WA-01: a conversation to show, folded in the host (`OpenedSession` in session-core): `view` holds every timeline item,
+ * the older ones without their heavy part. Passed on as the host built it.
+ */
+export const OpenedDetail = SessionBrief.extend({ opened: z.custom<unknown>((v) => typeof v === 'object' && v !== null) });
 
 export const DiffText = z.object({ path: z.string(), oldText: z.string(), newText: z.string(), binary: z.boolean() });
 export type DiffText = z.infer<typeof DiffText>;
@@ -904,6 +912,10 @@ export const hostApi = defineApi({
 
   'sessions.list': method(z.object({ workspaceId: Id }), z.array(Session)),
   'sessions.get': method(z.object({ sessionId: Id }), SessionDetail),
+  'sessions.brief': method(z.object({ sessionId: Id }), SessionBrief),
+  /** WA-01: a conversation with its newest part whole; `sessions.items` brings older items whole when the timeline nears them. */
+  'sessions.open': method(z.object({ sessionId: Id }), OpenedDetail),
+  'sessions.items': method(z.object({ sessionId: Id, keys: z.array(z.string().max(300)).max(400) }), z.array(z.custom<unknown>((v) => typeof v === 'object' && v !== null))),
   /** WA-16: the newest stored lines of the workspace's activity stream (the backfill when the stream opens). */
   'observe.recent': method(z.object({ workspaceId: Id }), StreamRecent),
   'sessions.create': method(

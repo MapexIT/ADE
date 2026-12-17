@@ -103,6 +103,8 @@ import { GitHubGraph } from './github-graph.ts'; // CO-17
 import { SentinelService } from './sentinel/service.ts'; // CO-17
 import { continueFromTerminal } from './terminal-handover.ts'; // SM-23
 import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
+import { Conversations } from './conversations.ts'; // WA-01
+import { placeIn, realPath, worktreePaths } from './cli-list.ts'; // SR-10
 import { remoteFor, type TransportFactory } from '@ade/remote';
 import { REMOTE_UNSUPPORTED } from '@ade/contracts';
 
@@ -190,6 +192,7 @@ export function createHost(config: HostConfig) {
     config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry, ...(config.fakeStandIns ? { fakeStandIns: config.fakeStandIns } : {}) } : {},
   );
   const sessions = new SessionService(repos, bus, runtimes, paths);
+  const conversations = new Conversations(repos.events); // WA-01
   // HI-17: remote workspaces over SSH; every remote host is registered before any Git call on its paths.
   const remote = new RemoteService({
     userData: config.userData,
@@ -1004,6 +1007,14 @@ export function createHost(config: HostConfig) {
       events: repos.events.list(sessionId),
       queued: sessions.queued(sessionId),
     }),
+    'sessions.brief': ({ sessionId }) => ({ session: repos.sessions.require(sessionId), turns: repos.turns.list(sessionId), queued: sessions.queued(sessionId) }),
+    'sessions.open': ({ sessionId }) => ({
+      session: repos.sessions.require(sessionId),
+      turns: repos.turns.list(sessionId),
+      queued: sessions.queued(sessionId),
+      opened: conversations.open(sessionId),
+    }),
+    'sessions.items': ({ sessionId, keys }) => (repos.sessions.require(sessionId), conversations.items(sessionId, keys)),
     'observe.recent': ({ workspaceId }) => recentStream(repos.events, workspaceId),
     'sessions.deleteEnded': async ({ workspaceId, sessionIds }) => {
       const workspace = repos.workspaces.get(workspaceId);
@@ -1023,13 +1034,20 @@ export function createHost(config: HostConfig) {
       // SR-10: conversations started in each agent's own CLI in this repository. Ones ADE already continued are left out.
       const known = new Set(repos.sessions.list(workspaceId).flatMap((s) => (s.agentSessionId ? [s.agentSessionId] : [])));
       const baseEnv = { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState };
+      // A conversation in a subfolder or another worktree of the repository belongs to it too (ADE's own are known).
+      const worktrees = worktreePaths(await git(['worktree', 'list', '--porcelain'], { cwd: workspace.rootPath }).catch(() => '')).map(realPath);
       const results = await Promise.all(
         [...runtimes.values()].map(async (rt) => {
           try {
             const listed = await rt.listSessions(workspace.rootPath, baseEnv);
             // Rule 6: an installed agent that does not advertise `session/list` (Gemini CLI) is named as not supported.
             if (listed === null && (await rt.launchable()).ok) return { sessions: [], problem: { agentId: rt.id, message: 'Not supported: it does not list its conversations over ACP.' } };
-            return { sessions: (listed ?? []).filter((x) => !known.has(x.sessionId)).map((x) => ({ agentId: rt.id, ...x })), problem: null };
+            const sessions = (listed ?? []).flatMap((x) => {
+              if (known.has(x.sessionId)) return [];
+              const where = placeIn(realPath(x.cwd), realPath(workspace.rootPath), worktrees);
+              return [{ agentId: rt.id, ...x, ...(where ? { where } : {}), ...(where === undefined ? { outside: true } : {}) }];
+            });
+            return { sessions, problem: null };
           } catch (err) {
             return { sessions: [], problem: { agentId: rt.id, message: (err as Error).message.slice(0, 300) } };
           }
@@ -1927,6 +1945,7 @@ export function createHost(config: HostConfig) {
       await Promise.all(ending);
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
+      conversations.dispose(); // WA-01
       reviewRequests.dispose();
       await sentinel.dispose(); // CO-17
       await installer.dispose();
