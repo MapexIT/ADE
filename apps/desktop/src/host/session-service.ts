@@ -1060,7 +1060,7 @@ export class SessionService {
     this.audit(session, 'agent.started', { agent: session.agentId, version: agent.capabilities.agentVersion ?? null, resumed: !!resume });
     // Started again in the same conversation: an agent that begins in its own default mode goes back to the one this
     // session was in, so a session in Plan does not start to edit.
-    const was = resume === true ? this.repos.events.listOfTypes(sessionId, ['mode.changed']).at(-1) : undefined;
+    const was = resume === true || resume === 'terminal' ? this.repos.events.listOfTypes(sessionId, ['mode.changed']).at(-1) : undefined;
     if (was?.type === 'mode.changed' && agent.currentModeId && was.modeId !== agent.currentModeId && agent.modes.some((m) => m.id === was.modeId) && !modeRefusal(session.permissionProfile, was.modeId)) {
       const name = agent.modes.find((m) => m.id === was.modeId)!.name;
       const back = await agent.setMode(was.modeId).then(() => true, () => false);

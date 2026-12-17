@@ -110,6 +110,28 @@ describe('CN-10 fence with the fake agent and real Git', () => {
     await expect(host.handlers['fence.restore']({ sessionId: s.id, turnId: turn2.id, paths: ['a/one.txt'] })).rejects.toMatchObject({ code: 'invalid' });
   }, 40_000);
 
+  it('puts a file back as it is on the base the session moved onto, not on the old one (RV-11)', async () => {
+    const commit = async (content: string) => {
+      writeFileSync(join(repo, 'lib.txt'), content);
+      await git(['add', '-A'], { cwd: repo });
+      await git(['commit', '-q', '-m', 'lib'], { cwd: repo, env: ID });
+    };
+    const lines = (first: string, last: string) => [first, 'two', 'three', 'four', 'five', 'six', 'seven', last, ''].join('\n');
+    await commit(lines('one', 'eight'));
+    const s = await start('say hi');
+    await host.handlers['fence.set']({ sessionId: s.id, globs: ['a/**'], tellAgent: false });
+    await turn(s.id, 'edit lib.txt agent', 2);
+    const second = host.repos.turns.list(s.id)[1]!;
+    const wt = host.repos.sessions.require(s.id).worktreePath!;
+    // The agent changed the first line; somebody else lands another last line, and the session moves onto it.
+    writeFileSync(join(wt, 'lib.txt'), lines('agent', 'eight'));
+    await commit(lines('one', 'theirs'));
+    await host.handlers['sessions.rebase']({ sessionId: s.id, askAgent: false });
+    expect(readFileSync(join(wt, 'lib.txt'), 'utf8').replace(/\r/g, '')).toBe(lines('agent', 'theirs'));
+    await host.handlers['fence.restore']({ sessionId: s.id, turnId: second.id, paths: ['lib.txt'] });
+    expect(readFileSync(join(wt, 'lib.txt'), 'utf8').replace(/\r/g, '')).toBe(lines('one', 'theirs'));
+  }, 40_000);
+
   it('widening clears the outside list, and tell the agent sends the fence', async () => {
     const s = await start('edit a/one.txt x\nedit b/two.txt y');
     let view = await host.handlers['fence.set']({ sessionId: s.id, globs: ['a/**'], tellAgent: false });

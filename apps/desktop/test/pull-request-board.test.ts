@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
@@ -338,8 +338,11 @@ describe('RV-19 pull request board', () => {
     await host.handlers['pullRequests.merge']({ sessionId: session.id, method: 'squash', head });
     expect(calls.find((c) => c[1] === 'merge')).toEqual(['pr', 'merge', URL, '--squash', '--match-head-commit', head]);
     expect(host.repos.audit.forSession(session.id, 'session.pull_request.merged')).toHaveLength(1);
+    // The file that was never pushed is not in what was merged, so the session stays open for it.
+    expect(host.repos.sessions.require(session.id).state).toBe('ready');
+    rmSync(join(session.worktreePath!, 'later.txt'));
+    const board = await host.handlers['pullRequests.board']({ workspaceId: ws.id, refresh: true });
     expect(host.repos.sessions.require(session.id).state).toBe('landed');
-    const board = await host.handlers['pullRequests.board']({ workspaceId: ws.id, refresh: false });
     expect(board.rows[0]!.next.text).toBe('Merged');
   }, 60_000);
 
