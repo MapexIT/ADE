@@ -91,7 +91,6 @@ export function TopBar() {
   const moreAttention = [
     prCount ? `${prCount} pull ${prCount === 1 ? 'request' : 'requests'} waiting on you` : '',
     worktreeAttention.length ? 'worktrees need attention' : '',
-    sentinelCount ? sentinelWords : '',
   ]
     .filter(Boolean)
     .join(', ');
