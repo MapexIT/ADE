@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { Button, cx } from '@ade/ui';
 import type { Session, ToolContent } from '@ade/contracts';
-import { STEP_STATE_LABELS, stepLine, type Step, type StepKind, type StepTurn, type TimelineItem } from '@ade/session-core';
+import { isElided, STEP_STATE_LABELS, stepLine, type Step, type StepKind, type StepTurn, type TimelineItem } from '@ade/session-core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { EMPTY, useStore } from '../../lib/store.ts';
@@ -226,6 +226,17 @@ function Pane({ session }: { session: Session }) {
       return !r ? i : r.type === 'turn' ? `t${r.turn.index}` : r.type === 'note' ? `n${i}` : r.step.id;
     },
   });
+
+  // WA-01: an edit's line count needs its content, which an older item may have left out.
+  const onScreen = virtualizer.getVirtualItems();
+  const firstRow = onScreen[0]?.index ?? 0;
+  const lastRow = onScreen.at(-1)?.index ?? -1;
+  useEffect(() => {
+    const keys = rows.slice(firstRow, lastRow + 1).flatMap((r) => (r.type === 'step' && r.step.kind === 'edit' && r.step.itemKey ? [r.step.itemKey] : []));
+    const elided = new Set(items.flatMap((i) => (isElided(i) ? [i.key] : [])));
+    const wanted = keys.filter((k) => elided.has(k));
+    if (wanted.length) void useStore.getState().fillItems(sessionId, wanted);
+  }, [rows, firstRow, lastRow, items, sessionId]);
 
   const stepRows = useMemo(() => rows.flatMap((r, i) => (r.type === 'step' ? [{ i, step: r.step }] : [])), [rows]);
 

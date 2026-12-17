@@ -1,5 +1,5 @@
 import { ChevronRight, History, RefreshCw } from 'lucide-react';
-import { Button, EmptyState, Spinner, Waiting } from '@ade/ui';
+import { Button, EmptyState, Spinner, ToggleButton, Waiting } from '@ade/ui';
 import { AGENT_LABELS, type CliSession } from '@ade/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { host } from '../lib/bridge.ts';
@@ -26,6 +26,10 @@ export function ContinueCliDialog() {
   const [result, setResult] = useState<{ sessions: CliSession[]; problems: { agentId: string; message: string }[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
+  // Like Ctrl A in `claude --resume`: every conversation the agents keep, wherever it ran.
+  const [everywhere, setEverywhere] = useState(false);
+  const here = result?.sessions.filter((s) => !s.outside) ?? [];
+  const shown = everywhere ? (result?.sessions ?? []) : here;
 
   const load = useCallback(() => {
     if (!workspaceId) return;
@@ -69,7 +73,7 @@ export function ContinueCliDialog() {
       open={open}
       onOpenChange={(o) => !o && close()}
       title="Continue from a CLI"
-      description="Conversations you started in Claude Code, Codex or OpenCode in this repository. The one you choose continues in its own worktree."
+      description="Conversations you started in Claude Code, Codex or OpenCode in this repository, its subfolders or its other worktrees. The one you choose continues in its own worktree."
       wide
       footer={
         <>
@@ -90,11 +94,22 @@ export function ContinueCliDialog() {
         <Waiting>Asking the agents for their conversations…</Waiting>
       ) : (
         <div className="flex flex-col gap-3">
-          {result.sessions.length === 0 ? (
-            <p className="m-0 text-ink-muted">No conversations found for this repository. A conversation counts when it was started in the repository folder itself.</p>
+          <div role="group" aria-label="Which conversations" className="flex flex-wrap items-center gap-2">
+            <ToggleButton pressed={!everywhere} onClick={() => setEverywhere(false)}>
+              This repository · {here.length}
+            </ToggleButton>
+            <ToggleButton pressed={everywhere} onClick={() => setEverywhere(true)}>
+              All folders · {result.sessions.length}
+            </ToggleButton>
+            <span className="text-[12px] text-ink-muted" data-testid="cli-count">
+              {shown.length === 1 ? '1 conversation can be continued' : `${shown.length} conversations can be continued`}
+            </span>
+          </div>
+          {shown.length === 0 ? (
+            <p className="m-0 text-ink-muted">{everywhere ? 'The agents keep no conversations that ADE has not continued already.' : 'No conversations found for this repository. A conversation counts when it was started in the repository, one of its subfolders or one of its worktrees. All folders lists the others.'}</p>
           ) : (
             <ul className="m-0 flex max-h-[50vh] list-none flex-col gap-2 overflow-y-auto p-0" aria-label="CLI conversations">
-              {result.sessions.map((s) => (
+              {shown.map((s) => (
                 <li key={`${s.agentId}:${s.sessionId}`}>
                   <button
                     type="button"
@@ -107,6 +122,7 @@ export function ContinueCliDialog() {
                       <span className="truncate font-semibold">{s.title ?? 'Untitled conversation'}</span>
                       <span className="text-[12px] text-ink-muted">
                         {AGENT_LABELS[s.agentId]}
+                        {s.outside ? ` · in ${s.cwd}` : s.where ? ` · in ${s.where}` : ''}
                         {when(s.updatedAt) ? ` · ${when(s.updatedAt)}` : ''}
                       </span>
                     </span>

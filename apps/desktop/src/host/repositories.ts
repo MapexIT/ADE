@@ -245,6 +245,13 @@ export class EventStore {
       .map((r) => JSON.parse(r.payload_json) as SessionEvent);
   }
 
+  /** WA-01: the events after `seq`, in order. */
+  listAfter(sessionId: string, seq: number): SessionEvent[] {
+    return this.db
+      .all<{ payload_json: string }>('SELECT payload_json FROM events WHERE session_id = ? AND seq > ? ORDER BY seq', sessionId, seq)
+      .map((r) => JSON.parse(r.payload_json) as SessionEvent);
+  }
+
   /** Only the events of the given types, in order (RV-16 reads its receipts without the rest of the log). */
   listOfTypes(sessionId: string, types: readonly SessionEvent['type'][]): SessionEvent[] {
     if (!types.length) return [];

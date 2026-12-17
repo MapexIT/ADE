@@ -64,6 +64,10 @@ export const CliSession = z.object({
   title: z.string().nullable(),
   updatedAt: z.string().nullable(),
   cwd: z.string(),
+  /** Where in the repository it ran: a subfolder or another worktree; absent at the repository's root. */
+  where: z.string().optional(),
+  /** Started outside this repository: listed under All folders, like Ctrl A in `claude --resume`. */
+  outside: z.boolean().optional(),
 });
 export type CliSession = z.infer<typeof CliSession>;
 

@@ -13,8 +13,16 @@ test('SR-10: a conversation from the agent CLI is listed and continues in a new 
   const root = realpathSync.native(repo);
   mkdirSync(join(data, 'fake-agent'), { recursive: true });
   writeFileSync(join(data, 'fake-agent', 'cli-1.json'), JSON.stringify({ cwd: root, modeId: 'build', title: 'Fix the flaky parser test', updatedAt: '2026-11-27T10:00:00Z', history: [{ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Fix the flaky parser test' } }, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Earlier answer from the CLI' } }] }));
+  // One from another folder: listed under All folders only, like Ctrl A in `claude --resume`.
+  writeFileSync(join(data, 'fake-agent', 'cli-2.json'), JSON.stringify({ cwd: join(root, '..', 'another-project'), modeId: 'build', title: 'Another project', updatedAt: '2026-11-26T10:00:00Z', history: [] }));
   await page.getByRole('button', { name: 'Continue from a CLI' }).click();
   await expect(page.getByRole('list', { name: 'CLI conversations' }).or(page.getByText('No conversations found'))).toBeVisible({ timeout: 60000 });
+  const dialog = page.getByRole('dialog', { name: 'Continue from a CLI' });
+  await expect(dialog.getByRole('button', { name: 'Another project' })).toHaveCount(0);
+  await expect(dialog.getByTestId('cli-count')).toHaveText(/^\d+ conversations? can be continued$/);
+  await dialog.getByRole('button', { name: /^All folders · \d+$/ }).click();
+  await expect(dialog.getByRole('button', { name: /Another project/ })).toBeVisible();
+  await dialog.getByRole('button', { name: /^This repository · \d+$/ }).click();
   await page.getByRole('button', { name: /Fix the flaky parser test/ }).click();
   // No New session step: the session opens at once with the conversation loaded, ready for the next message.
   await expect(page.getByRole('dialog')).toBeHidden();

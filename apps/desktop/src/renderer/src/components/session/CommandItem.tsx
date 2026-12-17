@@ -63,7 +63,7 @@ export function CommandItem({ item, sessionId }: { item: Command; sessionId: str
           </Button>
         ) : null}
       </div>
-      {text ? <Output text={preview} className={`${outputClass} max-h-60`} /> : <div className="text-[12px] text-ink-muted">{item.running ? 'Waiting for output…' : 'No output.'}</div>}
+      {item.elided ? <div className="text-[12px] text-ink-muted">Loading the output…</div> : text ? <Output text={preview} className={`${outputClass} max-h-60`} /> : <div className="text-[12px] text-ink-muted">{item.running ? 'Waiting for output…' : 'No output.'}</div>}
       {lines.length > PREVIEW_LINES ? <div className="text-[12px] text-ink-muted">Showing the last {PREVIEW_LINES} of {lines.length} lines.</div> : null}
       <Modal
         open={open}

@@ -12,8 +12,9 @@ export interface ListedSession {
 }
 
 /**
- * SR-10: asks an ACP agent for the conversations it keeps for `cwd` (`session/list`, ACP `sessionCapabilities.list`).
- * Starts the agent, runs `initialize`, lists up to `maxPages` pages, then stops it. Opens no session and sends no
+ * SR-10: asks an ACP agent for every conversation it keeps (`session/list`, ACP `sessionCapabilities.list`, without the
+ * optional `cwd` filter: an agent compares that folder as written, so one spelt differently, a subfolder or another
+ * worktree would be left out; the caller picks). An agent that refuses the unfiltered list is asked for `cwd`. Starts the agent, runs `initialize`, lists up to `maxPages` pages, then stops it. Opens no session and sends no
  * prompt. Returns null when the agent does not advertise listing. Verified 2026-11-27: claude-agent-acp 0.109,
  * codex-acp 2.8 and OpenCode 1.19 all advertise `list` and `loadSession`.
  */
@@ -42,8 +43,14 @@ export async function listAgentSessions(cmd: Command, env: Record<string, string
         if (!caps?.sessionCapabilities?.list || !caps.loadSession) return null;
         const out: ListedSession[] = [];
         let cursor: string | null | undefined;
-        for (let page = 0; page < (opts.maxPages ?? 5); page++) {
-          const res = await agent.request('session/list', { cwd, ...(cursor ? { cursor } : {}) });
+        let filter: { cwd?: string } = {};
+        for (let page = 0; page < (opts.maxPages ?? 40); page++) {
+          const ask = () => agent.request('session/list', { ...filter, ...(cursor ? { cursor } : {}) });
+          const res = await ask().catch((err: unknown) => {
+            if (page > 0 || filter.cwd) throw err;
+            filter = { cwd };
+            return ask();
+          });
           for (const s of res.sessions ?? []) out.push({ sessionId: s.sessionId, cwd: s.cwd, title: s.title ?? null, updatedAt: s.updatedAt ?? null });
           cursor = res.nextCursor;
           if (!cursor) break;

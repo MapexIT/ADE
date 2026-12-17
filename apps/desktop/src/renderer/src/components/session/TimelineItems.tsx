@@ -94,6 +94,11 @@ export function ToolContentView({ content }: { content: ToolContent }) {
   return <pre className="m-0 max-h-60 overflow-auto rounded-[var(--radius-small)] bg-surface-sunken p-2 font-mono text-[12px] whitespace-pre-wrap text-ink">{content.text}</pre>;
 }
 
+/** WA-01: an older item's content, on its way. */
+export function Loading() {
+  return <div className="text-[12px] text-ink-muted">Loading…</div>;
+}
+
 /** WA-12: a tool call that started a sub-agent opens it in the sub-agent pane. */
 function SubagentLink({ sessionId, toolCallId }: { sessionId: string; toolCallId: string }) {
   const agent = useStore((s) => s.views[sessionId]?.subagents.byId[toolCallId]);
@@ -288,7 +293,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       return (
         <details className="max-w-[85%] text-ink-muted">
           <summary className="cursor-pointer">Thinking{item.streaming ? '…' : ''}</summary>
-          <div className="mt-1 whitespace-pre-wrap">{item.text}</div>
+          <div className="mt-1 whitespace-pre-wrap">{item.elided ? <Loading /> : item.text}</div>
         </details>
       );
     case 'tool-call':
@@ -304,6 +309,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
             <Badge tone={statusTone(item.status)}>{TOOL_STATUS_LABELS[item.status]}</Badge>
           </div>
           {item.locations.length === 0 || item.title !== `${TOOL_KIND_LABELS[item.toolKind]} ${item.locations[0]}` ? <div className="text-ink-muted">{item.title}</div> : null}
+          {item.elided ? <Loading /> : null}
           {item.content.map((c, i) => (
             <ToolContentView key={i} content={c} />
           ))}
