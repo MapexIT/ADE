@@ -270,6 +270,16 @@ describe('AP-08: what counts as a review', () => {
     expect(shown(unknown)).toEqual([]);
   });
 
+  it('keeps an approval that a later comment of the same person follows', () => {
+    const review = (state: string, at: string) => ({ user: { login: 'alice', type: 'User' }, state, submitted_at: at });
+    expect(latestReviewsFrom([review('APPROVED', '2026-01-01T00:00:00Z'), review('COMMENTED', '2026-01-02T00:00:00Z')]).map((r) => r.state)).toEqual(['APPROVED']);
+    expect(latestReviewsFrom([review('APPROVED', '2026-01-01T00:00:00Z'), review('CHANGES_REQUESTED', '2026-01-02T00:00:00Z')]).map((r) => r.state)).toEqual(['CHANGES_REQUESTED']);
+    const node = (state: string, submittedAt: string) => ({ author: { __typename: 'User', login: 'alice' }, state, submittedAt });
+    const pull = { number: 1, title: 't', url: 'https://github.com/o/r/pull/1', latestReviews: { nodes: [node('COMMENTED', '2026-01-02T00:00:00Z')] }, latestOpinionatedReviews: { nodes: [node('CHANGES_REQUESTED', '2026-01-01T00:00:00Z')] } };
+    const mine = fromPullsQuery({ data: { viewer: { login: 'me', pullRequests: { nodes: [pull] } }, search: { nodes: [] } } })!.mine;
+    expect(reviewOutcome(mine[0]!)).toBe('changes-requested');
+  });
+
   it('leaves out dismissed reviews and people whose review is asked for again', () => {
     expect(shown(mine(3, [{ login: 'alice', state: 'DISMISSED', at }]))).toEqual([]);
     expect(shown(mine(3, [{ login: 'alice', state: 'CHANGES_REQUESTED', at }], { reviewRequests: [{ login: 'alice' }] }))).toEqual([]);
@@ -494,6 +504,21 @@ describe('AP-07, AP-08: one GraphQL query, time limits and remembered dismissals
       ['reviewed', '#5 Change 5'],
     ]);
     expect(w.status()).toMatchObject({ via: 'gh', ok: true, found: 2 });
+  });
+
+  it('does not notify again after a round that could not look everywhere', async () => {
+    const whole = answer([], [gqlPull(5, { headRefOid: 'sha5', latestReviews: { nodes: [{ author: { __typename: 'User', login: 'alice' }, state: 'APPROVED', submittedAt: 't1' }] } })]);
+    const state: { body: unknown } = { body: whole };
+    const { run } = graphGh(state);
+    const notify = vi.fn();
+    const w = new ReviewRequestWatch({ workspaces: () => [ws('a')], creds: new CredentialCache(), run, gh: 'gh', refreshInbox: vi.fn(), notify, settings: memory(), audit: vi.fn() });
+    await w.poll();
+    state.body = { errors: [{ message: 'Something went wrong' }] };
+    await w.poll();
+    state.body = whole;
+    await w.poll();
+    expect(w.inbox()).toHaveLength(1);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('gives up on a gh call that hangs, and keeps the watch going', async () => {
