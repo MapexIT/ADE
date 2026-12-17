@@ -169,12 +169,12 @@ export class AcpRuntime implements AgentRuntime {
     if (opts.wrapper?.foreign) {
       const cmd = this.foreignCommand(opts.wrapper);
       if (!cmd) throw new Error(`${this.label} cannot run inside ${opts.wrapper.kind.toUpperCase()}.`);
-      return this.connect(cmd, { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env }, withMeta);
+      return this.connect(cmd, { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env, ...opts.extraEnv }, withMeta);
     }
     const install = await this.detect();
     const launch = this.d.launch(install, this.locator);
     if (!launch) throw new Error(`${this.label} cannot be started: it is not installed or its adapter is missing.`);
-    const env = { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env };
+    const env = { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env, ...opts.extraEnv };
     return this.connect(launch.cmd, env, withMeta);
   }
 

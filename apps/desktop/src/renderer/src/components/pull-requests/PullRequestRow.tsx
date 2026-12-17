@@ -30,6 +30,8 @@ import { agentLabel } from '../../lib/format.ts';
 import { attribution, STATE_WORD } from '../../lib/pull-requests.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { peekTarget } from '../../lib/peek.ts';
+import { useOnSentinel } from '../../lib/sentinel.ts'; // CO-17
+import { MergeOnGitHub } from '../sentinel/MergeOnGitHub.tsx'; // CO-17
 import { askAgentToMerge } from './BringInDialog.tsx';
 
 const NEXT_ICON: Record<PrNextKind, LucideIcon | null> = {
@@ -76,6 +78,9 @@ export const PullRequestRow = forwardRef<HTMLButtonElement, { row: PrRow; depth:
 ) {
   const toast = useStore((s) => s.toast);
   const [readying, setReadying] = useState(false);
+  // CO-17: what the Sentinel watches or worked on is merged on GitHub only.
+  const watched = useOnSentinel(row.url);
+  const onSentinel = useStore((s) => s.sessions[row.sessionId]?.startedBy === 'sentinel') || watched;
   const Icon = NEXT_ICON[row.next.kind];
   const failing = row.checks.filter((c) => c.bucket === 'fail');
   const open = row.state === 'open' || row.state === 'draft';
@@ -147,7 +152,9 @@ export const PullRequestRow = forwardRef<HTMLButtonElement, { row: PrRow; depth:
           </Button>
         );
       case 'ready-to-merge':
-        return (
+        return onSentinel ? (
+          <MergeOnGitHub url={row.url} label={row.title} />
+        ) : (
           <Button size="dense" variant="primary" icon={<GitMerge className="size-4" aria-hidden="true" />} onClick={() => actions.merge(row)}>
             Merge…
           </Button>

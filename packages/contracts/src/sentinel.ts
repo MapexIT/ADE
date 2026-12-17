@@ -88,6 +88,8 @@ export const SentinelPull = z.object({
   fork: z.boolean(),
   ci: z.enum(['passing', 'failing', 'pending', 'none']),
   conflict: z.boolean(),
+  /** GitHub says the reviews it needs are there. Missing on items read before ADE asked for it. */
+  approved: z.boolean().optional(),
 });
 export type SentinelPull = z.infer<typeof SentinelPull>;
 

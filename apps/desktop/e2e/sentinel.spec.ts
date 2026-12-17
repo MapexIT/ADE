@@ -175,6 +175,12 @@ test('CO-17: put the Sentinel on a pull request from Needs you, and push its wor
     await page.getByRole('button', { name: 'Show in Sentinel: #7 Login' }).click();
     const card = page.getByRole('group', { name: 'acme/demo#7 Login' });
     await expect(card).toContainText('Merge conflict');
+    // It never merges: the button on the pull request only opens GitHub.
+    await app.evaluate(({ shell }) => {
+      shell.openExternal = async (url: string) => void ((globalThis as { opened?: string }).opened = url);
+    });
+    await card.getByRole('button', { name: 'Merge acme/demo#7 on GitHub' }).click();
+    await expect.poll(() => app.evaluate(() => (globalThis as { opened?: string }).opened)).toBe(PULL);
     const push = card.getByRole('button', { name: 'Push to pull request' });
     await expect(push).toBeEnabled({ timeout: 20_000 });
     const before = f.git(f.bare, 'rev-parse', 'refs/heads/login');

@@ -41,6 +41,8 @@ import { ALWAYS_ON_SETTING, SENTINEL_SETTING } from '@ade/contracts'; // PL-18, 
 import { AlwaysOnSetting } from './AlwaysOnSetting.tsx'; // PL-18
 import { readSentinelSettings, SentinelSettingsSection } from './sentinel/SentinelSettings.tsx'; // CO-17
 import { WatchPullButton } from './sentinel/WatchPullButton.tsx'; // CO-17
+import { MergeOnGitHub } from './sentinel/MergeOnGitHub.tsx'; // CO-17
+import { useOnSentinel } from '../lib/sentinel.ts'; // CO-17
 import { defaultStayAwake, parseStayAwake, StayAwakeSettingsSection } from './awake/StayAwakeSettings.tsx'; // PL-16
 import { STAY_AWAKE_SETTING } from '@ade/contracts'; // PL-16
 import { readRemoteReconnect } from '@ade/contracts'; // HI-17
@@ -200,6 +202,7 @@ export const REVIEW_OUTCOMES: Record<NonNullable<NeedsYouItem['outcome']>, { lab
  * button for a few seconds, the second merges. Dismiss hides the item until someone reviews it again.
  */
 export function ReviewedActions({ url, title }: { url: string; title: string }) {
+  const onSentinel = useOnSentinel(url); // CO-17: merged on GitHub only
   const toast = useStore((s) => s.toast);
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -218,13 +221,19 @@ export function ReviewedActions({ url, title }: { url: string; title: string }) 
   };
   return (
     <div className="flex flex-wrap gap-2 pt-2 pl-7" onKeyDown={(e) => e.stopPropagation()}>
-      <Button size="dense" variant="primary" busy={busy} icon={<GitMerge className="size-4" aria-hidden="true" />} onClick={() => void merge()}>
-        {armed ? 'Confirm squash and merge' : 'Squash and merge'}
-      </Button>
+      {onSentinel ? (
+        <MergeOnGitHub url={url} label={title} />
+      ) : (
+        <Button size="dense" variant="primary" busy={busy} icon={<GitMerge className="size-4" aria-hidden="true" />} onClick={() => void merge()}>
+          {armed ? 'Confirm squash and merge' : 'Squash and merge'}
+        </Button>
+      )}
       <WatchPullButton url={url} title={title} />
-      <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
-        Open on GitHub
-      </Button>
+      {onSentinel ? null : (
+        <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
+          Open on GitHub
+        </Button>
+      )}
       <Button size="dense" variant="ghost" onClick={() => void attempt(() => host.call('github.dismissReview', { url }))}>
         Dismiss
       </Button>

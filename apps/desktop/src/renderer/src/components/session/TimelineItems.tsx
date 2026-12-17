@@ -174,7 +174,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
         <span className="font-semibold">{isQuestion ? 'Question' : 'Approval'}</span>
         <span className="min-w-0 truncate">{item.title}</span>
         <span className="ml-auto text-ink-muted">
-          {chosen ? chosen.name : 'Cancelled'} · {item.decidedBy === 'user' ? 'by you' : item.decidedBy?.startsWith('profile:') ? `by the ${item.decidedBy.slice(8)} profile` : item.decidedBy?.startsWith('rule:') ? 'by a workspace rule' : 'automatically'}
+          {chosen ? chosen.name : 'Cancelled'} · {item.decidedBy === 'user' ? 'by you' : item.decidedBy?.startsWith('profile:') ? `by the ${item.decidedBy.slice(8)} profile` : item.decidedBy?.startsWith('rule:') ? 'by a workspace rule' : item.decidedBy?.startsWith('sentinel:') ? 'by ADE: the Sentinel never merges or pushes' : 'automatically'}
         </span>
         {item.note ? <span className="w-full text-ink-muted">Note: {item.note}</span> : null}
         {hint && workspaceId ? <RuleHint workspaceId={workspaceId} suggestion={hint} /> : null}

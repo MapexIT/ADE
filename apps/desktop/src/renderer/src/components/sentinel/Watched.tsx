@@ -5,11 +5,12 @@ import { useEffect, useId, useState } from 'react';
 import { host, main } from '../../lib/bridge.ts';
 import { relativeTime } from '../../lib/landings.ts';
 import { openSession } from '../../lib/open-session.ts';
-import { CHANGE_WORDS, KIND_WORDS, pushBlocked, sessionLine, siteOf, useSentinel } from '../../lib/sentinel.ts';
+import { CHANGE_WORDS, isOpenPull, KIND_WORDS, pushBlocked, sessionLine, siteOf, useSentinel } from '../../lib/sentinel.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { PageEmblem } from '../ambient/PageEmblem.tsx';
 import { inputClass } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
+import { MergeOnGitHub } from './MergeOnGitHub.tsx';
 
 const KIND_ICONS: Record<SentinelWatch['kind'], LucideIcon> = { issue: CircleDot, pull: GitPullRequest, draft: Columns3, story: BookMarked };
 
@@ -96,6 +97,7 @@ function WatchCard({ w }: { w: SentinelWatch }) {
         {w.stopping ? <Badge tone={w.stopping.waits ? 'attention' : 'accent'}>{w.stopping.waits ? 'Stopped' : 'Stopping'}</Badge> : null}
         <Badge>{w.state}</Badge>
         {w.pull && w.pull.ci !== 'none' ? <Badge tone={w.pull.ci === 'failing' ? 'danger' : 'neutral'}>CI {w.pull.ci === 'pending' ? 'running' : w.pull.ci}</Badge> : null}
+        {w.pull?.approved ? <Badge tone="accent">Approved</Badge> : null}
         {w.pull?.conflict ? <Badge tone="danger">Merge conflict</Badge> : null}
       </div>
       {w.problem ? (
@@ -131,9 +133,13 @@ function WatchCard({ w }: { w: SentinelWatch }) {
         {sessionLine(w)} {w.lastPollAt ? `Checked ${relativeTime(w.lastPollAt)}.` : 'Not checked yet.'}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="dense" aria-label={`Open ${w.ref} on ${siteOf(w)}`} icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url: w.url }))}>
-          Open on {siteOf(w)}
-        </Button>
+        {isOpenPull(w) ? (
+          <MergeOnGitHub url={w.url} label={w.ref} variant={w.pull?.approved ? 'primary' : 'secondary'} />
+        ) : (
+          <Button size="dense" aria-label={`Open ${w.ref} on ${siteOf(w)}`} icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url: w.url }))}>
+            Open on {siteOf(w)}
+          </Button>
+        )}
         {w.session ? (
           <Button size="dense" aria-label={`Open the session for ${w.ref}`} icon={<ArrowRight className="size-4" aria-hidden="true" />} onClick={() => void openSession(w.session!.id, w.workspaceId)}>
             Open session

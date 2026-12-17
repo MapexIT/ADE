@@ -55,3 +55,4 @@ export * from './plan-review.ts';
 export * from './review-start.ts';
 // CO-17
 export * from './sentinel.ts';
+export * from './sentinel-guard.ts';

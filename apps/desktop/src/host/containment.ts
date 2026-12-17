@@ -29,8 +29,8 @@ export const AGENT_STATE_DIRS = [
   '.npm',
 ];
 
-/** Environment passed into WSL. Everything else (PATH, HOME, Windows variables) stays on the Windows side. */
-const WSL_PASS = /^(ADE_|ANTHROPIC_|OPENAI_|CLAUDE_|CODEX_|OPENCODE_|GEMINI_|GOOGLE_)/;
+/** Environment passed into WSL. GH_ and GIT_CONFIG_ are only there when ADE set them for the Sentinel (CO-17). Everything else (PATH, HOME, Windows variables) stays on the Windows side. */
+const WSL_PASS = /^(ADE_|ANTHROPIC_|OPENAI_|CLAUDE_|CODEX_|OPENCODE_|GEMINI_|GOOGLE_|GH_|GIT_CONFIG_)/;
 
 export interface BubblewrapOptions {
   /** Paths the process may write to, bound read-write at the same place. Missing paths are skipped. */

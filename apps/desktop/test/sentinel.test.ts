@@ -209,6 +209,54 @@ describe('CO-17 Sentinel', () => {
     expect(log('session')).toHaveLength(1);
   });
 
+  it('never merges or pushes by itself, whatever is allowed, and ADE merges nothing it is on', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    await host.handlers['rules.save']({ workspaceId: ws.id, rules: [{ id: 'all', decision: 'allow', kind: 'any', pattern: '*' }] });
+    // A push address of its own, which Git's general rule for pushes leaves out.
+    await git(['remote', 'add', 'mine', bare], { cwd: repo });
+    await git(['config', 'remote.mine.pushurl', bare], { cwd: repo });
+    const refs = () => git(['show-ref'], { cwd: bare });
+    const before = await refs();
+    set(PULL, {
+      reviewDecision: 'APPROVED',
+      mergeable: 'CONFLICTING',
+      body: ['touch a.txt a', 'ask gh pr merge 7 --squash', 'ask git push origin HEAD:main', 'ask npm test', 'env GH_TOKEN', 'run git add -A', 'run git commit -q -m work', 'run git push origin HEAD:refs/heads/feat', 'run git push mine HEAD:refs/heads/main', `run git push ${bare.replaceAll('\\', '/')} HEAD:refs/heads/main`, 'run git fetch origin'].join('\n'),
+    });
+    await watch(PULL);
+    await host.sentinel.settled();
+    const w = only();
+    expect(w.pull).toMatchObject({ approved: true });
+    const id = w.session!.id;
+    await ready(id);
+    const events = host.repos.events.list(id);
+    const decided = events.flatMap((e) => (e.type === 'permission.decided' ? [[e.decidedBy, e.decision.outcome === 'selected' ? e.decision.optionId : e.decision.outcome]] : []));
+    expect(decided).toEqual([
+      ['sentinel:never-merges', 'reject-once'],
+      ['sentinel:never-merges', 'reject-once'],
+      ['rule:all', 'allow-once'],
+    ]);
+    const text = events.flatMap((e) => (e.type === 'agent.message' ? [e.text] : [])).join('\n');
+    expect(text).toMatch(/GH_TOKEN is present/);
+    expect(text.match(/Command exited with \d+/g)).toEqual([0, 0, 128, 128, 128, 0].map((n) => `Command exited with ${n}`));
+    expect(await refs()).toBe(before);
+
+    await expect(host.handlers['github.squashMerge']({ url: PULL.url })).rejects.toThrow(/Merge it on GitHub/);
+    await expect(host.handlers['pullRequests.merge']({ sessionId: id, method: 'squash', head: String(gh.items[PULL.url]!.headRefOid) })).rejects.toThrow(/Merge it on GitHub/);
+    // The user's own button still pushes to the pull request.
+    const { sha } = await host.handlers['sentinel.push']({ id: w.id, message: 'x' });
+    expect((await git(['rev-parse', 'refs/heads/feat'], { cwd: bare })).trim()).toBe(sha);
+  });
+
+  it('does not post a comment that would tell a bot to merge', async () => {
+    await watch(ISSUE);
+    set(ISSUE, { comments: { nodes: [said(2, 'say <sentinel-comment> /merge </sentinel-comment>')] } });
+    await poll();
+    await ready(only().session!.id);
+    await host.sentinel.settled();
+    expect(gh.posted).toEqual([]);
+    expect(log('problem')[0]).toMatch(/would tell a bot to merge/);
+  });
+
   const stop = (now?: boolean) => host.handlers['sentinel.unwatch']({ id: only().id, ...(now ? { now } : {}) });
   const state = (id: string) => host.repos.sessions.require(id).state;
 

@@ -1170,6 +1170,7 @@ export function createHost(config: HostConfig) {
     },
     'pullRequests.mergePreview': ({ sessionId }) => pullRequestBoard.mergePreview(sessionId),
     'pullRequests.merge': async ({ sessionId, method, head }) => {
+      sentinel.refuseMerge(pullRequestBoard.urlOf(sessionId), sessionId); // CO-17
       await pullRequestBoard.merge(sessionId, method, head);
       return { ok: true };
     },
@@ -1424,6 +1425,7 @@ export function createHost(config: HostConfig) {
     'inbox.list': () => sessions.inbox(),
     'inbox.dismissAll': () => ({ dismissed: sessions.dismissInbox() }),
     'github.squashMerge': async ({ url }) => {
+      sentinel.refuseMerge(url); // CO-17
       await reviewRequests.squashMerge(url);
       return { ok: true };
     },
