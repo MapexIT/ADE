@@ -6,7 +6,7 @@ import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
 import { permissionItemKey } from '@ade/session-core';
-import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Radar, Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -37,6 +37,9 @@ import { SharingSettings } from './Sharing.tsx';
 import { SensitiveSettingsSection } from './ReviewSensitive.tsx';
 import { PersonalMcpSettings, WorkItemSyncSettings } from './ConnectorSettings.tsx';
 import { ExportAuditButton, InstructionFiles } from './HistoryTools.tsx';
+import { ALWAYS_ON_SETTING, SENTINEL_SETTING } from '@ade/contracts'; // CO-17
+import { readSentinelDraft, SentinelSettingsSection } from './sentinel/SentinelSettings.tsx'; // CO-17
+import { WatchPullButton } from './sentinel/WatchPullButton.tsx'; // CO-17
 import { defaultStayAwake, parseStayAwake, StayAwakeSettingsSection } from './awake/StayAwakeSettings.tsx'; // PL-16
 import { STAY_AWAKE_SETTING } from '@ade/contracts'; // PL-16
 import { readRemoteReconnect } from '@ade/contracts'; // HI-17
@@ -76,6 +79,7 @@ const PAGE_ICONS: Record<string, LucideIcon> = {
   landings: History,
   bench: FlaskConical,
   territory: LandPlot,
+  sentinel: Radar,
 };
 
 /** One icon per kind of command, by id or id prefix; anything else falls back to its group's icon. */
@@ -194,7 +198,7 @@ export const REVIEW_OUTCOMES: Record<NonNullable<NeedsYouItem['outcome']>, { lab
  * AP-08: Squash and merge for one of your reviewed pull requests. Two presses, like GitHub: the first arms the
  * button for a few seconds, the second merges. Dismiss hides the item until someone reviews it again.
  */
-export function ReviewedActions({ url }: { url: string }) {
+export function ReviewedActions({ url, title }: { url: string; title: string }) {
   const toast = useStore((s) => s.toast);
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -216,6 +220,7 @@ export function ReviewedActions({ url }: { url: string }) {
       <Button size="dense" variant="primary" busy={busy} icon={<GitMerge className="size-4" aria-hidden="true" />} onClick={() => void merge()}>
         {armed ? 'Confirm squash and merge' : 'Squash and merge'}
       </Button>
+      <WatchPullButton url={url} title={title} />
       <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
         Open on GitHub
       </Button>
@@ -237,6 +242,7 @@ export function RequestActions({ url, title }: { url: string; title: string }) {
       <Button size="dense" variant="primary" icon={<ScanSearch className="size-4" aria-hidden="true" />} aria-label={`Review with a skill: ${title}`} onClick={() => set({ inboxOpen: false, reviewPullUrl: url })}>
         Review with a skill
       </Button>
+      <WatchPullButton url={url} title={title} />
       <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
         Open on GitHub
       </Button>
@@ -412,7 +418,7 @@ export function InboxDialog() {
                   {it.kind === 'permission' && planOf(it.sessionId, it.requestId) ? 'Plan' : kind.label}
                 </Badge>
               </button>
-              {it.kind === 'reviewed' && it.url ? <ReviewedActions url={it.url} /> : null}
+              {it.kind === 'reviewed' && it.url ? <ReviewedActions url={it.url} title={it.title} /> : null}
               {it.kind === 'review' && it.url ? <RequestActions url={it.url} title={it.title} /> : null}
               {/* CO-16: a note waits for Deliver, Edit or Drop. */}
               {it.kind === 'note' && it.note ? <NoteActions note={it.note} /> : null}
@@ -520,6 +526,7 @@ export function SettingsDialog() {
   const [claudeNoConsoles, setClaudeNoConsoles] = useState(false);
   const [keepRunning, setKeepRunning] = useState(true);
   const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
+  const [sentinel, setSentinel] = useState(() => readSentinelDraft(null, false)); // CO-17, PL-18
   const [remoteReconnect, setRemoteReconnect] = useState<RemoteReconnectDraft>({ maxBackoffSeconds: 300, autoReconnect: true }); // HI-17
   /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
@@ -571,6 +578,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => setClaudeNoConsoles(v.value === true));
     void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => setKeepRunning(v.value !== false));
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => setStayAwake(parseStayAwake(v.value))); // PL-16
+    void Promise.all([host.call('settings.get', { key: SENTINEL_SETTING }), host.call('settings.get', { key: ALWAYS_ON_SETTING })]).then(([s, on]) => setSentinel(readSentinelDraft(s.value, on.value))); // CO-17
     // HI-17: how ADE reconnects to remote workspaces.
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
       setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
@@ -670,6 +678,9 @@ export function SettingsDialog() {
     if (platform() === 'win32') await attempt(() => host.call('settings.set', { key: 'agents.claudeNoConsoleWindows', value: claudeNoConsoles }));
     await attempt(() => host.call('settings.set', { key: 'app.keepRunningInBackground', value: keepRunning }));
     await attempt(() => host.call('settings.set', { key: STAY_AWAKE_SETTING, value: stayAwake })); // PL-16
+    const { alwaysOn, ...sentinelSettings } = sentinel; // CO-17, PL-18
+    await attempt(() => host.call('settings.set', { key: SENTINEL_SETTING, value: sentinelSettings }));
+    await attempt(() => host.call('settings.set', { key: ALWAYS_ON_SETTING, value: alwaysOn }));
     // HI-17: a typed maximum wait out of range is not saved, and says why.
     const remoteError = remoteSettingsError(remoteReconnect);
     if (remoteError) {
@@ -691,6 +702,7 @@ export function SettingsDialog() {
 
   const settingsSections: SettingsSection[] = [
     { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
+    { id: 'settings-sentinel', label: 'Sentinel', icon: Radar }, // CO-17
     { id: 'settings-agent-limits', label: 'Agent limits', icon: Gauge }, // PL-02, GN-01
     { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
     { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
@@ -735,6 +747,9 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
           <AnimationSettings />
+        </SettingsPart>
+        <SettingsPart id="settings-sentinel">
+          <SentinelSettingsSection value={sentinel} onChange={setSentinel} />
         </SettingsPart>
         <SettingsPart id="settings-agent-limits">
           <section aria-label="Agent limits" className="flex flex-col gap-3">

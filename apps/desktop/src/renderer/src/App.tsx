@@ -11,6 +11,9 @@ import { WorktreesScreen } from './components/WorktreesScreen.tsx';
 import { LandingsScreen } from './components/LandingsScreen.tsx';
 import { BenchScreen } from './components/BenchScreen.tsx';
 import { TerritoryScreen } from './components/TerritoryScreen.tsx';
+import { SentinelScreen } from './components/SentinelScreen.tsx';
+import { openSession } from './lib/open-session.ts';
+import { followSentinel } from './lib/sentinel.ts';
 import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
 import { pageIn } from './lib/motion.ts';
@@ -193,9 +196,10 @@ function useWiring() {
       // AP-14: a review request opens on its own window; everything else on Needs you.
       onMain('focus.inbox', ({ reviewUrl }) => useStore.getState().set(reviewUrl ? { reviewPullUrl: reviewUrl, inboxOpen: false } : { inboxOpen: true })),
       onMain('focus.session', ({ sessionId }) => {
-        useStore.getState().selectSession(sessionId);
-        useStore.getState().setTab('sessions');
+        void openSession(sessionId);
       }),
+      // CO-17: the watched items, for the page, the top bar and Needs you.
+      followSentinel(),
       // WA-16: the activity stream folds live events into its own store (lib/stream.ts).
       host.on('session.event', streamIntake),
       // SR-12: asides and their streamed answers go to the Aside pane's store.
@@ -368,6 +372,7 @@ export function App() {
               {!gated && tab === 'landings' ? <LandingsScreen /> : null}
               {!gated && tab === 'bench' ? <BenchScreen /> : null}
               {!gated && tab === 'territory' ? <TerritoryScreen /> : null}
+              {tab === 'sentinel' ? <SentinelScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}

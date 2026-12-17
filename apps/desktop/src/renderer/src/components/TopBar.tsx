@@ -1,4 +1,4 @@
-import { Activity, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Radar, Activity, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button, cx, Kbd, Logo } from '@ade/ui';
@@ -23,6 +23,7 @@ import { StayAwakeChip } from './awake/StayAwakeChip.tsx'; // PL-16
 import { PeekButton } from './peek/PeekButton.tsx';
 import { followPullRequests, usePullRequests, yoursCount } from '../lib/pull-requests.ts';
 import { useWorktreeAttention } from '../lib/worktrees.ts';
+import { sentinelAttention, useSentinel } from '../lib/sentinel.ts';
 
 const PAGE_ICONS: Record<Tab, LucideIcon> = {
   sessions: MessagesSquare,
@@ -42,6 +43,7 @@ const PAGE_ICONS: Record<Tab, LucideIcon> = {
   landings: History, // RV-22
   bench: FlaskConical, // HI-16
   territory: LandPlot, // PL-15
+  sentinel: Radar, // CO-17
 };
 const TABS = PAGES.map((p) => ({ ...p, label: p.title, Icon: PAGE_ICONS[p.tab] }));
 /** The core pages are always tabs with their names; the rest are in the More menu (fewer, labelled tabs). */
@@ -71,13 +73,16 @@ export function TopBar() {
   }, [workspaceId]);
   // CN-11: the Worktrees tab's dot (low space, a wrong server, a process left in an ended session's worktree).
   const worktreeAttention = useWorktreeAttention(workspaceId);
+  // CO-17: watched items that wait for the user or cannot be read.
+  const sentinelCount = useSentinel((s) => sentinelAttention(s.watches));
+  const sentinelWords = `${sentinelCount} watched ${sentinelCount === 1 ? 'item needs' : 'items need'} you`;
   // Every page tab and control stays visible: the bar drops words, then space, until it fits (lib/topbar-fit.ts).
   const headerRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
-  useTopBarFit(headerRef, navRef, rightRef, [tab, prCount, inboxCount, telegram?.tokenStored, workspace?.name, worktreeAttention.length]);
+  useTopBarFit(headerRef, navRef, rightRef, [tab, prCount, inboxCount, telegram?.tokenStored, workspace?.name, worktreeAttention.length, sentinelCount]);
   const tabLabel = (t: (typeof TABS)[number]) =>
-    t.tab === 'pull-requests' && prCount ? `${t.label} (${prCount} waiting on you)` : t.tab === 'worktrees' && worktreeAttention.length ? `${t.label}, needs attention: ${worktreeAttention.join(' ')}` : t.label;
+    t.tab === 'pull-requests' && prCount ? `${t.label} (${prCount} waiting on you)` : t.tab === 'worktrees' && worktreeAttention.length ? `${t.label}, needs attention: ${worktreeAttention.join(' ')}` : t.tab === 'sentinel' && sentinelCount ? `${t.label}, ${sentinelWords}` : t.label;
   // The open page is a tab too when it lives in the More menu, so the bar always shows where you are.
   const open = MORE_TABS.find((t) => t.tab === tab);
   const [moreTip, setMoreTip] = useState(false);
@@ -86,6 +91,7 @@ export function TopBar() {
   const moreAttention = [
     prCount ? `${prCount} pull ${prCount === 1 ? 'request' : 'requests'} waiting on you` : '',
     worktreeAttention.length ? 'worktrees need attention' : '',
+    sentinelCount ? sentinelWords : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -177,7 +183,7 @@ export function TopBar() {
                 {prCount}
               </span>
             ) : null}
-            {t.tab === 'worktrees' && worktreeAttention.length ? <span aria-hidden="true" data-attention-dot="" className="absolute top-1 right-1 size-2 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" /> : null}
+            {(t.tab === 'worktrees' && worktreeAttention.length) || (t.tab === 'sentinel' && sentinelCount) ? <span aria-hidden="true" data-attention-dot="" className="absolute top-1 right-1 size-2 rounded-full bg-accent shadow-[0_0_6px_var(--accent-glow)]" /> : null}
           </button>
           </Tooltip>
         ))}
