@@ -67,6 +67,7 @@ import { forgetEndedSessionTerminals, onBlockFinished, wireTerminals } from './l
 import { wireRuns } from './lib/runs.ts';
 import { wireWatch } from './lib/watch.ts';
 import { wireTelegramAlerts } from './lib/telegram-alerts.ts';
+import { wireHandover } from './lib/handover.ts'; // SM-23
 import { wireComparisons } from './lib/comparisons.ts';
 import { FanOutDialog } from './components/terminal/Comparison.tsx';
 import { recordBlock } from './lib/problems.ts';
@@ -170,6 +171,7 @@ function useWiring() {
           wireRuns();
           wireWatch();
           wireTelegramAlerts();
+          wireHandover();
           wireComparisons();
         }
       }),

@@ -64,6 +64,7 @@ import { useIsCurrentTab, usePanelSession, useTabSuffix } from '../../lib/panel-
 import { useSessionTabs } from '../../lib/session-tabs.ts';
 import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
 import { inputHintText, slashQuery, useAgentCommands, withCommand, useKnownCommands } from '../../lib/agent-commands.ts';
+import { ContinueInTerminal } from './ContinueInTerminal.tsx';
 import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './CommandPicker.tsx';
 
 function stateTone(s: Session['state']) {
@@ -142,6 +143,7 @@ export function SessionHeader({ session }: { session: Session }) {
           <IdentityPicker session={session} />
           <SubagentsToggle session={session} />
           <AsidesToggle session={session} />
+          <ContinueInTerminal session={session} />
           <SessionMenu session={session} />
         </div>
         <AutoAnswersToggle sessionId={session.id} disabled={ended} />

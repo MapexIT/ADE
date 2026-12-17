@@ -6,7 +6,6 @@ import {
   BookOpenText,
   Columns2,
   Copy,
-  ExternalLink,
   FileDown,
   GitCompareArrows,
   GitFork,
@@ -22,20 +21,21 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  SquareTerminal,
   Undo2,
   type LucideIcon,
 } from 'lucide-react';
 import { create } from 'zustand';
-import { agentUiCommand, INSTRUCTION_FILES } from './agent-ui.ts';
+import { INSTRUCTION_FILES } from './agent-ui.ts';
 import { useAsideStore } from './aside.ts';
 import { host } from './bridge.ts';
 import { copyText } from './clipboard.ts';
 import { canFreshStart, openFreshStart } from './context.ts';
 import { agentLabel, joinPath } from './format.ts';
+import { continueInTerminal, terminalBlocked } from './handover.ts';
 import { renameSession, useRename } from './rename-session.ts';
 import { useReplyFormat } from './reply-format.ts';
 import { attempt, useStore } from './store.ts';
-import { useTerminals } from './terminals.ts';
 import { lastAnswer, transcriptMarkdown } from './transcript.ts';
 import { openUsage } from './usage.ts';
 
@@ -69,26 +69,6 @@ export const useAgentSettingsUi = create<{ open: string | null; setOpen(sessionI
 
 const BUSY = 'Wait for the turn to finish';
 
-/** SR-08: continue the conversation in the agent's own terminal UI. ADE's connection stops first. */
-function openInAgentUi(session: Session) {
-  const s = useStore.getState();
-  const agent = s.agents.find((a) => a.id === session.agentId);
-  const ui = agentUiCommand(session.agentId, session.agentSessionId);
-  if (!ui || !agent) return;
-  s.ask({
-    title: `Open in ${agent.label}'s own UI?`,
-    body: `${ui.resumes ? `${agent.label} resumes this conversation` : `${agent.label} cannot resume this conversation from ADE, so its UI starts a new one`} in the session worktree. ADE stops its own connection first; sending a message here later reconnects.${session.containment !== 'none' ? " The agent's own UI runs outside ADE's sandbox." : ''}`,
-    confirmLabel: 'Open',
-    onConfirm: () =>
-      void attempt(async () => {
-        await host.call('sessions.detach', { sessionId: session.id });
-        await useTerminals.getState().create({ kind: 'agent-ui', cwd: session.worktreePath!, sessionId: session.id, command: ui.command, title: `${agent.label} UI`, agentId: session.agentId });
-        s.set({ tab: 'terminals' });
-        return true;
-      }),
-  });
-}
-
 /** Opens the agent's instruction file, or offers a message that asks for one when there is none. */
 async function openInstructions(session: Session) {
   const name = INSTRUCTION_FILES[session.agentId];
@@ -115,7 +95,6 @@ export function sessionTools(session: Session): SessionTool[] {
   const ended = isTerminal(session.state);
   const last = turns.at(-1);
   const answer = lastAnswer(items);
-  const ui = agentUiCommand(session.agentId, session.agentSessionId);
   const installed = s.agents.find((a) => a.id === session.agentId)?.path;
   const plan = view?.modes.find((m) => m.id === 'plan');
   const markdown = useReplyFormat.getState().format === 'markdown';
@@ -190,13 +169,11 @@ export function sessionTools(session: Session): SessionTool[] {
       : null,
     { id: 'btw', command: 'btw', group: 'Agent', icon: MessageCircleQuestion, title: 'Ask aside', description: 'A side question that does not disturb the work', run: () => useAsideStore.getState().openBox(session.id) },
     { id: 'tasks', command: 'tasks', group: 'Agent', icon: Layers, title: 'Background work', description: 'Sub-agents and background tasks', run: () => s.set({ subagents: { sessionId: session.id, source: 'session', cwd: null, selected: null } }) },
-    ui && installed && session.worktreePath
-      ? {
-          id: 'terminal-ui', command: 'cli', group: 'Agent', icon: ExternalLink, title: `Open in ${agent}`, description: "This conversation in the agent's own terminal UI",
-          ...block(over ?? (session.containment === 'wsl' ? 'This session runs inside WSL; open the agent from a WSL shell' : live ? BUSY : undefined)),
-          run: () => openInAgentUi(session),
-        }
-      : null,
+    {
+      id: 'terminal-ui', command: 'cli', group: 'Agent', icon: SquareTerminal, title: 'Continue in terminal', description: `This conversation in ${agent}, on the Terminals page`,
+      ...block(terminalBlocked(session, !!installed)),
+      run: () => continueInTerminal(session),
+    },
     { id: 'diff', command: 'diff', group: 'Project', icon: GitCompareArrows, title: 'Review changes', description: 'Every change of this session, ready to land', run: () => s.setTab('review') },
     {
       id: 'memory', command: 'memory', group: 'Project', icon: BookOpenText, title: 'Project instructions', description: `${INSTRUCTION_FILES[session.agentId]}, which ${agent} reads first`,
