@@ -157,6 +157,8 @@ export const Session = z.object({
   compareGroup: z.string().nullable(),
   /** HI-16: set on a bench attempt, the bench run it belongs to. Bench attempts never land and stay out of the Scorecard. */
   benchRunId: z.string().nullable(),
+  /** CO-17: `sentinel` when the Sentinel started it for a watched item; absent on sessions the user started. */
+  startedBy: z.enum(['sentinel']).nullish(),
   agentSessionId: z.string().nullable(),
   workItemRef: z.string().nullable(),
   createdAt: z.string(),

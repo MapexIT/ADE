@@ -1,4 +1,5 @@
 import type { RemoteStatus } from '@ade/contracts'; // HI-17
+import type { SentinelView } from '@ade/contracts'; // CO-17
 import type { StayAwakeSettings } from '@ade/contracts'; // PL-16
 import type { AsideChunk, GitHubWatchStatus, BenchChanged, LandingsChanged, LimitWindow, TerritoryChanged, UsageView } from '@ade/contracts';
 import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
@@ -6,6 +7,7 @@ import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, 
 export interface HostEvents {
   /** HI-17: a remote host's connection changed. */
   'remote.status': RemoteStatus;
+  'sentinel.changed': SentinelView; // CO-17
   'session.event': SessionEvent;
   'session.changed': { workspaceId: string; session: Session };
   'inbox.changed': NeedsYouItem[];

@@ -8,7 +8,7 @@ import type { ActiveRun } from './runs.ts';
 import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
 import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
 
-export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory';
+export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory' | 'sentinel';
 
 /** SM-09, SM-10: a command proposed by an agent, waiting for the user to run or dismiss it. */
 export interface Suggestion {
@@ -159,7 +159,7 @@ interface State {
   /** ED-05: bumped when lessons change, so open lists reload. */
   lessonsVersion: number;
   /** A section of the Settings dialog to scroll to when it opens. */
-  settingsSection: 'suggested-rules' | null;
+  settingsSection: 'suggested-rules' | 'sentinel' | null;
   /**
    * WA-12: the open sub-agent view. In the session view for `sessionId`; in a dialog when a terminal outside any
    * session opened it. `cli` reads Claude Code's own transcripts for `cwd`.

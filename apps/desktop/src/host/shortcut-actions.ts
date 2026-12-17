@@ -1,5 +1,6 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { McpHttpConnection } from './connectors.ts';
+import type { ShortcutReader } from './sentinel/shortcut-source.ts';
 
 export interface ShortcutState {
   id: number;
@@ -122,7 +123,7 @@ export async function shortcutMember(client: Client): Promise<ShortcutMember> {
 
 const errorText = (r: ToolResult) => r.content?.find((c) => c.type === 'text')?.text?.slice(0, 500) ?? 'unknown error';
 
-export class McpShortcutActions implements ShortcutActions {
+export class McpShortcutActions implements ShortcutActions, ShortcutReader {
   constructor(private readonly conn: McpHttpConnection) {}
 
   private async call(name: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -140,6 +141,27 @@ export class McpShortcutActions implements ShortcutActions {
 
   async comment(storyId: number, text: string) {
     await this.call('create_story_comment', { story_public_id: storyId, text });
+  }
+
+  // CO-17: reads for the Sentinel. Answers checked against the hosted server on 2026-12-17: `get_story` gives
+  // `{ entity: {...} }` and `list_story_comments` `{ entities: [...] }`; a new comment moves the story's `updated_at`.
+  async me(): Promise<string> {
+    return (await shortcutMember(await this.conn.ensure())).mentionName;
+  }
+
+  async story(id: number) {
+    const [answer] = resultList(await this.call('get_story', { story_public_id: id, fields: ['id', 'name', 'description', 'updated_at', 'workflow_state', 'completed'] }));
+    const s = (answer?.entity ?? answer) as Record<string, unknown> | undefined;
+    if (!s || typeof s.name !== 'string') throw new Error('Shortcut does not show this story any more.');
+    const state = s.workflow_state as { name?: unknown } | undefined;
+    return { name: s.name, description: String(s.description ?? ''), state: String(state?.name ?? 'Unknown'), completed: s.completed === true, updatedAt: String(s.updated_at ?? '') };
+  }
+
+  async storyComments(id: number) {
+    const list = resultList(await this.call('list_story_comments', { story_public_id: id, limit: 50, order_by: 'position', order_dir: 'desc', fields: ['id', 'text', 'author', 'created_at', 'app_url', 'deleted'] }));
+    return list
+      .filter((c) => (typeof c.id === 'number' || typeof c.id === 'string') && c.deleted !== true && typeof c.text === 'string')
+      .map((c) => ({ id: String(c.id), url: typeof c.app_url === 'string' ? c.app_url : null, author: String((c.author as { name?: unknown } | null)?.name ?? 'someone'), text: c.text as string, at: String(c.created_at ?? '') }));
   }
 
   async workflowStates(): Promise<ShortcutState[]> {

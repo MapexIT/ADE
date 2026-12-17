@@ -12,6 +12,7 @@ import { runSmokeChecks } from './smoke.ts';
 import { FileProbe } from './system-probe.ts';
 import { TransientBatcher } from './transient-batcher.ts';
 import { UsageThrottle } from './usage-throttle.ts';
+import { ALWAYS_ON_SETTING } from '@ade/contracts'; // PL-18
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
 import { ErrorRelay, isUnexpected, toErrorReport } from '@ade/contracts'; // HI-20
 import { guardProcess } from '../main/process-guard.ts'; // HI-20
@@ -60,6 +61,7 @@ const host = startHost({
   // AP-07: end-to-end runs must not reach the user's real GitHub account. They set ADE_ENABLE_FAKE_AGENT=1; an unpacked
   // build (`pnpm dev`) also offers the fake agent, but is the user's own app and checks pull requests from start-up.
   reviewRequests: process.env.ADE_ENABLE_FAKE_AGENT !== '1',
+  sentinel: true, // CO-17: only asks for what is watched, and end-to-end runs watch things on the scripted `gh`
   ...(fakeGh ? { github: { gh: process.execPath, run: fakeGhRun } } : {}),
   // CN-11: end-to-end runs describe processes and ports in a file (only with the fake agent, as the fake `gh`).
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_PROBE ? { systemProbe: new FileProbe(process.env.ADE_FAKE_PROBE) } : {}),
@@ -95,7 +97,7 @@ host.bus.on('session.changed', (e) => {
 });
 // PL-05: switching "Keep sessions running when the window is closed" takes effect at once, not at the next change.
 host.bus.on('settings.changed', ({ key }) => {
-  if (key === KEEP_RUNNING_SETTING) reportBackground();
+  if (key === KEEP_RUNNING_SETTING || key === ALWAYS_ON_SETTING) reportBackground();
 });
 
 /** PL-05: main keeps the app running in the background while sessions are live. */
@@ -105,7 +107,7 @@ function reportBackground() {
   const states = host.repos.sessions.inStates([...SLEEP_RECORD_STATES]).map((s) => s.state);
   const saved = StayAwakeSettings.safeParse(host.repos.settings.raw(STAY_AWAKE_SETTING) ?? {});
   const settings = saved.success ? saved.data : StayAwakeSettings.parse({});
-  parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true), awake: { states, settings } });
+  parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true), alwaysOn: host.repos.settings.get<boolean>(ALWAYS_ON_SETTING, false) === true, awake: { states, settings } });
 }
 host.bus.on('awake.setting', () => reportBackground());
 host.bus.on('inbox.changed', (e) => broadcast('inbox.changed', e));
@@ -130,6 +132,7 @@ host.bus.on('trial.changed', (e) => broadcast('trial.changed', e)); // RV-26
 host.bus.on('bench.changed', (e) => broadcast('bench.changed', e)); // HI-16
 host.bus.on('territory.changed', (e) => broadcast('territory.changed', e)); // PL-15
 // PL-12
+host.bus.on('sentinel.changed', (e) => broadcast('sentinel.changed', e)); // CO-17
 host.bus.on('drift.changed', (e) => broadcast('drift.changed', e));
 host.bus.on('aside.chunk', (e) => broadcast('aside.chunk', e)); // SR-12
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));

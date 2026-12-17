@@ -193,7 +193,7 @@ export function PullRequestsScreen() {
                       {i.outcome ? <Badge tone="accent" className="shrink-0">{REVIEW_OUTCOMES[i.outcome].label}</Badge> : null}
                     </span>
                     <span className="text-[13px] text-ink-muted">{i.sessionTitle}</span>
-                    <ReviewedActions url={i.url!} />
+                    <ReviewedActions url={i.url!} title={i.title} />
                   </li>
                 ))}
               </ul>

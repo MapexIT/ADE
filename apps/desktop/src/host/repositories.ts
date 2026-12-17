@@ -91,6 +91,7 @@ export class SessionRepo {
     inPlace: Number(r.in_place ?? 0) === 1,
     compareGroup: str(r.compare_group),
     benchRunId: str(r.bench_run_id),
+    ...(r.started_by === 'sentinel' ? { startedBy: 'sentinel' as const } : {}), // CO-17
     agentSessionId: str(r.agent_session_id),
     workItemRef: str(r.work_item_ref),
     createdAt: String(r.created_at),
@@ -109,10 +110,10 @@ export class SessionRepo {
   insert(s: Session): void {
     this.db.run(
       `INSERT INTO sessions (id, workspace_id, agent_id, title, state, base_commit, branch, worktree_path, permission_profile,
-        sandbox_state, containment, in_place, compare_group, bench_run_id, agent_session_id, work_item_ref, created_at, ended_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        sandbox_state, containment, in_place, compare_group, bench_run_id, agent_session_id, work_item_ref, created_at, ended_at, started_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       s.id, s.workspaceId, s.agentId, s.title, s.state, s.baseCommit, s.branch, s.worktreePath, s.permissionProfile,
-      s.sandboxState, s.containment, s.inPlace ? 1 : 0, s.compareGroup, s.benchRunId, s.agentSessionId, s.workItemRef, s.createdAt, s.endedAt,
+      s.sandboxState, s.containment, s.inPlace ? 1 : 0, s.compareGroup, s.benchRunId, s.agentSessionId, s.workItemRef, s.createdAt, s.endedAt, s.startedBy ?? null,
     );
   }
 

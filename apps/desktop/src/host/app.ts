@@ -98,6 +98,9 @@ import { recentStream } from './observe-stream.ts';
 import { AcceptanceService } from './acceptance.ts'; // RV-24
 import { CoverageService } from './coverage.ts'; // RV-25
 import { RemoteService } from './remote.ts'; // HI-17
+import { GitHubGraph } from './github-graph.ts'; // CO-17
+import { SentinelService } from './sentinel/service.ts'; // CO-17
+import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
 import { remoteFor, type TransportFactory } from '@ade/remote';
 import { REMOTE_UNSUPPORTED } from '@ade/contracts';
 
@@ -124,7 +127,9 @@ export interface HostConfig {
   /** CR-08: the runner MCP server's entry; when set, sessions get the `ade-runner` tools. */
   runnerMcpEntry?: string;
   /** CO-05, CO-08, CO-09: replaces the Shortcut MCP actions (tests only). */
-  shortcut?: ShortcutActions;
+  shortcut?: ShortcutActions & Partial<ShortcutReader>;
+  /** CO-17: watch the Sentinel's items once a minute from start-up. The app turns it on; tests poll by hand. */
+  sentinel?: boolean;
   /** CN-07: overrides the platform and process runner the sandbox probe uses (tests only). */
   sandbox?: { platform?: NodeJS.Platform; exec?: Exec };
   /** SR-11: the clock and timers armed resumes use (tests only). */
@@ -472,6 +477,17 @@ export function createHost(config: HostConfig) {
     settings: repos.settings,
   });
   if (config.reviewRequests) reviewRequests.start();
+  // CO-17: the Sentinel, with the same GitHub login and Shortcut connection as everything else.
+  const sentinel = new SentinelService({
+    db,
+    repos,
+    sessions,
+    bus,
+    graph: new GitHubGraph({ creds: credentials, run: ghRun, gh, fetch: (url, init) => fetch(url, init), ...(process.env.ADE_GITHUB_API ? { apiBase: process.env.ADE_GITHUB_API } : {}) }),
+    shortcut: () => (config.shortcut || credentials.get('shortcut') ? (shortcutActions as McpShortcutActions) : null),
+    pulls: reviewStart,
+  });
+  if (config.sentinel) sentinel.start();
   // CO-05: a merged pull request lands its session. Checked every five minutes and whenever its status is shown.
   const mergeTimer = setInterval(() => void pullRequests.pollMerges().catch(() => undefined), 5 * 60_000);
   mergeTimer.unref();
@@ -1418,6 +1434,28 @@ export function createHost(config: HostConfig) {
       reviewRequests.dismiss(url);
       return { ok: true };
     },
+    // CO-17
+    'sentinel.view': () => sentinel.view(),
+    'sentinel.repos': () => sentinel.repos(),
+    'sentinel.projects': () => sentinel.projects(),
+    'sentinel.items': (from) => sentinel.items(from),
+    'sentinel.lookup': ({ url }) => sentinel.lookup(url),
+    'sentinel.homes': ({ repo }) => sentinel.homes(repo),
+    'sentinel.watch': ({ item, workspaceId }) => sentinel.watch(item, workspaceId),
+    'sentinel.unwatch': async ({ id }) => {
+      await sentinel.unwatch(id);
+      return { ok: true };
+    },
+    'sentinel.poll': async ({ id }) => {
+      await sentinel.poll(id);
+      return sentinel.view();
+    },
+    'sentinel.held': async ({ id, action }) => {
+      await sentinel.held(id, action);
+      return { ok: true };
+    },
+    'sentinel.push': ({ id, message }) => sentinel.push(id, message),
+    'sentinel.activity': (query) => sentinel.activity(query),
     'github.reviewPull': ({ url }) => reviewStart.pull(url),
     'github.prepareReview': ({ url, workspaceId, headSha, base }) => reviewStart.prepare(url, workspaceId, headSha, base),
     'files.list': ({ root }) => files.list(root),
@@ -1835,6 +1873,7 @@ export function createHost(config: HostConfig) {
     asides, // SR-12
     fences,
     crosstalk, // CO-16
+    sentinel, // CO-17
     catchUp,
     plans,
     paths,
@@ -1845,6 +1884,7 @@ export function createHost(config: HostConfig) {
       telegram.configure();
       // AP-07, AP-08: a round under way may have used the old GitHub token; check again with the new one.
       reviewRequests.credentialsChanged();
+      sentinel.credentialsChanged(); // CO-17
     },
     /** HI-08: main hands over the preview driver once its window code is ready. */
     setPreviewDriver(driver: PreviewDriver | null) {
@@ -1859,6 +1899,7 @@ export function createHost(config: HostConfig) {
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
       reviewRequests.dispose();
+      await sentinel.dispose(); // CO-17
       await installer.dispose();
       loops.dispose();
       context.dispose();

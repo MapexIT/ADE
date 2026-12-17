@@ -391,6 +391,7 @@ export const ORIGIN_WORDS: Record<MessageOrigin, string> = {
   'fresh-start': 'Fresh start brief',
   'quota-resume': 'Resume after a usage limit',
   crosstalk: 'Note from another session',
+  sentinel: 'Sentinel',
 };
 
 export const ROUTE_WORDS = {

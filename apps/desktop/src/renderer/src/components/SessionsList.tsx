@@ -282,6 +282,7 @@ export function SessionsList() {
                       ) : null}
                       <span className="truncate text-ink-muted">
                         {agentLabel(s.agentId)}
+                        {s.startedBy === 'sentinel' ? ' · Sentinel' : ''}
                         {s.workItemRef ? ` · ${s.workItemRef}` : s.branch && !s.inPlace ? ` · ${s.branch}` : ''}
                       </span>
                       {otherTabs.includes(s.id) ? (

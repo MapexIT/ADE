@@ -1,4 +1,4 @@
-import { ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
+import { Radar, ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
 import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { Badge, Button, cx, EmptyState } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
@@ -194,6 +194,14 @@ export function SessionHeader({ session }: { session: Session }) {
         ) : (
           <Badge>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
         )}
+        {session.startedBy === 'sentinel' ? (
+          <Tooltip label="Started by the Sentinel for an item you watch">
+            <Badge tone="accent" tabIndex={0}>
+              <Radar className="size-3.5" aria-hidden="true" />
+              Sentinel
+            </Badge>
+          </Tooltip>
+        ) : null}
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
         {quiet.size ? <QuietToggle quiet={quiet} /> : null}
       </div>

@@ -262,6 +262,23 @@ const territory: Scene = (pen) => {
   }
 };
 
+/** Sentinel: a radar sweep; what it passes lights up and slowly fades. */
+const sentinel: Scene = (pen) => {
+  const r = 17;
+  const turn = loop(pen.t, 5);
+  const on = (k: number, d: number): Point => ({ x: MID.x + Math.cos(k * TAU) * d, y: MID.y + Math.sin(k * TAU) * d });
+  for (const ring of [r, r * 0.62]) pen.line(range(41).map((i) => on(i / 40, ring)), 0.3);
+  // The trail behind the hand, fainter the older it is.
+  for (const i of range(8)) pen.line([MID, on(turn - i * 0.014, r)], 0.95 * (1 - i / 8) ** 2);
+  for (const [k, d] of [[0.12, 0.7], [0.45, 0.45], [0.78, 0.82]] as const) {
+    const lit = (1 - ((turn - k + 1) % 1)) ** 2;
+    const p = on(k, r * d);
+    pen.glow(p.x, p.y, 7, lit * 0.9);
+    pen.dot(p.x, p.y, 1.5, 0.25 + lit * 0.75);
+  }
+  pen.dot(MID.x, MID.y, 1.3, 0.9);
+};
+
 /** Sessions has an animation that follows its agents instead (`minds.ts`). */
 export type EmblemTab = Exclude<Tab, 'sessions'>;
 
@@ -283,4 +300,5 @@ export const EMBLEMS: Record<EmblemTab, Scene> = {
   landings,
   bench,
   territory,
+  sentinel,
 };

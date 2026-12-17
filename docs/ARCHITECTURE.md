@@ -1072,3 +1072,23 @@ landing into a checkout that shows a trial), `LandingsDeps.trialGuard` (Take bac
 `SessionService.trialBlocks` (a new in-place session). Remote workspaces are refused (`REMOTE_GATES`). Renderer:
 `components/TrialBanner.tsx` (the banner under the top bar, the Stop dialog with the armed Throw away, and the Review
 button with its preflight dialog) and `lib/trial.ts` (the store, reloaded on `trial.changed`).
+
+## 34. Sentinel (CO-17)
+
+`SentinelService` (`apps/desktop/src/host/sentinel/service.ts`) owns the one-minute timer, which only runs while something
+is watched. A round reads GitHub through `GitHubSource` (aliased `resource(url:)` or `node(id:)` fields, twenty a request,
+over `GitHubGraph`: the user's `gh`, else the stored token) and Shortcut through `ShortcutSource` (the connector's MCP
+client). Each item becomes a `SentinelSnapshot`; the pure `sentinelChanges` (`packages/session-core/src/sentinel.ts`)
+compares it with the stored cursor and returns what is new.
+
+**Storage.** `sentinel_watches` has one row per item: what it is, and as JSON its cursor, the changes not handed over yet
+(`pending`), those that wait for the user (`held`) and comments not posted yet (`outbox`). A round saves them before
+anything starts, so quitting in between loses nothing; what fails stays and is tried at the next round.
+`sentinel_activity` is the log, pruned to 30 days. `sessions.started_by` marks the sessions.
+
+**Handing over.** Work on one item runs in one chain. For a pull request the head and base are fetched first
+(`ReviewStart.fetchPull`) and a new session starts on the head commit. News for a session that has not ended goes through
+`sessions.prompt` with the origin `sentinel`, so it queues behind a running turn.
+
+**Answering.** On `turn.ended` ADE takes the last `<sentinel-comment>` block of that turn's messages, masks secrets, adds
+the signature and posts it. Requests are `sentinel.*`; the topic `sentinel.changed` carries the whole view.

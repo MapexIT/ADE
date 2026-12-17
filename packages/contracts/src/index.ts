@@ -54,3 +54,5 @@ export * from './trial.ts';
 export * from './git-ops.ts';
 // AP-14
 export * from './review-start.ts';
+// CO-17
+export * from './sentinel.ts';
