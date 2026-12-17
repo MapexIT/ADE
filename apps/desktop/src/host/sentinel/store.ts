@@ -23,6 +23,8 @@ export interface WatchState {
   outbox: { text: string; cli: string; tries: number }[];
   /** When the Sentinel sent something to the session by itself, in the last hour. */
   sent: string[];
+  /** Stop was pressed; the row stays until its session has ended. */
+  stopping: { waits: 'changes' | 'interrupted' | null } | null;
 }
 
 export interface WatchRow {
@@ -34,7 +36,7 @@ export interface WatchRow {
   createdAt: string;
 }
 
-const EMPTY: WatchState = { cursor: null, updatedAt: null, subjectId: null, pull: null, failing: [], lastPollAt: null, lastChangeAt: null, problem: null, pending: [], held: [], outbox: [], sent: [] };
+const EMPTY: WatchState = { cursor: null, updatedAt: null, subjectId: null, pull: null, failing: [], lastPollAt: null, lastChangeAt: null, problem: null, pending: [], held: [], outbox: [], sent: [], stopping: null };
 const DAY = 86_400_000;
 
 type R = Record<string, string | number | null>;

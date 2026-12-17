@@ -137,7 +137,7 @@ test('CO-17: watch an issue, a comment starts a session that answers, and it all
     await app.close();
     f.say(said(1, 'x'), said(2, 'say hello from outside', 'NONE'));
     ({ app, page } = await launch(data, f.env));
-    await expect(page.getByRole('button', { name: /^More pages, .*1 watched item needs you/ })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Sentinel, 1 watched item needs you' })).toBeVisible({ timeout: 20_000 });
     await openPage(page, /^Sentinel/);
     const waits = page.getByRole('region', { name: 'Waiting for you on acme/demo#3' });
     await expect(waits).toContainText('Comment by stranger: say hello from outside');
@@ -184,6 +184,21 @@ test('CO-17: put the Sentinel on a pull request from Needs you, and push its wor
     expect(f.git(f.bare, 'rev-parse', 'refs/heads/login')).toBe(before);
     await card.getByRole('button', { name: 'Commit and push' }).click();
     await expect.poll(() => f.git(f.bare, 'log', '-1', '--format=%s', 'refs/heads/login')).toBe('Handle news on acme/demo#7');
+
+    // More work, not pushed: stopping keeps the session until the user has looked.
+    await card.getByRole('button', { name: 'Open the session for acme/demo#7' }).click();
+    const box = page.getByRole('textbox', { name: /^Message / });
+    await box.fill('edit more.txt more');
+    await box.press('Enter');
+    await expect(page.getByText('Turn 2 · finished')).toBeVisible({ timeout: 20_000 });
+    await openPage(page, 'Sentinel');
+    await card.getByRole('button', { name: 'Stop watching acme/demo#7' }).click();
+    await expect(card).toContainText('Stopped');
+    await expect(card).toContainText('look at them, then end the session');
+    await shot(page, 'stopped');
+    await card.getByRole('button', { name: 'Push to pull request' }).click();
+    await card.getByRole('button', { name: 'Commit and push' }).click();
+    await expect(page.getByText('Nothing is watched yet.')).toBeVisible({ timeout: 20_000 });
   } finally {
     await app.close();
     removeTemp(f.root);

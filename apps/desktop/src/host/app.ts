@@ -486,6 +486,7 @@ export function createHost(config: HostConfig) {
     graph: new GitHubGraph({ creds: credentials, run: ghRun, gh, fetch: (url, init) => fetch(url, init), ...(process.env.ADE_GITHUB_API ? { apiBase: process.env.ADE_GITHUB_API } : {}) }),
     shortcut: () => (config.shortcut || credentials.get('shortcut') ? (shortcutActions as McpShortcutActions) : null),
     pulls: reviewStart,
+    endSession: (id) => endSession(id),
   });
   if (config.sentinel) sentinel.start();
   // CO-05: a merged pull request lands its session. Checked every five minutes and whenever its status is shown.
@@ -1442,9 +1443,9 @@ export function createHost(config: HostConfig) {
     'sentinel.lookup': ({ url }) => sentinel.lookup(url),
     'sentinel.homes': ({ repo }) => sentinel.homes(repo),
     'sentinel.watch': ({ item, workspaceId }) => sentinel.watch(item, workspaceId),
-    'sentinel.unwatch': async ({ id }) => {
-      await sentinel.unwatch(id);
-      return { ok: true };
+    'sentinel.unwatch': async ({ id, now }) => {
+      const stopping = await sentinel.unwatch(id, now);
+      return { stopping };
     },
     'sentinel.poll': async ({ id }) => {
       await sentinel.poll(id);

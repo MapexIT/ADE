@@ -209,6 +209,81 @@ describe('CO-17 Sentinel', () => {
     expect(log('session')).toHaveLength(1);
   });
 
+  const stop = (now?: boolean) => host.handlers['sentinel.unwatch']({ id: only().id, ...(now ? { now } : {}) });
+  const state = (id: string) => host.repos.sessions.require(id).state;
+
+  it('stops: nothing new is picked up, the session finishes its task, answers, and ends', async () => {
+    await watch(ISSUE);
+    set(ISSUE, { comments: { nodes: [said(1, 'sleep 1500\nsay <sentinel-comment>Done</sentinel-comment>')] } });
+    await poll();
+    const id = only().session!.id;
+    await until(() => state(id) === 'working');
+    expect(await stop()).toEqual({ stopping: true });
+    set(ISSUE, { comments: { nodes: [said(2, 'say more')] } });
+    await poll();
+    expect(only()).toMatchObject({ stopping: { waits: null }, held: [], session: { id } });
+    expect(state(id)).toBe('working');
+    await until(() => !only());
+    expect(state(id)).toBe('discarded');
+    expect(gh.posted.map((p) => p.body)).toEqual([expect.stringMatching(/^Done\n/)]);
+    expect(prompts(id)).toHaveLength(1);
+    expect(log('session')[0]).toBe('Ended the session for acme/web#3 on behalf of @me, using Fake agent');
+  });
+
+  it('stops at once without a session, and ends an idle one', async () => {
+    await watch(ISSUE);
+    expect(await stop()).toEqual({ stopping: false });
+    expect(only()).toBeUndefined();
+    await watch(ISSUE);
+    set(ISSUE, { comments: { nodes: [said(1, 'say one')] } });
+    await poll();
+    const id = only().session!.id;
+    await ready(id);
+    expect(await stop()).toEqual({ stopping: false });
+    expect(state(id)).toBe('discarded');
+  });
+
+  it('keeps a stopped session whose work is nowhere else, until it is pushed, taken back or ended', async () => {
+    await watch(PULL);
+    set(PULL, { comments: { nodes: [said(1, 'edit fix.txt fixed')] } });
+    await poll();
+    const id = only().session!.id;
+    await ready(id);
+    expect(await stop()).toEqual({ stopping: true });
+    expect(only().stopping).toEqual({ waits: 'changes' });
+    expect(state(id)).toBe('ready');
+    // It survives a restart, and nothing is said twice.
+    await host.dispose();
+    host = makeHost();
+    await poll();
+    expect(only().stopping).toEqual({ waits: 'changes' });
+    expect(log('held')).toEqual(['The session for acme/web#7 has finished, and its changes wait for you']);
+
+    // Taken back: news reaches the same session again.
+    await watch(PULL);
+    expect(only().stopping).toBeNull();
+    set(PULL, { comments: { nodes: [said(1, 'edit fix.txt fixed'), said(2, 'say two')] } });
+    await poll();
+    await until(() => prompts(id).length === 2);
+    await ready(id);
+    await stop();
+    expect(only().stopping).toEqual({ waits: 'changes' });
+    await host.handlers['sentinel.push']({ id: only().id, message: 'Fix' });
+    await until(() => !only());
+    expect(state(id)).toBe('discarded');
+  });
+
+  it('ends a stopped session at once when asked, with its changes kept as a patch', async () => {
+    await watch(ISSUE);
+    set(ISSUE, { comments: { nodes: [said(1, 'edit a.txt a')] } });
+    await poll();
+    const id = only().session!.id;
+    await ready(id);
+    await stop();
+    expect(await stop(true)).toEqual({ stopping: false });
+    expect(state(id)).toBe('discarded');
+  });
+
   it('reads all GitHub items with one request, and Shortcut comments only when the story changed', async () => {
     await watch(ISSUE);
     await watch(PULL);

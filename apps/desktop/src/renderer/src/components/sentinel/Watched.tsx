@@ -1,6 +1,6 @@
 import type { SentinelWatch } from '@ade/contracts';
 import { Badge, Button, Card, SectionLabel, Waiting } from '@ade/ui';
-import { AlertTriangle, ArrowRight, BookMarked, CircleDot, Columns3, ExternalLink, Eye, EyeOff, GitPullRequest, Hand, RefreshCw, Upload, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookMarked, CircleDot, Columns3, ExternalLink, Eye, GitPullRequest, Hand, RefreshCw, Square, Upload, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { host, main } from '../../lib/bridge.ts';
 import { relativeTime } from '../../lib/landings.ts';
@@ -74,6 +74,12 @@ function WatchCard({ w }: { w: SentinelWatch }) {
     setBusy(null);
     if (ok && done) toast(done);
   };
+  const stop = async () => {
+    setBusy('stop');
+    const done = await attempt(() => host.call('sentinel.unwatch', { id: w.id }));
+    setBusy(null);
+    if (done) toast(done.stopping ? `The Sentinel no longer watches ${w.ref}. Its session is not over yet.` : `The Sentinel no longer watches ${w.ref}.`);
+  };
   return (
     <Card role="group" aria-label={`${w.ref} ${w.title}`} className="flex flex-col gap-3 p-4">
       <div className="flex items-start gap-3">
@@ -85,11 +91,9 @@ function WatchCard({ w }: { w: SentinelWatch }) {
             {w.project ? ` · ${w.project}` : ''} · {w.workspaceName}
           </span>
         </div>
-        <Tooltip label={`Stop watching ${w.ref}`}>
-          <Button size="icon" variant="ghost" busy={busy === 'stop'} aria-label={`Stop watching ${w.ref}`} icon={<EyeOff className="size-4" aria-hidden="true" />} onClick={() => void run('stop', () => host.call('sentinel.unwatch', { id: w.id }), `The Sentinel no longer watches ${w.ref}.`)} />
-        </Tooltip>
       </div>
       <div className="flex flex-wrap gap-1.5">
+        {w.stopping ? <Badge tone={w.stopping.waits ? 'attention' : 'accent'}>{w.stopping.waits ? 'Stopped' : 'Stopping'}</Badge> : null}
         <Badge>{w.state}</Badge>
         {w.pull && w.pull.ci !== 'none' ? <Badge tone={w.pull.ci === 'failing' ? 'danger' : 'neutral'}>CI {w.pull.ci === 'pending' ? 'running' : w.pull.ci}</Badge> : null}
         {w.pull?.conflict ? <Badge tone="danger">Merge conflict</Badge> : null}
@@ -142,9 +146,45 @@ function WatchCard({ w }: { w: SentinelWatch }) {
             </Button>
           </Tooltip>
         ) : null}
+        {w.stopping ? (
+          <>
+            <Button size="dense" busy={busy === 'again'} aria-label={`Watch ${w.ref} again`} icon={<Eye className="size-4" aria-hidden="true" />} onClick={() => void run('again', () => host.call('sentinel.watch', { item: w, workspaceId: w.workspaceId }), `The Sentinel watches ${w.ref}.`)}>
+              Watch again
+            </Button>
+            <EndNow w={w} busy={busy === 'end'} onEnd={() => void run('end', () => host.call('sentinel.unwatch', { id: w.id, now: true }), `The session for ${w.ref} has ended.`)} />
+          </>
+        ) : (
+          <Tooltip label={w.session?.live ? 'Nothing new is picked up. The CLI finishes its task, then the session ends' : 'Nothing new is picked up'}>
+            <Button size="dense" busy={busy === 'stop'} aria-label={`Stop watching ${w.ref}`} icon={<Square className="size-4" aria-hidden="true" />} onClick={() => void stop()}>
+              Stop watching
+            </Button>
+          </Tooltip>
+        )}
       </div>
       {pushing && !pushBlocked(w) ? <PushForm w={w} onClose={() => setPushing(false)} /> : null}
     </Card>
+  );
+}
+
+/** Ends the session without waiting. Two presses, as closing a session in the list (PL-13). */
+function EndNow({ w, busy, onEnd }: { w: SentinelWatch; busy: boolean; onEnd: () => void }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  return (
+    <>
+      <Button size="dense" variant={armed ? 'attention' : 'secondary'} busy={busy} aria-label={`${armed ? 'Confirm ending' : 'End'} the session for ${w.ref}`} icon={<X className="size-4" aria-hidden="true" />} onClick={() => (armed ? (setArmed(false), onEnd()) : setArmed(true))}>
+        {armed ? 'Press again to end' : 'End session now'}
+      </Button>
+      {armed ? (
+        <p role="status" className="m-0 w-full text-[12px] text-ink-muted">
+          The agent stops and its worktree goes. Changes not landed are kept as a patch for 30 days.
+        </p>
+      ) : null}
+    </>
   );
 }
 

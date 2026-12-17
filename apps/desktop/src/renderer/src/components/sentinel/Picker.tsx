@@ -107,7 +107,7 @@ export function Picker() {
   const [repos, reposAgain] = useRows<SentinelRepo>(step === 'place' && path.kind !== 'project' ? 'repos' : null, () => host.call('sentinel.repos', {}));
   const [projects, projectsAgain] = useRows<SentinelProject>(step === 'place' && path.kind === 'project' ? 'projects' : null, () => host.call('sentinel.projects', {}));
   const [items, itemsAgain] = useRows<SentinelItem>(step === 'item' ? at : null, () => host.call('sentinel.items', listInput(path)!));
-  const watched = new Set(watches?.map((w) => w.url));
+  const watched = new Set(watches?.flatMap((w) => (w.stopping ? [] : [w.url])));
 
   return (
     <section aria-label="Choose what to watch" className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4 p-5">

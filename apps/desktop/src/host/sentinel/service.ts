@@ -59,6 +59,8 @@ export interface SentinelDeps {
   shortcut: () => SentinelShortcut | null;
   /** Finds a repository's remote and fetches pull requests (AP-14). */
   pulls: Pick<ReviewStart, 'homes' | 'remoteFor' | 'fetchPull'>;
+  /** Ends a session as the user's Close does: its worktree goes, changes are kept as a patch (PL-13). */
+  endSession: (sessionId: string) => Promise<unknown>;
 }
 
 interface LogMore {
@@ -93,7 +95,10 @@ export class SentinelService {
     this.off = [
       deps.bus.on('session.event', (e) => this.onEvent(e)),
       deps.bus.on('session.changed', ({ session }) => {
-        if (session.startedBy === 'sentinel') this.publish();
+        if (session.startedBy !== 'sentinel') return;
+        const row = isTerminal(session.state) ? this.store.bySession(session.id) : null;
+        if (row?.state.stopping) void this.finish(row.id);
+        this.publish();
       }),
     ];
   }
@@ -133,7 +138,9 @@ export class SentinelService {
 
   private async round(id?: string): Promise<void> {
     this.store.prune();
-    const rows = this.store.list().filter((r) => !id || r.id === id);
+    const all = this.store.list().filter((r) => !id || r.id === id);
+    for (const r of all) if (r.state.stopping) void this.finish(r.id);
+    const rows = all.filter((r) => !r.state.stopping);
     const github = rows.filter((r) => r.item.source === 'github');
     const reads = github.length ? await this.github.read(github.map((r) => r.item)) : [];
     if (this.disposed) return;
@@ -168,7 +175,7 @@ export class SentinelService {
   /** Compares one item with what was known, and queues what is new. */
   private look(id: string, snapshot: SentinelSnapshot, more: Partial<Pick<WatchState, 'subjectId' | 'updatedAt'>>): void {
     const row = this.store.get(id);
-    if (!row) return;
+    if (!row || row.state.stopping) return;
     const { changes, cursor } = sentinelChanges(row.state.cursor, snapshot);
     const at = new Date().toISOString();
     const p = snapshot.pull;
@@ -241,7 +248,7 @@ export class SentinelService {
 
   private async handOver(id: string): Promise<void> {
     const row = this.store.get(id);
-    if (!row?.state.pending.length || !row.state.cursor) return;
+    if (!row?.state.pending.length || !row.state.cursor || row.state.stopping) return;
     const { item } = row;
     const workspace = this.deps.repos.workspaces.get(row.workspaceId);
     if (!workspace) throw new Error('Its repository is no longer open in ADE. Stop watching it and watch it again to pick another.');
@@ -262,7 +269,8 @@ export class SentinelService {
     });
     const user = await this.who(item).catch(() => null);
     // Switched off, or ADE is closing: start nothing.
-    if (this.disposed || !this.store.get(id)) return;
+    const still = this.store.get(id);
+    if (this.disposed || !still || still.state.stopping) return;
     let sessionId: string;
     if (open) {
       await this.deps.sessions.prompt(open.id, [{ type: 'text', text }], 'sentinel');
@@ -307,7 +315,14 @@ export class SentinelService {
   private onEvent(e: SessionEvent): void {
     if (e.type !== 'turn.ended' || this.disposed) return;
     const row = this.store.bySession(e.sessionId);
-    if (!row || e.stopReason === 'cancelled' || row.item.kind === 'draft' || !this.settings().comments) return;
+    if (!row) return;
+    this.answer(row, e);
+    // After the comment, so a session that is ending has answered first.
+    if (row.state.stopping) void this.finish(row.id);
+  }
+
+  private answer(row: WatchRow, e: Extract<SessionEvent, { type: 'turn.ended' }>): void {
+    if (e.stopReason === 'cancelled' || row.item.kind === 'draft' || !this.settings().comments) return;
     const events = this.deps.repos.events.list(e.sessionId);
     const from = events.findLast((x) => x.type === 'turn.started' && x.turnId === e.turnId)?.seq ?? 0;
     const said = events.flatMap((x) => (x.seq > from && x.seq < e.seq && x.type === 'agent.message' && !x.parentToolCallId ? [x.text] : []));
@@ -387,7 +402,8 @@ export class SentinelService {
       lastChangeAt: row.state.lastChangeAt,
       problem: row.state.problem,
       pull: row.state.pull,
-      held: row.state.held.map(({ type, summary, author, url }) => ({ type, summary, author, url })),
+      held: row.state.stopping ? [] : row.state.held.map(({ type, summary, author, url }) => ({ type, summary, author, url })),
+      stopping: row.state.stopping,
     };
   }
 
@@ -402,7 +418,7 @@ export class SentinelService {
   async watch(item: SentinelItem, workspaceId: string): Promise<SentinelWatch> {
     const workspace = this.requireHome(workspaceId);
     const there = this.store.byUrl(item.url);
-    if (there) return this.shown(there);
+    if (there) return this.shown(there.state.stopping ? await this.resume(there) : there);
     if (item.kind === 'pull' && item.repo && !(await this.deps.pulls.remoteFor(workspace.rootPath, item.repo).catch(() => null))) {
       throw new RpcError('wrong_repository', `${workspace.name} has no remote for ${item.repo}. Open a clone of ${item.repo} in ADE first.`);
     }
@@ -426,14 +442,97 @@ export class SentinelService {
     return w;
   }
 
-  async unwatch(id: string): Promise<void> {
+  /**
+   * Stops watching. Nothing new is picked up from now on; a session under way finishes its task, answers, and ends.
+   * With `now` it ends at once. True while the item waits for that.
+   */
+  async unwatch(id: string, now = false): Promise<boolean> {
     const row = this.store.get(id);
-    if (!row) return;
-    this.store.remove(id);
+    if (!row) return false;
+    const first = !row.state.stopping;
+    row.state = { ...row.state, stopping: row.state.stopping ?? { waits: null }, problem: null };
+    this.store.save(row);
     this.publish();
+    if (first) {
+      const user = await this.who(row.item).catch(() => null);
+      this.log(row, 'watch', `Stopped watching ${sentinelKindName(row.item.kind)} ${row.item.ref}${onBehalf(user, null)}`, { user });
+    }
+    // A session being started right now takes a while: the item says it is stopping meanwhile.
+    const under = this.chains.has(id);
+    const done = this.finish(id, now);
+    if (now || !under) await done;
+    const left = this.store.get(id);
+    if (now && left?.state.problem) throw new RpcError('not_ended', left.state.problem);
+    return !!left?.state.stopping;
+  }
+
+  /** Put on again while it was stopping: the session goes on, and what happened in between is news. */
+  private async resume(row: WatchRow): Promise<WatchRow> {
+    row.state = { ...row.state, stopping: null };
+    this.store.save(row);
     const user = await this.who(row.item).catch(() => null);
-    this.log(row, 'watch', `Stopped watching ${sentinelKindName(row.item.kind)} ${row.item.ref}${onBehalf(user, null)}`, { user });
+    this.log(row, 'watch', `Watching ${sentinelKindName(row.item.kind)} ${row.item.ref} again${onBehalf(user, null)}`, { user });
+    await this.poll(row.id);
+    return this.store.get(row.id) ?? row;
+  }
+
+  /**
+   * Ends the session of an item that is stopping, once it has nothing left to do, and forgets the item. A session with
+   * work that is nowhere else is not ended by itself: that would take the work away before the user saw it.
+   */
+  private finish(id: string, now = false): Promise<void> {
+    return this.chain(id, async () => {
+      await this.postOutbox(id);
+      const row = this.store.get(id);
+      if (!row?.state.stopping) return;
+      const session = this.session(row);
+      if (!now && row.state.outbox.length) return;
+      if (session) {
+        if (!now) {
+          if (this.deps.sessions.hasActiveTurn(session.id) || this.deps.repos.queue.list(session.id).length || !['ready', 'interrupted'].includes(session.state)) return this.waits(id, null);
+          if (session.state === 'interrupted') return this.waits(id, 'interrupted');
+          if (await this.hasWork(row, session)) return this.waits(id, 'changes');
+          // Put on again, or given another message, while that was looked up.
+          if (!this.store.get(id)?.state.stopping || this.deps.sessions.hasActiveTurn(session.id)) return;
+        }
+        try {
+          await this.deps.endSession(session.id);
+        } catch (err) {
+          this.failed(id, `Could not end the session for ${row.item.ref}`, (err as Error).message);
+          return this.publish();
+        }
+        const user = await this.who(row.item).catch(() => null);
+        const cli = AGENT_LABELS[session.agentId];
+        this.log(row, 'session', `Ended the session for ${row.item.ref}${onBehalf(user, cli)}`, { sessionId: session.id, user, agent: cli });
+      }
+      this.store.remove(id);
+      this.publish();
+    });
+  }
+
+  private waits(id: string, waits: 'changes' | 'interrupted' | null): void {
+    const row = this.store.get(id);
+    if (!row?.state.stopping || row.state.stopping.waits === waits) return;
+    row.state.stopping = { waits };
+    this.store.save(row);
+    if (waits) this.log(row, 'held', `The session for ${row.item.ref} ${waits === 'changes' ? 'has finished, and its changes wait for you' : 'was interrupted before it finished'}`, { sessionId: row.sessionId });
     this.publish();
+  }
+
+  /** Whether the session's worktree holds anything that is not on the pull request or where it started. */
+  private async hasWork(row: WatchRow, session: Session): Promise<boolean> {
+    const cwd = session.worktreePath;
+    if (!cwd) return false;
+    try {
+      if ((await git(['status', '--porcelain'], { cwd })).trim()) return true;
+      const head = (await git(['rev-parse', 'HEAD'], { cwd })).trim();
+      for (const known of [row.state.pull?.headSha, session.baseCommit]) {
+        if (known && (known === head || (await git(['merge-base', '--is-ancestor', head, known], { cwd }).then(() => true, () => false)))) return false;
+      }
+    } catch {
+      // Not readable: say there is work rather than lose it.
+    }
+    return true;
   }
 
   private require(id: string): WatchRow {
@@ -486,12 +585,19 @@ export class SentinelService {
       const behind = /non-fast-forward|fetch first/i.test(why);
       throw new RpcError('push_failed', behind ? 'Someone pushed to the pull request in the meantime. Ask the agent to merge its newest commit, then push again.' : `git push failed: ${why}`);
     }
+    // Known at once, so a session that is ending sees that its work is on the pull request.
+    const pushed = this.store.get(id);
+    if (pushed?.state.pull) {
+      pushed.state.pull = { ...pushed.state.pull, headSha: sha };
+      this.store.save(pushed);
+    }
     const user = await this.who(row.item).catch(() => null);
     const cli = AGENT_LABELS[session.agentId];
     this.deps.repos.audit.append({ workspaceId: session.workspaceId, sessionId: session.id, actor: 'user', action: 'sentinel.pushed', detail: { url: row.item.url, branch: pull.headRef, sha, committed: changed } });
     this.deps.sessions.record(session.id, { type: 'notice', level: 'info', text: `Pushed ${sha.slice(0, 8)} to ${pull.headRef} (${row.item.url}).` });
     this.log(row, 'push', `Pushed ${sha.slice(0, 8)} to ${pull.headRef} of ${row.item.ref}${onBehalf(user, cli)}: ${oneLine(message)}`, { sessionId: session.id, user, agent: cli });
     this.publish();
+    if (pushed?.state.stopping) void this.finish(id);
     return { committed: changed, sha };
   }
 

@@ -20,12 +20,14 @@ describe('CO-17 the picker and the cards', () => {
     expect(matching(['Login page', 'Logout'], 'log page', (x) => x)).toEqual(['Login page']);
   });
   it('counts items that need the user', () => {
-    expect(sentinelAttention([{ held: [], problem: null }, { held: [], problem: 'x' }])).toBe(1);
+    expect(sentinelAttention([{ held: [], problem: null, stopping: null }, { held: [], problem: 'x', stopping: null }, { held: [], problem: null, stopping: { waits: 'changes' } }, { held: [], problem: null, stopping: { waits: null } }])).toBe(2);
     expect(sentinelAttention(null)).toBe(0);
   });
   it('says what the session does and why a push is not possible', () => {
-    expect(sessionLine({ session: null })).toContain('No session yet');
-    expect(sessionLine({ session: session('landed', false) })).toContain('has ended');
+    expect(sessionLine({ session: null, stopping: null })).toContain('No session yet');
+    expect(sessionLine({ session: session('landed', false), stopping: null })).toContain('has ended');
+    expect(sessionLine({ session: session('working'), stopping: { waits: null } })).toContain('finishes its task, then the session ends');
+    expect(sessionLine({ session: session('ready'), stopping: { waits: 'changes' } })).toContain('then end the session');
     expect(pushBlocked({ kind: 'pull', pull, session: session('ready') })).toBeNull();
     expect(pushBlocked({ kind: 'pull', pull: { ...pull, fork: true }, session: session('ready') })).toContain('fork');
     expect(pushBlocked({ kind: 'pull', pull, session: session('working') })).toContain('Wait');
