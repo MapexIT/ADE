@@ -1,5 +1,5 @@
 import { cp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
-import path, { dirname, join, resolve, sep } from 'node:path';
+import path, { dirname, join, relative, resolve, sep } from 'node:path';
 import { RpcError, SKILL_FILE_LIMITS, SkillFilePath, type AgentId, type Skill, type SkillOwner } from '@ade/contracts';
 import { git } from '@ade/git';
 import { parse, stringify } from 'yaml';
@@ -182,7 +182,7 @@ export class SkillService {
     if (repoRoot)
       own.push(...(await this.scan(join(repoRoot, '.ade', 'skills'), 'repository', 'repo:', null)));
     own.push(...(await this.scan(this.personalDir, 'personal', 'personal:', null)));
-    for (const s of own) s.syncedTo = await this.syncedTo(s.name);
+    for (const s of own) s.syncedTo = await this.syncedTo(s.name, s.path);
 
     // SK-02: every folder each agent CLI reads, in the repository and for the user, and Claude Code's plugins.
     const installed: Skill[] = [];
@@ -336,11 +336,24 @@ export class SkillService {
     return exists(join(path, `.${MARK}`));
   }
 
-  private async syncedTo(name: string): Promise<SyncAgent[]> {
+  /** The library skill a synced copy was made from, as its mark says; null when it does not say, or that skill is gone. */
+  private async sourceOf(target: string): Promise<string | null> {
+    const from = /^Synced by ADE from (.+?)\r?$/m.exec(await readFile(join(target, `.${MARK}`), 'utf8').catch(() => ''))?.[1] ?? null;
+    return from && (await exists(join(from, 'SKILL.md'))) ? from : null;
+  }
+
+  /** Whether the copy at `target` is (or may become) this skill's: a repository and a personal skill can share a name. */
+  private async isCopyOf(target: string, path: string): Promise<boolean> {
+    if (!(await this.isManaged(target))) return false;
+    const from = await this.sourceOf(target);
+    return !from || relative(from, path) === '';
+  }
+
+  private async syncedTo(name: string, path: string): Promise<SyncAgent[]> {
     const dirs = userSkillDirs(this.home);
     const out: SyncAgent[] = [];
     if (!isFolderName(name)) return out;
-    for (const a of SYNC_AGENTS) if (await this.isManaged(join(dirs[a], name))) out.push(a);
+    for (const a of SYNC_AGENTS) if (await this.isCopyOf(join(dirs[a], name), path)) out.push(a);
     return out;
   }
 
@@ -360,10 +373,12 @@ export class SkillService {
         const target = skillFolder(dir, skill.name);
         if (await handInstalled(target))
           throw new RpcError('exists', `${target} already holds a skill ADE did not install. Remove it first.`);
+        if ((await this.isManaged(target)) && !(await this.isCopyOf(target, skill.path)))
+          throw new RpcError('exists', `Another skill called ${skill.name} is synced to the agents already, from ${await this.sourceOf(target)}. Stop syncing that one first.`);
       }
     for (const dir of dirs) {
       const target = skillFolder(dir, skill.name);
-      if (await handInstalled(target)) continue;
+      if ((await handInstalled(target)) || ((await exists(target)) && !(await this.isCopyOf(target, skill.path)))) continue;
       await rm(target, { recursive: true, force: true });
       if (enabled) {
         await mkdir(dir, { recursive: true });

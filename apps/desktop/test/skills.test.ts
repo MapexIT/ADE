@@ -276,6 +276,19 @@ describe('skills (SK-01 to SK-05)', () => {
     );
   });
 
+  it('saving a repository skill leaves the synced copy of a personal one with the same name alone (SK-05)', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    await host.handlers['skills.save']({ workspaceId: ws.id, location: 'personal', name: 'twin', description: 'Mine.', body: 'Personal notes.', overwrite: false });
+    await host.handlers['skills.sync']({ workspaceId: ws.id, id: 'personal:twin', enabled: true });
+    const saved = await host.handlers['skills.save']({ workspaceId: ws.id, location: 'repository', name: 'twin', description: 'Ours.', body: 'Team notes.', overwrite: false });
+    expect(saved.syncedTo).toEqual([]);
+    const copy = join(home, '.claude', 'skills', 'twin', 'SKILL.md');
+    expect(readFileSync(copy, 'utf8')).toContain('Personal notes.');
+    await expect(host.handlers['skills.sync']({ workspaceId: ws.id, id: 'repo:twin', enabled: true })).rejects.toMatchObject({ code: 'exists' });
+    await host.handlers['skills.sync']({ workspaceId: ws.id, id: 'repo:twin', enabled: false });
+    expect(readFileSync(copy, 'utf8')).toContain('Personal notes.');
+  });
+
   it('syncs to no folder when one of them holds a hand-installed skill of the same name (SK-05)', async () => {
     await host.handlers['skills.save']({ workspaceId: null, location: 'personal', name: 'clash', description: 'Mine.', body: 'Notes.', overwrite: false });
     // Only the second folder (~/.agents/skills) holds a skill ADE did not install.

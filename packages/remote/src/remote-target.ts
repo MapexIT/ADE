@@ -235,7 +235,7 @@ export class RemoteTarget extends EventEmitter {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly procs = new Map<string, RemoteProcess>();
-  private waiters: { resolve: () => void; reject: (e: Error) => void }[] = [];
+  private waiters: { resolve: () => void; reject: (e: Error) => void; /** Wants the answer of this attempt, not of a later one. */ once?: boolean }[] = [];
   private stderrTail = '';
   private remoteInfo: RemoteInfo | null = null;
   /** Bumped per connection, so events from an old one are ignored. */
@@ -323,6 +323,7 @@ export class RemoteTarget extends EventEmitter {
     }
     if (state.kind === 'connected') this.settleWaiters(null);
     else if (state.kind === 'failed' || state.kind === 'idle' || state.kind === 'disconnected') this.settleWaiters(new RemoteError(connectionWords(state, this.destination), 'ENOTCONN'));
+    else if (state.kind === 'waiting') this.settleWaiters(new RemoteError(connectionWords(state, this.destination), 'ENOTCONN'), true);
     if (changed) this.emit('state', state);
   }
 
@@ -332,9 +333,9 @@ export class RemoteTarget extends EventEmitter {
     return 'ADE closed the connection.';
   }
 
-  private settleWaiters(err: Error | null) {
-    const waiters = this.waiters;
-    this.waiters = [];
+  private settleWaiters(err: Error | null, onlyOnce = false) {
+    const waiters = this.waiters.filter((w) => !onlyOnce || w.once);
+    this.waiters = onlyOnce ? this.waiters.filter((w) => !w.once) : [];
     for (const w of waiters) {
       if (err) w.reject(err);
       else w.resolve();
@@ -350,9 +351,9 @@ export class RemoteTarget extends EventEmitter {
     return p;
   }
 
-  /** Try again now (after the user trusted the host or signed in). */
+  /** Try again now (after the user trusted the host or signed in). Rejects when this attempt fails; automatic retries go on. */
   retry(): Promise<void> {
-    const p = new Promise<void>((resolve, reject) => this.waiters.push({ resolve, reject }));
+    const p = new Promise<void>((resolve, reject) => this.waiters.push({ resolve, reject, once: true }));
     if (this.connState.kind === 'connected') this.settleWaiters(null);
     else this.dispatch({ type: 'connect' });
     return p;
