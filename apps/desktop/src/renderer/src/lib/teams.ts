@@ -10,18 +10,18 @@ import { useStore } from './store.ts';
 interface RunsStore {
   runs: Record<string, WorkflowRunView>;
   workspaceId: string | null;
-  load(workspaceId: string): Promise<void>;
+  load(workspaceId: string, again?: boolean): Promise<void>;
 }
 
 /** Workflow runs of the open workspace, kept live, so their sessions can be shown as one team. */
 export const useRuns = create<RunsStore>((set, get) => ({
   runs: {},
   workspaceId: null,
-  async load(workspaceId) {
-    if (get().workspaceId === workspaceId) return;
-    set({ workspaceId, runs: {} });
-    const list = await host.call('workflows.runs', { workspaceId }).catch(() => [] as WorkflowRunView[]);
-    if (get().workspaceId === workspaceId) set({ runs: Object.fromEntries(list.map((r) => [r.id, r])) });
+  async load(workspaceId, again = false) {
+    if (!again && get().workspaceId === workspaceId) return;
+    if (get().workspaceId !== workspaceId) set({ workspaceId, runs: {} });
+    const list = await host.call('workflows.runs', { workspaceId }).catch(() => null);
+    if (list && get().workspaceId === workspaceId) set({ runs: Object.fromEntries(list.map((r) => [r.id, r])) });
   },
 }));
 
@@ -29,6 +29,11 @@ let following = false;
 function followRuns() {
   if (following) return;
   following = true;
+  // A host that started again may have ended runs without a word: what is shown is read once more.
+  host.onConnection((up) => {
+    const { workspaceId, load } = useRuns.getState();
+    if (up && workspaceId) void load(workspaceId, true);
+  });
   host.on('workflow.run', (r) => {
     if (r.workspaceId === useRuns.getState().workspaceId) useRuns.setState((s) => ({ runs: { ...s.runs, [r.id]: r } }));
   });

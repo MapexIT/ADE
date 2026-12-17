@@ -154,6 +154,18 @@ function EmptyDock({ containerApi }: IWatermarkPanelProps) {
   );
 }
 
+/** A saved setting. A connection replaced at start-up cancels what was asked on it, so the question is asked again. */
+async function readSaved(key: string): Promise<unknown> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return (await host.call('settings.get', { key })).value;
+    } catch (err) {
+      if (tries === 5) throw err;
+      await new Promise((r) => setTimeout(r, 200 * tries));
+    }
+  }
+}
+
 /** A page of panels: Sessions, or one of the user's (PL-19). Its layout is saved in the host and survives a restart. */
 export function PanelDock({ dock }: { dock: Dock }) {
   const apiRef = useRef<DockviewApi | null>(null);
@@ -171,9 +183,11 @@ export function PanelDock({ dock }: { dock: Dock }) {
   const onReady = (event: DockviewReadyEvent) => {
     apiRef.current = event.api;
     workspaceLayout.attach(dock, event.api);
-    void host
-      .call('settings.get', { key: keys.layout })
-      .then(({ value }) => {
+    // Until the saved layout was read, nothing is written over it: a default shown after a failed read is not saved.
+    let read = false;
+    void readSaved(keys.layout)
+      .then((value) => {
+        read = true;
         try {
           if (value) event.api.fromJSON(value as Parameters<DockviewApi['fromJSON']>[0]);
           else defaultLayout(event.api);
@@ -184,16 +198,16 @@ export function PanelDock({ dock }: { dock: Dock }) {
       .catch(() => defaultLayout(event.api))
       // A file opened before the saved layout loaded still gets its editor.
       .finally(async () => {
-        const [tabs, lists] = await Promise.all([keys.tabs, keys.lists].map((key) => host.call('settings.get', { key }).catch(() => null)));
+        const [tabs, lists] = await Promise.all([keys.tabs, keys.lists].map((key) => readSaved(key).catch(() => null)));
         if (dock.removed) return;
-        wireSessionTabs(dock, event.api, tabs?.value, lists?.value);
+        wireSessionTabs(dock, event.api, tabs, lists);
         if (dock.id === SESSIONS_DOCK && useStore.getState().editor) showPanel(event.api, 'editor');
       });
     let timer: ReturnType<typeof setTimeout> | null = null;
     const persist = () => {
       if (timer) clearTimeout(timer);
       timer = null;
-      if (dock.removed) return;
+      if (dock.removed || !read) return;
       void host.call('settings.set', { key: keys.layout, value: event.api.toJSON() });
     };
     event.api.onDidLayoutChange(() => {

@@ -39,14 +39,17 @@ export function PeekPanel({ sessionId, pinned, canPin }: { sessionId: string | n
   const onScreen = useStore((s) => showsSession(s) && !!sessionId && s.selectedSessionId === sessionId);
   const reduce = !!useReducedMotion();
 
+  // Switching repository, or a host that started again, drops what was loaded.
+  const missing = useStore((s) => !!sessionId && !!s.sessions[sessionId] && !s.views[sessionId]);
+
   useEffect(() => {
-    if (!sessionId || loadedThisRun.has(sessionId)) return;
+    if (!sessionId || (loadedThisRun.has(sessionId) && !missing)) return;
     loadedThisRun.add(sessionId);
     void useStore
       .getState()
       .loadSession(sessionId)
       .catch(() => loadedThisRun.delete(sessionId));
-  }, [sessionId]);
+  }, [sessionId, missing]);
 
   if (!session) return <NoSession />;
   return (

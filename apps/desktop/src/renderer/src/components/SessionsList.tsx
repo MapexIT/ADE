@@ -65,13 +65,18 @@ export function SessionsList() {
   const news = useNewsIds();
   const names = useSessionIdentities();
   const renaming = useRename((r) => (r.at?.place === 'list' && (r.at.list ?? list.id) === list.id ? r.at.sessionId : null));
-  /** HI-13: deletes ended sessions (one, or every ended one) with their stored history. */
-  const deleteEnded = async (sessionIds?: string[]) => {
+  /** HI-13: deletes ended sessions (one, or every one shown under Done: a filtered list or Bench hides others) with their stored history. */
+  const deleteEnded = async (sessionIds: string[], all = false) => {
     if (!workspaceId) return;
-    const res = await attempt(() => host.call('sessions.deleteEnded', sessionIds ? { workspaceId, sessionIds } : { workspaceId }));
-    if (!res) return;
-    useStore.getState().removeSessions(res.deleted);
-    if (!sessionIds) useStore.getState().toast(res.deleted.length === 1 ? 'Deleted 1 session.' : `Deleted ${res.deleted.length} sessions.`);
+    let deleted = 0;
+    // The host takes 500 at a time.
+    for (let i = 0; i < sessionIds.length; i += 500) {
+      const res = await attempt(() => host.call('sessions.deleteEnded', { workspaceId, sessionIds: sessionIds.slice(i, i + 500) }));
+      if (!res) break;
+      useStore.getState().removeSessions(res.deleted);
+      deleted += res.deleted.length;
+    }
+    if (all) useStore.getState().toast(deleted === 1 ? 'Deleted 1 session.' : `Deleted ${deleted} sessions.`);
   };
   // PL-04: refreshed whenever a session's state changes (overlaps are computed after each turn).
   const [overlaps, setOverlaps] = useState<{ sessionId: string; otherSessionId: string; files: string[] }[]>(
@@ -232,7 +237,7 @@ export function SessionsList() {
               <SectionLabel className={cx(g.id === 'needs-you' && 'text-attention')}>
                 {g.label} · {group.length}
               </SectionLabel>
-              {g.id === 'done' ? <ClearHistoryButton className="ml-auto" label="Delete all" confirmLabel="Delete all ended sessions" onConfirm={() => deleteEnded()} /> : null}
+              {g.id === 'done' ? <ClearHistoryButton className="ml-auto" label="Delete all" confirmLabel={onlyIds ? 'Delete the ended sessions shown' : 'Delete all ended sessions'} onConfirm={() => deleteEnded(group.map((s) => s.id), true)} /> : null}
             </div>
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               <AnimatePresence initial={false}>

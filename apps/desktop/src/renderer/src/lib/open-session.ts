@@ -6,7 +6,11 @@ export async function openSession(sessionId: string, workspaceId?: string): Prom
   const s = useStore.getState();
   if (!s.sessions[sessionId]) {
     const home = workspaceId ?? (await attempt(() => host.call('sessions.get', { sessionId })))?.session.workspaceId;
-    if (home && home !== s.workspaceId) await s.selectWorkspace(home);
+    if (home && home !== s.workspaceId) {
+      await s.selectWorkspace(home);
+      // Cancel on "unsaved changes" stays in this repository, and so does what is shown.
+      if (useStore.getState().workspaceId !== home) return;
+    }
   }
   useStore.getState().selectSession(sessionId);
   useStore.getState().setTab('sessions');
