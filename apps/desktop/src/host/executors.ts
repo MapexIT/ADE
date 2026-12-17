@@ -91,9 +91,25 @@ async function startCommit(ctx: RunContext): Promise<string> {
   return (await git(['diff', '--quiet', known, now], { cwd: at }).then(() => true, () => false)) ? known : now;
 }
 
+/** Last in the list, so the list also tells in which order the steps began. */
 const starting = (ctx: RunContext, nodeId: string) => {
-  ctx.starts = { ...ctx.starts, [nodeId]: ctx.head };
+  const { [nodeId]: _before, ...others } = ctx.starts ?? {};
+  ctx.starts = { ...others, [nodeId]: ctx.head };
 };
+
+/**
+ * WF-08: puts the work back to where it was before `nodeId`, for a retry that runs the steps in `again` once more. A
+ * step that does no work itself (a gate, a loop) begins where the first step after it did. Parallel steps take turns on
+ * one line of work: when a step that does not run again began later, its result is built on this one, so the work stays.
+ */
+export function rewind(ctx: RunContext, nodeId: string, again: ReadonlySet<string>): void {
+  const starts = Object.entries(ctx.starts ?? {});
+  const own = starts.findIndex(([id]) => id === nodeId);
+  const at = own >= 0 ? own : starts.findIndex(([id]) => again.has(id));
+  if (at < 0) return;
+  if (starts.slice(at).every(([id]) => again.has(id))) ctx.head = starts[at]![1];
+  ctx.starts = Object.fromEntries(starts.filter(([id]) => !again.has(id)));
+}
 
 /**
  * WF-06: what a gate hands on when the user had the last session go on while it waited: its newest words and its

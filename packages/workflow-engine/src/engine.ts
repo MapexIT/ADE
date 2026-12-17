@@ -417,7 +417,9 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
         }
       }
       const packet = s.nodes[target.id]?.input ?? s.packet;
-      const fresh = withActive({ ...(s.status === 'paused' ? granted(s) : s), nodes, inbox, status: 'running', pauseReason: null, blocked: [], failedBranch: false, deadEnds: [], log: [...s.log, `retry from ${target.id}`] }, s.active.filter((x) => !reset.has(x)));
+      // A branch outside the retried part that failed for good has still failed.
+      const deadEnds = (s.deadEnds ?? []).filter((id) => !reset.has(id));
+      const fresh = withActive({ ...(s.status === 'paused' ? granted(s) : s), nodes, inbox, status: 'running', pauseReason: null, blocked: [], failedBranch: deadEnds.length > 0, deadEnds, log: [...s.log, `retry from ${target.id}`] }, s.active.filter((x) => !reset.has(x)));
       // Steps a pause held back outside the retried part start too: the run is no longer paused, and nothing else
       // would ever start them. Those inside it run again when the retried step reaches them.
       let step = enter(wf, fresh, target.id, { packet, outcome: 'pass' }, e.at);

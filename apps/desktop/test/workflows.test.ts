@@ -321,6 +321,34 @@ edges:
     expect(existsSync(join(tree, 'left.txt'))).toBe(false);
   }, 60_000);
 
+  it('a retry of one parallel step keeps what the other made, and one from a gate starts before the steps after it (WF-08)', async () => {
+    const step = (id: string) => `  - { id: ${id}, type: agent, agent: fake, profile: auto-edit, prompt: "edit ${id}.txt ${id}" }\n`;
+    writeWorkflow('parallel', `name: Parallel\nnodes:\n${step('a')}${step('b')}${step('c')}  - { id: ok, type: gate }\n${step('z')}  - { id: end, type: gate }\nedges:\n  - { from: a, to: b }\n  - { from: a, to: c }\n  - { from: b, to: ok }\n  - { from: c, to: ok }\n  - { from: ok, to: z }\n  - { from: z, to: end }\n`);
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:parallel.yaml' });
+    const sessionOf = (id: string) => node(run(started.id), id).sessionId;
+    const tree = (id: string) => host.repos.sessions.require(sessionOf(id)!).worktreePath!;
+    await until(started.id, 'waiting-gate', 'ok');
+    // The one that worked first: the other is built on it.
+    const [first, second] = host.repos.sessions.require(sessionOf('b')!).createdAt < host.repos.sessions.require(sessionOf('c')!).createdAt ? ['b', 'c'] : ['c', 'b'];
+    const was = { first: sessionOf(first!), second: sessionOf(second!) };
+    host.handlers['workflows.retryFrom']({ runId: started.id, nodeId: first! });
+    await waitFor(() => sessionOf(first!) && sessionOf(first!) !== was.first && run(started.id).status === 'waiting-gate');
+    expect(sessionOf(second!)).toBe(was.second);
+    host.handlers['workflows.decideGate']({ runId: started.id, nodeId: 'ok', approved: true });
+    await until(started.id, 'waiting-gate', 'end');
+    expect(['a', 'b', 'c', 'z'].filter((id) => existsSync(join(tree('z'), `${id}.txt`)))).toEqual(['a', 'b', 'c', 'z']);
+
+    const z = sessionOf('z');
+    writeFileSync(join(tree('z'), 'left.txt'), 'of the failed try');
+    host.handlers['workflows.retryFrom']({ runId: started.id, nodeId: 'ok' });
+    await until(started.id, 'waiting-gate', 'ok');
+    host.handlers['workflows.decideGate']({ runId: started.id, nodeId: 'ok', approved: true });
+    await waitFor(() => sessionOf('z') && sessionOf('z') !== z && run(started.id).status === 'waiting-gate');
+    expect(existsSync(join(tree('z'), 'left.txt'))).toBe(false);
+    expect(existsSync(join(tree('z'), 'c.txt'))).toBe(true);
+  }, 90_000);
+
   it('ends a command step when ADE closes, and the run comes back paused (WF-07)', async () => {
     const beat = join(root, 'beat').replace(/\\/g, '/');
     writeWorkflow('slow', `name: Slow\nnodes:\n  - { id: watch, type: command, run: [node, -e, "setInterval(() => require('fs').writeFileSync('${beat}', String(Date.now())), 50)"] }\n`);
