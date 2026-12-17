@@ -35,9 +35,9 @@ describe('hide-windows.cjs', () => {
     const file = join(dir, 'sync.mjs');
     writeFileSync(
       file,
-      `import { execFileSync, spawnSync } from 'node:child_process';
+      `import * as cp from 'node:child_process';
 const node = process.execPath;
-console.log(execFileSync(node, ['-p', '1'], { encoding: 'utf8' }).trim(), spawnSync(node, ['-p', '2'], { encoding: 'utf8' }).stdout.trim(), spawnSync(node, { input: 'console.log(3)', encoding: 'utf8' }).stdout.trim());\n`,
+console.log(cp.execFileSync(node, ['-p', '1'], { encoding: 'utf8' }).trim(), cp.spawnSync(node, ['-p', '2'], { encoding: 'utf8' }).stdout.trim(), cp.spawnSync(node, { input: 'console.log(3)', encoding: 'utf8' }).stdout.trim());\n`,
     );
     expect(await run(process.execPath, ['--require', HOOK, file])).toBe('1 2 3');
   });
