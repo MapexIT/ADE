@@ -211,7 +211,7 @@ test('PL-18: with Always on, closing the window hides it and ADE keeps running',
   try {
     await page.getByRole('button', { name: 'Done' }).click();
     const save = page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Save', exact: true });
-    const always = page.getByRole('checkbox', { name: /^Always on/ });
+    const always = page.locator('#settings-general').getByRole('checkbox', { name: /^Always on/ }); // a setting for all of ADE
     await page.keyboard.press('Control+,');
     await expect(always).not.toBeChecked();
     await always.check();
