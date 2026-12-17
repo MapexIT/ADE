@@ -13,6 +13,14 @@ describe('PL-05 background sessions', () => {
   });
 });
 
+describe('PL-18 always on', () => {
+  it('hides the window on close with no session running, but still quits from the tray', () => {
+    expect(hideOnClose({ live: 0, keepRunning: false, alwaysOn: true }, false)).toBe(true);
+    expect(hideOnClose({ live: 0, keepRunning: false, alwaysOn: true }, true)).toBe(false);
+    expect(backgroundMessage(0)).toContain('system tray');
+  });
+});
+
 describe('SR-08 open in the agent terminal UI', () => {
   it('resumes Claude Code, Codex and Gemini CLI by session id and opens OpenCode fresh', () => {
     expect(agentUiCommand('claude-code', 'abc')).toEqual({ command: ['claude', '--resume', 'abc'], resumes: true });

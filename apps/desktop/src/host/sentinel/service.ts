@@ -247,11 +247,9 @@ export class SentinelService {
     if (!workspace) throw new Error('Its repository is no longer open in ADE. Stop watching it and watch it again to pick another.');
     const pull = item.kind === 'pull' ? row.state.pull : null;
     if (pull) await this.deps.pulls.fetchPull(item.url, workspace.id, pull.baseRef);
-    const changes = [...row.state.pending];
-    if (item.repo && changes.some((c) => c.type === 'ci-failed')) {
-      const logs = await this.github.logs(item.repo, row.state.failing).catch(() => '');
-      if (logs) changes.push({ type: 'ci-failed', summary: 'Logs', author: null, trusted: true, detail: logs, url: null });
-    }
+    const red = item.repo && row.state.pending.some((c) => c.type === 'ci-failed');
+    const logs = red ? await this.github.logs(item.repo!, row.state.failing).catch(() => '') : '';
+    const changes = row.state.pending.map((c) => (logs && c.type === 'ci-failed' ? { ...c, detail: `${c.detail}\n\n${logs}` } : c));
     const settings = this.settings();
     const open = this.session(row);
     const cli = AGENT_LABELS[open?.agentId ?? settings.agentId];
