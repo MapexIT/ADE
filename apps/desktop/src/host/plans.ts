@@ -363,7 +363,7 @@ export class PlanService {
     return taskIds.flatMap((id) => {
       const row = rows.find((r) => r.task.id === id);
       if (!row) return [];
-      const reason = problems.length ? 'Fix the plan before starting tasks.' : (row.onTop ? null : this.refusal(row));
+      const reason = problems.length ? 'Fix the plan before starting tasks.' : this.refusal(row);
       return [
         {
           taskId: id,
@@ -399,9 +399,11 @@ export class PlanService {
       return { item, row };
     });
     const started: PlanStarted['started'] = [];
+    const failed: NonNullable<PlanStarted['failed']> = [];
     for (const { item, row } of chosen) {
       const onTop = item.onTopOf ? row.onTop : null;
       const baseRef = onTop?.checkpoint ?? item.baseRef;
+      // One that cannot start does not hide the ones that did, nor stop the rest.
       const session = await this.deps.createSession({
         workspaceId,
         agentId: item.agentId,
@@ -410,9 +412,14 @@ export class PlanService {
         permissionProfile: item.profile,
         bringChanges: false,
         ...(baseRef && baseRef !== 'HEAD' ? { baseRef } : {}),
+      }).catch((err: unknown) => {
+        if (chosen.length === 1) throw err;
+        failed.push({ taskId: row.task.id, error: ((err as Error).message || 'the start failed').slice(0, 300) });
+        return null;
       });
+      if (!session) continue;
       this.links.set({ sessionId: session.id, workspaceId, planPath: path, taskId: row.task.id, onTopOf: onTop?.sessionId ?? null });
-      if (row.task.paths.length) await this.deps.setFence(session.id, row.task.paths);
+      if (row.task.paths.length) await Promise.resolve(this.deps.setFence(session.id, row.task.paths)).catch((err: unknown) => failed.push({ taskId: row.task.id, error: `started without its fence: ${(err as Error).message}`.slice(0, 300) }));
       this.deps.notice(session.id, `Started for task ${row.task.id} of the plan "${plan.title}" (.ade/plans/${path})${onTop ? `, on top of ${onTop.taskId}'s unlanded result: land ${onTop.taskId} first` : ''}.`);
       this.deps.audit({
         workspaceId,
@@ -424,7 +431,7 @@ export class PlanService {
       started.push({ taskId: row.task.id, sessionId: session.id, state: session.state });
     }
     this.changed(workspaceId, path);
-    return { started };
+    return { started, ...(failed.length ? { failed } : {}) };
   }
 
   // ----------------------------------------------------------------------------------------- drafting

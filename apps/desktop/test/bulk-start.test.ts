@@ -152,6 +152,15 @@ describe('CO-15 bulk start', () => {
     const listed = (await host.handlers['bulk.list']({ workspaceId: ws.id })).find((r) => r.id === failing.id)!;
     expect(item(listed, 'task:1').status).toBe('failed');
     expect(item(listed, 'task:1').error).toMatch(/Setup failed/);
+
+    // Brought back in its own session: it counts as started, and Retry does not make a second one.
+    writeFileSync(join(repo, '.ade', 'workspace.yaml'), 'setup: []\n');
+    const sessionId = item(listed, 'task:1').sessionId!;
+    await host.handlers['sessions.prompt']({ sessionId, content: [{ type: 'text', text: 'say now it works' }] });
+    await waitFor(() => state(sessionId) === 'ready');
+    const now = (await host.handlers['bulk.list']({ workspaceId: ws.id })).find((r) => r.id === failing.id)!;
+    expect(item(now, 'task:1')).toMatchObject({ status: 'started', error: null });
+    await expect(host.handlers['bulk.retry']({ runId: failing.id, key: 'task:1' })).rejects.toMatchObject({ code: 'invalid_state' });
   }, 60_000);
 
   it('starts a workflow for 3 items: each run gets its item, and agent steps wait under the cap', async () => {

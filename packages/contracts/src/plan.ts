@@ -231,6 +231,8 @@ export type PlanStartTask = z.infer<typeof PlanStartTask>;
 
 export const PlanStarted = z.object({
   started: z.array(z.object({ taskId: z.string(), sessionId: z.string(), state: SessionState })).max(PLAN_LIMITS.tasks),
+  /** Tasks of a wave that did not start, with the reason; the others run. */
+  failed: z.array(z.object({ taskId: z.string(), error: z.string() })).max(PLAN_LIMITS.tasks).optional(),
 });
 export type PlanStarted = z.infer<typeof PlanStarted>;
 
