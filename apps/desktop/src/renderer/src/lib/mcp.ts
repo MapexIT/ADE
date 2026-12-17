@@ -9,7 +9,12 @@ export interface McpDraft {
   pairs: { key: string; value: string }[];
 }
 
-const quote = (arg: string) => (/[\s"]/.test(arg) ? `'${arg}'` : arg);
+/** An argument as the command field shows it, so that splitting the field gives the same argument back. */
+const quote = (arg: string) => {
+  if (arg && !/[\s"']/.test(arg)) return arg;
+  if (!arg.includes("'")) return `'${arg}'`;
+  return arg.split('"').map((part) => (part ? `"${part}"` : '')).join(`'"'`);
+};
 
 export function draftFrom(config: McpServerConfig | null): McpDraft {
   if (!config) return { name: '', kind: 'stdio', command: '', url: '', pairs: [] };

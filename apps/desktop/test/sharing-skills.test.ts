@@ -126,6 +126,21 @@ describe('sharing skills (HI-15)', () => {
     expect(again.envelope.items[0]).toMatchObject({ description: 'Changed.', owner: { user: 'alex', machine: 'LAPTOP-7' }, files: [{ path: 'templates/notes.md' }] });
   });
 
+  it('keeps what the frontmatter sets, and says so before the import', async () => {
+    const a = await workspace('a');
+    const dir = join(a.personal, 'guarded');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'SKILL.md'), '---\nname: guarded\ndescription: Only by hand.\ndisable-model-invocation: true\nallowed-tools: [Read, Grep]\n---\n\nSteps.\n');
+    const { content } = await a.host.handlers['sharing.export']({ workspaceId: a.ws.id, kinds: ['skill'] });
+    const b = await workspace('b');
+    const preview = await b.host.handlers['sharing.preview']({ workspaceId: b.ws.id, content });
+    expect(preview.items[0]!.settings).toEqual(['disable-model-invocation: true', 'allowed-tools: ["Read","Grep"]']);
+    await b.host.handlers['sharing.import']({ workspaceId: b.ws.id, content, decisions: [{ index: 0, resolution: 'add' }] });
+    const text = readFileSync(join(b.personal, 'guarded', 'SKILL.md'), 'utf8');
+    expect(text).toContain('disable-model-invocation: true');
+    expect(text).toContain('allowed-tools:');
+  });
+
   it('keeps both under a valid skill name, and replace swaps the whole folder in place', async () => {
     const { host, ws, repo } = await workspace('a');
     await save(host, ws.id, 'repository', 'release-notes', 'Local version.');

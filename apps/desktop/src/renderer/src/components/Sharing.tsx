@@ -105,6 +105,7 @@ export function ImportButton({ workspaceId, onImported, label = 'Import' }: { wo
                     </label></Tooltip>
                   </span>
                   {i.owner ? <span className="text-[12px] text-ink-muted">Owner: {ownerLabel(i.owner)}</span> : null}
+                  {i.settings?.length ? <span className="text-[12px] break-words text-ink-muted">Sets {i.settings.join(' · ')}</span> : null}
                   <span className="text-[12px] text-ink-muted">
                     {i.conflict === null
                       ? 'New'

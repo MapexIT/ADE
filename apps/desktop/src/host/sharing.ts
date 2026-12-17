@@ -185,7 +185,6 @@ const commands: ShareStrategy<'command'> = {
       if (at >= 0) list[at] = { ...list[at]!, name: item.name, command: item.command };
       else list.push({ id: randomUUID(), name: item.name, command: item.command });
     }
-    if (list.length > 100) throw new RpcError('invalid', 'This would pass the limit of 100 saved commands. Skip some or remove a few first.');
     ctx.deps.settings.set(commandsKey(ctx.workspaceId), list);
   },
 };
@@ -210,7 +209,6 @@ const lessons: ShareStrategy<'lesson'> = {
       else
         list.push({ id: randomUUID(), text, route: item.route, pattern: item.pattern || null, enabled: item.enabled, occasions: [], createdAt: now, lastSentAt: null, sent: 0, notFollowed: 0, lastNotFollowedAt: null });
     }
-    if (list.length > LESSON_LIMITS.lessons) throw new RpcError('invalid', `This would pass the limit of ${LESSON_LIMITS.lessons} lessons. Skip some or remove a few first.`);
     ctx.deps.settings.set(lessonsKey(ctx.workspaceId), list);
   },
 };
@@ -234,7 +232,6 @@ const rules: ShareStrategy<'rule'> = {
       if (at >= 0) list[at] = rule;
       else list.push(rule);
     }
-    if (list.length > 200) throw new RpcError('invalid', 'This would pass the limit of 200 workspace rules. Skip some or remove a few first.');
     ctx.deps.settings.set(rulesKey(ctx.workspaceId), list);
   },
 };
@@ -261,7 +258,6 @@ const promptBoxes: ShareStrategy<'promptBox'> = {
         list.push({ id: randomUUID(), title: item.title, text: item.text, x: 24, y: Math.max(0, y), w: item.w, h: item.h, selected: false });
       }
     }
-    if (list.length > 100) throw new RpcError('invalid', 'This would pass the limit of 100 prompt board boxes. Skip some or remove a few first.');
     ctx.deps.settings.set(boardKey(ctx.workspaceId), list);
   },
 };
@@ -285,6 +281,7 @@ const skills: ShareStrategy<'skill'> = {
         // A skill keeps the owner it came with; one made here belongs to whoever exports it.
         owner: s.owner ?? ctx.deps.owner(),
         files,
+        ...(Object.keys(parsed.other).length ? { settings: JSON.parse(JSON.stringify(parsed.other)) } : {}),
       });
     }
     return out;
@@ -302,7 +299,7 @@ const skills: ShareStrategy<'skill'> = {
   },
   async apply(ctx, changes) {
     for (const { item, replace } of changes)
-      await ctx.deps.skills.writeImported(ctx.root, { location: item.location, name: item.name, description: item.description, body: item.body, owner: item.owner, files: item.files, replace });
+      await ctx.deps.skills.writeImported(ctx.root, { location: item.location, name: item.name, description: item.description, body: item.body, owner: item.owner, files: item.files, replace, ...(item.settings ? { settings: item.settings } : {}) });
   },
 };
 
@@ -315,6 +312,13 @@ export const SHARE_STRATEGIES: { [K in ShareKind]: ShareStrategy<K> } = {
   rule: rules,
   promptBox: promptBoxes,
   skill: skills,
+};
+/** How many of a kind a workspace holds, checked for the whole file before anything of it is saved. */
+const LIMITS: Partial<Record<ShareKind, { max: number; what: string }>> = {
+  command: { max: 100, what: 'saved commands' },
+  lesson: { max: LESSON_LIMITS.lessons, what: 'lessons' },
+  rule: { max: 200, what: 'workspace rules' },
+  promptBox: { max: 100, what: 'prompt board boxes' },
 };
 const strategy = <K extends ShareKind>(kind: K) => SHARE_STRATEGIES[kind] as unknown as ShareStrategy<ShareKind>;
 
@@ -402,6 +406,7 @@ export class SharingService {
           canKeepBoth,
           renamed: clash && canKeepBoth ? keepBothName(item.kind, name, existing[item.kind].map((e) => e.name)) : null,
           ...(item.kind === 'skill' ? { owner: item.owner } : {}),
+          ...(item.kind === 'skill' && item.settings ? { settings: Object.entries(item.settings).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`.slice(0, 300)) } : {}),
         };
       }),
     };
@@ -437,6 +442,11 @@ export class SharingService {
       if (change.replace) result.replaced++;
       else result.added++;
       byKind.set(item.kind, [...(byKind.get(item.kind) ?? []), change]);
+    }
+    for (const [kind, changes] of byKind) {
+      const limit = LIMITS[kind];
+      // `existing` has the added ones by now.
+      if (limit && existing[kind].length > limit.max && changes.some((c) => !c.replace)) throw new RpcError('invalid', `This would pass the limit of ${limit.max} ${limit.what}. Skip some or remove a few first. Nothing was imported.`);
     }
     for (const kind of ShareKind.options) {
       const changes = byKind.get(kind);

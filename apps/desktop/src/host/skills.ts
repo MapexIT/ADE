@@ -98,6 +98,10 @@ export function parseSkillMd(raw: string, folderName: string): ParsedSkill {
   };
 }
 
+/** The frontmatter that is neither the name, the description nor ADE's metadata: what a shared skill may carry along. Pure. */
+export const skillSettings = (other: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(other).filter(([key]) => !['name', 'description', 'metadata'].includes(key)));
+
 export function renderSkillMd(
   name: string,
   description: string,
@@ -215,6 +219,8 @@ export class SkillService {
       description: string;
       body: string;
       overwrite: boolean;
+      /** The skill being edited. Its folder may have another name than the skill. */
+      id?: string;
     },
   ): Promise<Skill> {
     const base =
@@ -224,15 +230,17 @@ export class SkillService {
           : null
         : this.personalDir;
     if (!base) throw new RpcError('no_workspace', 'Open a repository to save a repository skill.');
-    const dir = join(base, input.name);
-    if (!input.overwrite && (await exists(join(dir, 'SKILL.md'))))
+    const edited = input.id ? (await this.list(repoRoot)).find((s) => s.id === input.id && s.location === input.location) : undefined;
+    if (input.id && !edited) throw new RpcError('not_found', 'That skill is no longer there.');
+    const dir = edited ? edited.path : join(base, input.name);
+    if (!edited && !input.overwrite && (await exists(join(dir, 'SKILL.md'))))
       throw new RpcError('exists', `A skill called ${input.name} already exists there.`);
     // Editing keeps the rest of the frontmatter: the metadata (the owner of an imported skill among it), `allowed-tools`.
     const before = await readFile(join(dir, 'SKILL.md'), 'utf8').catch(() => null);
     const kept = before === null ? null : parseSkillMd(before, input.name);
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, 'SKILL.md'), renderSkillMd(input.name, input.description, input.body, kept?.metadata, kept?.other), 'utf8');
-    const id = `${input.location === 'repository' ? 'repo' : 'personal'}:${input.name}`;
+    const id = edited?.id ?? `${input.location === 'repository' ? 'repo' : 'personal'}:${input.name}`;
     const skill = (await this.list(repoRoot)).find((s) => s.id === id);
     if (!skill) throw new RpcError('not_found', 'The skill was not saved.');
     // Keep synced copies current.
@@ -268,7 +276,7 @@ export class SkillService {
    */
   async writeImported(
     repoRoot: string | null,
-    input: { location: 'repository' | 'personal'; name: string; description: string; body: string; owner: SkillOwner; files: SkillFile[]; replace: string | null },
+    input: { location: 'repository' | 'personal'; name: string; description: string; body: string; owner: SkillOwner; files: SkillFile[]; replace: string | null; settings?: Record<string, unknown> },
   ): Promise<void> {
     const old = input.replace ? (await this.list(repoRoot)).find((s) => s.id === input.replace && s.location !== 'installed') : undefined;
     const location = old ? (old.location as 'repository' | 'personal') : input.location;
@@ -279,7 +287,7 @@ export class SkillService {
     if (old) await rm(dir, { recursive: true, force: true });
     await mkdir(dir, { recursive: true });
     const name = old ? old.name : input.name;
-    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(name, input.description, input.body, { [OWNER_KEY]: input.owner.user, [OWNER_MACHINE_KEY]: input.owner.machine }), 'utf8');
+    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(name, input.description, input.body, { [OWNER_KEY]: input.owner.user, [OWNER_MACHINE_KEY]: input.owner.machine }, skillSettings(input.settings ?? {})), 'utf8');
     for (const file of input.files) {
       if (!SkillFilePath.safeParse(file.path).success) continue;
       const target = resolve(dir, ...file.path.split('/'));

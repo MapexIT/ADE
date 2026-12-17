@@ -85,26 +85,29 @@ export function WorkItemsScreen() {
     return m;
   }, [sessions]);
 
-  // CO-15: ticked items, by reference (an item in two columns is one item).
-  const [sel, setSel] = useState<Selection>(emptySelection);
-  const byRef = useMemo(() => {
-    const m = new Map<string, WorkItem>();
-    for (const c of Object.values(columns)) for (const i of c.items ?? []) if (!m.has(i.ref)) m.set(i.ref, i);
-    return m;
-  }, [columns]);
-  const loaded = Object.values(columns).every((c) => c.items !== null);
-  useEffect(() => {
-    // A new search, source or refresh drops ticks on items no longer listed (only once every column has loaded).
-    if (loaded) setSel((cur) => keepListed(cur, new Set(byRef.keys())));
-  }, [byRef, loaded]);
-  const selected = [...sel.keys].flatMap((ref) => (byRef.get(ref) ? [byRef.get(ref)!] : []));
-
   const repos = useMemo(() => {
     const set = new Set<string>();
     for (const c of Object.values(columns)) for (const i of c.items ?? []) if (repoOf(i)) set.add(repoOf(i)!);
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [columns]);
-  const filter = (items: WorkItem[]) => (source === 'github' && repo ? items.filter((i) => repoOf(i) === repo) : items);
+  // A repository with no items in this list any more cannot be chosen, so it filters nothing either.
+  const onlyRepo = source === 'github' && repos.includes(repo) ? repo : '';
+  const filter = useCallback((items: WorkItem[]) => (onlyRepo ? items.filter((i) => repoOf(i) === onlyRepo) : items), [onlyRepo]);
+
+  // CO-15: ticked items, by reference (an item in two columns is one item).
+  const [sel, setSel] = useState<Selection>(emptySelection);
+  const byRef = useMemo(() => {
+    const m = new Map<string, WorkItem>();
+    for (const c of Object.values(columns)) for (const i of filter(c.items ?? [])) if (!m.has(i.ref)) m.set(i.ref, i);
+    return m;
+  }, [columns, filter]);
+  const loaded = Object.values(columns).every((c) => c.items !== null);
+  useEffect(() => {
+    // A new search, source, repository or refresh drops ticks on items no longer listed (only once every column has loaded).
+    if (loaded) setSel((cur) => keepListed(cur, new Set(byRef.keys())));
+  }, [byRef, loaded]);
+  const selected = [...sel.keys].flatMap((ref) => (byRef.get(ref) ? [byRef.get(ref)!] : []));
+
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
@@ -140,7 +143,7 @@ export function WorkItemsScreen() {
               <label htmlFor="wi-repo" className="sr-only">
                 Repository
               </label>
-              <select id="wi-repo" value={repo} onChange={(e) => setRepo(e.target.value)} className={cx(inputClass, 'min-h-9 w-64')}>
+              <select id="wi-repo" value={onlyRepo} onChange={(e) => setRepo(e.target.value)} className={cx(inputClass, 'min-h-9 w-64')}>
                 <option value="">All repositories</option>
                 {repos.map((r) => (
                   <option key={r} value={r}>
