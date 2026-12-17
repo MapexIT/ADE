@@ -26,7 +26,7 @@ describe('SR-08 open in the agent terminal UI', () => {
     expect(agentUiCommand('claude-code', 'abc')).toEqual({ command: ['claude', '--resume', 'abc'], resumes: true });
     expect(agentUiCommand('codex', 'th-1')).toEqual({ command: ['codex', 'resume', 'th-1'], resumes: true });
     expect(agentUiCommand('gemini', 'a1b2c3d4-e5f6-7890-abcd-ef1234567890')).toEqual({ command: ['gemini', '--resume', 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'], resumes: true });
-    expect(agentUiCommand('opencode', 'ses_1')).toEqual({ command: ['opencode'], resumes: false });
+    expect(agentUiCommand('opencode', 'ses_1')).toEqual({ command: ['opencode', '--session', 'ses_1'], resumes: true });
     expect(agentUiCommand('codex', null)).toEqual({ command: ['codex'], resumes: false });
     expect(agentUiCommand('fake', 'x')).toBeNull();
   });

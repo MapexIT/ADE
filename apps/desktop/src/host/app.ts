@@ -100,6 +100,7 @@ import { CoverageService } from './coverage.ts'; // RV-25
 import { RemoteService } from './remote.ts'; // HI-17
 import { GitHubGraph } from './github-graph.ts'; // CO-17
 import { SentinelService } from './sentinel/service.ts'; // CO-17
+import { continueFromTerminal } from './terminal-handover.ts'; // SM-23
 import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
 import { remoteFor, type TransportFactory } from '@ade/remote';
 import { REMOTE_UNSUPPORTED } from '@ade/contracts';
@@ -1141,6 +1142,17 @@ export function createHost(config: HostConfig) {
       return handed;
     },
     'sessions.detach': ({ sessionId }) => sessions.detach(sessionId),
+    // SM-23
+    'sessions.fromTerminal': (from) =>
+      continueFromTerminal(from, {
+        repos,
+        sessions,
+        list: async (agentId, cwd) => {
+          const runtime = runtimes.get(agentId);
+          if (!runtime) throw new RpcError('agent_unavailable', `${AGENT_LABELS[agentId]} is not available.`);
+          return runtime.listSessions(cwd, { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState });
+        },
+      }),
     'sessions.retryStart': ({ sessionId }) => sessions.retryStart(sessionId),
     'sessions.slots': () => sessions.slots(),
     'sessions.overlaps': ({ workspaceId }) => sessions.overlaps(workspaceId),
