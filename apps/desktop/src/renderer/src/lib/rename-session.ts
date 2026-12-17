@@ -7,10 +7,10 @@ import { attempt, useStore } from './store.ts';
 /** Where the name is being typed: on the session's card in the Sessions list, or in the session's header. */
 export type RenamePlace = 'list' | 'header';
 
-/** PL-11: the one name field that is open, if any. The pencils, F2, the Session menu, `/rename` and the palette open it. */
-export const useRename = create<{ at: { sessionId: string; place: RenamePlace } | null; start(sessionId: string, place: RenamePlace): void; stop(): void }>((set) => ({
+/** PL-11: the one name field that is open, if any (`list`: in which Sessions list). The pencils, F2, the Session menu, `/rename` and the palette open it. */
+export const useRename = create<{ at: { sessionId: string; place: RenamePlace; list?: string } | null; start(sessionId: string, place: RenamePlace, list?: string): void; stop(): void }>((set) => ({
   at: null,
-  start: (sessionId, place) => set({ at: { sessionId, place } }),
+  start: (sessionId, place, list) => set({ at: { sessionId, place, list } }),
   stop: () => set({ at: null }),
 }));
 

@@ -482,14 +482,21 @@ export function BulkStartDialog() {
   );
 }
 
+interface ListActions {
+  /** The run this Sessions list is narrowed to. */
+  filter: string | null;
+  onFilter: (runId: string | null) => void;
+  onOpen: (sessionId: string) => void;
+}
+
 /** CO-15: one card per bulk start at the top of the sessions list, every state in words. */
-export function BulkRunCards() {
+export function BulkRunCards(list: ListActions) {
   const runs = useBulkRuns();
   if (!runs.length) return null;
   return (
     <section aria-label="Bulk starts" className="flex flex-col gap-2">
       {runs.map((r) => (
-        <BulkRunCard key={r.id} run={r} />
+        <BulkRunCard key={r.id} run={r} {...list} />
       ))}
     </section>
   );
@@ -512,11 +519,9 @@ export function useBulkProgress(run: BulkRun): ItemProgress[] {
   );
 }
 
-function BulkRunCard({ run }: { run: BulkRun }) {
+function BulkRunCard({ run, filter, onFilter, onOpen }: { run: BulkRun } & ListActions) {
   const progress = useBulkProgress(run);
-  const filter = useStore((s) => s.bulkFilter);
   const set = useStore((s) => s.set);
-  const selectSession = useStore((s) => s.selectSession);
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
   const counts = bulkCounts(progress);
@@ -549,7 +554,7 @@ function BulkRunCard({ run }: { run: BulkRun }) {
         <Button size="dense" variant="ghost" aria-expanded={open} icon={open ? <ChevronDown className="size-4" aria-hidden="true" /> : <ChevronRight className="size-4" aria-hidden="true" />} onClick={() => setOpen((o) => !o)}>
           {open ? 'Hide items' : 'Show items'}
         </Button>
-        <Button size="dense" variant="ghost" aria-pressed={filtered} onClick={() => set({ bulkFilter: filtered ? null : run.id })}>
+        <Button size="dense" variant="ghost" aria-pressed={filtered} onClick={() => onFilter(filtered ? null : run.id)}>
           {filtered ? 'Show all sessions' : 'Only these sessions'}
         </Button>
         {cancellable ? (
@@ -588,7 +593,7 @@ function BulkRunCard({ run }: { run: BulkRun }) {
                       Open run
                     </Button>
                   ) : target && p.phase !== 'cancelled' ? (
-                    <Button size="dense" variant="ghost" onClick={() => (selectSession(target), set({ tab: 'sessions' }))}>
+                    <Button size="dense" variant="ghost" onClick={() => (onOpen(target), set({ tab: 'sessions' }))}>
                       Open session
                     </Button>
                   ) : null}

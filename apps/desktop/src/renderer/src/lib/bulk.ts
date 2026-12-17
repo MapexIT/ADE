@@ -38,7 +38,8 @@ function follow() {
         const { [e.runId]: _gone, ...rest } = s.runs;
         return { runs: rest };
       });
-    if (!e.run && useStore.getState().bulkFilter === e.runId) useStore.getState().set({ bulkFilter: null });
+    const { bulkFilter, set } = useStore.getState();
+    if (!e.run && Object.values(bulkFilter).includes(e.runId)) set({ bulkFilter: Object.fromEntries(Object.entries(bulkFilter).filter(([, id]) => id !== e.runId)) });
   });
 }
 

@@ -180,6 +180,83 @@ test('PL-14: a click in a session tab makes it current, and deleting its session
   await app.close();
 });
 
+test('PL-14: Sessions lists are independent: choosing in one changes only it and the current session tab', async () => {
+  test.setTimeout(180_000);
+  const data = userDataDir();
+  const first = await launch(data);
+  let page = first.page;
+  await openRepo(first.app, page);
+  for (const name of ['Alpha', 'Beta', 'Gamma']) await startSession(page, `${name} task`, `${name} reply here`);
+  const list = (n: number) => page.getByRole('complementary', { name: 'Sessions' }).nth(n);
+  const inList = (n: number, title: string) => list(n).getByRole('region', { name: 'Ready for review' }).getByRole('button', { name: new RegExp(title) }).first();
+  const marked = async (n: number, title: string) => {
+    await expect(inList(n, title)).toHaveAttribute('aria-current', 'true');
+    await expect(list(n).locator('[aria-current="true"]')).toHaveCount(1);
+  };
+  await expect(page.getByTestId('session-list-bar')).toHaveCount(0);
+
+  // Two session tabs (Gamma, then Alpha) and two lists. The new list is current.
+  await addPanel(page, /Session panel · keeps its own session/);
+  await inList(0, 'Alpha task').click();
+  await addPanel(page, /Sessions panel · keeps its own choice/);
+  const bars = page.getByTestId('session-list-bar');
+  await expect(bars).toHaveCount(2);
+  await expect(bars.nth(1)).toHaveAttribute('data-current', 'true');
+
+  // Choosing in the second list: the first list and the other session tab stay.
+  await inList(1, 'Beta task').click();
+  await marked(1, 'Beta task');
+  await marked(0, 'Alpha task');
+  await expect(tab(page, 'Session · Beta task')).toHaveCount(1);
+  await expect(tab(page, 'Session · Gamma task')).toHaveCount(1);
+
+  // A click beside the cards of the other list changes nothing.
+  await list(0).getByText(/^Ready for review · 3$/i).click();
+  await marked(0, 'Alpha task');
+  await marked(1, 'Beta task');
+  await expect(tab(page, 'Session · Beta task')).toHaveCount(1);
+
+  // Choosing its marked session opens it in the current session tab only.
+  await inList(0, 'Alpha task').click();
+  await marked(0, 'Alpha task');
+  await marked(1, 'Beta task');
+  await expect(bars.nth(0)).toHaveAttribute('data-current', 'true');
+  await expect(tab(page, 'Session · Alpha task')).toHaveCount(1);
+  await expect(tab(page, 'Session · Gamma task')).toHaveCount(1);
+
+  // Using the other session tab moves the current list's mark only.
+  await page.getByTestId('session-tab-bar').getByRole('button', { name: 'Make current' }).click();
+  await marked(0, 'Gamma task');
+  await marked(1, 'Beta task');
+
+  // Choosing the session already shown still makes the list current and marks it there.
+  await inList(1, 'Gamma task').click();
+  await marked(1, 'Gamma task');
+  await marked(0, 'Gamma task');
+  await inList(1, 'Beta task').click();
+  await marked(0, 'Gamma task');
+
+  // Each list folds and renames on its own.
+  await inList(0, 'Alpha task').dblclick();
+  await expect(page.getByRole('textbox', { name: 'Session name' })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await marked(0, 'Alpha task');
+  await marked(1, 'Beta task');
+
+  // After a restart both lists have their marks back; closing one leaves a plain list.
+  await page.waitForTimeout(500);
+  await first.app.close();
+  const again = await launch(data);
+  page = again.page;
+
+  await marked(0, 'Alpha task');
+  await marked(1, 'Beta task');
+  await page.locator('.dv-tab', { hasText: /^Sessions · 3$/ }).first().locator('.dv-default-tab-action').click();
+  await expect(page.getByTestId('session-list-bar')).toHaveCount(0);
+  await marked(0, 'Alpha task');
+  await again.app.close();
+});
+
 test('PL-14: another terminal panel pins to the selected session, and can follow the selection again', async () => {
   const { app, page } = await launch(userDataDir());
   await openRepo(app, page);

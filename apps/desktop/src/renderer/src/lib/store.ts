@@ -130,8 +130,8 @@ interface State {
   newSession: NewSessionPrefill | null;
   /** CO-15: the bulk start dialog. */
   bulkStart: BulkStartRequest | null;
-  /** CO-15: the sessions list shows only this bulk run's sessions. */
-  bulkFilter: string | null;
+  /** CO-15: the bulk run whose sessions alone a Sessions list shows, by the list's panel id. */
+  bulkFilter: Record<string, string>;
   paletteOpen: boolean;
   helpOpen: boolean;
   inboxOpen: boolean;
@@ -411,7 +411,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   runsVersion: 0,
   newSession: null,
   bulkStart: null,
-  bulkFilter: null,
+  bulkFilter: {},
   paletteOpen: false,
   helpOpen: false,
   inboxOpen: false,
