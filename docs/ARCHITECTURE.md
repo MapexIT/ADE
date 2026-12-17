@@ -256,6 +256,9 @@ deleted files, renames, binary files and CRLF line endings.
   finds the CLI in the terminal's blocks, has `pty.endCli` close it and calls `sessions.fromTerminal`
   (`src/host/terminal-handover.ts`), which picks the conversation (`heldConversation`) and either hands it back to its
   session (`takeBack`, adding only what `sinceLastKnown` says is new) or creates one.
+- Pages of panels (PL-14, PL-19): a `Dock` (`lib/session-tabs.ts`) is Sessions or a page of the user's, with its own session
+  tabs, lists and settings keys; `PanelDock` draws one. `workspaceLayout` is the one in front, and `session-tabs-wire.ts`
+  hands the selected session from page to page. `useStore().page` is the user's page in front, while `tab` is `sessions`.
 - Help with commands (SM-24): `followPrompt` (renderer) marks where the prompt ends (OSC 133;B) and reads the typed line
   from xterm's own buffer up to the cursor; nothing is asked of the shell. `@ade/shell-integration/command-help` is
   pure: a catalogue written as plain text (`common.ts`, `shells.ts`), `suggestions` and `helpFor`.

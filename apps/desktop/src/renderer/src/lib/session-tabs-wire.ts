@@ -1,60 +1,124 @@
 import type { DockviewApi } from 'dockview-react';
 import { host } from './bridge.ts';
 import { panelsOf, panelType, workspaceLayout, type PanelParams } from './layout.ts';
-import { activated, ANY_WORKSPACE, opened, selected, tabsFrom, tabSession, useSessionLists, useSessionTabs, type SessionTabs } from './session-tabs.ts';
+import { activated, ANY_WORKSPACE, dockById, opened, selected, SESSIONS_DOCK, sessionsDock, tabsFrom, tabSession, type Dock, type SessionTabs } from './session-tabs.ts';
 import { useStore } from './store.ts';
 
-/** Saved beside the layout: which session each tab shows, and which tab is current. */
-export const SESSION_TABS_KEY = 'layout.sessionTabs.v1';
-/** The same for the Sessions lists. */
-export const SESSION_LISTS_KEY = 'layout.sessionLists.v1';
+/** Where a page's layout is saved, and beside it which session each tab and Sessions list shows and which is current. */
+export const layoutKeys = (dockId: string) =>
+  dockId === SESSIONS_DOCK
+    ? { layout: 'layout.sessions.v1', tabs: 'layout.sessionTabs.v1', lists: 'layout.sessionLists.v1' }
+    : { layout: `layout.page.${dockId}.v1`, tabs: `layout.page.${dockId}.tabs.v1`, lists: `layout.page.${dockId}.lists.v1` };
+
+/** True while a page of panels selects a session itself; anything else that selects one wants it opened. */
+let inside = false;
+export function selectInDock(sessionId: string | null): void {
+  inside = true;
+  try {
+    useStore.getState().selectSession(sessionId);
+  } finally {
+    inside = false;
+  }
+}
+/** The session something outside the pages opened last, since the last change of page. */
+let asked: string | null = null;
+/** PL-19: the selection a page of the user's left behind. While it stays, Sessions keeps what it showed before. */
+let leftBehind: { id: string | null } | null = null;
+
+type Seen = { page: string | null };
+/** Whether the selection is this page's to follow. */
+const follows = (dock: Dock, s: Seen) => (s.page ?? SESSIONS_DOCK) === dock.id && !(dock.id === SESSIONS_DOCK && leftBehind);
+
+/** The page follows the selection again. */
+function adopt(dock: Dock) {
+  const s = useStore.getState();
+  for (const store of [dock.tabs, dock.lists]) store.setState((t) => selected(t, s.workspaceId, s.selectedSessionId));
+}
+
+/** A page comes to the front: the session its current tab showed is selected again, else the page takes the selection. */
+function restore(dock: Dock) {
+  const s = useStore.getState();
+  const own = [dock.tabs, dock.lists].map((store) => store.getState()).map((t) => (t.current ? tabSession(t, t.current, s.workspaceId) : null)).find((id) => id && s.sessions[id]);
+  if (own && own !== s.selectedSessionId) selectInDock(own);
+  adopt(dock);
+}
+
+/** PL-19: every page of panels keeps its own sessions while another is in front. Runs for as long as the app does. */
+useStore.subscribe((now, prev) => {
+  const chosen = now.selectedSessionId !== prev.selectedSessionId;
+  if (chosen && !inside) asked = now.selectedSessionId;
+  if (now.page !== prev.page) {
+    const opens = asked !== null && asked === now.selectedSessionId;
+    asked = null;
+    leftBehind = null;
+    workspaceLayout.bringToFront(now.page ?? SESSIONS_DOCK);
+    if (now.page) restore(dockById(now.page));
+    else if (opens) adopt(sessionsDock);
+    else if (now.tab === 'sessions') restore(sessionsDock);
+    else leftBehind = { id: now.selectedSessionId };
+  } else if (leftBehind && (now.selectedSessionId !== leftBehind.id || now.tab === 'sessions')) {
+    const same = now.selectedSessionId === leftBehind.id;
+    leftBehind = null;
+    if (same) restore(sessionsDock);
+    else adopt(sessionsDock);
+  }
+});
 
 type Type = 'session' | 'sessions';
 const idsOf = (api: DockviewApi, type: Type) => panelsOf(api, type).map((p) => p.id);
 const activeOf = (api: DockviewApi, type: Type) => (api.activePanel && panelType(api.activePanel.id) === type ? api.activePanel.id : null);
 
 /** Takes a change and selects what the tab that is current after it shows. */
-function applyTabs(next: SessionTabs) {
-  const before = useSessionTabs.getState();
+function applyTabs(dock: Dock, next: SessionTabs) {
+  const before = dock.tabs.getState();
   if (next === before) return;
   // First the tabs, then the selection: the subscription below writes a new selection to the current tab.
-  useSessionTabs.setState(next);
+  dock.tabs.setState(next);
   if (next.current === before.current || !next.current) return;
   const s = useStore.getState();
-  if (!s.workspaceId) return;
+  if (!s.workspaceId || !follows(dock, s)) return;
   const own = tabSession(next, next.current, s.workspaceId);
   const id = own && s.sessions[own] ? own : null;
-  if (id !== s.selectedSessionId) s.selectSession(id);
+  if (id !== s.selectedSessionId) selectInDock(id);
 }
 
 /** A Sessions list that becomes current follows the selection; it never changes it. */
-function applyLists(next: SessionTabs) {
+function applyLists(dock: Dock, next: SessionTabs) {
   const s = useStore.getState();
-  useSessionLists.setState(selected(next, s.workspaceId, s.selectedSessionId));
+  const before = dock.lists.getState().ids;
+  dock.lists.setState(selected(next, s.workspaceId, s.selectedSessionId));
   // A closed list takes its bulk start filter with it.
-  const kept = Object.entries(s.bulkFilter).filter(([id]) => next.ids.includes(id));
+  const kept = Object.entries(s.bulkFilter).filter(([id]) => next.ids.includes(id) || !before.includes(id));
   if (kept.length !== Object.keys(s.bulkFilter).length) s.set({ bulkFilter: Object.fromEntries(kept) });
 }
 
-let unwire: (() => void)[] = [];
+const wired = new Map<string, (() => void)[]>();
 
 /**
  * PL-14: keeps the session tabs, the Sessions lists, the dock and the selection in step. Call once the saved layout is
  * in place.
  */
-export function wireSessionTabs(api: DockviewApi, savedTabs: unknown, savedLists: unknown): void {
+export function wireSessionTabs(dock: Dock, api: DockviewApi, savedTabs: unknown, savedLists: unknown): void {
   // The page can be drawn again (after an error): the dock before it is let go, and what the tabs showed is kept.
-  for (const off of unwire) off();
-  unwire = [
-    wire(api, { type: 'session', store: useSessionTabs, key: SESSION_TABS_KEY, saved: savedTabs, apply: applyTabs, onFocus: true }),
+  unwireSessionTabs(dock.id);
+  const keys = layoutKeys(dock.id);
+  wired.set(dock.id, [
+    wire(dock, api, { type: 'session', store: dock.tabs, key: keys.tabs, saved: savedTabs, apply: (next) => applyTabs(dock, next), onFocus: true }),
     // A list is made current by choosing in it (lib/session-lists.ts), so a click beside a card moves nothing.
-    wire(api, { type: 'sessions', store: useSessionLists, key: SESSION_LISTS_KEY, saved: savedLists, apply: applyLists, onFocus: false }),
-  ];
+    wire(dock, api, { type: 'sessions', store: dock.lists, key: keys.lists, saved: savedLists, apply: (next) => applyLists(dock, next), onFocus: false }),
+  ]);
+  // A page of the user's comes back with its own sessions; Sessions starts with the one selected last.
+  if (dock.id !== SESSIONS_DOCK && follows(dock, useStore.getState())) restore(dock);
+}
+
+export function unwireSessionTabs(dockId: string): void {
+  for (const off of wired.get(dockId) ?? []) off();
+  wired.delete(dockId);
 }
 
 interface Wiring {
   type: Type;
-  store: typeof useSessionTabs;
+  store: Dock['tabs'];
   key: string;
   saved: unknown;
   apply: (next: SessionTabs) => void;
@@ -62,7 +126,7 @@ interface Wiring {
   onFocus: boolean;
 }
 
-function wire(api: DockviewApi, { type, store, key, saved, apply, onFocus }: Wiring): () => void {
+function wire(dock: Dock, api: DockviewApi, { type, store, key, saved, apply, onFocus }: Wiring): () => void {
   const s = useStore.getState();
   const known = store.getState();
   const start = known.ids.length ? known : tabsFrom(saved);
@@ -73,13 +137,13 @@ function wire(api: DockviewApi, { type, store, key, saved, apply, onFocus }: Wir
     return sessionId && !start.own[p.id] ? [[p.id, { [ANY_WORKSPACE]: sessionId }] as const] : [];
   });
   const first = opened({ ids, current: start.current, own: { ...start.own, ...Object.fromEntries(pinned) } }, ids, activeOf(api, type), s.workspaceId, s.selectedSessionId);
-  store.setState(selected(first, s.workspaceId, s.selectedSessionId));
+  store.setState(dock.id === SESSIONS_DOCK ? selected(first, s.workspaceId, s.selectedSessionId) : first);
 
   // A dock being taken down removes its panels too; that closes no tab.
-  const live = () => workspaceLayout.api === api;
+  const live = () => workspaceLayout.isLive(api);
   const offStore = useStore.subscribe((now, prev) => {
     if (now.selectedSessionId === prev.selectedSessionId && now.workspaceId === prev.workspaceId) return;
-    store.setState((t) => selected(t, now.workspaceId, now.selectedSessionId));
+    if (follows(dock, now)) store.setState((t) => selected(t, now.workspaceId, now.selectedSessionId));
   });
   if (onFocus)
     api.onDidActivePanelChange(() => {
@@ -111,6 +175,7 @@ function wire(api: DockviewApi, { type, store, key, saved, apply, onFocus }: Wir
   const save = () => {
     if (timer) clearTimeout(timer);
     timer = null;
+    if (dock.removed) return;
     const { current, own } = store.getState();
     void host.call('settings.set', { key, value: { current, own } }).catch(() => undefined);
   };

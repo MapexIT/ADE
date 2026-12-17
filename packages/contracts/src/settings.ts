@@ -70,6 +70,17 @@ export function readStartTimeout(raw: unknown): number {
   return parsed.success ? parsed.data : DEFAULT_START_TIMEOUT_SECONDS;
 }
 
+/** PL-19: the user's own pages, in the order of the top bar. Their names differ, whatever the case or the spaces. */
+export const OWN_PAGES_SETTING = 'pages.own';
+export const OWN_PAGE_NAME_MAX = 40;
+export const ownPageKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+export const OwnPage = z.object({ id: z.string().regex(/^p[a-z0-9]{1,40}$/), name: z.string().trim().min(1).max(OWN_PAGE_NAME_MAX) });
+export type OwnPage = z.infer<typeof OwnPage>;
+export const OwnPages = z
+  .array(OwnPage)
+  .refine((pages) => new Set(pages.map((p) => ownPageKey(p.name))).size === pages.length, { message: 'Two pages cannot have the same name.' })
+  .refine((pages) => new Set(pages.map((p) => p.id)).size === pages.length, { message: 'Two pages cannot have the same id.' });
+
 /**
  * The settings the host reads and trusts, with the shape each must have. `settings.set` checks a value against its
  * key's schema; keys not listed here are free-form renderer state.
@@ -95,6 +106,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'remote.autoReconnect': z.boolean(),
   [SENTINEL_SETTING]: SentinelSettings, // CO-17
   [ALWAYS_ON_SETTING]: z.boolean(), // PL-18
+  [OWN_PAGES_SETTING]: OwnPages, // PL-19
 };
 
 /**

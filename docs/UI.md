@@ -128,6 +128,11 @@ A Dockview workspace with a fixed top bar:
   no empty gap at any width. Tabs grow but never shrink below their content, so the fit below still measures their
   natural widths; the selected pill fills the selected tab and slides with it. `e2e/topbar.spec.ts` checks that no
   more than the 12 px gap is left after the tabs.
+- Pages of your own (PL-19, `components/own-pages/`): after the More menu, a vertical `--line-strong` divider, then up to three
+  tabs (the open one always) and a plus, which is a menu once there is a page. Icon: the first letter in an 18 px dashed
+  `--accent-soft` frame; name in italics, cut at 128 px. The names go at fit level 3, the tabs but the open one at level 4.
+  The page has a 48 px header: icon, name, a dashed Your page pill, its small animation, Rename and Delete. Empty, it offers
+  one button per kind of panel.
 - The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
   the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): the words on the right-hand
   buttons go first (their counts stay), then the page names (the More menu keeps its word longer), then space, and

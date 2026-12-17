@@ -15,7 +15,8 @@ import { followTelegram, telegramSummary, useTelegram } from '../lib/telegram.ts
 import { useEffect, useRef, useState } from 'react';
 import { useTopBarFit } from '../lib/topbar-fit.ts';
 import { motion } from 'motion/react';
-import { layoutTransition } from '../lib/motion.ts';
+import { NavPill, OwnPageTabs } from './own-pages/OwnPageTabs.tsx'; // PL-19
+import { useOwnPages } from '../lib/own-pages.ts';
 import { AppErrorsButton } from './AppErrors.tsx'; // HI-20
 import { AgentPulse } from './observe/Teams.tsx';
 import { CliStatus } from './CliStatus.tsx';
@@ -53,6 +54,9 @@ const MORE_TABS = TABS.filter((t) => !t.core);
 export function TopBar() {
   const tab = useStore((s) => s.tab);
   const setTab = useStore((s) => s.setTab);
+  const ownPage = useStore((s) => s.page);
+  const ownPages = useOwnPages((o) => o.pages);
+  const current = (t: Tab) => tab === t && !ownPage;
   const workspace = useStore(currentWorkspace);
   const workspaces = useStore((s) => s.workspaces);
   const selectWorkspace = useStore((s) => s.selectWorkspace);
@@ -80,7 +84,7 @@ export function TopBar() {
   const headerRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
-  useTopBarFit(headerRef, navRef, rightRef, [tab, prCount, inboxCount, telegram?.tokenStored, workspace?.name, worktreeAttention.length, sentinelCount]);
+  useTopBarFit(headerRef, navRef, rightRef, [tab, ownPage, ownPages, prCount, inboxCount, telegram?.tokenStored, workspace?.name, worktreeAttention.length, sentinelCount]);
   const tabLabel = (t: (typeof TABS)[number]) =>
     t.tab === 'pull-requests' && prCount ? `${t.label} (${prCount} waiting on you)` : t.tab === 'worktrees' && worktreeAttention.length ? `${t.label}, needs attention: ${worktreeAttention.join(' ')}` : t.tab === 'sentinel' && sentinelCount ? `${t.label}, ${sentinelWords}` : t.label;
   // The open page is a tab too when it lives in the More menu, so the bar always shows where you are.
@@ -157,24 +161,16 @@ export function TopBar() {
           <button
             type="button"
             aria-keyshortcuts={shortcut(`nav.${t.tab}`).aria}
-            aria-current={tab === t.tab ? 'page' : undefined}
+            aria-current={current(t.tab) ? 'page' : undefined}
             aria-label={tabLabel(t)}
             onClick={() => setTab(t.tab)}
             data-fit-tab=""
             className={cx(
               'relative flex min-h-9 grow shrink-0 items-center justify-center gap-2 rounded-[var(--radius-small)] px-2.5 2xl:px-3',
-              tab === t.tab ? 'font-semibold text-ink' : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
+              current(t.tab) ? 'font-semibold text-ink' : 'text-ink-muted hover:bg-surface-raised hover:text-ink',
             )}
           >
-            {/* The selected pill slides between pages instead of jumping (200 ms; none under reduced motion). */}
-            {tab === t.tab ? (
-              <motion.span
-                layoutId="ade-nav-pill"
-                transition={layoutTransition}
-                aria-hidden="true"
-                className="absolute inset-0 rounded-[var(--radius-small)] bg-accent-tint shadow-[inset_0_0_0_1px_rgb(139_92_246/0.7),inset_0_-8px_14px_-8px_var(--accent),0_0_18px_-6px_var(--accent-glow)]"
-              />
-            ) : null}
+            {current(t.tab) ? <NavPill /> : null}
             <t.Icon className="relative size-4" aria-hidden="true" />
             <span className="relative" data-fit-hide="2">{t.label}</span>
             {t.tab === 'pull-requests' && prCount ? (
@@ -213,17 +209,17 @@ export function TopBar() {
           <Menu.Portal>
             <Menu.Content align="start" sideOffset={6} collisionPadding={8} className="ade-pop z-50 min-w-72 rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-1 shadow-[var(--shadow-pop)] backdrop-blur-xl">
               {MORE_TABS.map((t) => {
-                const current = tab === t.tab;
+                const here = current(t.tab);
                 return (
                   <Menu.Item
                     key={t.tab}
                     onSelect={() => setTab(t.tab)}
                     aria-label={tabLabel(t)}
-                    aria-current={current ? 'page' : undefined}
+                    aria-current={here ? 'page' : undefined}
                     aria-keyshortcuts={shortcut(`nav.${t.tab}`).aria}
                     className={cx(
                       'flex min-h-9 cursor-pointer items-center gap-3 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-surface-raised',
-                      current ? 'bg-accent-tint font-semibold text-ink' : 'text-ink',
+                      here ? 'bg-accent-tint font-semibold text-ink' : 'text-ink',
                     )}
                   >
                     <t.Icon className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />
@@ -234,7 +230,7 @@ export function TopBar() {
                       </span>
                     ) : null}
                     {t.tab === 'worktrees' && worktreeAttention.length ? <span aria-hidden="true" className="size-2 rounded-full bg-accent" /> : null}
-                    {current ? <Check className="size-4 shrink-0 text-accent-soft" aria-hidden="true" /> : null}
+                    {here ? <Check className="size-4 shrink-0 text-accent-soft" aria-hidden="true" /> : null}
                     <Kbd>{shortcut(`nav.${t.tab}`).label}</Kbd>
                   </Menu.Item>
                 );
@@ -242,6 +238,7 @@ export function TopBar() {
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>
+        <OwnPageTabs />
       </motion.nav>
 
       <div ref={rightRef} data-fit-tight="" data-fit-right="" className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">

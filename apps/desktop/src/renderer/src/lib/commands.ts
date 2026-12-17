@@ -8,6 +8,7 @@ import { askForProof, receiptsOf } from './receipts.ts';
 import { host, main } from './bridge.ts';
 import { PAGES } from './pages.ts';
 import { shortcut as keysOf } from './shortcuts.ts';
+import { namePage, useOwnPages } from './own-pages.ts';
 import { addAnotherPanel, defaultLayout, PANELS, PINNABLE, showPanel, workspaceLayout } from './layout.ts';
 import { reviewActions } from './review.ts';
 import { attempt, useStore } from './store.ts';
@@ -89,12 +90,15 @@ export function buildCommands(): Command[] {
       : []),
     ...(peekState.open ? [{ id: 'peek.close', title: 'Close the peek', group: 'Navigate' as const, run: closePeek }] : []),
     ...PAGES.map((t) => ({ id: `nav.${t.tab}`, title: `Go to ${t.title}`, group: 'Navigate' as const, shortcut: keysOf(`nav.${t.tab}`).label, run: () => s.setTab(t.tab) })),
+    // PL-19: the user's own pages.
+    ...useOwnPages.getState().pages.map((p) => ({ id: `page.${p.id}`, title: `Go to ${p.name} (your page)`, group: 'Navigate' as const, run: () => s.openPage(p.id) })),
+    { id: 'page.new', title: 'New page of your own', group: 'Navigate', run: () => void setTimeout(() => namePage(null), 50) },
     ...PANELS.map((p) => ({
       id: `panel.${p.id}`,
       title: `Show the ${p.title.toLowerCase()} panel`,
       group: 'Navigate' as const,
       run: () => {
-        s.setTab('sessions');
+        if (!s.page) s.setTab('sessions');
         if (workspaceLayout.api) showPanel(workspaceLayout.api, p.id);
       },
     })),
@@ -104,7 +108,7 @@ export function buildCommands(): Command[] {
       title: PINNABLE.includes(p.id) ? `Add another ${p.title.toLowerCase()} panel for the selected session` : `Add another ${p.title.toLowerCase()} panel${p.id === 'session' ? ', with its own session' : ''}`,
       group: 'Navigate' as const,
       run: () => {
-        s.setTab('sessions');
+        if (!s.page) s.setTab('sessions');
         if (workspaceLayout.api) addAnotherPanel(workspaceLayout.api, p.id, PINNABLE.includes(p.id) ? s.selectedSessionId : null);
       },
     })),
@@ -113,7 +117,7 @@ export function buildCommands(): Command[] {
       title: 'Reset the panel layout',
       group: 'Navigate',
       run: () => {
-        s.setTab('sessions');
+        if (!s.page) s.setTab('sessions');
         if (workspaceLayout.api) defaultLayout(workspaceLayout.api);
       },
     },

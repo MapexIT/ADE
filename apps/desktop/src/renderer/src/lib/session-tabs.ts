@@ -1,4 +1,5 @@
-import { create } from 'zustand';
+import { createContext, useContext } from 'react';
+import { createStore, useStore, type StoreApi } from 'zustand';
 
 /**
  * PL-14: several session panels ("tabs") on the Sessions page, each with a session of its own. One is current: the one
@@ -65,16 +66,48 @@ export function tabsFrom(value: unknown): Pick<SessionTabs, 'current' | 'own'> {
   return { current: typeof v.current === 'string' ? v.current : null, own };
 }
 
-export const useSessionTabs = create<SessionTabs>(() => NO_TABS);
+/**
+ * A page made of panels: Sessions, or a page of the user's (PL-19). Each keeps its own session tabs and lists, so one
+ * page never changes what another shows.
+ */
+export interface Dock {
+  id: string;
+  /** In front of the ids of its panels, so a panel id is the app's only one. Empty for Sessions, as it always was. */
+  prefix: string;
+  tabs: StoreApi<SessionTabs>;
+  lists: StoreApi<SessionTabs>;
+  /** The page was deleted: nothing of it is saved any more. */
+  removed?: boolean;
+}
+
+export const SESSIONS_DOCK = 'sessions';
+const docks = new Map<string, Dock>();
+export function dockById(id: string): Dock {
+  const known = docks.get(id);
+  if (known) return known;
+  const dock: Dock = { id, prefix: id === SESSIONS_DOCK ? '' : `${id}_`, tabs: createStore<SessionTabs>(() => NO_TABS), lists: createStore<SessionTabs>(() => NO_TABS) };
+  docks.set(id, dock);
+  return dock;
+}
+export const forgetDock = (id: string) => void docks.delete(id);
+
+export const sessionsDock = dockById(SESSIONS_DOCK);
+/** The page a panel is drawn in. */
+export const DockContext = createContext<Dock>(sessionsDock);
+
+/** Whether the page in front shows the selected session. A page of the user's may have no session panel. */
+export const showsSession = (s: { tab: string; page: string | null }) => s.tab === 'sessions' && (!s.page || dockById(s.page).tabs.getState().ids.length > 0);
+
+export const useSessionTabs = <T,>(pick: (tabs: SessionTabs) => T): T => useStore(useContext(DockContext).tabs, pick);
 
 /**
  * The same for several Sessions lists: each marks a session of its own. The current one, where the user last chose
  * something, follows the selection. Looking at or scrolling another list does not make it current.
  */
-export const useSessionLists = create<SessionTabs>(() => NO_TABS);
+export const useSessionLists = <T,>(pick: (lists: SessionTabs) => T): T => useStore(useContext(DockContext).lists, pick);
 
 /** Before the layout is reset: the tabs and lists are forgotten, and the selected session stays selected. */
-export function forgetSessionTabs(): void {
-  useSessionTabs.setState(NO_TABS);
-  useSessionLists.setState(NO_TABS);
+export function forgetSessionTabs(dock: Dock): void {
+  dock.tabs.setState(NO_TABS);
+  dock.lists.setState(NO_TABS);
 }
