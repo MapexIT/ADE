@@ -111,6 +111,8 @@ export interface HostConfig {
   /** Node command for running JS adapters (Electron binary with ELECTRON_RUN_AS_NODE in the app). */
   node: Command;
   nodeEnv: Record<string, string>;
+  /** Windows: `resources/hide-windows.cjs`, loaded in front of every adapter `node` runs, so no console window opens. */
+  hideWindowsEntry?: string;
   /** Path of the fake agent entry; when set, the `fake` agent is offered (tests and development only). */
   fakeAgentEntry?: string;
   /** Resolves adapter entry points; defaults to Node resolution from this file. */
@@ -182,7 +184,7 @@ export function createHost(config: HostConfig) {
   const runtimes = createRuntimes(
     {
       adapterEntry: config.adapterEntry ?? defaultAdapterEntry,
-      nodeCommand: () => config.node,
+      nodeCommand: () => (config.hideWindowsEntry ? { ...config.node, args: [...config.node.args, '--require', config.hideWindowsEntry] } : config.node),
       nodeEnv: () => config.nodeEnv,
     },
     config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry, ...(config.fakeStandIns ? { fakeStandIns: config.fakeStandIns } : {}) } : {},

@@ -114,7 +114,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
   host: new ProcessSupervisor({
     name: 'host',
     entry: join(__dirname, 'host.js'),
-    env: { ADE_USER_DATA: userData, ...(devFakeAgent ? { ADE_FAKE_AGENT_ENTRY: join(__dirname, 'fake-agent.js') } : {}) },
+    env: { ADE_USER_DATA: userData, ADE_HIDE_WINDOWS_ENTRY: join(resources, 'hide-windows.cjs'), ...(devFakeAgent ? { ADE_FAKE_AGENT_ENTRY: join(__dirname, 'fake-agent.js') } : {}) },
     onStatus: (status, reason) => publish('process.status', { which: 'host', status, ...(reason ? { reason } : {}) }),
     onReady: () => {
       void sendCredentials();

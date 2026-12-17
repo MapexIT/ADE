@@ -4,6 +4,7 @@
  */
 import type { MessagePortMain } from 'electron';
 import { AgentId, NOTIFICATIONS_MUTED_SETTING, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHost, defaultAdapterEntry, TERMINAL_KILL_TIMEOUT_MS, type Host } from './app.ts';
 import { localNodeTransport } from '@ade/remote';
@@ -54,6 +55,7 @@ const host = startHost({
   userData,
   node: { command: process.execPath, args: [] },
   nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
+  ...(process.platform === 'win32' && existsSync(process.env.ADE_HIDE_WINDOWS_ENTRY ?? '') ? { hideWindowsEntry: process.env.ADE_HIDE_WINDOWS_ENTRY! } : {}),
   ...(process.env.ADE_FAKE_AGENT_ENTRY ? { fakeAgentEntry: process.env.ADE_FAKE_AGENT_ENTRY } : {}),
   // SR-11 end-to-end: the fake agent stands in for real agents named here (only when the fake agent is enabled).
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_STAND_INS ? { fakeStandIns: fakeStandIns(process.env.ADE_FAKE_STAND_INS) } : {}),

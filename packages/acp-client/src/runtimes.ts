@@ -141,7 +141,7 @@ export class AcpRuntime implements AgentRuntime {
     if (!this.d.binary) return null;
     const path = findOnPath(this.d.binary);
     if (!path) return null;
-    const cmd = toSpawnable(path, this.locator.nodeCommand().command);
+    const cmd = spawnableWith(path, this.locator);
     const version = cmd ? await runForOutput(cmd, this.d.versionArgs, 10_000, { ...process.env, ...this.locator.nodeEnv() }) : null;
     return { id: this.d.id, path, version: version?.split(/\r?\n/)[0]?.trim() ?? null };
   }
@@ -226,6 +226,13 @@ export function olderThan(version: string, min: string): boolean {
   return false;
 }
 
+/** A found CLI as a command. A script that runs with ADE's own node (none on PATH) gets that node's arguments too. */
+function spawnableWith(path: string, locator: AdapterLocator): Command | null {
+  const node = locator.nodeCommand();
+  const cmd = toSpawnable(path, node.command);
+  return cmd && cmd.command === node.command && cmd.args.length ? { command: cmd.command, args: [...node.args, ...cmd.args] } : cmd;
+}
+
 const nodeLaunch = (locator: AdapterLocator, entry: string | null, args: string[] = []) =>
   entry ? { cmd: { command: locator.nodeCommand().command, args: [...locator.nodeCommand().args, entry, ...args] }, env: locator.nodeEnv() } : null;
 
@@ -239,7 +246,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       envPolicy: { prefixes: ['OPENCODE_'], names: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
       launch: (install) => {
         if (!install) return null;
-        const cmd = toSpawnable(install.path, locator.nodeCommand().command);
+        const cmd = spawnableWith(install.path, locator);
         return cmd ? { cmd: { command: cmd.command, args: [...cmd.args, 'acp'] }, env: locator.nodeEnv() } : null;
       },
       foreignLaunch: () => ({ command: 'opencode', args: ['acp'] }),
@@ -256,7 +263,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       envPolicy: { prefixes: ['GEMINI_', 'GOOGLE_'], names: ['CLOUDSDK_CONFIG', 'NO_BROWSER'] },
       launch: (install) => {
         if (!install) return null;
-        const cmd = toSpawnable(install.path, locator.nodeCommand().command);
+        const cmd = spawnableWith(install.path, locator);
         return cmd ? { cmd: { command: cmd.command, args: [...cmd.args, '--acp'] }, env: locator.nodeEnv() } : null;
       },
       foreignLaunch: () => ({ command: 'gemini', args: ['--acp'] }),
