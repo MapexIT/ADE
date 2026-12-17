@@ -590,8 +590,9 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   },
 
   openEditor(path, sessionId, line) {
-    // The same file keeps its revision: a new one means "read it again", which would drop unsaved text.
-    const rev = get().editor?.path === path ? get().editor?.rev : undefined;
+    // A new revision means "read it again": the agent may have changed the file since. Unsaved text keeps the old one.
+    const open = get().editor;
+    const rev = open?.path !== path ? undefined : get().editorDirty ? open.rev : (open.rev ?? 0) + 1;
     const go = () => set({ editor: { path, sessionId, ...(rev === undefined ? {} : { rev }), ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions', page: get().page });
     const { editor, editorDirty } = get();
     // Opening another file replaces the editor's text: unsaved changes are never dropped without asking.

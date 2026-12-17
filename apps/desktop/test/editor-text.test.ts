@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
@@ -62,6 +62,11 @@ describe('ED-01: files that are not UTF-8 text', () => {
     expect(read.notText).toBeUndefined();
     expect(await host.handlers['files.write']({ path: file, content: 'crème\n', expectedMtimeMs: read.mtimeMs })).toMatchObject({ ok: true });
     expect(readFileSync(file, 'utf8')).toBe('crème\n');
+    // Deleted by the agent while it was open: a save asks first instead of bringing it back.
+    const again = await host.handlers['files.read']({ path: file });
+    rmSync(file);
+    expect(await host.handlers['files.write']({ path: file, content: 'x\n', expectedMtimeMs: again.mtimeMs })).toEqual({ ok: false, conflict: true });
+    expect(existsSync(file)).toBe(false);
     expect(await host.handlers['files.write']({ path: join(repo, 'new.txt'), content: 'new\n', expectedMtimeMs: null })).toMatchObject({ ok: true });
   });
 });

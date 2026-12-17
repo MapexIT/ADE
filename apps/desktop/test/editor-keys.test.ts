@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { editorKeyAction, editorText, readFailure } from '../src/renderer/src/lib/editor-keys.ts';
+import { editorKeyAction, editorText, readFailure, splitBom } from '../src/renderer/src/lib/editor-keys.ts';
 
 vi.mock('../src/renderer/src/lib/bridge.ts', () => ({ host: { call: vi.fn(), on: vi.fn(() => () => undefined) }, pty: { call: vi.fn() } }));
 const { useStore } = await import('../src/renderer/src/lib/store.ts');
@@ -51,6 +51,8 @@ describe('ED-01 editor keys', () => {
     const seen: unknown[] = [];
     const ed = { getValue: (o?: { preserveBOM: boolean; lineEnding: string }) => (seen.push(o), o?.preserveBOM ? '\uFEFFa\r\n' : 'a\r\n') };
     expect(editorText(ed)).toBe('\uFEFFa\r\n');
+    expect(splitBom('\uFEFFa\r\n')).toEqual({ bom: '\uFEFF', text: 'a\r\n' });
+    expect(splitBom('a')).toEqual({ bom: '', text: 'a' });
     expect(seen).toEqual([{ preserveBOM: true, lineEnding: '' }]);
   });
 
