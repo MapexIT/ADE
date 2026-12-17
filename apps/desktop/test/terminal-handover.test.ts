@@ -35,7 +35,7 @@ describe('SM-23 the ade command', () => {
     const full = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`, ...env };
     return process.platform === 'win32'
       ? execFileSync('cmd.exe', ['/d', '/c', 'ade', ...args], { env: full, encoding: 'utf8', windowsHide: true, stdio: 'pipe' })
-      : execFileSync('ade', args, { env: full, encoding: 'utf8', stdio: 'pipe' });
+      : execFileSync('ade', args, { env: full, encoding: 'utf8', windowsHide: true, stdio: 'pipe' });
   };
 
   it('asks ADE to continue the conversation of its terminal', async () => {
