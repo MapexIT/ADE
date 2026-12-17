@@ -170,6 +170,14 @@ export function suggestions(line: string, catalogue: Catalogue): Suggestion[] {
     .slice(0, MOST);
 }
 
+/** What to type to add `text` to the line: the rest of it when its first letters are there already. */
+export function toAdd(line: string, text: string): string {
+  const words = wordsOf(line);
+  const last = words.at(-1);
+  if (!last || last.done) return text;
+  return words.length > 1 && text.startsWith(last.text) ? text.slice(last.text.length) : ` ${text}`;
+}
+
 export interface CommandHelp {
   /** `git commit`. */
   title: string;

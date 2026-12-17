@@ -1,4 +1,4 @@
-import { catalogueFor, helpFor, type CommandHelp } from '@ade/shell-integration/command-help';
+import { catalogueFor, helpFor, toAdd, type CommandHelp } from '@ade/shell-integration/command-help';
 import { CircleHelp, TriangleAlert, X } from 'lucide-react';
 import { cx, SectionLabel } from '@ade/ui';
 import { COMMAND_HELP_SETTING } from '@ade/session-core';
@@ -26,7 +26,7 @@ export function CommandHelpPanel({ terminalId }: { terminalId: string }) {
     if (!line) setClosed(false);
   }, [line]);
   if (!help || closed) return null;
-  const put = (text: string) => void pty.call('pty.write', { id: terminalId, data: `${/\s$/.test(line) ? '' : ' '}${text} ` });
+  const put = (text: string) => void pty.call('pty.write', { id: terminalId, data: `${toAdd(line, text)} ` });
   const turnOff = async () => {
     if (!(await attempt(() => host.call('settings.set', { key: COMMAND_HELP_SETTING, value: false })))) return;
     useCommandHelpSetting.getState().put(false);

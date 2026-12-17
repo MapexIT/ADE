@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { catalogueFor, helpFor, parseCatalogue, suggestions, wordsOf, type CommandSpec } from '../src/command-help/index.ts';
+import { catalogueFor, helpFor, parseCatalogue, suggestions, toAdd, wordsOf, type CommandSpec } from '../src/command-help/index.ts';
 
 const bash = catalogueFor('bash');
 const ps = catalogueFor('powershell');
@@ -71,6 +71,15 @@ describe('SM-24 reading the line', () => {
     expect(texts('unknown --x')).toEqual([]);
     // An option already there is not offered again.
     expect(texts('git commit --amend --am')).toEqual([]);
+  });
+
+  it('adds what was clicked, finishing a word whose start is there', () => {
+    expect(toAdd('git com', 'commit')).toBe('mit');
+    expect(toAdd('git commit --am', '--amend')).toBe('end');
+    expect(toAdd('git commit', '--amend')).toBe(' --amend');
+    expect(toAdd('git ', 'commit')).toBe('commit');
+    expect(toAdd('git x', 'commit')).toBe(' commit');
+    expect(toAdd('git', 'gc')).toBe(' gc');
   });
 
   it('explains a complete command, word by word', () => {
