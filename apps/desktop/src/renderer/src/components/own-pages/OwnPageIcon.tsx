@@ -7,7 +7,7 @@ export function OwnPageIcon({ name, className }: { name: string; className?: str
     <span
       aria-hidden="true"
       data-testid="own-page-icon"
-      className={cx('inline-flex shrink-0 items-center justify-center rounded-[5px] border border-dashed border-accent-soft leading-none font-semibold text-accent-soft', className ?? 'size-[18px] text-[11px]')}
+      className={cx('relative inline-flex shrink-0 items-center justify-center rounded-[5px] border border-dashed border-accent-soft leading-none font-semibold text-accent-soft', className ?? 'size-[18px] text-[11px]')}
     >
       {pageLetter(name)}
     </span>

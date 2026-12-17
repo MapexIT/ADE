@@ -141,7 +141,7 @@ function EmptyDock({ containerApi }: IWatermarkPanelProps) {
       <div className="flex flex-wrap justify-center gap-2">
         {PANELS.map((p) => (
           <Button key={p.id} size="dense" variant="secondary" onClick={() => showPanel(containerApi, p.id)} icon={<Plus className="size-4" aria-hidden="true" />}>
-            {own ? 'Add' : 'Show'} {p.title.toLowerCase()}
+            {own ? 'Add' : 'Show'} {own && p.id === 'sessions' ? 'sessions list' : p.title.toLowerCase()}
           </Button>
         ))}
         {own ? null : (

@@ -486,7 +486,8 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   selectSession(id) {
     set({ selectedSessionId: id });
     const workspaceId = get().workspaceId;
-    if (id && workspaceId) void Promise.resolve(host.call('settings.set', { key: lastSessionKey(workspaceId), value: id })).catch(() => undefined);
+    // What Sessions opens with after a restart; a page of the user's keeps its own sessions (PL-19).
+    if (id && workspaceId && !get().page) void Promise.resolve(host.call('settings.set', { key: lastSessionKey(workspaceId), value: id })).catch(() => undefined);
     if (id && !get().views[id]) void get().loadSession(id);
   },
 

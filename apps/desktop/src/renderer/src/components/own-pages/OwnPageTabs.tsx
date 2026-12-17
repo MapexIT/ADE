@@ -51,7 +51,7 @@ export function OwnPageTabs() {
           >
             {p === front ? <NavPill /> : null}
             <OwnPageIcon name={p.name} />
-            <span className="relative max-w-32 truncate italic" data-fit-hide="2">
+            <span className="relative max-w-32 truncate italic" data-fit-hide="3">
               {p.name}
             </span>
           </button>
