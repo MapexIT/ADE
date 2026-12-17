@@ -239,7 +239,7 @@ describe('CO-17 Sentinel', () => {
     ]);
     const text = events.flatMap((e) => (e.type === 'agent.message' ? [e.text] : [])).join('\n');
     expect(text).toMatch(/GH_TOKEN is present/);
-    expect(text.match(/Command exited with \d+/g)).toEqual([0, 0, 128, 128, 128, 0].map((n) => `Command exited with ${n}`));
+    expect(text.match(/Command exited with \d+/g), text).toEqual([0, 0, 128, 128, 128, 0].map((n) => `Command exited with ${n}`));
     expect(await refs()).toBe(before);
 
     await expect(host.handlers['github.squashMerge']({ url: PULL.url })).rejects.toThrow(/Merge it on GitHub/);
