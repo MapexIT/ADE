@@ -729,6 +729,12 @@ export class SessionService {
       // A retried start reconnects the agent conversation the first try opened, when there is one.
       const resume = opts.continued ? 'cli' : retry && !!session.agentSessionId;
       if (session.inPlace) {
+        // It waited for a slot, or is started again: what the user changed in the checkout since is theirs, not the agent's.
+        const waited = retry || this.repos.events.listOfTypes(sessionId, ['session.state_changed']).some((e) => e.type === 'session.state_changed' && e.to === 'queued');
+        if (waited && !this.repos.turns.list(sessionId).length) {
+          const baseCommit = await snapshot(workspace.rootPath, snapshotRefName(sessionId), 'ADE snapshot before a session worked in place', true);
+          this.repos.sessions.update(sessionId, { baseCommit, branch: await currentBranch(workspace.rootPath) });
+        }
         this.append(sessionId, { type: 'notice', level: 'warning', text: 'This session works in your checkout. Discard puts every file back to the snapshot taken when it started.' });
         await this.startAgent(sessionId, resume);
         await this.sendNext(sessionId);
@@ -757,11 +763,14 @@ export class SessionService {
         }
         if (!worktreeThere) {
           const spec = { repo: workspace.rootPath, baseCommit: session.baseCommit!, branch: session.branch!, path: session.worktreePath!, relativePaths: session.containment === 'wsl' };
-          await (rerun ? restoreWorktree(spec) : createWorktree(spec));
+          // Git writes every file of the repository here, which can take a while: whoever removes the folder waits for it.
+          const making = rerun ? restoreWorktree(spec) : createWorktree(spec);
+          this.making.set(sessionId, making);
+          await making.finally(() => this.making.delete(sessionId));
         }
         const setup = await this.runSetup(session, workspace.rootPath, rerun);
         // Closed or discarded meanwhile: nothing more is started, and nobody is told that it failed.
-        if (setup.stopped || this.repos.sessions.require(sessionId).state !== 'starting') {
+        if (setup.stopped || this.ending.has(sessionId) || this.repos.sessions.require(sessionId).state !== 'starting') {
           this.fire(sessionId, 'crashed', 'Stopped during the workspace setup');
           return;
         }
@@ -911,6 +920,7 @@ export class SessionService {
   }
 
   private async runSetup(session: Session, repoRoot: string, rerun = false): Promise<{ ok: true; stopped?: false } | { ok: false; message: string; stopped?: boolean }> {
+    if (this.ending.has(session.id)) return { ok: false, message: 'closed', stopped: true };
     const { config, error, exists } = await readWorkspaceConfig(repoRoot);
     if (error) {
       this.append(session.id, { type: 'notice', level: 'error', text: `.ade/workspace.yaml is invalid: ${error}` });
@@ -928,6 +938,7 @@ export class SessionService {
     for (const raw of config.setup) {
       const [cmd, ...args] = toArgv(raw);
       if (!cmd) continue;
+      if (this.ending.has(session.id)) return { ok: false, message: 'closed', stopped: true };
       const started = Date.now();
       const res: SetupResult = remoteFs && this.remote ? await this.remote.exec(session.worktreePath!, [cmd, ...args], config.setupTimeoutSeconds * 1000) : await this.setupCommand(session, [cmd, ...args], config.setupTimeoutSeconds);
       const line = [cmd, ...args].join(' ');
@@ -941,6 +952,11 @@ export class SessionService {
     }
     return { ok: true };
   }
+
+  /** Worktrees Git is writing now, by session. */
+  private readonly making = new Map<string, Promise<unknown>>();
+  /** Sessions being closed: their start goes no further. */
+  private readonly ending = new Set<string>();
 
   /** Workspace setup commands that run now, by session, so ending the session ends them with everything they started. */
   private readonly settingUp = new Map<string, AbortController>();
@@ -1040,7 +1056,15 @@ export class SessionService {
     // HI-02: the audit log records which agent and which version of it ran, each time it starts (a version can change
     // between a session's start and its continuation).
     this.audit(session, 'agent.started', { agent: session.agentId, version: agent.capabilities.agentVersion ?? null, resumed: !!resume });
-    if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
+    // Started again in the same conversation: an agent that begins in its own default mode goes back to the one this
+    // session was in, so a session in Plan does not start to edit.
+    const was = resume === true ? this.repos.events.listOfTypes(sessionId, ['mode.changed']).at(-1) : undefined;
+    if (was?.type === 'mode.changed' && agent.currentModeId && was.modeId !== agent.currentModeId && agent.modes.some((m) => m.id === was.modeId) && !modeRefusal(session.permissionProfile, was.modeId)) {
+      const name = agent.modes.find((m) => m.id === was.modeId)!.name;
+      const back = await agent.setMode(was.modeId).then(() => true, () => false);
+      if (!back) this.append(sessionId, { type: 'notice', level: 'warning', text: `The agent started again and could not go back to ${name}. Choose the mode again before you go on.` });
+      this.append(sessionId, { type: 'mode.changed', modeId: back ? was.modeId : agent.currentModeId, available: agent.modes });
+    } else if (agent.modes.length && agent.currentModeId) this.append(sessionId, { type: 'mode.changed', modeId: agent.currentModeId, available: agent.modes });
     await this.restoreOptions(sessionId, agent);
     if (agent.options?.length) this.append(sessionId, { type: 'options.changed', options: agent.options, chosen: null });
     try {
@@ -1247,6 +1271,8 @@ export class SessionService {
 
   private onCrash(sessionId: string, live: LiveSession, error: string) {
     this.live.delete(sessionId);
+    live.closing = true;
+    void live.agent.close().catch(() => undefined); // commands it started through ADE, and what is left of its process tree
     if (live.turnTimer) clearTimeout(live.turnTimer);
     for (const [requestId] of live.pending) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
     live.pending.clear();
@@ -1260,6 +1286,21 @@ export class SessionService {
 
   /** Sessions whose next turn is being set up; `live.turn` is only set after the start checkpoint. */
   private readonly sending = new Set<string>();
+
+  /**
+   * Keeps messages in the queue while the session's agent is exchanged for another one: sent meanwhile, one would start
+   * an agent of its own next to the new one. What waited is sent afterwards, when an agent runs.
+   */
+  private async holding<T>(sessionId: string, swap: () => Promise<T>): Promise<T> {
+    if (this.sending.has(sessionId) || this.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish or cancel it first.');
+    this.sending.add(sessionId);
+    try {
+      return await swap();
+    } finally {
+      this.sending.delete(sessionId);
+      if (this.live.has(sessionId)) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
+    }
+  }
 
   private async sendNext(sessionId: string): Promise<void> {
     const live = this.live.get(sessionId);
@@ -1396,7 +1437,7 @@ export class SessionService {
     this.origins.set(id, origin);
     if (noteFrom) this.noteFroms.set(id, noteFrom);
     // A session that finished booting can stay in "starting" until its first turn; it is only busy while booting.
-    const busy = this.hasActiveTurn(sessionId) || ['queued', 'working', 'waiting-on-user'].includes(session.state) || (session.state === 'starting' && this.booting.has(sessionId));
+    const busy = this.hasActiveTurn(sessionId) || this.sending.has(sessionId) || ['queued', 'working', 'waiting-on-user'].includes(session.state) || (session.state === 'starting' && this.booting.has(sessionId));
     // A start that never finished starts again; the message waits in the queue until the agent is ready.
     if (!busy && this.canRetryStart(session) && this.restartBoot(sessionId)) return { id, queued: true };
     if (!busy) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
@@ -1621,34 +1662,35 @@ export class SessionService {
       const now = await snapshot(session.worktreePath, null, 'ADE hand-off', session.inPlace);
       diff = (await diffPatch(session.worktreePath, session.baseCommit, now)).toString('utf8');
     }
-    const from = session.agentId;
-    await this.stopAgent(sessionId);
-    const updated = this.repos.sessions.update(sessionId, { agentId, agentSessionId: null, sandboxState, permissionProfile });
-    if (permissionProfile !== session.permissionProfile) {
-      this.append(sessionId, { type: 'notice', level: 'warning', text: `${AGENT_LABELS[agentId]} has no sandbox here and is not offered full access, so this session asks before each action now.` });
-    }
-    this.append(sessionId, { type: 'notice', level: 'info', text: `Handed off from ${AGENT_LABELS[from]} to ${AGENT_LABELS[agentId]}.` });
-    this.audit(updated, 'session.handed_off', { from, to: agentId });
-    this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
-    const prompt = [
-      `You are continuing work that ${AGENT_LABELS[from]} started in this worktree. Do not redo what is already done.`,
-      note?.trim() ? `The user says: ${note.trim()}` : '',
-      lastMessage ? `${AGENT_LABELS[from]}'s last message:\n${lastMessage.slice(-8000)}` : '',
-      diff ? `Changes so far (diff against the base commit):\n${diff.length > 40_000 ? `${diff.slice(0, 40_000)}\n[diff truncated]` : diff}` : 'No files have changed yet.',
-    ]
-      .filter(Boolean)
-      .join('\n\n');
-    // First in the queue: the new agent must know where it is before it gets what was waiting.
-    this.repos.queue.push(sessionId, [{ type: 'text', text: prompt }], true);
-    try {
-      await this.startAgent(sessionId);
-    } catch (err) {
-      this.append(sessionId, { type: 'notice', level: 'error', text: (err as Error).message });
-      this.fire(sessionId, 'crashed', 'The new agent could not start');
+    return this.holding(sessionId, async () => {
+      const from = session.agentId;
+      await this.stopAgent(sessionId);
+      const updated = this.repos.sessions.update(sessionId, { agentId, agentSessionId: null, sandboxState, permissionProfile });
+      if (permissionProfile !== session.permissionProfile) {
+        this.append(sessionId, { type: 'notice', level: 'warning', text: `${AGENT_LABELS[agentId]} has no sandbox here and is not offered full access, so this session asks before each action now.` });
+      }
+      this.append(sessionId, { type: 'notice', level: 'info', text: `Handed off from ${AGENT_LABELS[from]} to ${AGENT_LABELS[agentId]}.` });
+      this.audit(updated, 'session.handed_off', { from, to: agentId });
+      this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
+      const prompt = [
+        `You are continuing work that ${AGENT_LABELS[from]} started in this worktree. Do not redo what is already done.`,
+        note?.trim() ? `The user says: ${note.trim()}` : '',
+        lastMessage ? `${AGENT_LABELS[from]}'s last message:\n${lastMessage.slice(-8000)}` : '',
+        diff ? `Changes so far (diff against the base commit):\n${diff.length > 40_000 ? `${diff.slice(0, 40_000)}\n[diff truncated]` : diff}` : 'No files have changed yet.',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      // First in the queue: the new agent must know where it is before it gets what was waiting.
+      this.repos.queue.push(sessionId, [{ type: 'text', text: prompt }], true);
+      try {
+        await this.startAgent(sessionId);
+      } catch (err) {
+        this.append(sessionId, { type: 'notice', level: 'error', text: (err as Error).message });
+        this.fire(sessionId, 'crashed', 'The new agent could not start');
+        return this.repos.sessions.require(sessionId);
+      }
       return this.repos.sessions.require(sessionId);
-    }
-    void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
-    return this.repos.sessions.require(sessionId);
+    });
   }
 
   /**
@@ -1668,36 +1710,37 @@ export class SessionService {
     const lastMode = this.repos.events.listOfTypes(sessionId, ['mode.changed']).at(-1);
     const modeId = live?.agent.currentModeId ?? (lastMode?.type === 'mode.changed' ? lastMode.modeId : null);
     const modelId = live?.agent.currentModelId ?? null;
-    const from = session.agentSessionId;
-    await this.stopAgent(sessionId);
-    this.repos.sessions.update(sessionId, { agentSessionId: null });
-    let started: LiveSession;
-    try {
-      started = await this.startAgent(sessionId);
-    } catch (err) {
-      this.append(sessionId, { type: 'notice', level: 'error', text: (err as Error).message });
-      this.fire(sessionId, 'crashed', 'The agent could not start a new conversation');
-      throw new RpcError('agent_failed', 'The agent could not start a new conversation.');
-    }
-    if (modeId && started.agent.currentModeId !== modeId && started.agent.modes.some((m) => m.id === modeId)) await this.setMode(sessionId, modeId).catch(() => undefined);
-    if (modelId && started.agent.currentModelId !== modelId) {
-      await started.agent.setModel(modelId).catch(() => this.append(sessionId, { type: 'notice', level: 'warning', text: `The new conversation could not switch to the model ${modelId}.` }));
-    }
-    this.append(sessionId, {
-      type: 'context.fresh_start',
-      fromAgentSessionId: from,
-      toAgentSessionId: started.agent.agentSessionId || null,
-      usedBefore: info.usedBefore,
-      sizeBefore: info.sizeBefore,
-      briefChars: text.length,
-      sections: info.sections,
+    return this.holding(sessionId, async () => {
+      const from = session.agentSessionId;
+      await this.stopAgent(sessionId);
+      this.repos.sessions.update(sessionId, { agentSessionId: null });
+      let started: LiveSession;
+      try {
+        started = await this.startAgent(sessionId);
+      } catch (err) {
+        this.append(sessionId, { type: 'notice', level: 'error', text: (err as Error).message });
+        this.fire(sessionId, 'crashed', 'The agent could not start a new conversation');
+        throw new RpcError('agent_failed', 'The agent could not start a new conversation.');
+      }
+      if (modeId && started.agent.currentModeId !== modeId && started.agent.modes.some((m) => m.id === modeId)) await this.setMode(sessionId, modeId).catch(() => undefined);
+      if (modelId && started.agent.currentModelId !== modelId) {
+        await started.agent.setModel(modelId).catch(() => this.append(sessionId, { type: 'notice', level: 'warning', text: `The new conversation could not switch to the model ${modelId}.` }));
+      }
+      this.append(sessionId, {
+        type: 'context.fresh_start',
+        fromAgentSessionId: from,
+        toAgentSessionId: started.agent.agentSessionId || null,
+        usedBefore: info.usedBefore,
+        sizeBefore: info.sizeBefore,
+        briefChars: text.length,
+        sections: info.sections,
+      });
+      const updated = this.repos.sessions.require(sessionId);
+      this.audit(updated, 'session.fresh_start', { sections: info.sections, briefChars: text.length, usedBefore: info.usedBefore });
+      this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
+      this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text }]), 'fresh-start');
+      return updated;
     });
-    const updated = this.repos.sessions.require(sessionId);
-    this.audit(updated, 'session.fresh_start', { sections: info.sections, briefChars: text.length, usedBefore: info.usedBefore });
-    this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
-    this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text }]), 'fresh-start');
-    void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
-    return updated;
   }
 
   /** CO-05: told about every new session (moves its work item). Set by the composition root. */
@@ -1713,17 +1756,22 @@ export class SessionService {
   async ask(sessionId: string, text: string, timeoutMs = 10 * 60_000, origin: MessageOrigin = 'composer'): Promise<string> {
     const session = this.repos.sessions.require(sessionId);
     if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
-    if (this.hasActiveTurn(sessionId) || this.repos.queue.list(sessionId).length || ['starting', 'working', 'waiting-on-user', 'queued'].includes(session.state)) {
+    if (this.hasActiveTurn(sessionId) || this.sending.has(sessionId) || this.repos.queue.list(sessionId).length || ['starting', 'working', 'waiting-on-user', 'queued'].includes(session.state)) {
       throw new RpcError('busy', 'Wait for the agent to finish first.');
     }
     const { maxTurns } = this.limits();
     if (maxTurns !== null && this.repos.turns.list(sessionId).length >= maxTurns) throw new RpcError('turn_limit', `This session reached its limit of ${maxTurns} turns. Raise it in Settings, Agent limits.`);
     const from = this.repos.events.lastSeq(sessionId);
+    let quiet = () => undefined as void;
     const ended = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         off();
         reject(new RpcError('timeout', 'The agent did not answer in time.'));
       }, timeoutMs);
+      quiet = () => {
+        clearTimeout(timer);
+        off();
+      };
       const off = this.bus.on('session.event', (e) => {
         if (e.sessionId !== sessionId || e.seq <= from) return;
         const crashed = e.type === 'session.state_changed' && (e.to === 'interrupted' || isTerminal(e.to));
@@ -1735,8 +1783,19 @@ export class SessionService {
         }
       });
     });
-    await this.prompt(sessionId, [{ type: 'text', text }], origin);
-    await ended;
+    ended.catch(() => undefined);
+    const content: PromptBlock[] = [{ type: 'text', text }];
+    this.origins.set(this.repos.queue.push(sessionId, content), origin);
+    // A question that could not be sent is answered with the reason now, and never sent later on its own.
+    const unsent = async (reason: string | null) => {
+      const left = this.repos.queue.list(sessionId).filter((q) => JSON.stringify(q.content) === JSON.stringify(content));
+      if (!left.length && !reason) return ended;
+      if (this.booting.has(sessionId)) return ended; // the start sends it
+      quiet();
+      for (const q of left) this.repos.queue.remove(sessionId, q.id);
+      throw new RpcError('agent_failed', reason ?? 'The message could not be sent. The timeline of the session says why.');
+    };
+    await Promise.race([ended, this.sendNext(sessionId).then(() => unsent(null), (err: Error) => unsent(err.message))]);
     const reply = this.repos.events.list(sessionId).filter((e) => e.seq > from && e.type === 'agent.message' && !e.parentToolCallId).at(-1);
     return reply?.type === 'agent.message' ? reply.text : '';
   }
@@ -1763,11 +1822,13 @@ export class SessionService {
   /** SM-23: the conversation comes back from a terminal, where it may have gone on under another id. */
   async takeBack(sessionId: string, conversationId: string): Promise<void> {
     const session = this.repos.sessions.require(sessionId);
-    if (this.hasActiveTurn(sessionId) || ['queued', 'starting', 'working', 'waiting-on-user'].includes(session.state)) return;
-    await this.stopAgent(sessionId);
-    if (session.agentSessionId !== conversationId) this.repos.sessions.update(sessionId, { agentSessionId: conversationId });
-    await this.startAgent(sessionId, 'terminal');
-    if (this.repos.sessions.require(sessionId).state === 'interrupted') this.fire(sessionId, 'reopen', 'Back from the terminal');
+    if (this.hasActiveTurn(sessionId) || this.sending.has(sessionId) || ['queued', 'starting', 'working', 'waiting-on-user'].includes(session.state)) return;
+    await this.holding(sessionId, async () => {
+      await this.stopAgent(sessionId);
+      if (session.agentSessionId !== conversationId) this.repos.sessions.update(sessionId, { agentSessionId: conversationId });
+      await this.startAgent(sessionId, 'terminal');
+      if (this.repos.sessions.require(sessionId).state === 'interrupted') this.fire(sessionId, 'reopen', 'Back from the terminal');
+    });
   }
 
   /** SR-08: stops ADE's agent process so the agent's own terminal UI can resume the same conversation. */
@@ -1841,9 +1902,19 @@ export class SessionService {
     if (this.cancelQueued(sessionId)) return true;
     // The session is being discarded, so the turn is not cancelled politely and waited for: the agent is stopped at
     // once (its process tree killed). A session still starting gets a moment to finish booting first.
-    this.settingUp.get(sessionId)?.abort();
-    const until = Date.now() + 2000;
-    while (this.booting.has(sessionId) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+    this.ending.add(sessionId);
+    try {
+      this.settingUp.get(sessionId)?.abort();
+      await this.making.get(sessionId)?.catch(() => undefined);
+      const until = Date.now() + 2000;
+      while (this.booting.has(sessionId) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+      return await this.stopNow(sessionId);
+    } finally {
+      this.ending.delete(sessionId);
+    }
+  }
+
+  private async stopNow(sessionId: string): Promise<false> {
     const live = this.live.get(sessionId);
     if (live) {
       for (const [requestId] of live.pending) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);

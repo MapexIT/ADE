@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { SessionState } from '@ade/contracts';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RUN_IN_PLACE_SETTING } from '../src/host/session-service.ts';
 import { createHost, type Host } from '../src/host/app.ts';
 import { askStream } from '../src/host/one-shot.ts';
 import { removeTemp } from './cleanup.ts';
@@ -481,5 +482,68 @@ describe('session lifecycle: workspace setup, limits and hand-off', { timeout: 6
       askStream(runtime, { cwd: repo, prompt: 'say hi', baseEnv: { ...process.env, ADE_FAKE_HANG_INIT: '1' }, timeoutMs, timeoutMessage: 'Too long.', ...(signal ? { signal } : {}) });
     await expect(ask(1000)).rejects.toMatchObject({ code: 'timeout', message: 'Too long.' });
     await expect(ask(60_000, AbortSignal.timeout(500))).rejects.toMatchObject({ code: 'cancelled' });
+  });
+});
+
+describe('one agent per session, whatever happens meanwhile', { timeout: 60_000 }, () => {
+  const starts = (id: string) => host.repos.audit.forSession(id, 'agent.started').length;
+
+  it('a message sent during a hand-off or a fresh start waits for the new agent', async () => {
+    const { session } = await start('say one');
+    await waitFor(() => state(session.id) === 'ready');
+    const swap = host.sessions.freshStart(session.id, 'say the brief', { sections: [], usedBefore: null, sizeBefore: null });
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say meanwhile') });
+    await swap;
+    await waitFor(() => messages(session.id).includes('meanwhile') && messages(session.id).includes('the brief') && state(session.id) === 'ready');
+    expect(starts(session.id)).toBe(2);
+  });
+
+  it('a session in the checkout that waited for a slot does not take what the user changed meanwhile for its own', async () => {
+    host.repos.settings.set(RUN_IN_PLACE_SETTING, true);
+    host.repos.settings.set('concurrencyCap', 1);
+    const { session: first } = await start('hang');
+    await waitFor(() => host.sessions.hasActiveTurn(first.id));
+    const { session } = await start('edit agent.txt hi', { inPlace: true });
+    expect(state(session.id)).toBe('queued');
+    writeFileSync(join(repo, 'mine.txt'), 'mine');
+    await host.handlers['sessions.cancel']({ sessionId: first.id });
+    await waitFor(() => state(session.id) === 'ready');
+    expect((await host.review.changes(session.id, null)).map((c) => c.path)).toEqual(['agent.txt']);
+  });
+
+  it('an agent that starts again goes back to the mode the session was in', async () => {
+    const { session } = await start('say one');
+    await waitFor(() => state(session.id) === 'ready');
+    const modes = host.repos.events.listOfTypes(session.id, ['mode.changed']).flatMap((e) => (e.type === 'mode.changed' ? [e] : []));
+    const other = modes.at(-1)!.available!.find((m) => m.id !== modes.at(-1)!.modeId)!.id;
+    await host.handlers['sessions.setMode']({ sessionId: session.id, modeId: other });
+    await host.sessions.stopAgent(session.id);
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: text('say two') });
+    await waitFor(() => messages(session.id).includes('two'));
+    const last = host.repos.events.listOfTypes(session.id, ['mode.changed']).at(-1);
+    expect(last).toMatchObject({ modeId: other });
+    expect(starts(session.id)).toBe(2);
+  });
+
+  it('a question to an agent that cannot start fails at once, and is not sent later', async () => {
+    const { session } = await start('say one');
+    await waitFor(() => state(session.id) === 'ready');
+    await host.sessions.stopAgent(session.id);
+    const there = session.worktreePath!;
+    renameSync(there, `${there}-away`);
+    await expect(host.sessions.ask(session.id, 'say two')).rejects.toMatchObject({ code: 'agent_failed' });
+    expect(host.repos.queue.list(session.id)).toEqual([]);
+    renameSync(`${there}-away`, there);
+  });
+
+  it('closing a session while its worktree is made removes it and starts nothing', async () => {
+    mkdirSync(join(repo, '.ade'));
+    writeFileSync(join(repo, '.ade', 'workspace.yaml'), `setup:\n  - [node, -e, "require('fs').writeFileSync('${join(root, 'ran').replace(/\\/g, '/')}', '')"]\n`);
+    const { session } = await start('say one');
+    await host.handlers['sessions.close']({ sessionId: session.id });
+    expect(state(session.id)).toBe('discarded');
+    expect(existsSync(session.worktreePath!)).toBe(false);
+    expect(existsSync(join(root, 'ran'))).toBe(false);
+    expect(starts(session.id)).toBe(0);
   });
 });
