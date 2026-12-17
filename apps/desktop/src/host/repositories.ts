@@ -561,8 +561,9 @@ export class RunRepo {
   record(run: Omit<Run, 'id'>, workspaceId: string | null): Run {
     const id = randomUUID();
     this.db.run(
-      'INSERT INTO runs (id, run_config_id, session_id, workspace_id, worktree_path, command_json, started_at, ended_at, exit_code, output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO runs (id, run_config_id, session_id, workspace_id, worktree_path, command_json, started_at, ended_at, exit_code, output, again_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, run.runConfigId, run.sessionId, workspaceId, run.worktreePath, JSON.stringify(run.command), run.startedAt, run.endedAt, run.exitCode, run.output.slice(-200_000),
+      run.base || run.envSetId ? JSON.stringify({ base: run.base, envSetId: run.envSetId }) : null,
     );
     return { ...run, id };
   }
@@ -584,6 +585,7 @@ export class RunRepo {
       endedAt: str(r.ended_at),
       exitCode: r.exit_code === null ? null : Number(r.exit_code),
       output: String(r.output),
+      ...(r.again_json ? (JSON.parse(String(r.again_json)) as Pick<Run, 'base' | 'envSetId'>) : {}),
     }));
   }
 }

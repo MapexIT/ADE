@@ -98,6 +98,9 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
         const line = commandLineAt(term.buffer.active);
         const why = destructiveReason(line);
         if (why) {
+          // Or this same key press goes on to the question's own button and answers it.
+          e.preventDefault();
+          if (e.repeat) return false;
           useStore.getState().ask({
             title: 'Run a destructive command?',
             body: `This command ${why}:\n${line.trim().slice(0, 300)}`,
@@ -118,17 +121,26 @@ export function TerminalView({ id, autoFocus }: { id: string; autoFocus?: boolea
     // SM-14: a multi-line paste asks before it runs several commands at once.
     const onPaste = (e: ClipboardEvent) => {
       const text = e.clipboardData?.getData('text') ?? '';
-      if (!isMultiLinePaste(text)) return;
+      const paste = () => {
+        term.paste(text);
+        term.focus();
+      };
+      if (!isMultiLinePaste(text)) {
+        // A line end at the end runs the line at once in a shell that does not tell pasting from typing.
+        const why = /[\r\n]$/.test(text) && !term.modes.bracketedPasteMode ? destructiveReason(`${commandLineAt(term.buffer.active)}${text.trimEnd()}`) : null;
+        if (!why) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        useStore.getState().ask({ title: 'Run a destructive command?', body: `Pasting this runs it, and it ${why}:\n${text.trim().slice(0, 300)}`, confirmLabel: 'Paste and run', danger: true, onConfirm: paste });
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
       useStore.getState().ask({
         title: 'Paste several lines?',
         body: `Pasting ${text.trim().split(/\r\n|\r|\n/).length} lines may run each one as a command:\n${text.slice(0, 400)}`,
         confirmLabel: 'Paste',
-        onConfirm: () => {
-          term.paste(text);
-          term.focus();
-        },
+        onConfirm: paste,
       });
     };
     el.addEventListener('paste', onPaste, true);

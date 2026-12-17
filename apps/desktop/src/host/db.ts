@@ -345,6 +345,10 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS sentinel_activity_type ON sentinel_activity(type, id);
   `,
+  // CR-06, CR-11: what a re-run of some tests starts from ({ base, envSetId }); null for a run like any other.
+  `
+  ALTER TABLE runs ADD COLUMN again_json TEXT;
+  `,
 ];
 
 export function migrate(db: Database): number {
