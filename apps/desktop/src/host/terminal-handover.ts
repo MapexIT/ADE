@@ -38,9 +38,11 @@ const real = (path: string) => {
 export async function continueFromTerminal(from: FromTerminal, { repos, sessions, list }: Deps): Promise<{ session: Session; created: boolean }> {
   const label = AGENT_LABELS[from.agentId];
   const cwd = real(from.cwd);
-  const open = repos.workspaces.list().flatMap((w) => repos.sessions.list(w.id).filter((s) => !isTerminal(s.state) && s.worktreePath && !s.inPlace && !s.benchRunId));
+  const open = repos.workspaces.list().flatMap((w) => repos.sessions.list(w.id).filter((s) => !isTerminal(s.state) && s.worktreePath && !s.benchRunId));
+  // A session in the user's checkout (CN-08) takes its own conversation back, but not whatever else ran in that folder.
+  const worktrees = open.filter((s) => !s.inPlace);
   const inside = (folder: string) => isSameOrInside(cwd, real(folder), process.platform);
-  const home = open.find((s) => inside(s.worktreePath!)) ?? open.find((s) => s.id === from.sessionId) ?? null;
+  const home = worktrees.find((s) => inside(s.worktreePath!)) ?? worktrees.find((s) => s.id === from.sessionId) ?? null;
   const workspace = home
     ? repos.workspaces.get(home.workspaceId)
     : repos.workspaces.list().filter((w) => inside(w.rootPath)).sort((a, b) => b.rootPath.length - a.rootPath.length)[0];

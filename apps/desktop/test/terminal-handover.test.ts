@@ -8,6 +8,7 @@ import { git } from '@ade/git';
 import { DEFAULT_SCRIPTS_DIR } from '@ade/shell-integration';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
+import { RUN_IN_PLACE_SETTING } from '../src/host/session-service.ts';
 import { openInbox } from '../src/pty/inbox.ts';
 import { heldCli } from '../src/renderer/src/lib/handover.ts';
 import { removeTemp } from './cleanup.ts';
@@ -135,6 +136,17 @@ describe('SM-23 continuing from a terminal', () => {
     // And the session goes on.
     await host.handlers['sessions.prompt']({ sessionId: session.id, content: [{ type: 'text', text: 'say and on' }] });
     await until(() => texts(session.id).some((t) => t.startsWith('agent: and on')));
+  });
+
+  it('gives a session in the checkout its own conversation back, not a second session', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    host.repos.settings.set(RUN_IN_PLACE_SETTING, true);
+    const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'say first answer' }], permissionProfile: 'ask', inPlace: true, bringChanges: false });
+    await until(() => host.repos.sessions.require(session.id).state === 'ready' && host.repos.turns.list(session.id)[0]?.endedAt);
+    const { agentSessionId } = await host.handlers['sessions.detach']({ sessionId: session.id });
+    store(agentSessionId!, ws.rootPath, said('say first answer', 'first answer'));
+    const back = await host.handlers['sessions.fromTerminal']({ agentId: 'fake', command: `fake --resume ${agentSessionId}`, cwd: repo, startedAt: Date.now() - 60_000, sessionId: session.id });
+    expect(back).toMatchObject({ created: false, session: { id: session.id } });
   });
 
   it('says why it cannot', async () => {
