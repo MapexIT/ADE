@@ -289,6 +289,11 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   actions in the header. Continue in Sessions (`components/terminal/ContinueInSessions.tsx`): a speech bubbles icon
   button, first among the actions of the terminal header and the terminal strip. Both stay focusable and say why while
   they cannot be used (`aria-disabled`); the second shows a spinner while the CLI closes and the session opens.
+- Command suggestions (SM-24, `components/terminal/CommandSuggestions.tsx`): a 420 px list on the raised surface under
+  the cursor, or above it near the bottom; 32 px rows with the name in mono (the typed part in soft violet) and its
+  meaning in muted text, at most seven in sight, and the keys in words below. The terminal keeps the focus. The help
+  panel (`CommandHelpPanel.tsx`) covers the command history on the surface colour and slides in over 12 px (not with
+  reduced motion): the command, its usage in a sunken box, What you typed, Commands, Options.
 - Context gauge (WA-13): a chip beside the fence chip says "Context 62%" with a thin violet bar, "Context 84% · nearly
   full" on the attention tint, or muted "Context not reported"; its popover lists the fill at each turn end with the
   growth in words. The compaction card uses the attention tokens; the fresh-start divider is a soft violet separator

@@ -40,6 +40,8 @@ export function useCommandSuggestions(id: string): { suggest: { readonly current
     };
     const update = () => {
       frame = 0;
+      // A terminal can be shown on two pages; only the one in sight follows the typing.
+      if (!el.checkVisibility()) return;
       const t = useTerminals.getState().terminals[id];
       const line = (on.current && t?.smart && !t.exited && prompt.read()) || '';
       const typed = line.trim() ? line : '';
@@ -102,7 +104,7 @@ export function useCommandSuggestions(id: string): { suggest: { readonly current
         for (const s of subs) s.dispose();
         term.textarea?.removeEventListener('blur', blur);
         prompt.dispose();
-        putTypedLine(id, '');
+        if (last) putTypedLine(id, '');
         setOpen(null);
       },
     };

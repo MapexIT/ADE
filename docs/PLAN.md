@@ -814,3 +814,9 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   `packages/session-core/test/handover.test.ts` passes.
 - [x] **SM-23-T02** `ade continue`, the host's side and both buttons. Done when
   `apps/desktop/test/terminal-handover.test.ts` and `e2e/terminal-handover.spec.ts` pass.
+
+## Help with commands (SM-24)
+
+- [x] **SM-24-T01** The catalogue and reading the line. Done when
+  `packages/shell-integration/test/command-help.test.ts` passes.
+- [x] **SM-24-T02** Suggestions, the help panel and the setting. Done when `e2e/command-help.spec.ts` passes.

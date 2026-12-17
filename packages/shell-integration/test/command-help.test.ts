@@ -80,6 +80,7 @@ describe('SM-24 reading the line', () => {
     expect(help.parts.map((p) => p.text)).toEqual(['git', 'commit', '-a', '-m', '"fix it"', '--amend']);
     expect(help.parts[4]).toMatchObject({ kind: 'value', meaning: 'text' });
     expect(help.parts.every((p) => p.meaning)).toBe(true);
+    expect(helpFor('git sta', bash)!.parts.map((p) => p.text)).toEqual(['git']);
     expect(helpFor('C:\\tools\\git.exe push', ps)!.title).toBe('git push');
     expect(helpFor('ls -Filter *.ts', ps)).toMatchObject({ title: 'Get-ChildItem', also: ['ls', 'dir', 'gci'] });
     expect(helpFor('tar -xzf a.tgz', bash)!.parts.map((p) => p.meaning)).toEqual([expect.any(String), 'Unpack', 'With gzip, for .tar.gz', 'The archive', 'archive']);

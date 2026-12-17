@@ -194,7 +194,8 @@ export function helpFor(line: string, catalogue: Catalogue): CommandHelp | null 
     text: here.text,
     usage: [title, here.options.length ? '[options]' : '', here.args].filter(Boolean).join(' '),
     also: here.names.slice(1),
-    parts: now.parts,
+    // A subcommand that is still being typed means nothing yet.
+    parts: now.current && now.parts.at(-1)!.kind === 'value' && here.subcommands.some((s) => s.names.some((n) => n.startsWith(now.current))) ? now.parts.slice(0, -1) : now.parts,
     options: here.options,
     subcommands: here.subcommands,
   };
