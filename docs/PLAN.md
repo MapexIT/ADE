@@ -807,3 +807,10 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   `apps/desktop/test/sentinel.test.ts` and `e2e/sentinel.spec.ts` pass.
 - [x] **PL-18-T01** Always on: closing hides the window. Done when `apps/desktop/test/background.test.ts` and
   `e2e/sentinel.spec.ts` pass.
+
+## Between sessions and terminals (SM-23)
+
+- [x] **SM-23-T01** Which conversation a CLI held and what is new in it. Done when
+  `packages/session-core/test/handover.test.ts` passes.
+- [x] **SM-23-T02** `ade continue`, the host's side and both buttons. Done when
+  `apps/desktop/test/terminal-handover.test.ts` and `e2e/terminal-handover.spec.ts` pass.

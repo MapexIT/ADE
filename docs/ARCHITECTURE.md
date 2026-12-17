@@ -250,6 +250,12 @@ deleted files, renames, binary files and CRLF line endings.
 - Watch (SM-19): `pty.watch` sets a `WatchRule` on a smart terminal; the pty process feeds the pure
   `watchStep` reducer from the parser and publishes `pty.watchFired`; `TerminalInfo.watch` carries the rule.
 - Run when ready (SM-21): `pty.runWhenReady` types one line into a smart shell once its prompt is ready.
+- Continue in Sessions (SM-23): the `ade` command (`packages/shell-integration/scripts/bin`, first on PATH in every
+  terminal) leaves a file in a folder the pty process watches (`ADE_INBOX`, named after `ADE_TERMINAL`), because output
+  printed from inside a CLI never reaches the terminal. The pty process publishes `pty.continueHere`; the renderer
+  finds the CLI in the terminal's blocks, has `pty.endCli` close it and calls `sessions.fromTerminal`
+  (`src/host/terminal-handover.ts`), which picks the conversation (`heldConversation`) and either hands it back to its
+  session (`takeBack`, adding only what `sinceLastKnown` says is new) or creates one.
 - Agent CLI Telegram alerts (SM-22): `TerminalInfo.telegram` is true or false in smart PowerShell and bash terminals
   (on by default) and null elsewhere; `pty.setTelegram` switches it and `pty.create` takes a restored choice. The
   pty process feeds the pure `alertStep` reducer (`@ade/shell-integration/agent-alert`) with the running block's
