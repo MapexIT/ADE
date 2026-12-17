@@ -94,6 +94,24 @@ describe('PL-19: each page keeps its own sessions', () => {
     expect(shows(sessionsDock, 'session')).toBe('c');
   });
 
+  it('keeps what a page showed when a session is opened in Sessions from there', () => {
+    const follow = useStore.subscribe((now) => now.page === 'p1' && own().tabs.setState((t) => selected(t, now.workspaceId, now.selectedSessionId)));
+    useStore.getState().openPage('p1');
+    useStore.getState().selectSession('c');
+    useStore.getState().setTab('sessions');
+    follow();
+    expect(shows(sessionsDock, 'session')).toBe('c');
+    expect(shows(own(), 'p1_session')).toBe('b');
+  });
+
+  it('shows its own session again after a switch to another repository and back', () => {
+    useStore.getState().openPage('p1');
+    useStore.setState({ workspaceId: 'x', sessions: {}, selectedSessionId: null } as never);
+    useStore.setState({ workspaceId: 'w', sessions: { a: session('a'), b: session('b') }, selectedSessionId: 'a' } as never);
+    expect(useStore.getState().selectedSessionId).toBe('b');
+    expect(shows(own(), 'p1_session')).toBe('b');
+  });
+
   it('takes the selection on a page that has no session panel, and says that it does not show it', () => {
     own().tabs.setState(NO_TABS);
     useStore.getState().openPage('p1');

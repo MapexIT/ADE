@@ -2,7 +2,7 @@ import type { DockviewApi } from 'dockview-react';
 import { host } from './bridge.ts';
 import { panelsOf, panelType, workspaceLayout, type PanelParams } from './layout.ts';
 import { activated, ANY_WORKSPACE, dockById, opened, selected, SESSIONS_DOCK, sessionsDock, tabsFrom, tabSession, type Dock, type SessionTabs } from './session-tabs.ts';
-import { useStore } from './store.ts';
+import { lastSessionKey, useStore } from './store.ts';
 
 /** Where a page's layout is saved, and beside it which session each tab and Sessions list shows and which is current. */
 export const layoutKeys = (dockId: string) =>
@@ -25,6 +25,12 @@ let asked: string | null = null;
 /** PL-19: the selection a page of the user's left behind. While it stays, Sessions keeps what it showed before. */
 let leftBehind: { id: string | null } | null = null;
 
+/**
+ * What a page of the user's showed before something in this same step selected another session. When that step then
+ * opens Sessions (a notification, a card on another page), the session was never meant for the page.
+ */
+let before: { page: string; workspaceId: string | null; id: string | null } | null = null;
+
 type Seen = { page: string | null };
 /** Whether the selection is this page's to follow. */
 const follows = (dock: Dock, s: Seen) => (s.page ?? SESSIONS_DOCK) === dock.id && !(dock.id === SESSIONS_DOCK && leftBehind);
@@ -46,10 +52,28 @@ function restore(dock: Dock) {
 /** PL-19: every page of panels keeps its own sessions while another is in front. Runs for as long as the app does. */
 useStore.subscribe((now, prev) => {
   const chosen = now.selectedSessionId !== prev.selectedSessionId;
-  if (chosen && !inside) asked = now.selectedSessionId;
+  if (now.workspaceId !== prev.workspaceId) {
+    // Another repository selects the session it had last; nobody asked for it, and a page of the user's has its own.
+    asked = null;
+    before = null;
+    if (now.page && now.page === prev.page) return restore(dockById(now.page));
+  } else if (chosen && !inside) {
+    asked = now.selectedSessionId;
+    if (now.page && now.page === prev.page && !before) {
+      before = { page: now.page, workspaceId: now.workspaceId, id: prev.selectedSessionId };
+      queueMicrotask(() => (before = null));
+    }
+  }
   if (now.page !== prev.page) {
     const opens = asked !== null && asked === now.selectedSessionId;
+    const shown = before;
     asked = null;
+    before = null;
+    if (opens && !now.page) {
+      if (shown && shown.page === prev.page) for (const store of [dockById(shown.page).tabs, dockById(shown.page).lists]) store.setState((t) => selected(t, shown.workspaceId, shown.id));
+      // Chosen while the page was in front, so it was not saved as what Sessions opens with.
+      if (prev.page && now.workspaceId) void Promise.resolve(host.call('settings.set', { key: lastSessionKey(now.workspaceId), value: now.selectedSessionId })).catch(() => undefined);
+    }
     leftBehind = null;
     workspaceLayout.bringToFront(now.page ?? SESSIONS_DOCK);
     if (now.page) restore(dockById(now.page));
