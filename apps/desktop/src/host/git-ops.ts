@@ -103,6 +103,8 @@ export interface GitOpsDeps {
   changed(workspaceId: string): void;
 }
 
+const conflicted = async (cwd: string): Promise<string[]> => (await workingStatus(cwd).catch(() => null))?.files.filter((f) => f.conflict).map((f) => f.path) ?? [];
+
 /** HI-18: the Git page's actions, over the user's checkout or any worktree of the repository. */
 export class GitOpsService {
   /** One action at a time per repository: Git locks its refs and index anyway, and undo needs a clean before and after. */
@@ -260,6 +262,7 @@ export class GitOpsService {
       const id = randomUUID();
       const own = here && !here.inPlace ? here : null;
       const operation = await currentOperation(cwd);
+      const clashing = new Set(await conflicted(cwd));
       const mark = operation && (await operationMark(cwd));
       // One that ended in another tool: what it did since is not ADE's to undo.
       for (const r of this.history(workspaceId)) if (r.mark && r.mark !== mark && samePath(r.worktree, cwd)) Object.assign(r, { mark: null, change: null });
@@ -283,11 +286,12 @@ export class GitOpsService {
         done = { message: err.message, commands: err.commands, output: err.output };
         status = 'failed';
       }
-      const conflicts = (await workingStatus(cwd).catch(() => null))?.files.filter((f) => f.conflict).map((f) => f.path) ?? [];
+      const conflicts = await conflicted(cwd);
       const left = await currentOperation(cwd).catch(() => null);
       const step = op.kind === 'continue' || op.kind === 'skip';
       if (op.kind !== 'resolve' && op.kind !== 'stage' && folder) {
-        if (conflicts.length && (status === 'done' || !step || left)) status = 'conflicts';
+        // Conflicts that were there before are not this action's: discarding another file during a merge is just done.
+        if (step ? conflicts.length && (status === 'done' || left) : conflicts.some((p) => !clashing.has(p))) status = 'conflicts';
         else if (status === 'failed' && left && left.kind !== 'bisect' && !operation) status = 'conflicts';
       }
       const [have, them] = conflicts.length === 1 ? ['file has', 'it'] : ['files have', 'them'];
@@ -333,7 +337,7 @@ export class GitOpsService {
           if (canGoBack(change)) undoId = id;
         }
         if (op.kind === 'abort' && status === 'done') for (const r of this.history(workspaceId)) if (r.mark && samePath(r.worktree, cwd)) Object.assign(r, { status: 'undone', change: null, mark: null });
-        this.add(workspaceId, record(change && worth ? { change, mark: status === 'conflicts' && left ? await operationMark(cwd) : null } : {}));
+        this.add(workspaceId, record(change && worth ? { change, mark: status === 'conflicts' && left && (!operation || step) ? await operationMark(cwd) : null } : {}));
       }
       this.deps.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: `git.${op.kind}`, detail: { commands: done.commands, worktree: cwd, status } });
       return { status, message, commands: done.commands, output: done.output, conflicts, undoId };

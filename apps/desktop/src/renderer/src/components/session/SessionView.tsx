@@ -304,22 +304,31 @@ function Timeline({ sessionId }: { sessionId: string }) {
   const focus = useStore((s) => s.timelineFocus);
   const [marked, setMarked] = useState<string | null>(null);
   useEffect(() => {
-    if (!focus || focus.sessionId !== sessionId || !currentTab) return;
+    if (!marked) return;
+    const timer = setTimeout(() => setMarked(null), 2400);
+    return () => clearTimeout(timer);
+  }, [marked]);
+  const wanted = !!focus && focus.sessionId === sessionId && currentTab;
+  useEffect(() => {
+    if (!focus || !wanted) return;
+    // Asked for long ago, and the item never came: the user is somewhere else by now.
+    if (Date.now() - focus.seq > 15_000) return useStore.getState().set({ timelineFocus: null });
     const index = items.findIndex((i) => i.key === focus.key);
     if (index < 0) return;
+    // Done once: coming back to this session later must not jump here again.
+    useStore.getState().set({ timelineFocus: null });
     stick.current = false;
     useStepsUi.getState().setFollowing(sessionId, false);
     virtualizer.scrollToIndex(index, { align: 'center' });
     setMarked(focus.key);
-    const timer = setTimeout(() => setMarked(null), 2400);
-    return () => clearTimeout(timer);
-    // Only a new request scrolls; items arriving later do not.
+    // A session that still loads has the item a moment later; without a request, items arriving do nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus?.seq, sessionId]);
+  }, [focus?.seq, wanted, sessionId, wanted ? items.length : 0]);
   // WA-14: Follow in the Now strip scrolls to the newest item and sticks there again.
   const followRequest = useStepsUi((u) => (u.followRequest?.sessionId === sessionId ? u.followRequest.seq : null));
   useEffect(() => {
     if (followRequest === null || !currentTab) return;
+    useStepsUi.setState({ followRequest: null });
     stick.current = true;
     setMarked(null);
     if (items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
@@ -429,8 +438,15 @@ export function Composer({ session }: { session: Session }) {
     () => (board ? [] : typingCommand ? [...offered.commands, ...toolCommands(sessionTools(session), offered.commands)] : offered.commands),
     [board, typingCommand, offered.commands, session],
   );
+  // What was in the box when a command was sent from the browser; it comes back once the command is on its way.
+  const parked = useRef('');
+  const takeParked = () => {
+    const back = parked.current;
+    parked.current = '';
+    return back;
+  };
   const runTool = (command: ToolCommand) => {
-    setText('');
+    setText(takeParked());
     guard.noteDraft(text, '');
     command.tool.run();
   };
@@ -471,13 +487,6 @@ export function Composer({ session }: { session: Session }) {
   const shell = board ? null : shellCommand(text);
   // "Send" in the Commands browser puts the command in the box and sends it through the usual path (guards included).
   const [sendQueued, setSendQueued] = useState(false);
-  // What was in the box when a command was sent from the browser; it comes back once the command is on its way.
-  const parked = useRef('');
-  const takeParked = () => {
-    const back = parked.current;
-    parked.current = '';
-    return back;
-  };
   // ST-11: the agent's suggested next prompt, offered while the chat box is empty.
   const suggestionsOn = useSuggestionsEnabled();
   const suggestion = board || !suggestionsOn ? null : offeredSuggestion(view?.promptSuggestions, text);
@@ -525,9 +534,16 @@ export function Composer({ session }: { session: Session }) {
     });
   }, [composerDraft, session.id, currentTab, boxId, updateComposer, noteDraft]);
 
+  const onItsWay = useRef(new Set<string>());
+  /** The "Sending to" step was answered with no: what a browser command had put aside comes back. */
+  const cancelSend = () => {
+    guard.cancel();
+    const back = takeParked();
+    if (back) setText(back);
+  };
   const send = async (mode: 'send' | 'interrupt', confirmed = false) => {
     if (shell) {
-      setText('');
+      setText(takeParked());
       noteDraft(text, '');
       await runInSession(session, shell);
       return;
@@ -536,7 +552,7 @@ export function Composer({ session }: { session: Session }) {
     if (tool) return runTool(tool);
     const worded = board ? null : toolWithWords(sessionTools(session), offered.commands, text);
     if (worded) {
-      setText('');
+      setText(takeParked());
       noteDraft(text, '');
       worded();
       return;
@@ -546,6 +562,10 @@ export function Composer({ session }: { session: Session }) {
     if (!confirmed && !guard.check(mode)) return;
     const all = content.map((b) => ('text' in b ? b.text : '')).join('\n');
     sendChecked(all, async () => {
+      // A second Enter before the host answered is the same message, not another one.
+      const same = JSON.stringify([session.id, content]);
+      if (onItsWay.current.has(same)) return;
+      onItsWay.current.add(same);
       // Interrupting sends the words as written: reasoning first would leave the agent idle meanwhile.
       const ok = await attempt<unknown>(() =>
         mode === 'interrupt'
@@ -553,7 +573,7 @@ export function Composer({ session }: { session: Session }) {
           : method === 'io'
             ? host.call('sessions.prompt', { sessionId: session.id, content })
             : host.call('sessions.promptReasoned', { sessionId: session.id, content, settings: composer.reasoning }),
-      );
+      ).finally(() => onItsWay.current.delete(same));
       if (ok) {
         // The board stays as it is so it can be reused; the chat box is cleared, unless something new was typed in
         // it while the message was on its way. Only the attachments that went with it are removed.
@@ -589,7 +609,7 @@ export function Composer({ session }: { session: Session }) {
     }
     if (guard.pending && e.key === 'Escape') {
       e.preventDefault();
-      guard.cancel();
+      cancelSend();
       return;
     }
     // ST-04: while the command menu is open, arrows, Enter, Tab and Escape are its keys.
@@ -793,7 +813,7 @@ export function Composer({ session }: { session: Session }) {
         </div>
       ) : null}
       {guard.pending ? (
-        <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={guard.cancel} />
+        <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={cancelSend} />
       ) : null}
       {/* WA-04: the message box, Send and the fold button share one row, open or folded. The box is one line high, like
           the buttons, and grows with what is typed (up to 12 rows), so it never starts a row above them. A taller box (a narrow tab wraps its words) keeps them at its middle;

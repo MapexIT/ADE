@@ -471,6 +471,13 @@ export class AuditRepo {
     }));
   }
 
+  /** RV-11: the base the session had at `since`, when it has moved onto another commit after that. */
+  movedFrom(sessionId: string, since: string): string | null {
+    const r = this.db.get<R>("SELECT detail_json FROM audit_log WHERE session_id = ? AND action IN ('session.rebased', 'integration.resolve') AND ts >= ? ORDER BY ts ASC, rowid ASC LIMIT 1", sessionId, since);
+    const from = r ? (JSON.parse(String(r.detail_json)) as { from?: unknown }).from : null;
+    return typeof from === 'string' ? from : null;
+  }
+
   /** RV-22: the newest entries of a workspace whose action starts with one of `prefixes`, newest first. */
   byActionPrefix(workspaceId: string, prefixes: readonly string[], limit: number): AuditEntry[] {
     if (!prefixes.length) return [];

@@ -26,8 +26,8 @@ export function GitToolbar({ sidebar, onSidebar }: { sidebar: boolean; onSidebar
   const push = () => {
     if (!state || !branch) return;
     const [remote, ...rest] = state.upstream?.split('/') ?? [];
-    // A first push, or one that would be refused, opens the dialog; otherwise the press is the whole decision.
-    if (!remote || !rest.length || state.behind || !state.remotes.some((r) => r.name === remote)) return openForm(pushForm(state, branch, state.upstream));
+    // A first push, one to a branch of another name, or one that would be refused, opens the dialog; otherwise the press is the whole decision.
+    if (!remote || !rest.length || rest.join('/') !== branch || state.behind || !state.remotes.some((r) => r.name === remote)) return openForm(pushForm(state, branch, state.upstream));
     void run({ kind: 'push', remote, branch, remoteBranch: rest.join('/'), setUpstream: false, force: false, tags: false }, `Pushing to ${state.upstream}`);
   };
 

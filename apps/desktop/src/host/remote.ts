@@ -209,6 +209,7 @@ export class RemoteService {
       const action = s.kind === 'failed' ? s.action : null;
       const nodeProblem = action === 'install-node' || action === 'update-node';
       checks.push({ id: 'connection', label: 'Connection', ok: !nodeProblem ? false : true, detail: nodeProblem ? `ssh reached ${t.destination}.` : t.words });
+      this.leaveAlone(t);
       if (nodeProblem) checks.push({ id: 'node', label: 'Node.js', ok: false, detail: `${s.kind === 'failed' ? s.reason : ''} ${action ? ACTION_WORDS[action] : ''}`.trim() });
       return done(false, null, action);
     }
@@ -256,10 +257,17 @@ export class RemoteService {
     return done(gitOk && folderOk === true, resolvedPath, null);
   }
 
+  /** A host no workspace uses that did not answer is not tried again and again behind the dialog. */
+  private leaveAlone(t: RemoteTarget): void {
+    const used = this.deps.repos.workspaces.list().some((w) => w.remote && this.canonical(w.remote.host) === t.destination);
+    if (!used && t.state.kind === 'waiting') t.disconnect();
+  }
+
   /** The remote folder browser: sub-folders of `path` (the home folder when null), hidden ones left out. */
   async browse(host: string, path: string | null): Promise<RemoteFolder> {
     const t = this.target(host);
-    await t.ready().catch((err: Error) => {
+    await t.retry().catch((err: Error) => {
+      this.leaveAlone(t);
       throw new RpcError('remote_unreachable', err.message);
     });
     const remotePath = this.expand(t, path);
@@ -276,7 +284,8 @@ export class RemoteService {
   /** Adds (or reopens) a remote workspace: the folder must be a Git repository on the remote machine. */
   async open(host: string, path: string): Promise<Workspace> {
     const t = this.target(host);
-    await t.ready().catch((err: Error) => {
+    await t.retry().catch((err: Error) => {
+      this.leaveAlone(t);
       throw new RpcError('remote_unreachable', err.message);
     });
     const v = t.toHost(this.expand(t, path));

@@ -231,6 +231,13 @@ describe('RemoteTarget over the real helper (HI-17)', () => {
     expect(target.retryAt).toBeNull();
   });
 
+  it('a first try that does not get through says so at once, while the automatic retries go on', async () => {
+    await target.close();
+    target = makeTarget(() => ({ command: process.execPath, args: ['-e', 'process.exit(1)'] }));
+    await expect(target.retry()).rejects.toThrow();
+    expect(target.state.kind).toBe('waiting');
+  });
+
   it('reports a missing Node.js clearly and does not retry', async () => {
     await target.close();
     target = makeTarget(() => ({ command: process.execPath, args: ['-e', 'console.log(JSON.stringify({t:"no-node"}))'] }));

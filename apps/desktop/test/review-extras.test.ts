@@ -118,6 +118,44 @@ describe('RV-11 base moved', () => {
     const prompts = host.repos.events.list(session.id).flatMap((e) => (e.type === 'user.message' ? [e.content.map((b) => ('text' in b ? b.text : '')).join('')] : []));
     expect(prompts.at(-1)).toContain('conflict markers');
   }, 40_000);
+
+  it('undoes a turn of before the move without taking the commits it moved onto back (RV-04)', async () => {
+    const { session } = await start('edit a.txt first');
+    await host.sessions.prompt(session.id, text('edit b.txt second'));
+    await ready(session.id, 2);
+    writeFileSync(join(repo, 'other.txt'), 'other\n');
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'user change'], { cwd: repo });
+    await host.handlers['sessions.rebase']({ sessionId: session.id, askAgent: false });
+    await host.review.undoTurn(session.id, 1);
+    expect(existsSync(join(session.worktreePath!, 'b.txt'))).toBe(false);
+    expect(existsSync(join(session.worktreePath!, 'other.txt'))).toBe(true);
+    expect((await host.review.changes(session.id, null)).map((c) => c.path)).toEqual(['a.txt']);
+  }, 40_000);
+
+  it('never moves a session onto a checkout that does not hold its base', async () => {
+    await git(['checkout', '-q', '-b', 'ahead'], { cwd: repo });
+    writeFileSync(join(repo, 'ahead.txt'), 'ahead\n');
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'ahead'], { cwd: repo });
+    const { session } = await start('edit a.txt first');
+    await git(['checkout', '-q', 'main'], { cwd: repo });
+    expect(await host.handlers['sessions.baseStatus']({ sessionId: session.id })).toMatchObject({ behind: 0, conflicts: [] });
+    await expect(host.handlers['sessions.rebase']({ sessionId: session.id, askAgent: false })).rejects.toMatchObject({ code: 'diverged' });
+    expect(existsSync(join(session.worktreePath!, 'ahead.txt'))).toBe(true);
+  }, 40_000);
+});
+
+describe('RV-07 landing as a commit', () => {
+  it('leaves a file out that the agent committed itself, when the user left it out', async () => {
+    const { session } = await start('edit keep.txt yes\nedit leave.txt no');
+    const cwd = session.worktreePath!;
+    await git(['add', '-A'], { cwd });
+    await git(['commit', '-q', '-m', 'by the agent'], { cwd });
+    await host.review.land(session.id, 'commit', ['keep.txt'], 'Land one');
+    const files = await git(['diff', '--name-only', session.baseCommit!, session.branch!], { cwd: repo });
+    expect(files.trim()).toBe('keep.txt');
+  }, 40_000);
 });
 
 describe('RV-12 pull request', () => {

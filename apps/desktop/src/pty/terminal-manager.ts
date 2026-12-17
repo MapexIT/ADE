@@ -28,6 +28,7 @@ import {
   type ShellProbe,
   type WatchEvent,
   type WatchState,
+  rejoinConptyWraps,
 } from '@ade/shell-integration';
 
 /** The parts of node-pty the manager uses. Injected so tests run without a real pty. */
@@ -518,7 +519,7 @@ export class TerminalManager {
     this.settlePending(term, { started: false, reason: 'gone' });
     if (term.info.kind === 'agent-ui') this.update(term, { agentState: 'finished' });
     this.events.exit(term.info.id, exitCode);
-    if (term.runId) this.events.runFinished(term.runId, exitCode, stripAnsi(term.output));
+    if (term.runId) this.events.runFinished(term.runId, exitCode, stripAnsi(rejoinConptyWraps(term.output)));
     this.terminals.delete(term.info.id);
     for (const w of term.exitWaiters.splice(0)) w();
   }

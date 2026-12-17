@@ -17,8 +17,8 @@ fragment I on Issue{id title body state url authorAssociation author{login} comm
 fragment P on PullRequest{id title body state url isDraft authorAssociation author{login} mergeable reviewDecision headRefName headRefOid baseRefName isCrossRepository
  comments(last:30){nodes{${COMMENT}}}
  reviews(last:20){nodes{id url body state submittedAt authorAssociation author{login __typename}}}
- reviewThreads(last:30){nodes{path line comments(last:10){nodes{${COMMENT}}}}}
- statusCheckRollup{state contexts(first:100){nodes{__typename ... on CheckRun{name conclusion status detailsUrl} ... on StatusContext{context state targetUrl}}}}}
+ reviewThreads(last:30){nodes{path line comments(last:10){nodes{${COMMENT} state publishedAt}}}}
+ statusCheckRollup{state contexts(first:100){pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name conclusion status detailsUrl startedAt checkSuite{workflowRun{event workflow{name}}}} ... on StatusContext{context state targetUrl}}}}}
 fragment D on ProjectV2Item{fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}} content{__typename ...I ...P ... on DraftIssue{id title body creator{login}}}}`;
 
 /** GitHub refuses a query that defines a fragment it does not use, so only the needed ones are sent. */
@@ -35,6 +35,18 @@ interface GqlComment {
   createdAt?: string;
   authorAssociation?: string;
   author?: Author | null;
+}
+interface GqlCheck {
+  __typename?: string;
+  name?: string;
+  conclusion?: string | null;
+  status?: string;
+  detailsUrl?: string;
+  startedAt?: string | null;
+  checkSuite?: { workflowRun?: { event?: string; workflow?: { name?: string } } | null } | null;
+  context?: string;
+  state?: string;
+  targetUrl?: string;
 }
 interface GqlContent {
   __typename?: string;
@@ -55,8 +67,8 @@ interface GqlContent {
   isCrossRepository?: boolean;
   comments?: { nodes?: (GqlComment | null)[] };
   reviews?: { nodes?: ({ state?: string; submittedAt?: string | null } & GqlComment)[] };
-  reviewThreads?: { nodes?: { path?: string; line?: number | null; comments?: { nodes?: GqlComment[] } }[] };
-  statusCheckRollup?: { state?: string; contexts?: { nodes?: { __typename?: string; name?: string; conclusion?: string | null; status?: string; detailsUrl?: string; context?: string; state?: string; targetUrl?: string }[] } } | null;
+  reviewThreads?: { nodes?: { path?: string; line?: number | null; comments?: { nodes?: (GqlComment & { state?: string; publishedAt?: string | null })[] } }[] };
+  statusCheckRollup?: { state?: string; contexts?: { pageInfo?: { hasNextPage?: boolean }; nodes?: GqlCheck[] } } | null;
 }
 interface GqlProjectItem {
   fieldValueByName?: { name?: string } | null;
@@ -67,10 +79,26 @@ export interface GitHubRead {
   snapshot: SentinelSnapshot;
   /** What a comment is added to; null for a draft, which has no comments. */
   subjectId: string | null;
+  /** GitHub's own spelling of its address. */
+  url?: string | undefined;
 }
 
 const INSIDERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR']);
+/** Neither passed nor failed: someone has to let it run, or start it again. */
+const UNFINISHED = new Set(['ACTION_REQUIRED', 'CANCELLED', 'STALE']);
+
+/** GitHub keeps every run of a check on a commit; like its own page and `gh pr checks`, only the newest of each counts. */
+function newestChecks(checks: readonly GqlCheck[]): GqlCheck[] {
+  const newest = new Map<string, GqlCheck>();
+  for (const c of checks) {
+    const run = c.checkSuite?.workflowRun;
+    const key = c.__typename === 'StatusContext' ? `status/${c.context}` : `${c.name}/${run?.workflow?.name ?? ''}/${run?.event ?? ''}`;
+    const before = newest.get(key);
+    if (!before || (c.startedAt ?? '') >= (before.startedAt ?? '')) newest.set(key, c);
+  }
+  return [...newest.values()];
+}
 const VERDICT: Record<string, string> = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes requested', COMMENTED: 'commented' };
 const word = (s: string | undefined) => (s ? s[0]!.toUpperCase() + s.slice(1).toLowerCase() : 'Open');
 
@@ -87,20 +115,25 @@ export function toSnapshot(content: GqlContent | null | undefined, viewer: strin
     if (!r.submittedAt || !VERDICT[r.state ?? ''] || (r.state === 'COMMENTED' && !r.body?.trim())) continue;
     comments.push({ ...base(r, r.submittedAt), where: 'review', verdict: VERDICT[r.state!]! });
   }
-  for (const t of content.reviewThreads?.nodes ?? []) for (const c of t.comments?.nodes ?? []) comments.push({ ...base(c), where: 'line', place: `${t.path ?? 'a file'}${t.line ? `:${t.line}` : ''}` });
+  // The user also sees their own comments of a review they have not sent yet; those are not news until it is.
+  for (const t of content.reviewThreads?.nodes ?? []) for (const c of t.comments?.nodes ?? []) if (c.state !== 'PENDING') comments.push({ ...base(c, c.publishedAt ?? c.createdAt), where: 'line', place: `${t.path ?? 'a file'}${t.line ? `:${t.line}` : ''}` });
 
   let pull: SentinelSnapshot['pull'] = null;
   if (content.headRefOid) {
-    const checks = content.statusCheckRollup?.contexts?.nodes ?? [];
+    const rollup = content.statusCheckRollup;
+    const checks = newestChecks(rollup?.contexts?.nodes ?? []);
+    // Past the first hundred only GitHub's own sum is known.
+    const rest = rollup?.contexts?.pageInfo?.hasNextPage ? rollup.state : undefined;
     const failing = checks.filter((c) => FAILED.has((c.__typename === 'StatusContext' ? c.state : c.conclusion) ?? '')).map((c) => ({ name: c.name ?? c.context ?? 'A check', url: c.detailsUrl ?? c.targetUrl ?? null }));
-    const pending = checks.some((c) => (c.__typename === 'StatusContext' ? c.state === 'PENDING' || c.state === 'EXPECTED' : c.status !== 'COMPLETED'));
+    const pending = checks.some((c) => (c.__typename === 'StatusContext' ? c.state === 'PENDING' || c.state === 'EXPECTED' : c.status !== 'COMPLETED')) || rest === 'PENDING' || rest === 'EXPECTED';
+    const unfinished = checks.some((c) => c.__typename !== 'StatusContext' && UNFINISHED.has(c.conclusion ?? ''));
     pull = {
       headRef: content.headRefName ?? '',
       headSha: content.headRefOid,
       baseRef: content.baseRefName ?? '',
       fork: !!content.isCrossRepository,
       // Wait for every check, so one broken build is one message and not one per check.
-      ci: !checks.length ? 'none' : pending ? 'pending' : failing.length ? 'failing' : 'passing',
+      ci: !checks.length ? 'none' : pending ? 'pending' : failing.length || rest === 'FAILURE' || rest === 'ERROR' ? 'failing' : unfinished ? 'unfinished' : 'passing',
       approved: content.reviewDecision === 'APPROVED',
       mergeable: content.mergeable === 'CONFLICTING' ? 'no' : content.mergeable === 'MERGEABLE' ? 'yes' : 'unknown',
       failing,
@@ -109,6 +142,7 @@ export function toSnapshot(content: GqlContent | null | undefined, viewer: strin
   const state = draft ? 'Draft' : content.isDraft && content.state === 'OPEN' ? 'Open, draft' : word(content.state);
   return {
     subjectId: draft ? null : content.id,
+    url: content.url,
     snapshot: {
       title: content.title,
       body: (content.body ?? '').replace(/\r\n/g, '\n'),
@@ -270,6 +304,8 @@ export class GitHubSource {
     if (!at) throw new RpcError('not_found', 'That is not the address of a GitHub issue or pull request.');
     const [read] = await this.read([{ url, projectItemId: null }]);
     if (!read || 'problem' in read) throw new RpcError('not_found', read?.problem ?? 'GitHub does not show this item.');
-    return { source: 'github', kind: at.kind, ref: `${at.repo}#${at.number}`, title: read.snapshot.title, url: `https://github.com/${at.repo}/${at.kind === 'pull' ? 'pull' : 'issues'}/${at.number}`, state: read.snapshot.state, repo: at.repo, projectItemId: null, project: null };
+    // A typed address may have other capitals, or the name from before a move: one item must not be watched twice.
+    const { repo, number, kind } = githubItemOf(read.url ?? '') ?? at;
+    return { source: 'github', kind, ref: `${repo}#${number}`, title: read.snapshot.title, url: `https://github.com/${repo}/${kind === 'pull' ? 'pull' : 'issues'}/${number}`, state: read.snapshot.state, repo, projectItemId: null, project: null };
   }
 }

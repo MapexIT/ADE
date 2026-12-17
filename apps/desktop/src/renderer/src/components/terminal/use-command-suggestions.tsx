@@ -31,6 +31,12 @@ export function useCommandSuggestions(id: string): { suggest: { readonly current
     let now: Open | null = null;
     /** The line Esc was pressed on: nothing is suggested until it changes. */
     let hidden: string | null = null;
+    /**
+     * No suggestions: after a move of the cursor back into the line (what follows it would be typed into a word), until
+     * the line is empty or the cursor is at its end; after a look through the shell's history (Down belongs to it),
+     * until something is typed.
+     */
+    let quiet: 'moved' | 'history' | null = null;
     let last = '';
     let frame = 0;
     const show = (next: Open | null) => {
@@ -50,7 +56,8 @@ export function useCommandSuggestions(id: string): { suggest: { readonly current
       const changed = typed !== last;
       last = typed;
       if (hidden !== null && typed !== hidden) hidden = null;
-      if (!typed || hidden !== null || !t) return show(null);
+      if (!typed && quiet === 'moved') quiet = null;
+      if (!typed || hidden !== null || quiet || !t) return show(null);
       if (!changed && !now) return;
       const items = suggestions(typed, catalogueFor(t.shell));
       const screen = el.querySelector('.xterm-screen')?.getBoundingClientRect();
@@ -85,7 +92,17 @@ export function useCommandSuggestions(id: string): { suggest: { readonly current
     return {
       /** True when the key was for the suggestions, so the shell does not get it. */
       onKey(e: KeyboardEvent) {
-        if (!now || e.type !== 'keydown' || e.ctrlKey || e.altKey || e.metaKey) return false;
+        if (e.type !== 'keydown') return false;
+        const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
+        if (e.key === 'ArrowLeft' || e.key === 'Home' || (e.ctrlKey && (e.key === 'a' || e.key === 'b'))) quiet = 'moved';
+        else if (e.key === 'End' || (e.ctrlKey && (e.key === 'e' || e.key === 'c' || e.key === 'u'))) quiet = null;
+        else if (plain && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(now && (e.key === 'ArrowDown' || now.chosen >= 0))) quiet ??= 'history';
+        else if (quiet === 'history' && (e.key.length === 1 || e.key === 'Backspace')) quiet = null;
+        if (quiet) {
+          show(null);
+          return false;
+        }
+        if (!now || !plain) return false;
         const { items, chosen } = now;
         const move = (to: number) => show({ ...now!, chosen: to });
         if (e.key === 'Tab' && !e.shiftKey) accept(Math.max(0, chosen));

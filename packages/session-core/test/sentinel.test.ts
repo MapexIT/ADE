@@ -79,6 +79,13 @@ describe('CO-17 the words', () => {
     const text = sentinelPrompt({ item, snapshot: { title: 'Login', body: '', pull: null }, changes: [], first: true, comments: false });
     expect(text).not.toContain('<sentinel-comment>');
   });
+  it('never forgets a comment that is still on the page, however many came after it', () => {
+    const many = Array.from({ length: 340 }, (_, i) => comment(`c${i}`, `2026-01-02T${String(i).padStart(4, '0')}`));
+    const start = sentinelChanges(null, snap({ comments: [comment('0', '2026-01-01')] })).cursor;
+    const seen = sentinelChanges(start, snap({ comments: many }));
+    expect(seen.changes).toHaveLength(340);
+    expect(sentinelChanges(seen.cursor, snap({ comments: many })).changes).toEqual([]);
+  });
   it('reads the last complete comment block of a reply', () => {
     expect(sentinelReply('Done.\n<sentinel-comment>\nFirst\n</sentinel-comment>\n<sentinel-comment> Second </sentinel-comment>')).toBe('Second');
     expect(sentinelReply('<sentinel-comment>open only')).toBeNull();

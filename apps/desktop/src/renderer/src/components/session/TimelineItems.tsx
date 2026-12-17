@@ -3,7 +3,7 @@ import { QuestionCard } from './QuestionCard.tsx';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, PromptBlock, ToolContent } from '@ade/contracts';
 import { backgroundStatusText, type TimelineItem } from '@ade/session-core';
-import { memo, useId, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, promptPreview, TOOL_STATUS_LABELS } from '../../lib/format.ts';
 import { useKept } from '../../lib/kept.ts';
@@ -368,6 +368,17 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
   const queued = useStore((s) => s.queued[sessionId] ?? EMPTY);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const before = useRef('');
+  const [saving, setSaving] = useState(false);
+  // The turn ended while the message was being edited: it went as it was, and what was typed goes to the message box.
+  const gone = editing !== null && !queued.some((q) => q.id === editing);
+  useEffect(() => {
+    if (!gone || saving) return;
+    setEditing(null);
+    if (!draft.trim() || draft === before.current) return;
+    useStore.getState().set({ composerDraft: { sessionId, text: draft } });
+    useStore.getState().toast('The message was sent before you saved your change. Your text is in the message box.');
+  }, [gone, saving, draft, sessionId]);
   if (!queued.length) return null;
   return (
     <div className="flex flex-col gap-2" aria-label="Queued messages">
@@ -384,10 +395,15 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
                 <Button icon={<Save className="size-4" aria-hidden="true" />}
                   size="dense"
                   variant="primary"
-                  disabled={!draft.trim()}
+                  disabled={!draft.trim() || saving}
                   onClick={() => {
                     const content = editedQueuedContent(q.content, draft);
-                    if (content) void attempt(() => host.call('sessions.editQueued', { sessionId, id: q.id, content })).then(() => setEditing(null));
+                    if (!content) return;
+                    setSaving(true);
+                    void attempt(() => host.call('sessions.editQueued', { sessionId, id: q.id, content }).then(() => true)).then((ok) => {
+                      setSaving(false);
+                      if (ok) setEditing(null); // otherwise it was sent already: the effect above keeps the text
+                    });
                   }}
                 >
                   Save
@@ -405,7 +421,8 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
                   size="dense"
                   variant="ghost"
                   onClick={() => {
-                    setDraft(q.content.find((b) => b.type === 'text')?.text ?? '');
+                    before.current = q.content.find((b) => b.type === 'text')?.text ?? '';
+                    setDraft(before.current);
                     setEditing(q.id);
                   }}
                 >

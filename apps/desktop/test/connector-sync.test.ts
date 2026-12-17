@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
@@ -202,6 +202,23 @@ describe('CO-05 and CO-08 with Shortcut', () => {
     await waitFor(() => sc.calls.some((c) => c[0] === 'move' && c[2] === 700));
     expect(sc.calls.filter((c) => c[0] === 'comment').at(-1)?.[2]).toContain('The pull request was merged');
     expect(host.repos.audit.forSession(session.id, 'session.land.merged')[0]!.actor).toBe('github');
+  }, 40_000);
+
+  it('a merge while the agent works, or with newer changes, neither stops the agent nor ends the session (CO-05)', async () => {
+    const { session } = await start('edit feature.txt done');
+    await openPr(session.id, ['feature.txt']);
+    ghAnswers = (args) => (args[1] === 'view' ? { code: 0, stdout: JSON.stringify({ state: 'MERGED', number: 7 }) } : args[1] === 'checks' ? { code: 0, stdout: '[]' } : null);
+    await host.sessions.prompt(session.id, [{ type: 'text', text: 'edit later.txt more\nhang' }]);
+    await waitFor(() => existsSync(join(session.worktreePath!, 'later.txt')));
+    await host.handlers['sessions.pullRequestStatus']({ sessionId: session.id });
+    expect(host.sessions.hasActiveTurn(session.id)).toBe(true);
+    await host.handlers['sessions.cancel']({ sessionId: session.id });
+    await waitFor(() => !host.sessions.hasActiveTurn(session.id) && host.repos.sessions.require(session.id).state === 'ready');
+    await host.handlers['sessions.pullRequestStatus']({ sessionId: session.id });
+    await host.handlers['sessions.pullRequestStatus']({ sessionId: session.id });
+    expect(host.repos.sessions.require(session.id).state).toBe('ready');
+    const said = host.repos.events.list(session.id).flatMap((e) => (e.type === 'notice' && e.text.includes('so it stays open') ? [e.text] : []));
+    expect(said).toHaveLength(1);
   }, 40_000);
 
   it('builds the iteration board with session badges', async () => {

@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
 import { dirname } from 'node:path';
 import { Readable, Writable } from 'node:stream';
+import { StringDecoder } from 'node:string_decoder';
 import type { AgentCapabilities, AgentOption, PermissionDecision, PromptBlock, SessionMode, TurnTokens } from '@ade/contracts';
 import {
   client as acpClient,
@@ -354,8 +355,10 @@ export class AcpAgentSession implements AgentSession {
             killed: term.killed,
           });
         });
-        const onData = (d: Buffer) => {
-          const chunk = d.toString();
+        // A letter of more than one byte can be cut in two between chunks, so each stream keeps the rest for the next.
+        const onData = (text: StringDecoder) => (d: Buffer) => {
+          const chunk = text.write(d);
+          if (!chunk) return;
           term.output += chunk;
           if (term.output.length > term.limit) {
             term.output = term.output.slice(term.output.length - term.limit);
@@ -363,8 +366,8 @@ export class AcpAgentSession implements AgentSession {
           }
           this.emit({ type: 'command.output', terminalId: id, chunk: redactText(chunk) });
         };
-        child.stdout?.on('data', onData);
-        child.stderr?.on('data', onData);
+        child.stdout?.on('data', onData(new StringDecoder('utf8')));
+        child.stderr?.on('data', onData(new StringDecoder('utf8')));
         this.terminals.set(id, term);
         return { terminalId: id };
       })

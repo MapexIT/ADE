@@ -5,6 +5,7 @@ import type { AgentId, PromptBlock, SessionEvent } from '@ade/contracts';
 import { changedFiles, diffPatch, git, snapshot } from '@ade/git';
 import {
   renderPrompt,
+  RUNNER_STOPPED,
   type AgentNode,
   type CommandNode,
   type ConnectorNode,
@@ -32,6 +33,10 @@ export interface RunHead {
   sessionId: string | null;
   worktree: string;
   commit: string;
+  /** What the step that made it handed on, to renew it when the user goes on working in that session (WF-06). */
+  base?: string;
+  summary?: string;
+  diff?: string;
 }
 
 /** Per-run state the executors share. Persisted with the run so it survives a restart. */
@@ -46,6 +51,8 @@ export interface RunContext {
   agentOverrides: Partial<Record<AgentId, AgentId>>;
   /** Detached worktree for command nodes that run before any agent node. */
   scratchWorktree: string | null;
+  /** Where the work was when each step last started, for a retry of that step (WF-08). */
+  starts?: Record<string, RunHead | null>;
 }
 
 export interface ExecutorDeps {
@@ -71,6 +78,41 @@ const CANCELLED = 'The run was cancelled.';
 const text = (t: string): PromptBlock[] => [{ type: 'text', text: t }];
 
 /**
+ * The commit a step starts from: the files as they are now, with what the user had changed in the last session and
+ * what commands changed since. A worktree that is gone leaves what the last step ended with.
+ */
+async function startCommit(ctx: RunContext): Promise<string> {
+  const at = ctx.head?.worktree ?? ctx.scratchWorktree;
+  const known = ctx.head?.commit ?? ctx.baseCommit;
+  if (!at) return known;
+  const now = await snapshot(at, null, 'ADE workflow step').catch(() => null);
+  if (!now) return known;
+  // The same files: the known commit stays, so a session started from a commit keeps that history.
+  return (await git(['diff', '--quiet', known, now], { cwd: at }).then(() => true, () => false)) ? known : now;
+}
+
+const starting = (ctx: RunContext, nodeId: string) => {
+  ctx.starts = { ...ctx.starts, [nodeId]: ctx.head };
+};
+
+/**
+ * WF-06: what a gate hands on when the user had the last session go on while it waited: its newest words and its
+ * changes in place of those the step ended with. Null when nothing is new.
+ */
+export async function renewedPacket(ctx: RunContext, repos: Repositories, input: HandOff): Promise<Partial<HandOff> | null> {
+  const head = ctx.head;
+  if (!head?.sessionId || !head.base || !existsSync(head.worktree)) return null;
+  const summary = lastMessage(repos.events.list(head.sessionId));
+  const now = await startCommit(ctx);
+  const diff = now === head.commit ? head.diff : tail((await diffPatch(head.worktree, head.base, now)).toString('utf8'), MAX_DIFF);
+  const swap = (text: string, old: string | undefined, next: string | undefined) => (!next || next === old ? text : old && text.includes(old) ? text.replace(old, () => next) : [text, next].filter((t) => t.trim()).join('\n\n'));
+  const packet = { summary: swap(input.summary, head.summary, summary), diff: swap(input.diff, head.diff, diff) };
+  if (packet.summary === input.summary && packet.diff === input.diff) return null;
+  ctx.head = { ...head, commit: now, ...(summary ? { summary } : {}), ...(diff ? { diff } : {}) };
+  return packet;
+}
+
+/**
  * Agent nodes start a normal session (same worktree, approvals, review and audit as any other session) from
  * where the previous node left off, wait for its first turn to end, and hand on its message and diff.
  */
@@ -84,7 +126,8 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
   async execute(node: AgentNode, packet: HandOff, exec: ExecutionContext): Promise<NodeResult> {
     const agentId = this.ctx.agentOverrides[node.agent] ?? node.agent;
     const prompt = renderPrompt(node.prompt, packet);
-    const base = this.ctx.head?.commit ?? this.ctx.baseCommit;
+    starting(this.ctx, node.id);
+    const base = await startCommit(this.ctx);
     // A step that waited its turn while the run was cancelled never starts a session.
     if (exec.signal.aborted) return { outcome: 'fail', packet: { summary: CANCELLED } };
 
@@ -133,7 +176,8 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
             if (state === 'discarded') finish({ failed: 'The session was discarded.' });
           };
           const abort = () => {
-            void this.deps.sessions.cancelStep(session.id).catch(() => undefined);
+            // When ADE closes, the session is interrupted with all others, and goes on from there.
+            if (exec.signal.reason !== RUNNER_STOPPED) void this.deps.sessions.cancelStep(session.id).catch(() => undefined);
             finish({ failed: CANCELLED });
           };
           // Cancelled while the session was being created: the abort event has already fired, so stop the turn now.
@@ -153,7 +197,9 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
       const endCommit =
         turn?.endCheckpoint ?? (await snapshot(current.worktreePath!, null, 'ADE workflow hand-off'));
       const diff = (await diffPatch(current.worktreePath!, base, endCommit)).toString('utf8');
-      this.ctx.head = { sessionId: session.id, worktree: current.worktreePath!, commit: endCommit };
+      const summary = lastMessage(this.deps.repos.events.list(session.id)) || `${node.id} finished (${ended.stopReason}).`;
+      const handed = tail(diff, MAX_DIFF);
+      this.ctx.head = { sessionId: session.id, worktree: current.worktreePath!, commit: endCommit, base, summary, diff: handed };
       this.deps.saveContext(this.ctx);
 
       return {
@@ -161,12 +207,7 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
         sessionId: session.id,
         turns: 1,
         ...(ended.costUsd !== null ? { costUsd: ended.costUsd } : {}),
-        packet: {
-          summary:
-            lastMessage(this.deps.repos.events.list(session.id)) ||
-            `${node.id} finished (${ended.stopReason}).`,
-          diff: tail(diff, MAX_DIFF),
-        },
+        packet: { summary, diff: handed },
       };
     } catch (err) {
       return {
@@ -214,6 +255,7 @@ export class CommandExecutor implements NodeExecutor<CommandNode> {
   }
 
   async execute(node: CommandNode, _packet: HandOff, exec: ExecutionContext): Promise<NodeResult> {
+    starting(this.ctx, node.id);
     const cwd = await this.cwd();
     const startedAt = new Date().toISOString();
     const result = await runArgv(node.run, { cwd, resolve: this.deps.resolveCommand, signal: exec.signal });

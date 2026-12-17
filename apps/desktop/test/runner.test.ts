@@ -38,6 +38,8 @@ describe('CR-10 preview and CR-11 secrets', () => {
 
   it('masks secret values in output', () => {
     expect(maskSecrets('token=abcd1234 and abcd1234!', ['abcd1234', 'x'])).toBe('token=•••••• and ••••••!');
+    // A terminal breaks a long line where its window ends, also in the middle of a secret.
+    expect(maskSecrets('token=ab.d1\r\n234!', ['ab.d1234'])).toBe('token=••••••!');
   });
 });
 

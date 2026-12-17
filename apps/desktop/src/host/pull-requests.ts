@@ -1,7 +1,7 @@
 import { findOnPath } from '@ade/acp-client';
 import { BENCH_NO_LAND, RpcError, type PullRequestStatus, type Session } from '@ade/contracts';
-import { currentBranch, git, revParse } from '@ade/git';
-import { isTerminal } from '@ade/session-core';
+import { changedFiles, currentBranch, git, revParse } from '@ade/git';
+import { isLive, isTerminal } from '@ade/session-core';
 import { runFile, type CredentialCache, type Runner } from './connectors.ts';
 import type { PullRequestBoard } from './pull-request-board.ts';
 import type { Repositories } from './repositories.ts';
@@ -14,6 +14,10 @@ export interface PullRequestRecord {
   number: number | null;
   branch: string;
   openedAt: string;
+  /** The last push from ADE after it was opened. */
+  pushedAt?: string;
+  /** Merged, while the session had newer work: said once. */
+  keptOpen?: boolean;
 }
 
 export const PULL_REQUESTS_KEY = 'pullRequests';
@@ -161,6 +165,7 @@ export class PullRequestService {
     await this.joinPushed(s.worktreePath, pr.branch);
     const push = await this.run('git', ['push', 'origin', pr.branch], this.env(), s.worktreePath);
     if (push.code !== 0) throw new RpcError('push_failed', `git push failed: ${(push.stderr || push.stdout).trim().slice(0, 1000)}`);
+    this.repos.settings.set(KEY, { ...this.all(), [sessionId]: { ...pr, pushedAt: new Date().toISOString() } });
     this.board?.trackPushed(sessionId, s.workspaceId, pr.url, (await git(['rev-parse', 'HEAD'], { cwd: s.worktreePath })).trim());
     this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'user', action: 'session.pull_request.pushed', detail: { url: pr.url, committed: !!changed } });
     this.sessions.record(sessionId, { type: 'notice', level: 'info', text: changed ? `Pushed a new commit to ${pr.url}.` : `Pushed ${pr.branch}; there was nothing new to commit.` });
@@ -199,7 +204,20 @@ export class PullRequestService {
     if (s && pr && !isTerminal(s.state)) await this.landMerged(s, pr);
   }
 
-  private async landMerged(s: Session, pr: PullRequestRecord) {
+  private async landMerged(session: Session, pr: PullRequestRecord) {
+    const s = this.repos.sessions.require(session.id);
+    // The agent is at work: it is not stopped for this. The next look lands the session.
+    if (isTerminal(s.state) || isLive(s.state) || this.sessions.hasActiveTurn(s.id)) return;
+    // Work of after the last push is not in what was merged, and an ended session could not land it any more.
+    const pushed = pr.pushedAt ?? pr.openedAt;
+    const turns = this.repos.turns.list(s.id).filter((t) => t.endedAt && t.startedAt > pushed && t.startCheckpoint && t.endCheckpoint);
+    for (const t of turns) {
+      if (!(await changedFiles(s.worktreePath!, t.startCheckpoint!, t.endCheckpoint!)).length) continue;
+      if (pr.keptOpen) return;
+      this.repos.settings.set(KEY, { ...this.all(), [s.id]: { ...pr, keptOpen: true } });
+      this.sessions.record(s.id, { type: 'notice', level: 'warning', text: `The pull request was merged: ${pr.url}. The session changed files after the last push, so it stays open. Land those changes, or discard the session.` });
+      return;
+    }
     this.sessions.record(s.id, { type: 'notice', level: 'info', text: `The pull request was merged: ${pr.url}` });
     await this.review.recordLanding(s.id, 'commit', [], { pullRequest: pr.url, branch: pr.branch }, 'merged');
   }

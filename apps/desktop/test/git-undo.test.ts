@@ -159,6 +159,18 @@ describe('HI-18 undo touches only what the action did', () => {
     expect(sh('branch', '--list', 'idea')).not.toBe('');
   });
 
+  it('still undoes a merge whole after another file was discarded while it was open', async () => {
+    commit('b.txt', 'b\n', 'b');
+    const ours = diverge();
+    expect((await run({ ...MERGE, rev: 'side' })).status).toBe('conflicts');
+    write('b.txt', 'a slip\n');
+    expect((await run({ kind: 'discard', paths: ['b.txt'] } as Op)).status).toBe('done');
+    await run({ kind: 'resolve', paths: ['a.txt'], side: 'theirs' });
+    await run({ kind: 'continue' });
+    await undo();
+    expect(sh('rev-parse', 'HEAD')).toBe(ours);
+  });
+
   it('keeps what another worktree committed and stashed during the action', async () => {
     const other = join(top, 'other');
     sh('worktree', 'add', '-q', '-b', 'feature', other);
@@ -412,5 +424,45 @@ describe('HI-18 single lines at the end of a file without a newline', () => {
         }
       }
     }
+  });
+});
+
+describe('Git actions that did the wrong thing', () => {
+  it('makes a branch from another remote branch without following it, so a push cannot reach that one', async () => {
+    const remote = join(top, 'remote.git');
+    sh('init', '-q', '--bare', remote);
+    sh('remote', 'add', 'origin', remote);
+    sh('config', 'branch.autoSetupMerge', 'true');
+    sh('push', '-q', 'origin', 'main', 'main:same');
+    sh('fetch', '-q', 'origin');
+    await run({ kind: 'branch-create', name: 'fix', from: 'origin/main', checkout: true });
+    expect((await state()).upstream).toBeNull();
+    await run({ kind: 'branch-create', name: 'same', from: 'origin/same', checkout: true });
+    expect((await state()).upstream).toBe('origin/same');
+    await run({ kind: 'worktree-add', path: join(top, 'wt'), branch: 'hot', newBranch: true, from: 'origin/main' });
+    expect(sh('for-each-ref', '--format=%(upstream)', 'refs/heads/hot')).toBe('');
+  });
+
+  it('skipping a commit of Edit commits leaves the message of the one before it', async () => {
+    const base = sh('rev-parse', 'HEAD');
+    const one = commit('a.txt', 'one\n', 'one');
+    const two = commit('b.txt', 'b\n', 'two');
+    const three = commit('a.txt', 'three\n', 'three');
+    // Without "one", "three" does not fit.
+    const res = await run({ kind: 'rebase-plan', head: three, base, steps: [{ hash: two, action: 'pick', message: null }, { hash: three, action: 'reword', message: 'THREE' }, { hash: one, action: 'drop', message: null }] });
+    expect(res.status).toBe('conflicts');
+    await run({ kind: 'skip' });
+    expect(subjects()).toEqual(['two', 'first']);
+  });
+
+  it('refuses a stash whose untracked file is in the way before anything changes', async () => {
+    write('a.txt', 'stashed\n');
+    write('new.txt', 'stashed\n');
+    sh('stash', 'push', '-q', '--include-untracked');
+    write('new.txt', 'mine\n');
+    const sha = (await state()).stashes[0]!.sha;
+    await expect(run({ kind: 'stash-apply', sha, pop: true })).rejects.toThrow(/new\.txt/);
+    expect(read('a.txt')).toBe('first\n');
+    expect((await state()).stashes).toHaveLength(1);
   });
 });

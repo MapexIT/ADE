@@ -96,7 +96,7 @@ function WatchCard({ w }: { w: SentinelWatch }) {
       <div className="flex flex-wrap gap-1.5">
         {w.stopping ? <Badge tone={w.stopping.waits ? 'attention' : 'accent'}>{w.stopping.waits ? 'Stopped' : 'Stopping'}</Badge> : null}
         <Badge>{w.state}</Badge>
-        {w.pull && w.pull.ci !== 'none' ? <Badge tone={w.pull.ci === 'failing' ? 'danger' : 'neutral'}>CI {w.pull.ci === 'pending' ? 'running' : w.pull.ci}</Badge> : null}
+        {w.pull && w.pull.ci !== 'none' ? <Badge tone={w.pull.ci === 'failing' ? 'danger' : 'neutral'}>CI {w.pull.ci === 'pending' ? 'running' : w.pull.ci === 'unfinished' ? 'not finished' : w.pull.ci}</Badge> : null}
         {w.pull?.approved ? <Badge tone="accent">Approved</Badge> : null}
         {w.pull?.conflict ? <Badge tone="danger">Merge conflict</Badge> : null}
       </div>

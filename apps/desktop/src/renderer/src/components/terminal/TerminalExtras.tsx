@@ -223,9 +223,9 @@ export function useTerminalLayout() {
   const [saved, setSaved] = useState<TerminalLayout | null>(null);
   const restoring = useRef(false);
 
-  const mine = Object.values(terminals).filter(
-    (t) => !t.exited && t.kind !== 'agent-ui' && (t.sessionId ? !!sessions[t.sessionId] : !!workspaceRoot && isSameOrInside(t.cwd, workspaceRoot, platform())),
-  );
+  const own = (all: typeof terminals) =>
+    Object.values(all).filter((t) => !t.exited && t.kind !== 'agent-ui' && (t.sessionId ? !!sessions[t.sessionId] : !!workspaceRoot && isSameOrInside(t.cwd, workspaceRoot, platform())));
+  const mine = own(terminals);
 
   useEffect(() => {
     setSaved(null);
@@ -239,7 +239,8 @@ export function useTerminalLayout() {
   useEffect(() => {
     if (!workspaceId || restoring.current || !mine.length) return;
     const save = () => {
-      const layout = layoutOf(mine, active, scrollback, isRunTerminal);
+      // As they are now: a terminal may have moved to another folder since this effect ran.
+      const layout = layoutOf(own(useTerminals.getState().terminals), active, scrollback, isRunTerminal);
       void host.call('layout.save', { workspaceId, layout }).catch(() => undefined);
     };
     const first = setTimeout(save, 3000);

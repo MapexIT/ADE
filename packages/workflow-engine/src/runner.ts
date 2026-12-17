@@ -9,6 +9,9 @@ export interface NodeResult {
   costUsd?: number;
 }
 
+/** The abort reason when ADE closes: the run is not cancelled. */
+export const RUNNER_STOPPED = 'stopped';
+
 /** What an executor can tell the runner while it works. */
 export interface ExecutionContext {
   signal: AbortSignal;
@@ -170,8 +173,8 @@ export class WorkflowRunner {
     return this.enqueue({ type: 'start', workItem, ...(packet ? { packet } : {}), at: Date.now() });
   }
 
-  decideGate(nodeId: string, approved: boolean): Promise<void> {
-    return this.enqueue({ type: 'gate.decided', nodeId, approved, at: Date.now() });
+  decideGate(nodeId: string, approved: boolean, packet?: Partial<HandOff>): Promise<void> {
+    return this.enqueue({ type: 'gate.decided', nodeId, approved, ...(packet ? { packet } : {}), at: Date.now() });
   }
 
   resume(): Promise<void> {
@@ -184,6 +187,15 @@ export class WorkflowRunner {
 
   tick(minutes: number): Promise<void> {
     return this.enqueue({ type: 'tick', minutes });
+  }
+
+  /**
+   * ADE closes: the steps at work end, and nothing is written down, so the run comes back paused at them (WF-07).
+   * Waits for them at most `ms`.
+   */
+  async stop(ms = 3000): Promise<void> {
+    this.abort.abort(RUNNER_STOPPED);
+    await Promise.race([Promise.allSettled([...this.inflight]), new Promise((r) => setTimeout(r, ms))]);
   }
 
   async cancel(): Promise<void> {

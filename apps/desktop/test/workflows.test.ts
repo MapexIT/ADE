@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WorkflowRunView } from '@ade/contracts';
@@ -265,6 +265,74 @@ edges:
     await waitFor(() => host.repos.events.list(first).some((e) => e.type === 'turn.ended' && e.stopReason === 'cancelled'));
     await new Promise((r) => setTimeout(r, 500));
     expect(ofRun()).toHaveLength(1);
+  }, 60_000);
+
+  it('hands on the work as it is when a gate is approved, and what commands changed (WF-05, WF-06)', async () => {
+    writeWorkflow(
+      'revise',
+      `
+name: Revise
+nodes:
+  - { id: make, type: command, run: [node, -e, "require('fs').writeFileSync('made.txt', 'by a command')"] }
+  - { id: plan, type: agent, agent: fake, prompt: "say The old plan." }
+  - { id: ok, type: gate }
+  - { id: build, type: agent, agent: fake, profile: auto-edit, prompt: "say Got: {{summary}}" }
+  - { id: end, type: gate }
+edges:
+  - { from: make, to: plan }
+  - { from: plan, to: ok }
+  - { from: ok, to: build }
+  - { from: build, to: end }
+`,
+    );
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:revise.yaml' });
+    const planned = node(await until(started.id, 'waiting-gate', 'ok'), 'plan').sessionId!;
+    const tree = host.repos.sessions.require(planned).worktreePath!;
+    expect(readFileSync(join(tree, 'made.txt'), 'utf8')).toBe('by a command');
+    // The user has the plan changed, and changes a file, before approving.
+    await host.handlers['sessions.prompt']({ sessionId: planned, content: [{ type: 'text', text: 'say The new plan.' }] });
+    await waitFor(() => host.repos.turns.list(planned).filter((t) => t.endedAt).length === 2 && host.repos.sessions.require(planned).state === 'ready');
+    writeFileSync(join(tree, 'by-hand.txt'), 'mine');
+    host.handlers['workflows.decideGate']({ runId: started.id, nodeId: 'ok', approved: true });
+    expect(() => host.handlers['workflows.decideGate']({ runId: started.id, nodeId: 'ok', approved: true })).toThrow(/not waiting/);
+    const built = node(await until(started.id, 'waiting-gate', 'end'), 'build').sessionId!;
+    const got = host.repos.events.list(built).flatMap((e) => (e.type === 'agent.message' ? [e.text] : [])).join('');
+    expect(got).toContain('Got: The new plan.');
+    expect(readFileSync(join(host.repos.sessions.require(built).worktreePath!, 'by-hand.txt'), 'utf8')).toBe('mine');
+  }, 60_000);
+
+  it('retries a step from where the work was before it (WF-08)', async () => {
+    writeWorkflow(
+      'retry',
+      `name: Retry\nnodes:\n  - { id: a, type: agent, agent: fake, profile: auto-edit, prompt: "edit one.txt first" }\n  - { id: b, type: agent, agent: fake, profile: auto-edit, prompt: "edit two.txt second" }\n  - { id: ok, type: gate }\nedges:\n  - { from: a, to: b }\n  - { from: b, to: ok }\n`,
+    );
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:retry.yaml' });
+    const first = node(await until(started.id, 'waiting-gate', 'ok'), 'b').sessionId!;
+    writeFileSync(join(host.repos.sessions.require(first).worktreePath!, 'left.txt'), 'of the failed try');
+    host.handlers['workflows.retryFrom']({ runId: started.id, nodeId: 'b' });
+    const second = await waitFor(() => {
+      const n = node(run(started.id), 'b');
+      return n.sessionId && n.sessionId !== first && run(started.id).status === 'waiting-gate' ? n.sessionId : null;
+    });
+    const tree = host.repos.sessions.require(second).worktreePath!;
+    expect(existsSync(join(tree, 'one.txt'))).toBe(true);
+    expect(existsSync(join(tree, 'left.txt'))).toBe(false);
+  }, 60_000);
+
+  it('ends a command step when ADE closes, and the run comes back paused (WF-07)', async () => {
+    const beat = join(root, 'beat').replace(/\\/g, '/');
+    writeWorkflow('slow', `name: Slow\nnodes:\n  - { id: watch, type: command, run: [node, -e, "setInterval(() => require('fs').writeFileSync('${beat}', String(Date.now())), 50)"] }\n`);
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:slow.yaml' });
+    await waitFor(() => existsSync(beat));
+    await host.dispose();
+    const last = readFileSync(beat, 'utf8');
+    await new Promise((r) => setTimeout(r, 400));
+    expect(readFileSync(beat, 'utf8')).toBe(last);
+    host = makeHost();
+    expect(run(started.id).status).toBe('paused');
   }, 60_000);
 
   it('resuming a run that ADE closed during a step starts that step again (WF-07)', async () => {

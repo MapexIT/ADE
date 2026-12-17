@@ -26,6 +26,10 @@ export class BranchService {
     return { tree, conflicts };
   }
 
+  private newer(root: string, base: string, head: string): Promise<boolean> {
+    return git(['merge-base', '--is-ancestor', base, head], { cwd: root }).then(() => true, () => false);
+  }
+
   /** RV-11: commits the checkout moved past the session's base, and which files would conflict. */
   async baseStatus(sessionId: string): Promise<BaseStatus> {
     const s = this.worktreeSession(sessionId);
@@ -33,6 +37,9 @@ export class BranchService {
     const head = await revParse(root, 'HEAD');
     const branch = await currentBranch(root);
     if (head === s.baseCommit) return { base: s.baseCommit, head, branch, behind: 0, conflicts: [] };
+    // The session started from somewhere else (a pull request, another branch, an earlier workflow step): the checkout
+    // is not a newer version of its base, and moving there would drop everything the base has and the checkout has not.
+    if (!(await this.newer(root, s.baseCommit, head))) return { base: s.baseCommit, head, branch, behind: 0, conflicts: [] };
     const behind = Number((await git(['rev-list', '--count', `${s.baseCommit}..${head}`], { cwd: root })).trim()) || 0;
     const { conflicts } = await this.merge(s, head);
     return { base: s.baseCommit, head, branch, behind, conflicts };
@@ -48,6 +55,7 @@ export class BranchService {
     const root = this.repos.workspaces.get(s.workspaceId)!.rootPath;
     const head = await revParse(root, 'HEAD');
     if (head === s.baseCommit) return this.baseStatus(sessionId);
+    if (!(await this.newer(root, s.baseCommit, head))) throw new RpcError('diverged', 'The checkout does not hold the commit this session started from, so moving there would lose what that commit brought. Nothing was moved.');
     const { tree, conflicts } = await this.merge(s, head);
     const merged = (await git(['commit-tree', tree, '-p', head, '-m', 'ADE rebase'], { cwd: s.worktreePath, env: CHECKPOINT_IDENTITY })).trim();
     // The branch and index move to the new base; the files become the merge result, uncommitted as before.

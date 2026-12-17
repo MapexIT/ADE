@@ -20,6 +20,7 @@ import {
   restoreSnapshot,
   snapshot,
 } from '@ade/git';
+import { onCurrentBase } from './moved-base.ts';
 import type { Repositories } from './repositories.ts';
 import { landingAfter, landingBefore, landingCommit } from './landing-record.ts';
 import { classifyReview, reviewedBlob, unreviewedAmong } from './review-progress.ts';
@@ -143,7 +144,7 @@ export class ReviewService {
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish or cancel it first.');
     const turn = this.repos.turns.byIndex(sessionId, turnIndex);
     if (!turn?.startCheckpoint) throw new RpcError('no_checkpoint', 'That turn has no checkpoint.');
-    await restoreSnapshot(s.worktreePath, turn.startCheckpoint, s.inPlace);
+    await restoreSnapshot(s.worktreePath, s.inPlace ? turn.startCheckpoint : await onCurrentBase(this.repos, s, turn.startCheckpoint, turn.startedAt), s.inPlace);
     this.sessions.record(sessionId, { type: 'notice', level: 'info', text: `Undid turn ${turnIndex + 1} and every change after it.` });
     this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'user', action: 'turn.undone', detail: { turnIndex, checkpoint: turn.startCheckpoint } });
   }
@@ -219,7 +220,13 @@ export class ReviewService {
     this.trialGuard?.session(sessionId); // RV-26
     if (base && base !== s.baseCommit) await git(['reset', '--soft', base], { cwd: s.worktreePath });
     const now = await snapshot(s.worktreePath, null, 'ADE land');
-    const landed = withRenameSources(files, await changedFiles(s.worktreePath, base ?? s.baseCommit, now));
+    const onto = base ?? s.baseCommit;
+    const landed = withRenameSources(files, await changedFiles(s.worktreePath, onto, now));
+    // The agent may have committed files itself, also ones the user left out: those commits are taken apart, so only
+    // the chosen files are in what lands. The rest stays in the worktree. What was pushed already is left as it is.
+    const chosen = new Set(landed);
+    const extra = (await changedFiles(s.worktreePath, onto, 'HEAD')).some((c) => !chosen.has(c.path) || (!!c.oldPath && !chosen.has(c.oldPath)));
+    if (extra && !(await git(['for-each-ref', '--count=1', `refs/remotes/*/${s.branch}`], { cwd: s.worktreePath })).trim()) await git(['reset', '-q', '--soft', onto], { cwd: s.worktreePath });
     return { commit: await commitFiles(s.worktreePath, landed, message?.trim() || givenTitle(s), base ?? s.baseCommit), files: landed };
   }
 

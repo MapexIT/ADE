@@ -82,7 +82,7 @@ import { UsageService } from './usage.ts';
 // PL-12
 import { DriftService } from './drift.ts';
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
-import { givenTitle, maybeTitle, deriveBackground, DRIFT_WORDS } from '@ade/session-core';
+import { givenTitle, isTerminal, maybeTitle, deriveBackground, DRIFT_WORDS } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
@@ -537,6 +537,10 @@ export function createHost(config: HostConfig) {
   const assistant = new ReviewAssistant(repos, runtimes, join(config.userData, 'review-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   const reasoning = new ReasoningService(repos, sessions, runtimes, join(config.userData, 'reasoning-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   void reasoning.recover();
+  // GN-01: a session that has ended needs no answer any more, and its helper agents hold slots others wait for.
+  bus.on('session.changed', ({ session }) => {
+    if (isTerminal(session.state)) reasoning.cancel(session.id);
+  });
   // GN-01: a raised limit on background agents for reasoning methods applies to steps already waiting.
   bus.on('settings.changed', ({ key }) => {
     if (key === REASONING_AGENTS_SETTING) reasoning.limitChanged();
@@ -882,6 +886,7 @@ export function createHost(config: HostConfig) {
     if (s.state === 'landed' || s.state === 'discarded') throw new RpcError('invalid_state', 'The session has already ended.');
     // RV-26: refused before anything stops, so a tried session keeps its agent and queued messages.
     trial.guardSession(sessionId);
+    reasoning.cancel(sessionId);
     if (await sessions.stopForClose(sessionId)) return { patchPath: null };
     return { patchPath: await review.discard(sessionId) };
   };
@@ -1936,6 +1941,7 @@ export function createHost(config: HostConfig) {
       await preview.dispose();
       await crosstalk.dispose(); // CO-16
       await workflows.dispose();
+      await reasoning.dispose(); // GN-01
       await integrate.dispose();
       await baseline.dispose();
       await coverage.dispose(); // RV-25

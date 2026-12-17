@@ -384,6 +384,8 @@ export function InboxDialog() {
         className="flex flex-col gap-4 rounded-[var(--radius)] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
           const cur = items[selected];
+          // A key held down would answer the next request as soon as it moves up, before anyone has read it.
+          if (e.repeat && !e.key.startsWith('Arrow')) return e.preventDefault();
           if (e.key === 'ArrowDown') select(Math.min(items.length - 1, selected + 1));
           else if (e.key === 'ArrowUp') select(Math.max(0, selected - 1));
           else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId);

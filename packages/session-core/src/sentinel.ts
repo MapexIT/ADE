@@ -125,8 +125,12 @@ export function sentinelChanges(before: SentinelCursor | null, now: SentinelSnap
     } else if (p.mergeable === 'yes') conflictFor = null;
   }
   const since = before?.since ?? comments.reduce((newest, c) => (c.at > newest ? c.at : newest), '');
-  for (const c of comments) seen.add(c.id);
-  return { changes, cursor: { seen: [...seen].slice(-SEEN_KEPT), since, title: now.title, body: now.body, state: now.state, ciFor, conflictFor } };
+  // What is on the page now goes last and is always kept: a comment that was forgotten would be news again.
+  for (const c of comments) {
+    seen.delete(c.id);
+    seen.add(c.id);
+  }
+  return { changes, cursor: { seen: [...seen].slice(-Math.max(SEEN_KEPT, comments.length)), since, title: now.title, body: now.body, state: now.state, ciFor, conflictFor } };
 }
 
 /** The conflict as the page shows it: an unknown answer (GitHub is still working it out) keeps the last one. */
