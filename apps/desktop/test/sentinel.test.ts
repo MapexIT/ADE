@@ -213,6 +213,8 @@ describe('CO-17 Sentinel', () => {
   it('never merges or pushes by itself, whatever is allowed, and ADE merges nothing it is on', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
     await host.handlers['rules.save']({ workspaceId: ws.id, rules: [{ id: 'all', decision: 'allow', kind: 'any', pattern: '*' }] });
+    // On Linux a session's sandbox has a /tmp of its own, where this test's stand-in for GitHub is not.
+    await host.handlers['settings.set']({ key: 'sandbox.byDefault', value: false });
     // A push address of its own, which Git's general rule for pushes leaves out. Blocking it blocks fetching from the
     // same address too, so it is written differently from origin's, as a push address over SSH would be.
     await git(['remote', 'add', 'mine', bare], { cwd: repo });
