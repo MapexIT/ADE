@@ -7,7 +7,7 @@ import { attempt, useStore } from '../../lib/store.ts';
 
 /** CO-17: puts the Sentinel on a pull request from its notification in Needs you; when it is on, shows it on the page. */
 export function WatchPullButton({ url, title }: { url: string; title: string }) {
-  const on = useSentinel((s) => !!s.watches?.some((w) => w.url === url));
+  const on = useSentinel((s) => !!s.watches?.some((w) => w.url === url && !w.stopping));
   const [busy, setBusy] = useState(false);
   const toast = useStore((s) => s.toast);
   const show = () => {

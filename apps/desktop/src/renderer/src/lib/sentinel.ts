@@ -38,7 +38,7 @@ export function followSentinel(): () => void {
 }
 
 /** Items that need the user: something waits for them, or the item cannot be read or worked on. */
-export const sentinelAttention = (watches: readonly Pick<SentinelWatch, 'held' | 'problem'>[] | null) => (watches ?? []).filter((w) => w.held.length || w.problem).length;
+export const sentinelAttention = (watches: readonly Pick<SentinelWatch, 'held' | 'problem' | 'stopping'>[] | null) => (watches ?? []).filter((w) => w.held.length || w.problem || w.stopping?.waits).length;
 
 /** The next question the picker asks. Pure. */
 export function stepOf(path: SentinelPath): 'source' | 'kind' | 'place' | 'item' {
@@ -89,8 +89,11 @@ export const ACTIVITY_TYPES: readonly { type: SentinelActivityType; label: strin
 ];
 
 /** What the item's session is doing, in words. Pure. */
-export function sessionLine(w: Pick<SentinelWatch, 'session'>): string {
+export function sessionLine(w: Pick<SentinelWatch, 'session' | 'stopping'>): string {
   const s = w.session;
+  if (w.stopping?.waits === 'changes') return 'The session has finished. Its changes are not on the pull request or in your checkout yet: look at them, then end the session.';
+  if (w.stopping?.waits === 'interrupted') return 'The session was interrupted before it finished. Open it to go on, or end it.';
+  if (w.stopping) return 'Not watched any more. The CLI finishes its task, then the session ends.';
   if (!s) return 'No session yet: nothing has happened since you started watching.';
   if (!s.live) return 'The last session has ended. News starts a new one.';
   if (s.state === 'waiting-on-user') return 'The session waits for your answer.';

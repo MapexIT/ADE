@@ -104,6 +104,11 @@ export const SentinelWatch = SentinelItem.extend({
   problem: z.string().nullable(),
   pull: SentinelPull.nullable(),
   held: z.array(SentinelChange.pick({ type: true, summary: true, author: true, url: true })),
+  /**
+   * Stop was pressed and the session is not over yet: nothing new is picked up, and the session ends with its task.
+   * `waits` says why it did not: it has work that is nowhere else, or it was interrupted.
+   */
+  stopping: z.object({ waits: z.enum(['changes', 'interrupted']).nullable() }).nullable(),
 });
 export type SentinelWatch = z.infer<typeof SentinelWatch>;
 

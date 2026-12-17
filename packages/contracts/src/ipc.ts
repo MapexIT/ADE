@@ -1205,7 +1205,8 @@ export const hostApi = defineApi({
   'sentinel.lookup': method(z.object({ url: z.string().url().max(500) }), SentinelItem),
   'sentinel.homes': method(z.object({ repo: z.string().max(200).nullable() }), SentinelHomes),
   'sentinel.watch': method(z.object({ item: SentinelItem, workspaceId: Id }), SentinelWatch),
-  'sentinel.unwatch': method(z.object({ id: Id }), Ok),
+  /** CO-17: stops watching. The item's session finishes its task and ends; `now` ends it at once, its changes kept as a patch. */
+  'sentinel.unwatch': method(z.object({ id: Id, now: z.boolean().optional() }), z.object({ stopping: z.boolean() })),
   'sentinel.poll': method(z.object({ id: Id.optional() }), SentinelView),
   /** CO-17: hands the changes that waited for the user to the item's session, or drops them. */
   'sentinel.held': method(z.object({ id: Id, action: z.enum(['handle', 'dismiss']) }), Ok),
