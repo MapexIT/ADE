@@ -144,7 +144,9 @@ host.bus.on('sentinel.changed', (e) => broadcast('sentinel.changed', e)); // CO-
 host.bus.on('drift.changed', (e) => broadcast('drift.changed', e));
 host.bus.on('aside.chunk', (e) => broadcast('aside.chunk', e)); // SR-12
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));
-host.bus.on('notify', (e) => {
+host.bus.on('attention.changed', (e) => broadcast('attention.changed', e)); // AP-17
+// AP-17: what the attention window let through (at once, or a summary at its boundary).
+host.bus.on('notify.deliver', (e) => {
   broadcast('notify', e);
   // AP-12: muted, nothing reaches the desktop; Needs you still lists it.
   if (host.repos.settings.get<boolean>(NOTIFICATIONS_MUTED_SETTING, false) !== true) parent.postMessage({ type: 'notify', ...e });

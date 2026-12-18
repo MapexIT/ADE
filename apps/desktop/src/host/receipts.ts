@@ -163,7 +163,7 @@ export class ReceiptService {
       if (stored === null || !this.settings().notify) return;
       const receipt = receiptFromEvent({ ...draft, type: 'receipt.issued', sessionId, seq: 0, ts: '' });
       const [first] = receiptOpenItems([receipt], receipt);
-      if (first) this.deps.bus.emit('notify', { sessionId, title: 'A finished turn has something to check', body: `${this.deps.name?.(session) ?? session.title}: ${first.text}` });
+      if (first) this.deps.bus.emit('notify', { sessionId, kind: 'turn-receipt', title: 'A finished turn has something to check', body: `${this.deps.name?.(session) ?? session.title}: ${first.text}` });
     } catch (err) {
       console.error('[host] receipt failed', err);
     }
