@@ -35,6 +35,8 @@ import type { Repositories } from './repositories.ts';
 export class RemoteService {
   readonly base: string;
   private readonly targets = new Map<string, RemoteTarget>();
+  /** Hosts no workspace uses (tested or browsed in the Add dialog): closed once left alone for a while. */
+  private readonly idle = new Map<string, NodeJS.Timeout>();
 
   constructor(
     private readonly deps: {
@@ -45,6 +47,8 @@ export class RemoteService {
       transport?: (host: string) => TransportFactory;
       /** Tests only: the home folder whose `.ssh/config` lists hosts. */
       homeDir?: string;
+      /** How long a host no workspace uses stays connected after Test or Browse (default a minute). */
+      unusedIdleMs?: number;
     },
   ) {
     this.base = join(deps.userData, REMOTE_HOSTS_FOLDER);
@@ -67,6 +71,9 @@ export class RemoteService {
   target(host: string): RemoteTarget {
     const key = this.canonical(host);
     let t = this.targets.get(key);
+    const timer = this.idle.get(key);
+    if (timer) clearTimeout(timer);
+    this.idle.delete(key);
     if (t) return t;
     const transport = this.deps.transport?.(key) ?? this.sshTransportFor(key);
     t = new RemoteTarget({ destination: key, base: this.base, transport, reconnect: () => this.reconnectOptions() });
@@ -186,6 +193,17 @@ export class RemoteService {
 
   /** "Test connection": every check in words, stopping where the next one cannot run. */
   async test(host: string, path: string | null): Promise<RemoteTestResult> {
+    try {
+      return await this.testNow(host, path);
+    } finally {
+      if (parseDestination(host)) {
+        const t = this.targets.get(this.canonical(host));
+        if (t) this.releaseLater(t);
+      }
+    }
+  }
+
+  private async testNow(host: string, path: string | null): Promise<RemoteTestResult> {
     const checks: RemoteCheck[] = [];
     const done = (ok: boolean, resolvedPath: string | null = null, action: RemoteTestResult['action'] = null): RemoteTestResult => ({ checks, ok, resolvedPath, action });
     if (!parseDestination(host)) {
@@ -257,6 +275,42 @@ export class RemoteService {
     return done(gitOk && folderOk === true, resolvedPath, null);
   }
 
+  /** A workspace on the user's list is on this host (a removed one has no running session: removal refuses those). */
+  private used(destination: string): boolean {
+    return this.deps.repos.workspaces.shown().some((w) => w.remote && this.canonical(w.remote.host) === destination);
+  }
+
+  /**
+   * Hunt 7: closes, unregisters and forgets the connection of a host no workspace uses: after the last workspace on it
+   * is removed, or a while after Test or Browse of a host that was never added. Otherwise its ssh process and the
+   * helper on the other machine would run until ADE quits.
+   */
+  private drop(t: RemoteTarget): void {
+    const timer = this.idle.get(t.destination);
+    if (timer) clearTimeout(timer);
+    this.idle.delete(t.destination);
+    if (this.used(t.destination) || this.targets.get(t.destination) !== t) return;
+    this.targets.delete(t.destination);
+    unregisterRemote(t);
+    t.removeAllListeners('state');
+    void t.close().catch(() => undefined);
+  }
+
+  /** Every host no workspace uses any more (called when a workspace is removed). */
+  forgetUnused(): void {
+    for (const t of [...this.targets.values()]) if (!this.used(t.destination)) this.drop(t);
+  }
+
+  /** Test and Browse of a host not added: kept for the next click in the dialog, then closed. */
+  private releaseLater(t: RemoteTarget): void {
+    if (this.used(t.destination) || this.targets.get(t.destination) !== t) return;
+    const old = this.idle.get(t.destination);
+    if (old) clearTimeout(old);
+    const timer = setTimeout(() => this.drop(t), this.deps.unusedIdleMs ?? 60_000);
+    timer.unref();
+    this.idle.set(t.destination, timer);
+  }
+
   /** A host no workspace uses that did not answer is not tried again and again behind the dialog. */
   private leaveAlone(t: RemoteTarget): void {
     const used = this.deps.repos.workspaces.list().some((w) => w.remote && this.canonical(w.remote.host) === t.destination);
@@ -266,6 +320,14 @@ export class RemoteService {
   /** The remote folder browser: sub-folders of `path` (the home folder when null), hidden ones left out. */
   async browse(host: string, path: string | null): Promise<RemoteFolder> {
     const t = this.target(host);
+    try {
+      return await this.browseNow(t, path);
+    } finally {
+      this.releaseLater(t);
+    }
+  }
+
+  private async browseNow(t: RemoteTarget, path: string | null): Promise<RemoteFolder> {
     await t.retry().catch((err: Error) => {
       this.leaveAlone(t);
       throw new RpcError('remote_unreachable', err.message);
@@ -340,6 +402,8 @@ export class RemoteService {
   }
 
   async dispose(): Promise<void> {
+    for (const timer of this.idle.values()) clearTimeout(timer);
+    this.idle.clear();
     await Promise.all(
       [...this.targets.values()].map(async (t) => {
         unregisterRemote(t);

@@ -154,6 +154,8 @@ export interface HostConfig {
    * this machine stands in for the remote one).
    */
   remoteTransport?: (host: string) => TransportFactory;
+  /** Tests only: how long a host no workspace uses stays connected after Test or Browse (hunt 7). */
+  remoteUnusedIdleMs?: number;
 }
 
 /** TM-06: ends a session's terminals, and every terminal inside `worktree` when given; resolves once they exited. */
@@ -204,6 +206,7 @@ export function createHost(config: HostConfig) {
     bus,
     ...(config.remoteTransport ? { transport: config.remoteTransport } : {}),
     ...(config.homeDir ? { homeDir: config.homeDir } : {}),
+    ...(config.remoteUnusedIdleMs !== undefined ? { unusedIdleMs: config.remoteUnusedIdleMs } : {}),
   });
   sessions.remote = remote;
   const isRemoteSession = (sessionId: string) => {
@@ -933,6 +936,7 @@ export function createHost(config: HostConfig) {
     'workspace.relocate': ({ workspaceId, path }) => workspaces.relocate(workspaceId, path),
     'workspace.remove': ({ workspaceId }) => {
       workspaces.remove(workspaceId);
+      remote.forgetUnused(); // hunt 7: the connection of a host no workspace uses any more ends
       sessions.refreshInbox();
       return { ok: true };
     },

@@ -23,8 +23,9 @@ let host: Host;
 const ID = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
 const text = (t: string) => [{ type: 'text' as const, text: t }];
 
-function makeHost() {
+function makeHost(extra: { remoteUnusedIdleMs?: number } = {}) {
   return createHost({
+    ...extra,
     userData: join(root, 'userData'),
     node: { command: process.execPath, args: [] },
     nodeEnv: {},
@@ -97,6 +98,25 @@ describe('remote workspaces (HI-17)', () => {
     expect(inRepo.isRepo).toBe(true);
     expect(inRepo.folders.map((f) => f.name)).toEqual(['src']);
     expect(await host.handlers['remote.status']({})).toEqual([]);
+  });
+
+  it('closes the connection of a host only tested, and of a host whose last workspace is removed (hunt 7)', async () => {
+    await host.dispose();
+    host = makeHost({ remoteUnusedIdleMs: 100 });
+    const { cwd } = host.handlers['remote.terminalFolder']({ host: 'devbox' }) as { cwd: string };
+    expect((await host.handlers['remote.test']({ host: 'devbox', path: repo })).ok).toBe(true);
+    expect(remoteFor(cwd)?.state.kind).toBe('connected');
+    await waitFor(() => remoteFor(cwd) === null, 5000);
+
+    const ws = await host.handlers['remote.open']({ host: 'devbox', path: repo });
+    const t = remoteFor(cwd)!;
+    expect(t.state.kind).toBe('connected');
+    await new Promise((r) => setTimeout(r, 300));
+    // Used by a workspace: kept.
+    expect(remoteFor(cwd)).toBe(t);
+    host.handlers['workspace.remove']({ workspaceId: ws.id });
+    expect(remoteFor(cwd)).toBeNull();
+    await waitFor(() => t.state.kind === 'idle', 5000);
   });
 
   it('runs a session on the remote machine: worktree, agent, commands, files, review and land', async () => {
