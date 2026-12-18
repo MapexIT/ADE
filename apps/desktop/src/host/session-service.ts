@@ -1324,6 +1324,11 @@ export class SessionService {
   /** PL-02: sessions with a follow-up that waits for a free slot, in the order they asked. */
   private readonly waitingForSlot = new Set<string>();
 
+  /** SR-02: drops the hold of a session whose queue is empty, so it cannot stop a later message. */
+  private releaseEmptyHold(sessionId: string): void {
+    if (this.held.has(sessionId) && !this.repos.queue.list(sessionId).length) this.held.delete(sessionId);
+  }
+
   /** Why the queue of a session is not sent by itself, or null. */
   queueHeld(sessionId: string): 'cancelled' | 'slot' | null {
     if (!this.repos.queue.list(sessionId).length) return null;
@@ -1356,15 +1361,22 @@ export class SessionService {
   private async holding<T>(sessionId: string, swap: () => Promise<T>): Promise<T> {
     if (this.sending.has(sessionId) || this.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish or cancel it first.');
     this.sending.add(sessionId);
+    // SR-02: the user acts on the session again, so a queue that Cancel turn held goes out after the swap.
+    this.held.delete(sessionId);
     try {
       return await swap();
     } finally {
       this.sending.delete(sessionId);
+      // What the swap put in the queue (a brief, a hand-off) shows at once, before it is sent.
+      const session = this.repos.sessions.get(sessionId);
+      if (session) this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
       if (this.live.has(sessionId)) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
     }
   }
 
   private async sendNext(sessionId: string): Promise<void> {
+    // SR-02: the hold is on the queue it was set for; once that is empty it holds nothing more.
+    this.releaseEmptyHold(sessionId);
     if (this.held.has(sessionId)) return;
     const live = this.live.get(sessionId);
     if (live?.turn || this.sending.has(sessionId)) return;
@@ -1529,6 +1541,7 @@ export class SessionService {
   unqueue(sessionId: string, id: string) {
     if (!this.repos.queue.remove(sessionId, id)) throw new RpcError('not_found', 'That message was already sent.');
     this.noteFroms.delete(id);
+    this.releaseEmptyHold(sessionId);
     const session = this.repos.sessions.require(sessionId);
     this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
   }
@@ -1865,6 +1878,8 @@ export class SessionService {
     }
     const { maxTurns } = this.limits();
     if (maxTurns !== null && this.repos.turns.list(sessionId).length >= maxTurns) throw new RpcError('turn_limit', `This session reached its limit of ${maxTurns} turns. Raise it in Settings, Agent limits.`);
+    // The queue is empty, so a hold left from a cancelled turn holds nothing; it must not keep this question back.
+    this.held.delete(sessionId);
     const from = this.repos.events.lastSeq(sessionId);
     let asked: string | null = null;
     let quiet = () => undefined as void;
