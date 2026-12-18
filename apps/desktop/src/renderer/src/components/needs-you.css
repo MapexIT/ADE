@@ -1,0 +1,42 @@
+/*
+ * AP-15: Needs you with items not seen yet. A violet ring breathes out from the button and the bell swings now and
+ * then, so it is noticed from across the screen without flashing. The words ("2 new") are in its accessible name.
+ * Reduced motion: a still ring, nothing moves.
+ */
+.ade-needs-you-new {
+  position: relative;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ade-needs-you-new::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 0 rgb(139 92 246 / 0.6);
+  animation: ade-needs-you-ring 2.4s ease-out infinite;
+}
+.ade-needs-you-new svg {
+  transform-origin: 50% 10%;
+  animation: ade-needs-you-swing 4.8s ease-out infinite;
+}
+@keyframes ade-needs-you-ring {
+  0% { box-shadow: 0 0 0 0 rgb(139 92 246 / 0.6); }
+  70%, 100% { box-shadow: 0 0 0 8px rgb(139 92 246 / 0); }
+}
+@keyframes ade-needs-you-swing {
+  0%, 80%, 100% { transform: rotate(0); }
+  84% { transform: rotate(14deg); }
+  88% { transform: rotate(-12deg); }
+  92% { transform: rotate(8deg); }
+  96% { transform: rotate(-4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ade-needs-you-new::after,
+  .ade-needs-you-new svg {
+    animation: none;
+  }
+  .ade-needs-you-new {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}

@@ -187,12 +187,8 @@ function useWiring() {
         if (before && before !== 'landed' && before !== 'discarded') forgetEndedSessionTerminals(session);
       }),
       host.on('inbox.changed', (inbox) => useStore.setState({ inbox })),
-      // AP-07: the desktop notification is skipped while ADE has focus, so say it in the window instead.
-      host.on('notify', (n) => {
-        if (n.target !== 'inbox' || !document.hasFocus()) return;
-        const url = n.reviewUrl;
-        useStore.getState().toast(`${n.title}: ${n.body}`, 'info', url ? { label: 'Review', run: () => useStore.getState().set({ reviewPullUrl: url, inboxOpen: false }) } : undefined);
-      }),
+      // AP-15: notifications are kept in the host; muted, a new one slides the notifications drawer in.
+      followNotices(),
       // A host that cannot start says why; the banner shows it while main keeps trying.
       onMain('process.status', ({ which, status, reason }) => {
         if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null } }));
@@ -262,6 +258,8 @@ function useShortcuts() {
 }
 
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
+import { followNotices } from './lib/notices.ts'; // AP-15
+import { NoticeDrawer } from './components/NoticeDrawer.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
 import { followRemote } from './lib/remote.ts';
 
@@ -293,6 +291,7 @@ const OVERLAYS: [where: string, Overlay: () => ReactNode, close?: () => void][] 
   ['Protocol log', ProtocolDialog],
   ['Subagent', SubagentDialog],
   ['Peek', PeekRoot],
+  ['Notifications', NoticeDrawer],
   ['Name a page', PageNameDialog],
   ['Confirm', ConfirmDialog, shut({ confirm: null })],
   ['Usage', UsagePanel],

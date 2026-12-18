@@ -227,8 +227,9 @@ function updateTray() {
 
 /** AP-05: a desktop notification; clicking it focuses that session. Skipped while the window has focus. */
 function notify(title: string, body: string, sessionId?: string, inbox = false, reviewUrl?: string) {
-  // AP-12: muted, nothing reaches the desktop, whichever process says it.
-  if (quiet || background.muted || !Notification.isSupported() || window?.isFocused()) return;
+  // AP-12: muted, nothing reaches the desktop, whichever process says it (the window's notifications drawer shows it).
+  // AP-15: unmuted, the desktop shows it even while ADE has focus: that is where the user looks for notifications.
+  if (quiet || background.muted || !Notification.isSupported()) return;
   const n = new Notification({ title, body, silent: false, icon: appIcon() });
   n.on('click', () => {
     showWindow();
