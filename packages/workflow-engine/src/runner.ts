@@ -45,6 +45,8 @@ export interface RunnerHooks {
   onState?(state: RunState): void;
   onGate?(nodeId: string, state: RunState): void;
   onPaused?(reason: string, state: RunState): void;
+  /** An event a step's executor sent could not be applied or saved. Events after it still are. */
+  onError?(err: Error): void;
 }
 
 export interface RunnerOptions {
@@ -64,6 +66,8 @@ export class WorkflowRunner {
   private readonly executors = new Map<NodeType, NodeExecutor>();
   private readonly abort = new AbortController();
   private idle: Promise<void> = Promise.resolve();
+  /** Set by `abandon`: nothing more is applied or saved. */
+  private abandoned = false;
   /** Node executions in flight (parallel branches). */
   private readonly inflight = new Set<Promise<void>>();
   /** The turn-taking chain for exclusive node types. */
@@ -89,6 +93,7 @@ export class WorkflowRunner {
   }
 
   private async apply(event: RunEvent): Promise<Effect[]> {
+    if (this.abandoned) return [];
     const { state, effects } = reduce(this.wf, this.state, event);
     this.state = state;
     await this.store.save(this.runId, this.wf.name, state);
@@ -124,7 +129,7 @@ export class WorkflowRunner {
             signal: this.abort.signal,
             reportSession: (sessionId) => {
               reported = true;
-              void this.post({ type: 'node.session', nodeId: node.id, sessionId, launch });
+              this.post({ type: 'node.session', nodeId: node.id, sessionId, launch }).catch((err: unknown) => this.report(err));
             },
           };
           result = await executor.execute(node, packet, ctx);
@@ -143,15 +148,23 @@ export class WorkflowRunner {
         this.exclusiveChain = turn.catch(() => undefined);
         await turn;
       } else await work();
-    })().catch(() => undefined);
+    })().catch((err: unknown) => this.report(err));
     this.inflight.add(task);
     void task.finally(() => this.inflight.delete(task));
   }
 
-  /** Applies an event in order with every other one and performs its effects. */
+  private report(err: unknown) {
+    if (!this.abandoned) this.hooks.onError?.(err instanceof Error ? err : new Error(String(err)));
+  }
+
+  /**
+   * Applies an event in order with every other one and performs its effects. An event that cannot be applied fails
+   * only the call that sent it: the queue goes on with the next one.
+   */
   private post(event: RunEvent): Promise<void> {
-    this.idle = this.idle.then(async () => this.drive(await this.apply(event)));
-    return this.idle;
+    const done = this.idle.then(async () => this.drive(await this.apply(event)));
+    this.idle = done.catch(() => undefined);
+    return done;
   }
 
   /** Resolves once nothing is running: the run finished, or waits at a gate or a pause. */
@@ -163,9 +176,9 @@ export class WorkflowRunner {
     }
   }
 
-  private enqueue(event: RunEvent): Promise<void> {
-    void this.post(event);
-    return this.settled();
+  private async enqueue(event: RunEvent): Promise<void> {
+    await this.post(event);
+    await this.settled();
   }
 
   /** `packet` seeds the hand-off, which is how a single node is tested on sample input (WF-11). */
@@ -196,6 +209,15 @@ export class WorkflowRunner {
   async stop(ms = 3000): Promise<void> {
     this.abort.abort(RUNNER_STOPPED);
     await Promise.race([Promise.allSettled([...this.inflight]), new Promise((r) => setTimeout(r, ms))]);
+  }
+
+  /**
+   * The run failed outside the engine: every step at work ends (its session's turn and its command are stopped, as
+   * on Cancel run) and nothing more is applied or saved, so the failed run stays as it was written down.
+   */
+  abandon(): void {
+    this.abandoned = true;
+    this.abort.abort();
   }
 
   async cancel(): Promise<void> {

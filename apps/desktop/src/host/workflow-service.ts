@@ -15,6 +15,7 @@ import { diffPatch, git, revParse, snapshot } from '@ade/git';
 import {
   costLimit,
   downstream,
+  endRun,
   initialState,
   parseWorkflow,
   reduce,
@@ -389,6 +390,7 @@ export class WorkflowService {
             title: 'A workflow paused',
             body: `${wf.name}: ${reason}`,
           }),
+        onError: (err) => this.fail(row.id, err),
       },
       state,
       // WF-16: parallel branches share the run's worktree, so steps that use it take turns.
@@ -403,11 +405,10 @@ export class WorkflowService {
     console.error(`[host] workflow run ${runId} failed`, err);
     const run = this.active.get(runId);
     if (!run) return;
-    const state: RunState = {
-      ...run.runner.current,
-      status: 'failed',
-      log: [...run.runner.current.log, `error: ${err.message}`],
-    };
+    // The steps still at work stop with it, and nothing they send later is written over the failed run.
+    run.runner.abandon();
+    const ended = endRun(run.runner.current, 'failed', Date.now());
+    const state: RunState = { ...ended, log: [...ended.log, `error: ${err.message}`] };
     this.repos.workflowRuns.save(runId, 'failed', state, run.ctx);
     this.active.delete(runId);
     this.publishRow(runId);
