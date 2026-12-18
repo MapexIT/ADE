@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
@@ -34,6 +35,7 @@ test('AP-15: muted, a notification slides the drawer in, stays readable, is kept
   const needsYou = page.getByRole('button', { name: /^Needs you: 1, 1 new/ });
   await expect(needsYou).toHaveAttribute('data-unseen', '1');
 
+  if (process.env.ADE_SHOTS) await page.screenshot({ path: join(process.env.ADE_SHOTS, 'notice-drawer.png') });
   // It stays while the pointer is in it, well past a toast's time.
   await drawer.hover();
   await page.waitForTimeout(5000);
