@@ -1072,6 +1072,7 @@ export class SessionService {
     }
     const live: LiveSession = { agent, coalescer: new ChunkCoalescer(), turn: null, pending: new Map(), protocol, closing: false, turnTimer: null };
     this.live.set(sessionId, live);
+    this.rememberAgentSession(sessionId, agent.agentSessionId);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
     this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false, images: agent.capabilities.promptImage });
     // HI-02: the audit log records which agent and which version of it ran, each time it starts (a version can change
@@ -1815,6 +1816,7 @@ export class SessionService {
     return this.holding(sessionId, async () => {
       const from = session.agentId;
       await this.stopAgent(sessionId);
+      this.rememberAgentSession(sessionId, null);
       const updated = this.repos.sessions.update(sessionId, { agentId, agentSessionId: null, sandboxState, permissionProfile });
       if (permissionProfile !== session.permissionProfile) {
         this.append(sessionId, { type: 'notice', level: 'warning', text: `${AGENT_LABELS[agentId]} has no sandbox here and is not offered full access, so this session asks before each action now.` });
@@ -1863,6 +1865,7 @@ export class SessionService {
     return this.holding(sessionId, async () => {
       const from = session.agentSessionId;
       await this.stopAgent(sessionId);
+      this.rememberAgentSession(sessionId, null);
       this.repos.sessions.update(sessionId, { agentSessionId: null });
       let started: LiveSession;
       try {
@@ -1976,13 +1979,36 @@ export class SessionService {
     return fresh ? fresh.length : null;
   }
 
+  /**
+   * SR-10: keeps the agent conversation a session leaves (a hand-off, a fresh start, a reload that started afresh, one
+   * that went on under another id in a terminal), so Continue from a CLI does not offer it as somebody else's.
+   */
+  private rememberAgentSession(sessionId: string, next: string | null): void {
+    const previous = this.repos.sessions.get(sessionId)?.agentSessionId;
+    if (!previous || previous === next) return;
+    const key = earlierAgentSessionsKey(sessionId);
+    const earlier = this.repos.settings.get<string[]>(key, []);
+    if (!earlier.includes(previous)) this.repos.settings.set(key, [...earlier, previous]);
+  }
+
+  /** SR-10: every agent conversation the session had, the current one first. */
+  agentSessions(sessionId: string): string[] {
+    const current = this.repos.sessions.get(sessionId)?.agentSessionId;
+    // Fresh starts recorded before the session kept its earlier conversations say which one they left.
+    const left = this.repos.events.listOfTypes(sessionId, ['context.fresh_start']).flatMap((e) => (e.type === 'context.fresh_start' && e.fromAgentSessionId ? [e.fromAgentSessionId] : []));
+    return [...new Set([...(current ? [current] : []), ...this.repos.settings.get<string[]>(earlierAgentSessionsKey(sessionId), []), ...left])];
+  }
+
   /** SM-23: the conversation comes back from a terminal, where it may have gone on under another id. */
   async takeBack(sessionId: string, conversationId: string): Promise<void> {
     const session = this.repos.sessions.require(sessionId);
     if (this.hasActiveTurn(sessionId) || this.sending.has(sessionId) || ['queued', 'starting', 'working', 'waiting-on-user'].includes(session.state)) return;
     await this.holding(sessionId, async () => {
       await this.stopAgent(sessionId);
-      if (session.agentSessionId !== conversationId) this.repos.sessions.update(sessionId, { agentSessionId: conversationId });
+      if (session.agentSessionId !== conversationId) {
+        this.rememberAgentSession(sessionId, conversationId);
+        this.repos.sessions.update(sessionId, { agentSessionId: conversationId });
+      }
       await this.startAgent(sessionId, 'terminal');
       if (this.repos.sessions.require(sessionId).state === 'interrupted') this.fire(sessionId, 'reopen', 'Back from the terminal');
     });
@@ -2113,6 +2139,9 @@ export class SessionService {
     await Promise.all([...this.pending]);
   }
 }
+
+/** SR-10: the settings key of the agent conversations a session had before its current one. */
+const earlierAgentSessionsKey = (sessionId: string) => `agentSessions.earlier:${sessionId}`;
 
 /** PL-02: the settings key of the sessions whose follow-up waits for a free slot, in order. */
 const WAITING_FOR_SLOT_KEY = 'waitingForSlot';

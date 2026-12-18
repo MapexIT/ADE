@@ -10,14 +10,17 @@ const plain = (path: string, platform: NodeJS.Platform) => {
   return platform === 'win32' ? p.toLowerCase() : p;
 };
 
+/** A folder with every child under it: the filesystem root `/` (made empty by `plain`) is a prefix of everything. */
+const under = (path: string, base: string) => (base === '' ? path.startsWith('/') : path.startsWith(`${base}/`));
+
 /** Where a conversation ran, said against the repository: null at its root, else its subfolder or worktree; undefined when outside. */
 export function placeIn(cwd: string, root: string, worktrees: readonly string[], platform: NodeJS.Platform = process.platform): string | null | undefined {
   const at = plain(cwd, platform);
   const shown = cwd.replace(/\\/g, '/').replace(/\/+$/, '');
   for (const [i, base] of [root, ...worktrees].entries()) {
+    if (!base.trim()) continue;
     const b = plain(base, platform);
-    if (!b) continue;
-    const rest = at === b ? '' : at.startsWith(`${b}/`) ? shown.slice(shown.length - (at.length - b.length - 1)) : null;
+    const rest = at === b ? '' : under(at, b) ? shown.slice(shown.length - (at.length - b.length - 1)) : null;
     if (rest === null) continue;
     if (i === 0) return rest || null;
     const name = base.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() ?? base;

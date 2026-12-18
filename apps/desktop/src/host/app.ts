@@ -1057,12 +1057,14 @@ export function createHost(config: HostConfig) {
       const workspace = repos.workspaces.get(workspaceId);
       if (!workspace) throw new RpcError('not_found', 'Unknown workspace');
       // SR-10: conversations started in each agent's own CLI in this repository. Ones ADE already continued are left out.
-      const known = new Set(repos.sessions.list(workspaceId).flatMap((s) => (s.agentSessionId ? [s.agentSessionId] : [])));
+      const known = new Set(repos.sessions.list(workspaceId).flatMap((s) => sessions.agentSessions(s.id)));
       const baseEnv = { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState };
       // HI-17: in a remote workspace the agents are asked on that machine, through its connection.
       const wrapper = workspace.remote ? (await remote.ready(workspace), remote.wrapper(workspace)) : undefined;
       const real = wrapper ? (p: string) => p : realPath;
       // A conversation in a subfolder or another worktree of the repository belongs to it too (ADE's own are known).
+      // Paths are compared as the workspace's machine compares them: a remote one is not Windows (HI-17).
+      const platform = wrapper ? remote.platform(workspace) : process.platform;
       const worktrees = worktreePaths(await git(['worktree', 'list', '--porcelain'], { cwd: workspace.rootPath }).catch(() => ''))
         .map((p) => (wrapper ? wrapper.toHostPath(p) : p))
         .map(real);
@@ -1075,7 +1077,7 @@ export function createHost(config: HostConfig) {
             if (listed === null && (await rt.launchable()).ok) return { sessions: [], problem: { agentId: rt.id, message: 'Not supported: it does not list its conversations over ACP.' } };
             const sessions = (listed ?? []).flatMap((x) => {
               if (known.has(x.sessionId)) return [];
-              const where = placeIn(real(x.cwd), real(workspace.rootPath), worktrees);
+              const where = placeIn(real(x.cwd), real(workspace.rootPath), worktrees, platform);
               return [{ agentId: rt.id, ...x, ...(where ? { where } : {}), ...(where === undefined ? { outside: true, where: wrapper ? wrapper.toAgentPath(x.cwd) : x.cwd } : {}) }];
             });
             return { sessions, problem: null };
