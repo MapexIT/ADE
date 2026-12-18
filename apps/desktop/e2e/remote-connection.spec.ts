@@ -130,7 +130,7 @@ test('HI-17: remote connection controls: check, disconnect, connect, reconnect n
 
   // Back to the local workspace: the controls are gone again.
   await switcher.click();
-  await page.getByRole('menuitem').filter({ hasText: 'demo-repo' }).filter({ hasNotText: 'on devbox' }).click();
+  await page.getByRole('menuitem').filter({ hasText: 'demo-repo' }).filter({ hasNotText: /on devbox|from the list/ }).click();
   await expect(switcher).not.toContainText('on devbox');
   await expectNoControls(page);
 

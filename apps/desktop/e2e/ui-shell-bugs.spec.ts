@@ -144,7 +144,8 @@ test('the palette reaches each of two commands with the same text', async () => 
     await page.waitForTimeout(800);
   }
   await page.getByRole('button', { name: 'Switch workspace' }).click();
-  await expect(page.getByRole('menuitem', { name: /demo-repo/ })).toHaveCount(3);
+  // HI-19: the menu also has "Remove demo-repo from the list…" for the current one.
+  await expect(page.getByRole('menuitem', { name: /demo-repo/ }).filter({ hasNotText: 'from the list' })).toHaveCount(3);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: 'Search and commands' });
