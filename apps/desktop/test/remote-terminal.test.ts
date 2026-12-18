@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { toVirtual } from '@ade/remote';
+import { toVirtual, wrapForLoginShell } from '@ade/remote';
 import { describe, expect, it } from 'vitest';
 import { TerminalManager, type PtyLike } from '../src/pty/terminal-manager.ts';
 
@@ -43,7 +43,7 @@ describe('remote terminals (HI-17)', () => {
     expect(p.file).toBe('/usr/bin/ssh');
     expect(p.args).toEqual([
       '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-p', '2222', '-tt', '--', 'me@devbox',
-      `exec /bin/sh -c 'cd "$1" && exec "\${SHELL:-/bin/sh}" -l' sh '/home/me/it'\\''s here'`,
+      wrapForLoginShell(`exec /bin/sh -c 'cd "$1" && exec "\${SHELL:-/bin/sh}" -l' sh '/home/me/it'\\''s here'`),
     ]);
     expect(info.smart).toBe(false);
     expect(info.cwd).toBe(cwd);
@@ -55,7 +55,7 @@ describe('remote terminals (HI-17)', () => {
     const { manager, spawned, base } = setup();
     const cwd = toVirtual(base, 'devbox', '/srv/app');
     manager.run({ command: ['npm', 'test', '--', '--grep', 'a b'], cwd, sessionId: null, runId: 'r1' });
-    expect(spawned[0]!.args.slice(-1)[0]).toBe(`exec /bin/sh -c 'cd "$1" && shift && exec "$@"' sh /srv/app npm test -- --grep 'a b'`);
+    expect(spawned[0]!.args.slice(-1)[0]).toBe(wrapForLoginShell(`exec /bin/sh -c 'cd "$1" && shift && exec "$@"' sh /srv/app npm test -- --grep 'a b'`));
     expect(spawned[0]!.args).not.toContain('BatchMode=yes');
   });
 
