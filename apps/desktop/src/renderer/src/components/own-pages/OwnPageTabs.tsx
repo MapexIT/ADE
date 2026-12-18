@@ -1,11 +1,13 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, House, Pencil, Plus, Trash2 } from 'lucide-react';
 import { cx } from '@ade/ui';
 import { motion } from 'motion/react';
 import { useEffect } from 'react';
 import { layoutTransition } from '../../lib/motion.ts';
 import { askDeletePage, loadOwnPages, namePage, useOwnPages } from '../../lib/own-pages.ts';
 import { useStore } from '../../lib/store.ts';
+import { setHomePage, useHomeKey } from '../../lib/home-page.ts';
+import { HomeMark } from '../HomeMark.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 import { OwnPageIcon } from './OwnPageIcon.tsx';
 
@@ -32,6 +34,7 @@ export function OwnPageTabs() {
   const loaded = useOwnPages((o) => o.loaded);
   const open = useStore((s) => s.page);
   const openPage = useStore((s) => s.openPage);
+  const home = useHomeKey(); // PL-20
   useEffect(() => void loadOwnPages(), []);
   const front = pages.find((p) => p.id === open);
   const shown = pages.filter((p, i) => i < TABS || p === front);
@@ -43,6 +46,7 @@ export function OwnPageTabs() {
           <button
             type="button"
             aria-label={`${p.name}, your page`}
+            aria-description={p.id === home ? 'Home page' : undefined}
             aria-current={p === front ? 'page' : undefined}
             onClick={() => openPage(p.id)}
             data-fit-tab=""
@@ -54,6 +58,7 @@ export function OwnPageTabs() {
             <span className="relative max-w-32 truncate italic" data-fit-hide="3">
               {p.name}
             </span>
+            {p.id === home ? <HomeMark /> : null}
           </button>
         </Tooltip>
       ))}
@@ -74,6 +79,7 @@ export function OwnPageTabs() {
                 <Menu.Item key={p.id} onSelect={() => openPage(p.id)} aria-current={p === front ? 'page' : undefined} className={cx(itemClass, p === front && 'bg-accent-tint font-semibold')}>
                   <OwnPageIcon name={p.name} />
                   <span className="max-w-72 flex-1 truncate">{p.name}</span>
+                  {p.id === home ? <HomeMark /> : null}
                   {p === front ? <Check className="size-4 shrink-0 text-accent-soft" aria-hidden="true" /> : null}
                 </Menu.Item>
               ))}
@@ -89,6 +95,12 @@ export function OwnPageTabs() {
                     <Pencil className="size-4 text-ink-muted" aria-hidden="true" />
                     Rename this page…
                   </Menu.Item>
+                  {front.id === home ? null : (
+                    <Menu.Item onSelect={() => void setHomePage(front.id)} className={itemClass}>
+                      <House className="size-4 text-ink-muted" aria-hidden="true" />
+                      Make this page the home page
+                    </Menu.Item>
+                  )}
                   <Menu.Item onSelect={() => void setTimeout(() => askDeletePage(front), 0)} className={itemClass}>
                     <Trash2 className="size-4 text-ink-muted" aria-hidden="true" />
                     Delete this page…

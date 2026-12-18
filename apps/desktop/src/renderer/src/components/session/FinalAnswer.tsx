@@ -22,12 +22,12 @@ export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
   const finished = mark.label === 'Final answer';
   const Icon = finished ? Sparkles : CircleSlash;
   return (
-    <section aria-label={mark.label} data-latest={mark.latest || undefined} className={cx('ade-answer flex flex-col gap-3 rounded-[var(--radius-card)] px-4 pb-4 pt-2', mark.latest && 'ade-answer-latest')}>
+    <section aria-label={mark.label} data-latest={mark.latest || undefined} className={cx('ade-answer flex flex-col gap-3 rounded-[var(--radius-card)] pb-4 pl-5 pr-4 pt-2.5', mark.latest && 'ade-answer-latest')}>
       <div className="relative flex items-center gap-2.5">
         <span className={cx('flex size-6 items-center justify-center rounded-[var(--radius-small)]', mark.latest ? 'bg-accent text-accent-ink' : 'bg-accent-tint text-accent-soft')}>
           <Icon className="size-3.5" aria-hidden="true" />
         </span>
-        <span className="text-[13px] font-semibold text-ink">{mark.label}</span>
+        <span className="text-[12px] font-semibold tracking-wide text-accent-soft uppercase">{mark.label}</span>
         <span className="ml-auto text-[12px] text-ink-muted" aria-live="polite">
           {copied ? 'Copied' : ''}
         </span>
@@ -43,7 +43,7 @@ export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
         </Tooltip>
       </div>
       {/* Lines of about 75 characters read best; paragraphs get room. */}
-      <ReplyText text={mark.text} className={cx('relative max-w-[75ch] [&[data-markdown]]:gap-3', mark.latest && 'text-[14px] leading-6')} />
+      <ReplyText text={mark.text} className={cx('relative max-w-[75ch] text-[14px] leading-6 text-ink [&[data-markdown]]:gap-3', mark.latest && 'text-[15px] leading-7')} />
     </section>
   );
 }

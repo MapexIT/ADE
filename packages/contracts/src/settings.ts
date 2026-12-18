@@ -85,6 +85,13 @@ export function readGitHubCheckMinutes(raw: unknown): number {
   return parsed.success ? parsed.data : DEFAULT_GITHUB_CHECK_MINUTES;
 }
 
+/**
+ * PL-20: the page ADE opens at start-up: one of ADE's pages by its tab name, or one of the user's own pages by its id.
+ * Unset, or naming a page that is gone, it is Sessions.
+ */
+export const HOME_PAGE_SETTING = 'app.homePage';
+export const HomePage = z.string().regex(/^(?:[a-z][a-z-]{1,30}|p[a-z0-9]{1,40})$/, 'Choose a page.');
+
 /** PL-19: the user's own pages, in the order of the top bar. Their names differ, whatever the case or the spaces. */
 export const OWN_PAGES_SETTING = 'pages.own';
 export const OWN_PAGE_NAME_MAX = 40;
@@ -123,6 +130,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   [ALWAYS_ON_SETTING]: z.boolean(), // PL-18
   [OWN_PAGES_SETTING]: OwnPages, // PL-19
   [GITHUB_CHECK_SETTING]: GitHubCheckMinutes, // AP-16
+  [HOME_PAGE_SETTING]: HomePage, // PL-20
 };
 
 /**
