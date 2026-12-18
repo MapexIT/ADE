@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Gauge, RefreshCw, SquareChevronRight } from 'lucide-react';
 import { Button, PageHeader, cx } from '@ade/ui';
-import { AGENT_LABELS, CLI_STATUS_REFRESH_SETTING, DEFAULT_CLI_STATUS_REFRESH_SECONDS, readCliStatusRefresh, type AgentId, type CliLimits, type CliLimitWindow } from '@ade/contracts';
+import { AGENT_LABELS, CLI_LIMITS_ASKABLE, CLI_STATUS_REFRESH_SETTING, DEFAULT_CLI_STATUS_REFRESH_SECONDS, readCliStatusRefresh, type AgentId, type CliLimits, type CliLimitWindow } from '@ade/contracts';
 import { host } from '../lib/bridge.ts';
 import { useStore } from '../lib/store.ts';
 import { PAGES } from '../lib/pages.ts';
@@ -70,8 +70,17 @@ export function ClisScreen() {
     setSeconds(period);
   }, []);
 
+  const loadedOnce = useRef(false);
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      // Opened while ADE is in the background (a shortcut from another window): show it once, then wait for focus.
+      if (!loadedOnce.current) {
+        loadedOnce.current = true;
+        void refresh(seconds);
+      }
+      return;
+    }
+    loadedOnce.current = true;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
@@ -93,7 +102,9 @@ export function ClisScreen() {
   };
 
   const real = agents.filter((a) => a.id !== 'fake');
-  const shown = real.length ? real : agents;
+  // The CLIs that can say what is left of their plan first, then the ready ones, then the rest.
+  const rank = (a: (typeof agents)[number]) => (CLI_LIMITS_ASKABLE.includes(a.id) ? 0 : a.health === 'not-installed' ? 2 : 1);
+  const shown = (real.length ? real : agents).slice().sort((a, b) => rank(a) - rank(b));
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
@@ -113,7 +124,7 @@ export function ClisScreen() {
         }
       />
       <div className="min-h-0 flex-1 overflow-auto p-4">
-        <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 xl:grid-cols-2" aria-label="Coding CLIs">
+        <ul className="m-0 grid list-none grid-cols-1 items-start gap-4 p-0 xl:grid-cols-2" aria-label="Coding CLIs">
           {shown.map((a) => {
             const usage = view?.agents.find((u) => u.agentId === a.id) ?? null;
             const own = limits?.find((l) => l.agent === a.id) ?? null;
@@ -127,8 +138,11 @@ export function ClisScreen() {
                     {a.path}
                   </p>
                 ) : null}
-                {a.health !== 'not-installed' || a.id === 'claude-code' || a.id === 'codex' ? <LimitsCard agent={a.id} limits={limits ? own : null} now={now} /> : null}
-                {usage ? <UsageCard usage={usage} now={now} /> : null}
+                {CLI_LIMITS_ASKABLE.includes(a.id) ? <LimitsCard agent={a.id} limits={limits ? own : null} now={now} /> : null}
+                {!CLI_LIMITS_ASKABLE.includes(a.id) && a.health !== 'not-installed' ? (
+                  <p className="m-0 text-[12px] text-ink-muted">{a.label} has no command ADE can ask for its plan limits; ADE learns of a limit only when a turn stops on one.</p>
+                ) : null}
+                {usage && a.health !== 'not-installed' ? <UsageCard usage={usage} now={now} /> : null}
               </li>
             );
           })}
