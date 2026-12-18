@@ -56,6 +56,10 @@ export const PowerEventMessage = z.object({
 });
 export type PowerEventMessage = z.infer<typeof PowerEventMessage>;
 
+/** CN-14 main to host: whether the computer runs on battery (spares are refilled only on mains power). */
+export const BatteryMessage = z.object({ type: z.literal('battery'), onBattery: z.boolean() });
+export type BatteryMessage = z.infer<typeof BatteryMessage>;
+
 /** Main to host: the hold started or ended; the host writes it to the local audit log. */
 export const AwakeAuditMessage = z.object({
   type: z.literal('awake-audit'),

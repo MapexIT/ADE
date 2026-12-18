@@ -14,7 +14,7 @@ describe('CN-14 setup inputs', () => {
       ['package.json', 'a1'],
       ['pnpm-lock.yaml', 'b2'],
       ['src/a.ts', 'c3'],
-    ]) + '040000 tree d4\tsrc\0160000 commit e5\tsub/package.json\0';
+    ]) + '040000 tree d4\tsrc\x00160000 commit e5\tsub/package.json\0';
     expect(setupInputs(lines, ['pnpm install', 'pnpm build'])).toEqual({ 'package.json': 'a1', 'pnpm-lock.yaml': 'b2', [SETUP_COMMANDS_KEY]: 'pnpm install\npnpm build' });
     expect(setupInputs('', [])).toEqual({ [SETUP_COMMANDS_KEY]: '' });
   });

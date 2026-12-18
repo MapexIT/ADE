@@ -88,6 +88,7 @@ import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
 import { givenTitle, isTerminal, maybeTitle, deriveBackground, DRIFT_WORDS } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 import { WorktreesService } from './worktrees.ts';
+import { WarmWorktrees } from './warm-worktrees.ts'; // CN-14
 import { BulkStartService } from './bulk-start.ts';
 // RV-22
 import { LandingsService } from './landings.ts';
@@ -150,6 +151,8 @@ export interface HostConfig {
   fakeStandIns?: AgentId[];
   /** CN-11: what the system says about processes and ports; tests and end-to-end runs pass a fake. */
   systemProbe?: SystemProbe;
+  /** CN-14: how often ADE looks whether a warm worktree is missing (tests only; default 30 s). */
+  warmTickMs?: number;
   /** ST-09: how each CLI is asked for its plan limits; end-to-end runs pass answers from a file, never the real CLIs. */
   cliLimits?: CliLimitsReader;
   /**
@@ -690,6 +693,27 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'turn-search-tmp'),
   });
   void turnSearch.recover();
+  // CN-14: warm worktrees. Spares live in `<worktrees>/.warm`; a session's first start and ADE's own checks take one
+  // when it is ready. They are made only while no agent starts or works and not on battery (main says which).
+  const warm = new WarmWorktrees({
+    repos,
+    worktreesRoot: paths.worktrees,
+    resolveCommand,
+    sandbox: () => sessions.sandbox,
+    busy: () => repos.sessions.inStates(['starting', 'working']).length > 0,
+    emit: (workspaceId) => {
+      if (!disposed) bus.emit('worktrees.changed', { workspaceId });
+    },
+    ...(config.warmTickMs ? { tickMs: config.warmTickMs } : {}),
+  });
+  sessions.warm = warm;
+  const borrowWarm = (workspaceId: string, commit: string, path: string) => warm.borrow(workspaceId, commit, path);
+  baseline.borrowWarm = borrowWarm;
+  integrate.borrowWarm = borrowWarm;
+  landings.borrowWarm = borrowWarm;
+  turnSearch.borrowWarm = borrowWarm;
+  bus.on('session.changed', () => warm.sessionsChanged());
+  warm.start();
   // ChecksService holds one listener; the receipts and the baseline both hear every finished run of the checks.
   // PL-10: files each agent read that changed elsewhere; finds and Seen answers are `stale.*` session events.
   const staleReads = new StaleReadsService({
@@ -1701,7 +1725,12 @@ export function createHost(config: HostConfig) {
     'baseline.prompt': ({ sessionId }) => baseline.prompt(sessionId),
     'baseline.settings.get': ({ workspaceId }) => baseline.settings(workspaceId),
     'baseline.settings.set': ({ workspaceId, settings }) => baseline.saveSettings(workspaceId, settings),
-    'worktrees.view': ({ workspaceId, terminals }) => worktrees.view(workspaceId, terminals),
+    'worktrees.view': async ({ workspaceId, terminals }) => ({ ...(await worktrees.view(workspaceId, terminals)), warm: await warm.view(workspaceId).catch(() => null) }),
+    'worktrees.warm.set': ({ workspaceId, count }) => warm.set(workspaceId, count),
+    'worktrees.warm.remove': async ({ workspaceId, id }) => {
+      await warm.remove(workspaceId, id);
+      return { ok: true as const };
+    },
     'worktrees.live': ({ workspaceId, terminals }) => worktrees.live(workspaceId, terminals),
     'worktrees.attention': async ({ workspaceId }) => ({ attention: await worktrees.attention(workspaceId) }),
     'worktrees.measure': ({ workspaceId, paths: targets }) => {
@@ -1983,6 +2012,7 @@ export function createHost(config: HostConfig) {
     integrate,
     baseline,
     worktrees,
+    warm, // CN-14
     turnSearch,
     staleReads,
     bulk,
@@ -2023,6 +2053,7 @@ export function createHost(config: HostConfig) {
       const ending = [workflows.dispose(), reasoning.dispose()]; // GN-01
       await sessions.shutdown();
       await Promise.all(ending);
+      await warm.dispose(); // CN-14
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
       conversations.dispose(); // WA-01

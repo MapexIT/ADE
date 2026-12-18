@@ -69,7 +69,7 @@ export type SetupInputs = Readonly<Record<string, string>>;
  * The inputs from `git ls-tree -r -z --full-tree <commit>` (entries `<mode> <type> <id>\t<path>`, NUL-separated) and
  * the workspace's setup commands.
  */
-export function setupInputs(lsTree: string, setupCommands: readonly string[]): SetupInputs {
+export function setupInputs(lsTree: string, setupCommands: readonly (string | readonly string[])[]): SetupInputs {
   const out: Record<string, string> = {};
   for (const entry of lsTree.split('\0')) {
     const tab = entry.indexOf('\t');
@@ -78,7 +78,7 @@ export function setupInputs(lsTree: string, setupCommands: readonly string[]): S
     const path = entry.slice(tab + 1);
     if (type === 'blob' && id && isSetupInput(path)) out[path] = id;
   }
-  out[SETUP_COMMANDS_KEY] = setupCommands.join('\n');
+  out[SETUP_COMMANDS_KEY] = setupCommands.map((c) => (typeof c === 'string' ? c : JSON.stringify(c))).join('\n');
   return out;
 }
 
