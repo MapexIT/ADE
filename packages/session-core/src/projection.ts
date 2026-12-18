@@ -31,10 +31,15 @@ import { applyBackgroundEvent, emptyBackground, type BackgroundState } from './b
 import { applyContextEvent, emptyContextFold, nearlyFullText, percentOf, type ContextFold } from './context.ts';
 import { applyQuotaEvent, emptyQuota } from './quota.ts';
 import { applyPlanReviewEvent, emptyPlanReviews, type PlanReviewFold } from './plan-review.ts'; // AP-13
+import { cutShort } from './stop-reasons.ts';
 
 export type TimelineItem =
-  /** CO-16: `noteFrom` is set on a note another session's agent left, which the user delivered. */
-  | { kind: 'user'; key: string; content: PromptBlock[]; noteFrom?: NoteFrom }
+  /**
+   * CO-16: `noteFrom` is set on a note another session's agent left, which the user delivered. SR-10, SM-23: `replayed`
+   * on a message from a conversation the agent replayed (Continue from a CLI, back from a terminal); it is outside any
+   * of ADE's turns, so it starts an exchange of its own.
+   */
+  | { kind: 'user'; key: string; content: PromptBlock[]; noteFrom?: NoteFrom; replayed?: true }
   /** CO-16: this session's agent staked a claim on paths (a claim, not a lock). */
   | { kind: 'crosstalk-claim'; key: string; paths: string[]; reason: string }
   /** CO-16: this session's agent left a note for a peer; `outcome` is null while it waits for the user. */
@@ -279,7 +284,18 @@ function upsertText(
   messageId: string,
   text: string,
   mode: 'append' | 'final',
+  offset?: number,
 ): TimelineItem[] {
+  // WA-01: a chunk that says where it starts adds only what the item does not hold yet (a session opened mid-stream
+  // got the text so far, and a chunk sent before that may still arrive).
+  if (mode === 'append' && offset !== undefined) {
+    const held = items.findLast((i) => i.kind === kind && i.messageId === messageId) as { text: string } | undefined;
+    const have = held?.text.length ?? 0;
+    if (offset < have) {
+      if (offset + text.length <= have) return items;
+      text = text.slice(have - offset);
+    }
+  }
   const last = items[items.length - 1];
   if (last && last.kind === kind && last.messageId === messageId) {
     const copy = items.slice();
@@ -330,7 +346,10 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
   const v: SessionView = { ...view, lastSeq: transient ? view.lastSeq : event.seq };
   switch (event.type) {
     case 'user.message':
-      v.items = [...v.items, { kind: 'user', key: `user:${event.seq}`, content: event.content, ...(event.noteFrom ? { noteFrom: event.noteFrom } : {}) }];
+      v.items = [
+        ...v.items,
+        { kind: 'user', key: `user:${event.seq}`, content: event.content, ...(event.noteFrom ? { noteFrom: event.noteFrom } : {}), ...(event.origin === 'cli' ? { replayed: true as const } : {}) },
+      ];
       // ST-11: a prompt spends the agent's suggestion, and so does new work (ACP withdraws them when work starts).
       v.promptSuggestions = [];
       return v;
@@ -349,23 +368,29 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
         (i) => i.kind === 'turn' && i.turnId === event.turnId,
         (i) => ({ ...(i as Extract<TimelineItem, { kind: 'turn' }>), stopReason: event.stopReason }),
       );
-      v.items = (updated ?? v.items).map((i) =>
+      // A turn cut short (cancelled, its agent crashed, ADE closed) leaves the turn's unfinished tool calls failed: they
+      // never complete. After a normal end a call may go on (a sub-agent or a background task), so it is left alone.
+      const items = updated ?? v.items;
+      const from = cutShort(event.stopReason) ? items.findIndex((i) => i.kind === 'turn' && i.turnId === event.turnId) : -1;
+      v.items = items.map((i, n) =>
         (i.kind === 'agent-message' || i.kind === 'agent-thought') && i.streaming
           ? { ...i, streaming: false }
           : i.kind === 'loop' && i.turnId === event.turnId && i.state === 'active'
             ? { ...i, state: 'ended' }
-            : i,
+            : from >= 0 && n > from && i.kind === 'tool-call' && (i.status === 'pending' || i.status === 'in_progress')
+              ? { ...i, status: 'failed' }
+              : i,
       );
       return v;
     }
     // WA-12: a sub-agent's words show in its own view, not as the main agent's.
     case 'agent.message.chunk':
       if (event.parentToolCallId) return v;
-      v.items = upsertText(v.items, 'agent-message', event.messageId, event.text, 'append');
+      v.items = upsertText(v.items, 'agent-message', event.messageId, event.text, 'append', event.offset);
       return v;
     case 'agent.thought.chunk':
       if (event.parentToolCallId) return v;
-      v.items = upsertText(v.items, 'agent-thought', event.messageId, event.text, 'append');
+      v.items = upsertText(v.items, 'agent-thought', event.messageId, event.text, 'append', event.offset);
       return v;
     case 'agent.message':
       if (event.parentToolCallId) return v;

@@ -15,7 +15,7 @@ export interface WorkSummary {
   /** Counted parts in words, changes first and notes last: `edited 2 files`, `ran 3 commands`, `read 4 files`. */
   parts: string[];
   failed: number;
-  /** The newest step, in words, while it is still going. */
+  /** The newest step still going, in words; null when none is. */
   now: string | null;
 }
 
@@ -67,12 +67,13 @@ export function summarise(items: readonly Item[]): WorkSummary {
   }
   // What changed things first, then what looked; the agent's notes last.
   const parts = ORDER.filter((k) => counts.has(k)).map((k) => KIND_WORDS[k]!(counts.get(k)!));
-  const last = items.at(-1);
+  // Not only the last step: a command or a sub-agent can still run while later steps have finished.
+  const going = items.findLast(running);
   return {
     steps: items.filter((i) => i.kind !== 'agent-message').length,
     parts,
     failed: items.filter(failed).length,
-    now: last && running(last) ? stepWords(last) : null,
+    now: going ? stepWords(going) : null,
   };
 }
 
@@ -87,8 +88,10 @@ export function calmRows(items: readonly Item[], finals: ReadonlyMap<string, unk
     if (turnStart < 0 || fin < 0) return;
     for (let j = turnStart + 1; j < turnStart + 1 + fin; j++) if (items[j]!.kind === 'agent-message') foldMessage.add(j);
   };
+  // A replayed user message (SR-10, SM-23) starts an exchange of its own, as finalAnswers reads it.
+  const boundary = (i: Item) => i.kind === 'turn' || i.kind === 'fresh-start' || (i.kind === 'user' && !!i.replayed);
   items.forEach((i, n) => {
-    if (i.kind === 'turn' || i.kind === 'fresh-start') {
+    if (boundary(i)) {
       closeTurn(n);
       turnStart = n;
     }
@@ -118,8 +121,12 @@ export function calmRows(items: readonly Item[], finals: ReadonlyMap<string, unk
   let turnLive = false;
   items.forEach((i, n) => {
     if (i.kind === 'turn') turnLive = i.stopReason === null;
+    else if (i.kind === 'user' && i.replayed) turnLive = false;
     const stays = (i.kind === 'tool-call' && keep.has(i.toolCallId)) || (i.kind === 'command' && (turnLive || keep.has(i.key)));
-    if ((STEP.has(i.kind) && !stays) || foldMessage.has(n)) run.push(n);
+    // A step held in view only because something is open on it (a command's dialog) stays in its work line while that
+    // line is unfolded, where it shows anyway: split out, it would cut the line in two and fold the steps after it.
+    const heldInOpenRun = stays && keep.has(i.key) && !(i.kind === 'command' && turnLive) && open.has(`work:${items[run[0] ?? n]!.key}`);
+    if ((STEP.has(i.kind) && (!stays || heldInOpenRun)) || foldMessage.has(n)) run.push(n);
     else {
       flush();
       rows.push({ kind: 'item', key: i.key, index: n, inGroup: null });

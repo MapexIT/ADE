@@ -1,3 +1,4 @@
+import { cutShort } from './stop-reasons.ts';
 import type { SessionEvent, SubagentLaunch, ToolContent, ToolKind, ToolStatus } from '@ade/contracts';
 
 /**
@@ -233,7 +234,7 @@ export function applySubagentEvent(state: SubagentState, e: SessionEvent): Subag
     case 'background.task':
       return endBackground(state, e);
     case 'turn.ended':
-      return e.stopReason === 'cancelled' ? stopRunning(state, e.ts) : state;
+      return cutShort(e.stopReason) ? stopRunning(state, e.ts) : state;
     case 'session.state_changed':
       return e.to === 'interrupted' || e.to === 'landed' || e.to === 'discarded' ? stopRunning(state, e.ts) : state;
     default:

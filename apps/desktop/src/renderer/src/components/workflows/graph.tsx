@@ -202,6 +202,7 @@ export const STATUS: Record<
   failed: { label: 'Failed', border: 'var(--danger-line)', background: 'var(--danger-tint)' },
   waiting: { label: 'Waiting for you', border: 'var(--attention-line)', background: 'var(--attention-tint)' },
   skipped: { label: 'Skipped', border: 'var(--line)', background: 'var(--surface)' },
+  stopped: { label: 'Stopped', border: 'var(--line)', background: 'var(--surface)' },
 };
 
 export function buildGraph(

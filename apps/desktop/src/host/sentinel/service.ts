@@ -33,11 +33,13 @@ import {
   sentinelReply,
   sentinelSignature,
   sentinelTitle,
+  cutShort,
   type SentinelSnapshot,
 } from '@ade/session-core';
 import type { EventBus } from '../bus.ts';
 import type { Database } from '../db.ts';
 import type { GitHubGraph } from '../github-graph.ts';
+import { PULL_REQUESTS_KEY } from '../pull-requests.ts';
 import type { Repositories } from '../repositories.ts';
 import { githubRepoOf, type ReviewStart } from '../review-start.ts';
 import type { SessionService } from '../session-service.ts';
@@ -323,7 +325,7 @@ export class SentinelService {
   }
 
   private answer(row: WatchRow, e: Extract<SessionEvent, { type: 'turn.ended' }>): void {
-    if (e.stopReason === 'cancelled' || row.item.kind === 'draft' || !this.settings().comments) return;
+    if (cutShort(e.stopReason) || row.item.kind === 'draft' || !this.settings().comments) return;
     const events = this.deps.repos.events.list(e.sessionId);
     const from = events.findLast((x) => x.type === 'turn.started' && x.turnId === e.turnId)?.seq ?? 0;
     const said = events.flatMap((x) => (x.seq > from && x.seq < e.seq && x.type === 'agent.message' && !x.parentToolCallId ? [x.text] : []));
@@ -391,7 +393,7 @@ export class SentinelService {
   }
 
   view(): SentinelView {
-    return { watches: this.store.list().map((r) => this.shown(r)) };
+    return { watches: this.store.list().map((r) => this.shown(r)), pulls: this.sessionPulls() };
   }
 
   private shown(row: WatchRow): SentinelWatch {
@@ -477,10 +479,16 @@ export class SentinelService {
    */
   refuseMerge(url: string | null, sessionId: string | null = null): void {
     const same = (a: string) => a.replace(/\/+$/, '').toLowerCase();
-    const watched = !!url && this.store.list().some((r) => same(r.item.url) === same(url));
+    const watched = !!url && (this.store.list().some((r) => same(r.item.url) === same(url)) || this.sessionPulls().some((p) => same(p) === same(url)));
     if (watched || (sessionId && this.deps.repos.sessions.get(sessionId)?.startedBy === 'sentinel')) {
       throw new RpcError('merge_on_github', 'The Sentinel is on this pull request, so ADE does not merge it. Merge it on GitHub.');
     }
+  }
+
+  /** The pull requests ADE opened from a Sentinel session (PL-08 records), wherever the merge button is. */
+  private sessionPulls(): string[] {
+    const records = this.deps.repos.settings.get<Record<string, { url?: unknown } | null>>(PULL_REQUESTS_KEY, {});
+    return Object.entries(records ?? {}).flatMap(([sessionId, r]) => (r && typeof r.url === 'string' && this.deps.repos.sessions.get(sessionId)?.startedBy === 'sentinel' ? [r.url] : []));
   }
 
   /** Put on again while it was stopping: the session goes on, and what happened in between is news. */

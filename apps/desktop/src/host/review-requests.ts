@@ -11,6 +11,34 @@ const PULSE_KEY = 'github.pullPulse';
 /** Settings keys: what was already notified, and reviews the user dismissed. */
 const NOTIFIED_KEY = 'github.notified';
 const DISMISSED_KEY = 'github.dismissedReviews';
+/** When each notified key and each dismissed review request was last seen in a round (epoch ms), to forget them only after a long absence. */
+const NOTIFIED_SEEN_KEY = 'github.notifiedSeen';
+const DISMISSED_SEEN_KEY = 'github.dismissedSeen';
+/** True once a round ran with the user's own `gh` login: a round with the stored token then may see less, so it forgets nothing. */
+const OWN_LOGIN_KEY = 'github.ownLoginUsed';
+
+/** How long a notified pull request or a dismissed review request must be missing from every round before ADE forgets it. */
+export const FORGET_AFTER_MS = 24 * 60 * 60_000;
+/** The most notified keys and dismissals ADE keeps. */
+const REMEMBER_AT_MOST = 500;
+
+/**
+ * Which of the `stored` keys to keep, and when each was last seen: a key in this round (`present`) is seen now, one
+ * without a time starts its absence now, and with `prune` a key missing for longer than `FORGET_AFTER_MS` goes. One
+ * round that misses a pull request (GitHub's search lags, a page was short) therefore forgets nothing. Pure.
+ */
+export function remembered(stored: readonly string[], present: ReadonlySet<string>, seen: unknown, now: number, prune: boolean): { keep: string[]; seen: Record<string, number> } {
+  const times = seen && typeof seen === 'object' && !Array.isArray(seen) ? (seen as Record<string, unknown>) : {};
+  const out: Record<string, number> = {};
+  const keep = stored.filter((k) => {
+    const was = times[k];
+    const at = present.has(k) ? now : typeof was === 'number' && Number.isFinite(was) && was <= now ? was : now;
+    if (prune && now - at > FORGET_AFTER_MS) return false;
+    out[k] = at;
+    return true;
+  });
+  return { keep, seen: out };
+}
 
 export interface GhReview {
   author?: { login?: string };
@@ -207,8 +235,11 @@ export interface ReviewRequestDeps {
   refreshInbox: () => void;
   /** After each round: the GitHub CLI state and what was used, for the Coding CLIs popover. */
   onStatus?: (status: GitHubWatchStatus) => void;
-  /** A desktop (and Telegram) notification; clicking it opens the Needs-you inbox, or the review request `reviewUrl` (AP-14). */
-  notify: (title: string, body: string, reviewUrl?: string) => void;
+  /**
+   * A desktop (and Telegram) notification; clicking it opens the Needs-you inbox, or the review request `reviewUrl`
+   * (AP-14), or with `openUrl` that GitHub page in the browser (AP-16).
+   */
+  notify: (title: string, body: string, reviewUrl?: string, openUrl?: string) => void;
   settings: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
   audit: (entry: Omit<AuditEntry, 'id' | 'ts'>) => void;
 }
@@ -367,6 +398,11 @@ export class ReviewRequestWatch {
     return !!this.deps.gh || !!this.deps.fetch;
   }
 
+  /** False after a round with the stored token while the user's own `gh` login is the usual one: that round may see less. */
+  private canForget(): boolean {
+    return !(this.deps.gh && this.ghLogin === 'token' && this.deps.settings.get<boolean>(OWN_LOGIN_KEY, false) === true);
+  }
+
   start(): void {
     if (!this.usable || this.started) return;
     this.started = true;
@@ -379,20 +415,27 @@ export class ReviewRequestWatch {
     return readGitHubCheckMinutes(this.deps.settings.get(GITHUB_CHECK_SETTING, null)) * 60_000;
   }
 
+  /** The period the running timer was set with, so saving other settings does not push the next check back. */
+  private period: number | null = null;
+
   /** The next check, one period from now; a new period applies at once. */
   private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.period = null;
     if (this.disposed || !this.started) return;
+    const period = this.every();
+    this.period = period;
     this.timer = setTimeout(() => {
       void this.poll();
       this.schedule();
-    }, this.every());
+    }, period);
     this.timer.unref?.();
   }
 
-  /** AP-16: the check period was changed in Settings: the next check is one new period from now. */
+  /** AP-16: a setting was saved: only a new check period makes the next check one new period from now. */
   settingsChanged(): void {
+    if (this.timer && this.period === this.every()) return;
     this.schedule();
   }
 
@@ -514,6 +557,7 @@ export class ReviewRequestWatch {
     const token = this.deps.creds.get('github');
     // No token: nothing to ask with, and whatever was shown goes (as when signing out of `gh`).
     if (!token) {
+      this.requestedUrls = new Set();
       this.replace([], false);
       return this.report({ via: 'none', ok: false });
     }
@@ -532,8 +576,10 @@ export class ReviewRequestWatch {
     this.ghLogin = 'own';
     const signedIn = (await this.gh(['auth', 'status'])).code === 0;
     const cli = signedIn ? 'ready' : 'needs-sign-in';
+    if (signedIn && this.deps.settings.get<boolean>(OWN_LOGIN_KEY, false) !== true) this.deps.settings.set(OWN_LOGIN_KEY, true);
     if (!signedIn) {
       if (!this.deps.creds.get('github')) {
+        this.requestedUrls = new Set();
         this.replace([], false);
         return this.report({ cli, via: 'none', ok: false });
       }
@@ -574,21 +620,29 @@ export class ReviewRequestWatch {
 
   /**
    * Shows a round's lists. `complete`: the review requests came from an account-wide source, so a dismissed request
-   * that is no longer asked (withdrawn, merged, closed) is forgotten, and a later request shows again.
+   * that has not been asked for `FORGET_AFTER_MS` (withdrawn, merged, closed) is forgotten, and a later request shows
+   * again. One round that misses it forgets nothing.
    */
   private show(found: Found[], complete: boolean, everywhere = true): void {
     if (complete) {
       const asked = new Set(found.flatMap((f) => f.requested.map((pr) => `${REQUEST_DISMISSED}${pr.url}`)));
       const kept = this.deps.settings.get<string[]>(DISMISSED_KEY, []);
-      const next = kept.filter((k) => !k.startsWith(REQUEST_DISMISSED) || asked.has(k));
+      const requests = kept.filter((k) => k.startsWith(REQUEST_DISMISSED));
+      const { keep, seen } = remembered(requests, asked, this.deps.settings.get<unknown>(DISMISSED_SEEN_KEY, {}), Date.now(), this.canForget());
+      const still = new Set(keep);
+      const next = kept.filter((k) => !k.startsWith(REQUEST_DISMISSED) || still.has(k));
       if (next.length !== kept.length) this.deps.settings.set(DISMISSED_KEY, next);
+      this.deps.settings.set(DISMISSED_SEEN_KEY, seen);
     }
+    this.requestedUrls = new Set(found.flatMap((f) => f.requested.map((pr) => pr.url)));
     this.folders = new Map(found.flatMap((f) => (f.workspace ? [...f.requested, ...f.mine].map((pr) => [pr.url, f.workspace!] as const) : [])));
     this.heads = new Map(found.flatMap((f) => f.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const)));
     this.replace(toInboxItems(found, new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true, everywhere);
   }
 
   private heads = new Map<string, string>();
+  /** AP-14: every pull request the last round found asking for the user's review, dismissed ones too; null before a round ended. */
+  private requestedUrls: Set<string> | null = null;
 
   /**
    * AP-16: after a round that reached GitHub, what changed on the user's own pull requests since the last check
@@ -612,17 +666,22 @@ export class ReviewRequestWatch {
       body = await this.api(token)('/graphql', { method: 'POST', body: { query: PULSE_QUERY } }).catch(() => null);
     }
     const now = fromPulseQuery(body);
-    if (!now || this.disposed || generation !== this.generation) return;
-    const { notices, memory } = pulseChanges(this.deps.settings.get<PulseMemory | null>(PULSE_KEY, null), now);
+    // Without the open or the finished list the answer cannot say what changed: the memory stays as it was.
+    if (!now?.complete || this.disposed || generation !== this.generation) return;
+    const { notices, memory } = pulseChanges(this.deps.settings.get<PulseMemory | null>(PULSE_KEY, null), now.pulls);
     this.deps.settings.set(PULSE_KEY, memory);
-    for (const n of notices) this.deps.notify(n.title, n.body);
+    for (const n of notices) this.deps.notify(n.title, n.body, undefined, n.url);
   }
 
   /** Notifies what is new since the last round. The very first round only remembers, so a start-up is quiet. */
   private announce(next: NeedsYouItem[], everywhere: boolean): void {
     const stored = this.deps.settings.get<string[] | null>(NOTIFIED_KEY, null);
-    // A round that could not look everywhere says nothing about what it did not see: that was announced already.
-    const keys = [...new Set([...(everywhere ? [] : (stored ?? []).slice(-500)), ...next.map(notifyKey)])];
+    const present = new Set(next.map(notifyKey));
+    // Missing from one round is not gone: a key is forgotten only after a day without it, and never after a round that
+    // could not look everywhere or that ran with a login that may see less. The ones seen now go last, so the cap keeps them.
+    const { keep, seen } = remembered([...(stored ?? []).filter((k) => !present.has(k)), ...present], present, this.deps.settings.get<unknown>(NOTIFIED_SEEN_KEY, {}), Date.now(), everywhere && this.canForget());
+    const keys = keep.slice(-REMEMBER_AT_MOST);
+    this.deps.settings.set(NOTIFIED_SEEN_KEY, Object.fromEntries(keys.map((k) => [k, seen[k]!])));
     if (stored) {
       const known = new Set(stored);
       for (const item of next.filter((i) => !coveredBy(known, notifyKey(i)))) {
@@ -641,9 +700,13 @@ export class ReviewRequestWatch {
     if (!same) this.deps.refreshInbox();
   }
 
-  /** AP-14: true while this pull request waits for the user's review. */
-  asksFor(url: string): boolean {
-    return this.items.some((i) => i.kind === 'review' && i.url === url);
+  /**
+   * AP-14: true while this pull request waits for the user's review, also when the user dismissed it from Needs you;
+   * null before the first round ended, when ADE does not know yet.
+   */
+  asksFor(url: string): boolean | null {
+    if (this.requestedUrls === null) return null;
+    return this.requestedUrls.has(url) || this.items.some((i) => i.kind === 'review' && i.url === url);
   }
 
   /** AP-14: a GitHub REST `GET`, with the login this watch uses: the user's own `gh`, or the stored token. */

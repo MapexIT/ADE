@@ -242,8 +242,12 @@ export const SessionEvent = z.discriminatedUnion('type', [
     /** ST-08: the turn's token counts from the prompt response; older events have none. */
     tokens: TurnTokens.nullish(),
   }),
-  z.object({ ...base, ...parent, type: z.literal('agent.message.chunk'), messageId: z.string(), text: z.string() }),
-  z.object({ ...base, ...parent, type: z.literal('agent.thought.chunk'), messageId: z.string(), text: z.string() }),
+  /**
+   * WA-01: `offset` is where the chunk starts in its message's text. Opening a session mid-stream sends the text
+   * streamed so far; a chunk it already holds is then not added twice. Older events and the agent's own have none.
+   */
+  z.object({ ...base, ...parent, type: z.literal('agent.message.chunk'), messageId: z.string(), text: z.string(), offset: z.number().int().nonnegative().optional() }),
+  z.object({ ...base, ...parent, type: z.literal('agent.thought.chunk'), messageId: z.string(), text: z.string(), offset: z.number().int().nonnegative().optional() }),
   /** WA-14: `startedAt` is when the first chunk arrived (its end is `ts`); older events have none. */
   z.object({ ...base, ...parent, type: z.literal('agent.message'), messageId: z.string(), text: z.string(), startedAt: z.string().optional() }),
   z.object({ ...base, ...parent, type: z.literal('agent.thought'), messageId: z.string(), text: z.string(), startedAt: z.string().optional() }),

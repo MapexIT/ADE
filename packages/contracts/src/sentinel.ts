@@ -115,7 +115,11 @@ export const SentinelWatch = SentinelItem.extend({
 });
 export type SentinelWatch = z.infer<typeof SentinelWatch>;
 
-export const SentinelView = z.object({ watches: z.array(SentinelWatch) });
+export const SentinelView = z.object({
+  watches: z.array(SentinelWatch),
+  /** Pull requests opened from a Sentinel session: merged on GitHub only, like a watched one. */
+  pulls: z.array(z.string()).default([]),
+});
 export type SentinelView = z.infer<typeof SentinelView>;
 
 export const SentinelRepo = z.object({ name: z.string(), private: z.boolean(), open: z.boolean() });

@@ -18,11 +18,12 @@ export class Conversations {
     private readonly keptMs = CONVERSATION_KEPT_MS,
   ) {}
 
-  open(sessionId: string): OpenedSession {
+  /** `streaming` (WA-01): the text a live agent is writing and that is not stored yet, folded onto what is. */
+  open(sessionId: string, streaming: readonly SessionEvent[] = []): OpenedSession {
     const events = this.events.list(sessionId);
     const view = events.reduce(applyEvent, emptyView());
     this.keep(sessionId, view);
-    return openedSession(events, view);
+    return openedSession(events, streaming.reduce(applyEvent, view));
   }
 
   items(sessionId: string, keys: readonly string[]): TimelineItem[] {

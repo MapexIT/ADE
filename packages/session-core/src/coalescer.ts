@@ -26,10 +26,17 @@ interface Buffer {
 export class ChunkCoalescer {
   private readonly buffers = new Map<string, Buffer>();
   private order: string[] = [];
+  /** WA-01: how much of each message has streamed, flushed parts included. */
+  private readonly totals = new Map<string, number>();
 
-  /** `at` (WA-14) is when this chunk arrived; the first one per message is kept as its start. */
-  push(kind: 'message' | 'thought', messageId: string, text: string, parentToolCallId: string | null = null, at?: string): void {
+  /**
+   * `at` (WA-14) is when this chunk arrived; the first one per message is kept as its start. Returns where the chunk
+   * starts in its message's text (WA-01).
+   */
+  push(kind: 'message' | 'thought', messageId: string, text: string, parentToolCallId: string | null = null, at?: string): number {
     const key = `${kind}\u0000${messageId}`;
+    const offset = this.totals.get(key) ?? 0;
+    this.totals.set(key, offset + text.length);
     const existing = this.buffers.get(key);
     if (existing) {
       existing.text += text;
@@ -38,6 +45,15 @@ export class ChunkCoalescer {
       this.buffers.set(key, { kind, messageId, text, parentToolCallId, startedAt: at ?? null });
       this.order.push(key);
     }
+    return offset;
+  }
+
+  /** WA-01: what is buffered and not yet stored, without taking it, with where each part starts in its message. */
+  peek(): (CoalescedMessage & { offset: number })[] {
+    return this.order.map((key) => {
+      const { kind, messageId, text, parentToolCallId, startedAt } = this.buffers.get(key)!;
+      return { kind, messageId, text, parentToolCallId, startedAt, offset: (this.totals.get(key) ?? text.length) - text.length };
+    });
   }
 
   /** Returns and clears every buffered message, in the order they started. */

@@ -61,7 +61,7 @@ export function UsagePanel() {
   );
 }
 
-function UsageCard({ usage: u, now }: { usage: CliUsage; now: Date }) {
+export function UsageCard({ usage: u, now }: { usage: CliUsage; now: Date }) {
   const label = AGENT_LABELS[u.agentId];
   const words = limitWords(u, now);
   const w = u.window;

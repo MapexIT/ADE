@@ -310,6 +310,11 @@ export class RemoteService {
     return this.forWorkspace(ws)!.ready();
   }
 
+  /** The platform of a remote workspace's machine, once connected; ADE works with Linux and macOS ones only. */
+  platform(ws: Workspace): NodeJS.Platform {
+    return (this.forWorkspace(ws)?.info?.platform as NodeJS.Platform | undefined) ?? 'linux';
+  }
+
   wrapper(ws: Workspace): LaunchWrapper {
     return new SshWrapper(this.forWorkspace(ws)!);
   }

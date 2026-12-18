@@ -58,6 +58,20 @@ export const AgentCapabilities = z.object({
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>;
 
 /** SR-10: a conversation the agent's own CLI keeps (ACP `session/list`). */
+/**
+ * AP-16: the address a notification about a pull request opens in the browser: only an https://github.com/ page, at
+ * most 2000 characters, without a user name or password; anything else gives null. Pure.
+ */
+export function gitHubOpenUrl(url: unknown): string | null {
+  if (typeof url !== 'string' || url.length > 2000) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && u.hostname === 'github.com' && !u.port && !u.username && !u.password && u.pathname.length > 1 ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** AP-15: a notification ADE gave, kept for the notifications drawer for 30 days or until deleted. */
 export const Notice = z.object({
   id: z.number().int(),
@@ -66,6 +80,8 @@ export const Notice = z.object({
   body: z.string(),
   sessionId: z.string().nullable(),
   reviewUrl: z.string().nullable(),
+  /** AP-16: a GitHub page the notification is about (`gitHubOpenUrl`), opened in the browser. */
+  openUrl: z.string().nullable().default(null),
   seen: z.boolean(),
 });
 export type Notice = z.infer<typeof Notice>;

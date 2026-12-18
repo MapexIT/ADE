@@ -10,7 +10,8 @@ export interface HandOff {
 
 export const emptyHandOff = (workItem: Record<string, string> = {}): HandOff => ({ summary: '', diff: '', checkOutput: '', workItem });
 
-export type NodeStatus = 'pending' | 'running' | 'passed' | 'failed' | 'waiting' | 'skipped';
+/** `stopped`: the run ended (cancelled, a gate rejected, failed) while the step was at work or waiting at a gate. */
+export type NodeStatus = 'pending' | 'running' | 'passed' | 'failed' | 'waiting' | 'skipped' | 'stopped';
 
 export interface NodeRun {
   status: NodeStatus;
@@ -67,6 +68,11 @@ export type RunEvent =
   | { type: 'node.started'; nodeId: string; sessionId?: string; at: number }
   | { type: 'node.session'; nodeId: string; sessionId: string; launch?: number }
   | { type: 'node.finished'; nodeId: string; outcome: 'pass' | 'fail'; packet: Partial<HandOff>; turns?: number; costUsd?: number; launch?: number; at: number }
+  /**
+   * WF-07: what a step cost when its result is not taken (the run was cancelled, failed or closed, or the step was
+   * retried while it worked). Money spent always counts, whatever the run's state.
+   */
+  | { type: 'node.cost'; nodeId: string; costUsd: number }
   /** `packet`: what changed in the work while the gate waited. */
   | { type: 'gate.decided'; nodeId: string; approved: boolean; packet?: Partial<HandOff>; at: number }
   | { type: 'tick'; minutes: number }
@@ -150,6 +156,22 @@ const stale = (nr: NodeRun, launch: number | undefined) => launch !== undefined 
 
 const withActive = (s: RunState, active: string[]): RunState => ({ ...s, active, current: active[0] ?? null });
 
+/** Adds money spent (WF-07): it counts even when the result that reported it does not. */
+const spent = (s: RunState, usd: number | undefined): RunState => (usd ? { ...s, used: { ...s.used, costUsd: s.used.costUsd + usd } } : s);
+
+/**
+ * The run ends as `status` with steps still at work or waiting at a gate: they stop where they are, nothing held back
+ * starts, and a pause reason no longer holds.
+ */
+export function endRun(s: RunState, status: 'cancelled' | 'failed', at: number): RunState {
+  const nodes = { ...s.nodes };
+  for (const id of s.active) {
+    const nr = nodes[id];
+    if (nr && (nr.status === 'running' || nr.status === 'waiting')) nodes[id] = { ...nr, status: 'stopped', endedAt: at };
+  }
+  return { ...withActive({ ...s, nodes }, []), status, blocked: [], pauseReason: null };
+}
+
 /** Ends the run when no branch is running, waiting or held back. */
 function settle(step: Step): Step {
   const s = step.state;
@@ -163,7 +185,7 @@ function settle(step: Step): Step {
     return step;
   }
   const status: RunStatus = s.failedBranch ? 'failed' : 'succeeded';
-  return { state: { ...s, status, current: null }, effects: [...step.effects, { type: 'finished', status }] };
+  return { state: { ...s, status, current: null, pauseReason: null }, effects: [...step.effects, { type: 'finished', status }] };
 }
 
 function pause(s: RunState, nodeId: string, token: Token, reason: string): Step {
@@ -196,7 +218,7 @@ function enter(wf: Workflow, before: RunState, nodeId: string, token: Token, at:
 
   if (n.type === 'loop') {
     const count = (s.loops[n.id] ?? 0) + 1;
-    const after = { ...s, loops: { ...s.loops, [n.id]: count }, used: { ...s.used, loops: s.used.loops + 1 } };
+    const after = { ...s, loops: { ...s.loops, [n.id]: count } };
     if (count > n.max) return pause(after, nodeId, token, `${n.id} looped ${n.max} times without passing.`);
     // A loop node lets the run through: it continues as a pass along its next edge.
     return finish(wf, { ...after, log: [...after.log, `${n.id}: attempt ${count} of ${n.max}`] }, n.id, 'pass', token.packet, at);
@@ -272,7 +294,9 @@ function deliver(wf: Workflow, s: RunState, i: number, token: Token | null, at: 
       const box = inbox[id];
       if (box) inbox[id] = Object.fromEntries(Object.entries(box).filter(([k]) => !region.has(wf.edges[Number(k)]!.from)));
     }
-    const after = { ...s, nodes, inbox, rounds: { ...s.rounds, [String(i)]: used + 1 }, log: [...s.log, `round ${used + 1} of ${max}: back to ${edge.to}`] };
+    // The run-wide `loops` budget counts each time the run goes round (WF-07): the first pass is not a repeat, so a
+    // loop step the run reaches before its cycle does not use one up.
+    const after = { ...s, nodes, inbox, rounds: { ...s.rounds, [String(i)]: used + 1 }, used: { ...s.used, loops: s.used.loops + 1 }, log: [...s.log, `round ${used + 1} of ${max}: back to ${edge.to}`] };
     return enter(wf, after, edge.to, token, at);
   }
   const target = edge.to;
@@ -358,16 +382,19 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
     }
     case 'node.finished': {
       // A branch still running when the run was cancelled or another branch failed it: nothing to do.
-      if (ended(s)) return { state: s, effects: [] };
+      // What it cost still counts.
+      if (ended(s)) return { state: spent(s, e.costUsd), effects: [] };
       // An executor the run stopped waiting for (the step was retried or interrupted since): its result is dropped.
       const nr = s.nodes[e.nodeId];
-      if (nr && stale(nr, e.launch)) return { state: s, effects: [] };
+      if (nr && stale(nr, e.launch)) return { state: spent(s, e.costUsd), effects: [] };
       if (!s.active.includes(e.nodeId) || s.nodes[e.nodeId]?.status !== 'running') throw new RunError(`${e.nodeId} is not running.`);
       const base = s.nodes[e.nodeId]!.input ?? s.packet;
       const packet: HandOff = { ...base, ...e.packet, workItem: s.packet.workItem };
       const used = { ...s.used, turns: s.used.turns + (e.turns ?? 0), costUsd: s.used.costUsd + (e.costUsd ?? 0) };
       return settle(finish(wf, { ...s, used }, e.nodeId, e.outcome, packet, e.at));
     }
+    case 'node.cost':
+      return { state: spent(s, e.costUsd), effects: [] };
     case 'gate.decided': {
       if (!s.active.includes(e.nodeId) || s.nodes[e.nodeId]?.status !== 'waiting') throw new RunError(`${e.nodeId} is not waiting for a decision.`);
       const packet = { ...(s.nodes[e.nodeId]!.input ?? s.packet), ...e.packet };
@@ -376,7 +403,7 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
       const nodes = { ...s.nodes, [e.nodeId]: { ...s.nodes[e.nodeId]!, status: e.approved ? ('passed' as const) : ('failed' as const), output: packet, endedAt: e.at } };
       const logged = { ...s, nodes, log: [...s.log, `${e.nodeId}: ${e.approved ? 'approved' : 'rejected'}`] };
       // Rejecting a gate that has nowhere to go stops the whole run.
-      if (rejectedEnd) return { state: { ...withActive(logged, []), status: 'cancelled', blocked: [] }, effects: [{ type: 'finished', status: 'cancelled' }] };
+      if (rejectedEnd) return { state: endRun(logged, 'cancelled', e.at), effects: [{ type: 'finished', status: 'cancelled' }] };
       // A run another branch paused stays paused: the gate's next steps are held back with the rest until resume.
       const status: RunStatus = s.status === 'paused' ? 'paused' : 'running';
       return settle(propagate(wf, withActive({ ...logged, status }, s.active.filter((x) => x !== e.nodeId)), e.nodeId, { packet, outcome }, e.at));
@@ -460,7 +487,7 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
     case 'cancel':
       // Cancelling a run that has already ended changes nothing.
       if (ended(s)) return { state: s, effects: [] };
-      return { state: { ...withActive(s, []), status: 'cancelled', blocked: [] }, effects: [{ type: 'finished', status: 'cancelled' }] };
+      return { state: endRun(s, 'cancelled', e.at), effects: [{ type: 'finished', status: 'cancelled' }] };
   }
 }
 

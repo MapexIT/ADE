@@ -19,7 +19,7 @@ export interface HostEvents {
   'github.watchStatus': GitHubWatchStatus;
   'workflow.run': WorkflowRunView;
   /** `target: 'inbox'` for notifications without a session (pull requests): clicking opens Needs you. */
-  notify: { sessionId: string; title: string; body: string; target?: 'inbox'; reviewUrl?: string };
+  notify: { sessionId: string; title: string; body: string; target?: 'inbox'; reviewUrl?: string; openUrl?: string };
   'telegram.status': TelegramStatus;
   'agents.install': AgentInstallState;
   /** PL-06: a trial changed; the page reloads it. */

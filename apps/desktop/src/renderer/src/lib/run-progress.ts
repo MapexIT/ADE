@@ -30,6 +30,8 @@ export function stepWord(status: NodeStatus, type: string, runStatus: WorkflowRu
       return 'Waiting for you';
     case 'skipped':
       return 'Skipped';
+    case 'stopped':
+      return 'Stopped';
   }
 }
 

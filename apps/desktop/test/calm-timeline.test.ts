@@ -51,6 +51,39 @@ describe('WA-01 calm timeline rows', () => {
     expect(calmRows(items, new Map(), new Set(), new Set(['sub'])).map((r) => r.key)).toEqual(['t0', 'work:a', 'sub', 'work:b']);
   });
 
+  it('folds a replayed exchange on its own, not into the turn before it (SR-10, SM-23)', () => {
+    const replayed = (k: string) => ({ kind: 'user', key: k, content: [{ type: 'text', text: 'asked in the CLI' }], replayed: true }) as TimelineItem;
+    const items = [turn(0, 'end_turn'), user('u'), msg('fin', 'Turn answer'), replayed('r'), msg('m1', 'Let me look'), tool('a', 'read'), msg('rfin', 'Replayed answer')];
+    const rows = calmRows(items, new Map([['fin', {}], ['rfin', {}]]), new Set());
+    expect(rows.map((r) => (r.kind === 'work' ? `work(${r.indices.length})` : r.key))).toEqual(['t0', 'u', 'fin', 'r', 'work(2)', 'rfin']);
+  });
+
+  it('says a work line is live while any of its steps runs, naming the newest running one', () => {
+    const rows = calmRows([turn(0, null), user('u'), tool('a', 'read', 'in_progress'), tool('b', 'search'), tool('c', 'read')], new Map(), new Set());
+    const work = rows.at(-1)!;
+    expect(work.kind === 'work' && [work.live, work.summary.now]).toEqual([true, 'read a']);
+    expect(summarise([tool('a', 'read', 'in_progress'), tool('b', 'edit', 'pending'), tool('c', 'read')]).now).toBe('edit b');
+    expect(summarise([tool('a', 'read'), tool('b', 'edit')]).now).toBeNull();
+  });
+
+  it('keeps an unfolded stretch unfolded when a command in it is opened', () => {
+    const items = [turn(0, 'end_turn'), user('u'), tool('a', 'read'), cmd('c', 0), tool('b', 'read'), tool('d', 'edit'), msg('fin')];
+    const finals = new Map([['fin', {}]]);
+    const rows = calmRows(items, finals, new Set(['work:a']), new Set(['c']));
+    expect(rows.map((r) => [r.key, r.kind === 'item' ? r.inGroup : r.open])).toEqual([
+      ['t0', null],
+      ['u', null],
+      ['work:a', true],
+      ['a', 'work:a'],
+      ['c', 'work:a'],
+      ['b', 'work:a'],
+      ['d', 'work:a'],
+      ['fin', null],
+    ]);
+    // Folded, it stays folded on both sides.
+    expect(calmRows(items, finals, new Set(), new Set(['c'])).map((r) => (r.kind === 'work' ? `${r.key}:${r.open}` : r.key))).toEqual(['t0', 'u', 'work:a:false', 'c', 'work:b:false', 'fin']);
+  });
+
   it('counts terminal commands and run tools as one', () => {
     expect(summarise([tool('a', 'execute'), cmd('b', 0)]).parts).toEqual(['ran 2 commands']);
   });

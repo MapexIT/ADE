@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { toArgv } from '../src/host/workspace-config.ts';
 import { configFrom, draftFrom, statusOf } from '../src/renderer/src/lib/mcp.ts';
@@ -93,6 +93,25 @@ describe('CO-13 MCP manager', () => {
     await host.handlers['mcp.setEnabled']({ workspaceId: ws.id, source: 'personal', name: 'notes', enabled: false });
     names = (await host.sessions.mcpServersFor(ws.id, 'none')).map((s) => s.name);
     expect(names).not.toContain('notes');
+  });
+
+  it('CO-17: a Sentinel session gets neither personal servers nor connectors, so no tool can merge around ADE', async () => {
+    // No shared servers, so no notice is recorded against the made-up session ids.
+    writeFileSync(join(repo, '.ade', 'workspace.yaml'), 'mcpServers: []\n');
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    await host.handlers['mcp.save']({ original: null, server: { name: 'github', command: ['node', 'github.js'], env: {} } });
+    await host.handlers['mcp.setEnabled']({ workspaceId: ws.id, source: 'built-in', name: 'shortcut', enabled: true });
+    host.setCredentials({ shortcut: 'tok' });
+    const get = host.repos.sessions.get.bind(host.repos.sessions);
+    const spy = vi.spyOn(host.repos.sessions, 'get').mockImplementation((id) => (id === 'watched' ? ({ ...(get(id) ?? {}), id, workspaceId: ws.id, startedBy: 'sentinel' } as ReturnType<typeof get>) : get(id)));
+    try {
+      expect((await host.sessions.mcpServersFor(ws.id, 'none')).map((s) => s.name)).toEqual(expect.arrayContaining(['github', 'shortcut']));
+      const names = (await host.sessions.mcpServersFor(ws.id, 'watched')).map((s) => s.name);
+      expect(names).not.toContain('github');
+      expect(names).not.toContain('shortcut');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('checks a server by connecting and listing its tools, and reports why one fails', async () => {
