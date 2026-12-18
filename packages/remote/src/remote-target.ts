@@ -224,6 +224,9 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
  * connection sharing, so ADE multiplexes itself). Git, processes and file operations for paths under this host's
  * stand-in folder go here. The connection follows `connectionStep`; it opens on first use and reconnects with backoff.
  */
+/** How often ADE pings a remote helper on its stream; the helper ends itself after three missed pings (hunt 7). */
+export const HEARTBEAT_MS = 15_000;
+
 export class RemoteTarget extends EventEmitter {
   readonly destination: string;
   readonly root: string;
@@ -246,8 +249,12 @@ export class RemoteTarget extends EventEmitter {
   /** The last round trip to the helper, in ms (when the connection opened, or the last check). */
   private latency: number | null = null;
 
-  constructor(opts: { destination: string; base: string; transport: TransportFactory; reconnect?: () => ReconnectOptions }) {
+  /** How often ADE pings the helper; the helper ends itself after three missed pings (hunt 7). */
+  private readonly heartbeatMs: number;
+
+  constructor(opts: { destination: string; base: string; transport: TransportFactory; reconnect?: () => ReconnectOptions; heartbeatMs?: number }) {
     super();
+    this.heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS;
     this.destination = opts.destination;
     this.root = hostRoot(opts.base, opts.destination);
     this.transport = opts.transport;
@@ -489,6 +496,19 @@ export class RemoteTarget extends EventEmitter {
         if (phase === 'helper') {
           if (msg.ev !== 'ready') return;
           phase = 'open';
+          // Hunt 7: a ping on the stream keeps the helper alive; when ADE stops (or the network drops), it ends itself
+          // and its processes after three missed pings instead of running on unattended.
+          const beat = () => {
+            if (gen !== this.generation || !child.stdin?.writable) {
+              clearInterval(heartbeat);
+              return;
+            }
+            child.stdin.write(encodeMessage({ t: 'ping', every: this.heartbeatMs }));
+          };
+          const heartbeat = setInterval(beat, this.heartbeatMs);
+          heartbeat.unref();
+          child.once('exit', () => clearInterval(heartbeat));
+          beat();
           const helloStarted = performance.now();
           this.call<RemoteInfo>('hello', {}, true).then(
             (info) => {
