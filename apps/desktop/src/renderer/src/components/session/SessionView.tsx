@@ -31,6 +31,7 @@ import { SessionMenu } from './SessionMenu.tsx';
 import { useSessionRemote } from '../remote/RemoteMarker.tsx';
 import { calmRows, foldOf } from '../../lib/calm-timeline.ts';
 import { WorkLine } from './WorkLine.tsx';
+import { useOpenSteps } from '../../lib/open-steps.ts';
 import { FileMenu, useFileMenu } from './FileMenu.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
@@ -297,7 +298,8 @@ function Timeline({ sessionId }: { sessionId: string }) {
   // A tool call that started a sub-agent or a background task stays in view: it is where that work opens from.
   const subagentIds = useStore((s) => s.views[sessionId]?.subagents.byId);
   const taskIds = useStore((s) => s.views[sessionId]?.background.byId);
-  const keep = useMemo(() => new Set([...Object.keys(subagentIds ?? {}), ...Object.keys(taskIds ?? {})]), [subagentIds, taskIds]);
+  const held = useOpenSteps((o) => o.keys);
+  const keep = useMemo(() => new Set([...Object.keys(subagentIds ?? {}), ...Object.keys(taskIds ?? {}), ...held]), [subagentIds, taskIds, held]);
   const rows = useMemo(() => calmRows(items, finals, unfolded, keep), [items, finals, unfolded, keep]);
   const toggle = (key: string) =>
     setUnfolded((u) => {
