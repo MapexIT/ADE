@@ -1,5 +1,9 @@
 # ADE shell integration for PowerShell 7 and Windows PowerShell 5.1.
 # Dot-sourced into the global scope by ADE after the user's profile.
+# The terminal's nonce goes into a variable and leaves the environment before the profile runs, so programs cannot read
+# it and forge ADE's sequences; every sequence this script writes ends with it.
+$global:__AdeNonce = if ($env:ADE_SHELL_NONCE) { ";n=$($env:ADE_SHELL_NONCE)" } else { '' }
+Remove-Item Env:ADE_SHELL_NONCE -ErrorAction SilentlyContinue
 if ($PROFILE -and (Test-Path $PROFILE)) { . $PROFILE }
 
 $global:__AdeEsc = [char]27
@@ -9,7 +13,7 @@ $global:__AdeLastHistoryId = -1
 $global:__AdeLastExitCode = $global:LASTEXITCODE
 $global:__AdeOriginalPrompt = $function:prompt
 
-function global:__AdeOsc([string]$body) { return "$($global:__AdeEsc)]$body$($global:__AdeBel)" }
+function global:__AdeOsc([string]$body) { return "$($global:__AdeEsc)]$body$($global:__AdeNonce)$($global:__AdeBel)" }
 
 function global:prompt {
     $ok = $?

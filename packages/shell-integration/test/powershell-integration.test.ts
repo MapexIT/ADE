@@ -33,4 +33,16 @@ describe.skipIf(!powershell)('PowerShell integration (SM-02)', () => {
     expect(out).toContain('cmdlet=1');
     expect(out).toContain('ok=0');
   });
+
+  it('signs its sequences with the nonce and removes it from the environment (hunt 7)', () => {
+    const out = execFileSync(powershell!, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], {
+      input: `function global:prompt { 'PS> ' }\n. $env:ADE_SCRIPT\n"env=[$env:ADE_SHELL_NONCE]"\n$p = prompt\n"marks=$(([regex]::Matches($p, ';n=c0ffee\\x07')).Count)"\n`,
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, ADE_SCRIPT: join(DEFAULT_SCRIPTS_DIR, 'ade.ps1'), ADE_SHELL_NONCE: 'c0ffee' },
+    });
+    expect(out).toContain('env=[]');
+    // OSC 7, 133;A and 133;B.
+    expect(out).toContain('marks=3');
+  });
 });

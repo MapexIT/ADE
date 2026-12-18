@@ -1341,6 +1341,40 @@ Standing notes from the user:
     the database cannot move. *Install* is dropped when the unsaved-work dialog is cancelled.
   - *Release drafts* are created by the workflow with `target_commitish` set to the built commit, since
     electron-builder 26 has no option for it. A release of that version for another commit stops the run.
+- **Seventh bug hunt: terminals and remote (2026-12-18).** Behaviour that changed and is not obvious from the code:
+  - *Shell-integration nonce.* Each smart terminal gets 32 random hex characters in `ADE_SHELL_NONCE`. Every
+    integration script (bash, zsh, fish, PowerShell) copies it into a shell variable, removes it from the environment
+    before the user's config or commands run, and ends every OSC 133, 633 and 7 sequence with `;n=<nonce>`. The parser
+    ignores those sequences without it, so a program's output (`cat` of a recording, a hostile file) cannot end a block,
+    fake an exit code or move the working folder. OSC 9 and 777 notifications need no nonce: agents send them. A
+    process of the same user can still read the shell's initial environment on Linux (`/proc/<pid>/environ`); that is
+    outside what this guards. A 133;D exit code that is not a plain integer reads as unknown.
+  - *Remote terminal commands.* The login shell on the remote machine only sees
+    `exec /bin/sh -c 'eval "$(printf %s "$1" | base64 -d)"' sh <base64>`: fixed text plus `[A-Za-z0-9+/=]`, which bash,
+    zsh, fish and csh read alike. The base64 holds the POSIX script (cd, then the login shell or the program), decoded
+    with `base64 -d` from coreutils or BusyBox. The helper's start command was already fixed text.
+  - *Remote helper heartbeat.* ADE writes `{"t":"ping","every":15000}` on the helper's stream every 15 s once it is
+    ready. The helper arms its watchdog on the first ping and ends itself, with every process group it started, after
+    three periods (45 s) without input. A helper that never gets a ping (an older ADE) behaves as before.
+  - *Unused remote hosts.* The connection of a host no workspace on the list uses is closed and forgotten when its
+    last workspace is removed (removal already refuses running sessions), and one minute after the last Test or
+    Browse of a host that was never added.
+  - *Restart the process* (host or terminals) asks the process to shut down as quitting does, waits up to 12 s, then
+    starts it again. No PID-file sweep was added.
+  - *Redaction.* Saved terminal scrollback is passed through `redactCommand` in the host before the layout file is
+    written. `redactCommand` also catches a secret keyword with letters in front (`PGPASSWORD=`, `$env:CLIENTSECRET=`),
+    `pass` and `pwd` as a part of a name (`DB_PASS=`, `MYSQL_PWD=`, `--pass`), `-p<value>` and `-p <value>` only after
+    `mysql`, `mysqldump`, `mysqladmin`, `mariadb`, `sshpass`, `docker`/`podman`/`nerdctl`/`helm registry login` and
+    `az login` (so `mkdir -p`, `cp -p`, `git log -p`, `ssh -p` and `docker run -p` are untouched), and `curl -u
+    user:value`. Watch toasts and notifications mask the command and the matched line. Run output already had the
+    exact values of an environment set's secrets masked in the renderer, the only place that knows them.
+  - *Reads.* The agent's `fs/read_text_file` and the editor's file read refuse anything that is not a regular file
+    (a FIFO or a device would block); the agent's read is capped at 5 MB like the editor's. On Windows the file
+    service refuses UNC and device paths by their text before any file system call, unless a workspace is itself on a
+    network share; terminals refuse device paths but allow UNC folders, since the terminal process does not know the
+    workspaces.
+  - *Reconnect settings.* A shorter maximum wait counts the time already waited: the retry fires after the smaller of
+    what is left and the new maximum.
 - **Seventh bug hunt: sessions (2026-12-18).** Behaviour that changed and is not obvious from the code:
   - *A turn cut short outside its own run* now ends with a `turn.ended` event, after the text the agent had sent so far, so it no longer reads as running for ever. ADE writes two stop reasons of its own next to the agent's: `crashed` when the agent process ended during the turn, `interrupted` when ADE was closed during it (written at the next start). Stopping an agent to discard or swap it ends its turn as `cancelled`. All three are "cut short" (`cutShort` in `@ade/session-core`): the turn's tool calls still pending or in progress are shown failed (ACP has no cancelled status), its sub-agents stop running, and receipts, the usage-limit watch and the Sentinel's comment skip it as they skip a cancel. A tool call still in progress after a normal end is left alone, since a sub-agent or a background task can go on.
   - *The hold of Cancel turn (SR-02)* belongs to the queue it was set on: it ends when that queue is empty, and when the user swaps the agent, starts afresh or asks a question.

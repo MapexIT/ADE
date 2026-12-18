@@ -58,7 +58,10 @@ export function redactKnownSecrets(text: string): string {
 
 /** A value that only names where the secret is (`$TOKEN`, `${{ ... }}`, `%TOKEN%`, `<token>`) or is masked already. */
 const REFERENCE = /^["']?(?:\$|%[A-Za-z_]|<|\[redacted\])/;
-const SECRET_NAME = '(?:[A-Za-z0-9]+[_-]){0,5}(?:password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|token|credentials?)(?:[_-][A-Za-z0-9]+){0,5}';
+// The keyword may follow other letters with no separator (PGPASSWORD, CLIENTSECRET); `pass` only as a whole part
+// (DB_PASS, --pass), so `bypass` or `compass` are not taken for one.
+const SECRET_NAME =
+  '(?:(?:[A-Za-z0-9]+[_-]){0,5}[A-Za-z0-9]{0,30}?(?:password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|token|credentials?)|(?:[A-Za-z0-9]+[_-]){0,5}pass)(?:[_-][A-Za-z0-9]+){0,5}';
 const VALUE = '("[^"]*"|\'[^\']*\'|[^\\s"\'&|;]+)';
 const IN_COMMANDS: RegExp[] = [
   // TOKEN=value, $env:TOKEN = "value", password: value
@@ -70,6 +73,10 @@ const IN_COMMANDS: RegExp[] = [
   /(\bbearer\s+)([^\s"']{8,})/gi,
   // https://user:value@host
   /(\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@]{0,200}:)([^\s/@]+)(?=@)/gi,
+  // -p<value> or -p <value>, only after programs where -p is the password (elsewhere it is a port, `mkdir -p`, `git log -p`).
+  new RegExp(`(\\b(?:mysql|mysqldump|mysqladmin|mariadb|mariadb-dump|sshpass|(?:docker|podman|nerdctl|helm\\s+registry)\\s+login|az\\s+login)\\b[^|;&\\n]{0,500}?\\s-p\\s*)(?!-)${VALUE}`, 'g'),
+  // curl -u user:value, --user user:value
+  /(\bcurl\b[^|;&\n]{0,500}?\s(?:-u\s*|--user[=\s]\s*)["']?[^\s:"']*:)([^\s"']+)/g,
 ];
 
 /**

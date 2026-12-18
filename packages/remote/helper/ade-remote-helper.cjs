@@ -290,6 +290,18 @@ function start(leftover) {
     },
   };
 
+  // ADE pings on the stream every `every` ms ({"t":"ping","every":N}). A connection that went silent (the network
+  // dropped and sshd here never noticed) ends after three missed pings, and the processes it started end with it.
+  let lastInput = Date.now();
+  let watchdog = null;
+  const heartbeat = (every) => {
+    if (watchdog || !(every >= 20 && every <= 600000)) return;
+    watchdog = setInterval(() => {
+      if (Date.now() - lastInput > 3 * every) shutdown();
+    }, Math.min(every, 5000));
+    if (watchdog.unref) watchdog.unref();
+  };
+
   const onLine = (line) => {
     let msg;
     try {
@@ -297,6 +309,7 @@ function start(leftover) {
     } catch {
       return;
     }
+    if (msg && msg.t === 'ping') return heartbeat(Number(msg.every));
     if (!msg || typeof msg.id !== 'number') return;
     const fn = methods[msg.m];
     if (!fn) {
@@ -313,6 +326,7 @@ function start(leftover) {
 
   let pending = Buffer.alloc(0);
   const feed = (chunk) => {
+    lastInput = Date.now();
     pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
     let nl = pending.indexOf(10);
     while (nl !== -1) {

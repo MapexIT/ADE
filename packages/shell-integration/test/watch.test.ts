@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WatchRule } from '@ade/contracts';
-import { initialWatch, MAX_QUIET_FIRES, nextWakeAt, watchNotificationText, watchReasonText, watchStep, type WatchEvent, type WatchFire, type WatchState } from '../src/watch.ts';
+import { initialWatch, MAX_QUIET_FIRES, nextWakeAt, watchCommandText, watchNotificationText, watchReasonText, watchStep, type WatchEvent, type WatchFire, type WatchState } from '../src/watch.ts';
 
 const rule = (r: Partial<WatchRule> = {}): WatchRule => WatchRule.parse(r);
 
@@ -150,6 +150,10 @@ describe('watch text', () => {
     expect(watchReasonText({ reason: 'finished', exitCode: 0, line: null, quietSeconds: null })).toBe('Finished · exit 0');
     expect(watchReasonText({ reason: 'quiet', exitCode: null, line: null, quietSeconds: 30 })).toBe('Quiet for 30 s · may be waiting for you');
     expect(watchReasonText({ reason: 'matched', exitCode: null, line: 'listening on :3000', quietSeconds: null })).toBe('Printed: listening on :3000');
+    // Hunt 7: secrets are masked before a toast or a notification shows them.
+    expect(watchReasonText({ reason: 'matched', exitCode: null, line: 'TOKEN=hunter22 ready', quietSeconds: null })).toBe('Printed: TOKEN=[redacted] ready');
+    expect(watchCommandText('PGPASSWORD=hunter22 psql -h db')).toBe('PGPASSWORD=[redacted] psql -h db');
+    expect(watchCommandText(`deploy --token hunter22 ${'x'.repeat(200)}`)).toHaveLength(80);
   });
 
   it('never puts output in a notification', () => {

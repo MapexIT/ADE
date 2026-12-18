@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CommandBlock } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
-import { BlockBuilder, decodeCommandLine, DEFAULT_SCRIPTS_DIR, fileUrlToPath, ShellIntegrationParser, shellKindOf, smartLaunch, stripAnsi, type ShellEvent } from '../src/index.ts';
+import { BlockBuilder, decodeCommandLine, DEFAULT_SCRIPTS_DIR, fileUrlToPath, parseExitCode, ShellIntegrationParser, shellKindOf, smartLaunch, stripAnsi, type ShellEvent } from '../src/index.ts';
 
 const OSC = (body: string, st: 'bel' | 'st' = 'bel') => `\x1b]${body}${st === 'bel' ? '\x07' : '\x1b\\'}`;
 
@@ -79,6 +79,13 @@ describe('ShellIntegrationParser', () => {
     expect(builder.currentCwd).toBe('C:/Users/dev/repo');
   });
 
+  it('keeps only the last 4 KB of text typed or printed between prompts (hunt 7)', () => {
+    const rec = OSC('133;A') + '$ ' + OSC('133;B') + 'x'.repeat(1_000_000) + ' ls\r\n' + OSC('133;C') + 'a\r\n' + OSC('133;D;0');
+    const { blocks } = run(rec, 65536);
+    expect(blocks[0]?.command.length).toBeLessThanOrEqual(4096);
+    expect(blocks[0]?.command.endsWith(' ls')).toBe(true);
+  });
+
   it('falls back to the typed text when no command line is reported', () => {
     const rec = OSC('133;A') + '$ ' + OSC('133;B') + 'ls\r\n' + OSC('133;C') + 'a b\r\n' + OSC('133;D;0');
     const { blocks } = run(rec, 4);
@@ -94,6 +101,36 @@ describe('ShellIntegrationParser', () => {
       { type: 'notify', title: 'Codex', body: 'Done' },
       { type: 'text', text: '\x1b]9;4;1;50\x07' },
     ]);
+  });
+
+  it('with a nonce, ignores shell sequences that do not carry it (hunt 7)', () => {
+    const p = new ShellIntegrationParser('abc123');
+    const events = p.feed(`${OSC('133;A;n=abc123')}${OSC('133;D;0')}${OSC('7;file://h/etc')}${OSC('633;E;x;n=abc124')}${OSC('7;file://h/srv;n=abc123')}${OSC('633;E;npm test;n=abc123')}${OSC('133;D;2;n=abc123')}${OSC('9;hello')}`);
+    expect(events.filter((e) => e.type !== 'text')).toEqual([
+      { type: 'prompt-start' },
+      { type: 'cwd', path: '/srv' },
+      { type: 'command-line', command: 'npm test' },
+      { type: 'command-end', exitCode: 2 },
+      // Notifications come from programs (agents) and need no nonce.
+      { type: 'notify', title: '', body: 'hello' },
+    ]);
+  });
+
+  it('without a nonce, accepts the sequences as before', () => {
+    expect(new ShellIntegrationParser().feed(OSC('133;D;0'))).toEqual([{ type: 'command-end', exitCode: 0 }]);
+  });
+
+  it.each([
+    ['1.5', null],
+    ['1e9', null],
+    ['Infinity', null],
+    ['99999999999999999999', null],
+    ['-1', -1],
+    ['255', 255],
+    ['abc', null],
+  ])('reads exit code %s as %s', (arg, code) => {
+    expect(parseExitCode(arg)).toBe(code);
+    expect(new ShellIntegrationParser().feed(OSC(`133;D;${arg}`))).toEqual([{ type: 'command-end', exitCode: code }]);
   });
 
   it('marks a shell without integration as not integrated', () => {

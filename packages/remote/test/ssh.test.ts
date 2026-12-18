@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bootstrapLine, findSsh, formatDestination, HELPER_REMOTE_COMMAND, parseDestination, sshArgs, terminalCommand } from '../src/ssh.ts';
+import { bootstrapLine, findSsh, formatDestination, HELPER_REMOTE_COMMAND, parseDestination, REMOTE_DECODER, sshArgs, terminalCommand, terminalScript } from '../src/ssh.ts';
 import { parseSshConfigHosts } from '../src/ssh-config.ts';
 
 describe('parseDestination (HI-17)', () => {
@@ -49,7 +49,10 @@ describe('sshArgs (HI-17)', () => {
   });
 
   it('a terminal starts the login shell in the folder', () => {
-    expect(terminalCommand('/home/me/my project')).toBe(`exec /bin/sh -c 'cd "$1" && exec "\${SHELL:-/bin/sh}" -l' sh '/home/me/my project'`);
+    expect(terminalScript('/home/me/my project')).toBe(`exec /bin/sh -c 'cd "$1" && exec "\${SHELL:-/bin/sh}" -l' sh '/home/me/my project'`);
+    const cmd = terminalCommand('/home/me/my project');
+    expect(cmd.startsWith(`${REMOTE_DECODER} `)).toBe(true);
+    expect(Buffer.from(cmd.slice(REMOTE_DECODER.length + 1), 'base64').toString('utf8')).toBe(terminalScript('/home/me/my project'));
   });
 });
 

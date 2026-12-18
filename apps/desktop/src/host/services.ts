@@ -4,7 +4,7 @@ import { readFile, readFile as readLocal, readdir, stat, writeFile } from 'node:
 import { remoteFor } from '@ade/remote';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { AcpRuntime } from '@ade/acp-client';
-import { AGENT_LABELS, RpcError, type AgentId, type AgentStatus, type FileContent, type FileEntry, type RunConfig, type Workspace } from '@ade/contracts';
+import { AGENT_LABELS, isDevicePath, isNetworkPath, RpcError, type AgentId, type AgentStatus, type FileContent, type FileEntry, type RunConfig, type Workspace } from '@ade/contracts';
 import { git, gitPlace, isGitRepo, repoRoot } from '@ade/git';
 import { isLive, isTerminal } from '@ade/session-core';
 import type { Repositories } from './repositories.ts';
@@ -156,7 +156,7 @@ export class AgentService {
 }
 
 /** HI-17: the file system a path is on (this machine, or a remote one over its connection). */
-const fsOf = (path: string): { stat(p: string): Promise<{ size: number; mtimeMs: number }>; readFile(p: string): Promise<Buffer>; writeFile(p: string, data: string): Promise<void> } =>
+const fsOf = (path: string): { stat(p: string): Promise<{ size: number; mtimeMs: number; isFile(): boolean }>; readFile(p: string): Promise<Buffer>; writeFile(p: string, data: string): Promise<void> } =>
   remoteFor(path)?.fs ?? { stat, readFile: (p: string) => readFile(p), writeFile: (p: string, data: string) => writeFile(p, data) };
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'bin', 'obj', 'dist', 'out', '.venv', 'target']);
@@ -181,6 +181,13 @@ export class FileService {
 
   /** Allowed roots: workspace checkouts and session worktrees. Nothing outside them is readable or writable. */
   assertAllowed(path: string) {
+    const roots = [
+      ...this.repos.workspaces.list().map((w) => w.rootPath),
+      ...this.repos.workspaces.list().flatMap((w) => this.repos.sessions.list(w.id).map((s) => s.worktreePath).filter((p): p is string => !!p)),
+    ];
+    // Hunt 7: a UNC or device path is refused before realpath, which would contact the server and offer it the user's
+    // credentials. Only a workspace that is itself on a network share makes such paths possible.
+    if (isNetworkPath(path, process.platform) && (isDevicePath(path, process.platform) || !roots.some((r) => isNetworkPath(r, process.platform)))) throw new RpcError('forbidden', 'That path is outside every workspace and worktree.');
     const full = resolve(path);
     // Compare real paths so Windows short (8.3) names and symlinks cannot slip past the check.
     const real = (p: string): string => {
@@ -194,10 +201,6 @@ export class FileService {
       }
     };
     const fullReal = real(full);
-    const roots = [
-      ...this.repos.workspaces.list().map((w) => w.rootPath),
-      ...this.repos.workspaces.list().flatMap((w) => this.repos.sessions.list(w.id).map((s) => s.worktreePath).filter((p): p is string => !!p)),
-    ];
     const ok = roots.some((r) => {
       return insideRoot(relative(real(resolve(r)), fullReal));
     });
@@ -265,6 +268,8 @@ export class FileService {
     const full = this.assertAllowed(path);
     const fs = fsOf(full);
     const info = await fs.stat(full);
+    // Hunt 7: a FIFO or a device would block the read for ever (a folder has nothing to show as text).
+    if (!info.isFile()) throw new RpcError('not_file', 'That is not a regular file, so ADE does not open it.');
     if (info.size > MAX_READ) throw new RpcError('too_large', 'The file is too large to open in ADE.');
     const buf = await fs.readFile(full);
     return { path: full, content: buf.toString('utf8'), mtimeMs: info.mtimeMs, ...(isUtf8Text(buf) ? {} : { notText: true }) };

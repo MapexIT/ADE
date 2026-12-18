@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HELPER_VERSION } from '../src/helper.ts';
 import { localNodeTransport, RemoteTarget, type TransportFactory } from '../src/remote-target.ts';
@@ -278,3 +279,50 @@ function waitFor(check: () => boolean, timeoutMs = 10_000): Promise<void> {
     tick();
   });
 }
+
+describe('remote helper heartbeat (hunt 7)', () => {
+  const helperPath = fileURLToPath(new URL('../helper/ade-remote-helper.cjs', import.meta.url));
+  const startHelper = async () => {
+    const { spawn } = await import('node:child_process');
+    const child = spawn(process.execPath, ['-e', `require(${JSON.stringify(helperPath)}).start(Buffer.alloc(0))`], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+    const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
+    return { child, exited };
+  };
+
+  it('ends itself after three missed pings, and not while the pings come', async () => {
+    const { child, exited } = await startHelper();
+    let done = false;
+    void exited.then(() => (done = true));
+    const ping = () => child.stdin.write('{"t":"ping","every":100}\n');
+    ping();
+    for (let i = 0; i < 8; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      ping();
+    }
+    expect(done).toBe(false);
+    // The pings stop; the stream stays open, as when the network drops.
+    const started = Date.now();
+    expect(await exited).toBe(0);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(250);
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it('never ends by itself when ADE does not ping (an older ADE)', async () => {
+    const { child, exited } = await startHelper();
+    let done = false;
+    void exited.then(() => (done = true));
+    await new Promise((r) => setTimeout(r, 600));
+    expect(done).toBe(false);
+    child.stdin.end();
+    expect(await exited).toBe(0);
+  });
+
+  it('RemoteTarget pings the helper while connected', async () => {
+    target = new RemoteTarget({ destination: 'me@devbox', base, transport: localNodeTransport({ node: process.execPath, home: join(root, 'home') }), heartbeatMs: 50 });
+    await target.ready();
+    await new Promise((r) => setTimeout(r, 400));
+    // Still connected after many heartbeat periods: the pings keep the helper going.
+    expect(target.state.kind).toBe('connected');
+    expect((await target.exec(process.execPath, ['-e', 'process.exit(0)'], { cwd: target.toHost(root) })).code).toBe(0);
+  });
+});

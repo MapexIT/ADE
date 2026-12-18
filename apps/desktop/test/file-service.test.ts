@@ -28,6 +28,16 @@ describe('ED-01 files inside a workspace', () => {
     await expect(files.read(join(root, 'repo', '..', 'outside.txt'))).rejects.toThrow(/outside every workspace/);
   });
 
+  it('refuses a folder (and so a FIFO or a device) instead of reading it (hunt 7)', async () => {
+    await expect(files.read(join(root, 'repo', '..cache'))).rejects.toMatchObject({ code: 'not_file' });
+  });
+
+  it.skipIf(process.platform !== 'win32')('refuses UNC and device paths before touching them (hunt 7)', async () => {
+    for (const p of ['\\\\attacker.invalid\\share\\x.txt', '//attacker.invalid/share/x.txt', '\\\\?\\C:\\x.txt', '\\\\.\\pipe\\x']) {
+      await expect(files.read(p)).rejects.toMatchObject({ code: 'forbidden' });
+    }
+  });
+
   it('reads a relative path as inside only without a .. segment', () => {
     expect(insideRoot('')).toBe(true);
     expect(insideRoot('..env')).toBe(true);

@@ -23,7 +23,8 @@ export function followPrompt(term: PromptTerminal): { read(): string | null; dis
     marker = undefined;
   };
   const osc = term.parser.registerOscHandler(133, (data) => {
-    if (data === 'B') {
+    // A smart terminal's shell ends each mark with `;n=<nonce>` (hunt 7).
+    if (/^B(;|$)/.test(data)) {
       marker?.dispose();
       marker = term.registerMarker(0);
       column = term.buffer.active.cursorX;

@@ -36,6 +36,10 @@ export class ProcessSupervisor {
   private restartTimer: NodeJS.Timeout | null = null;
   /** The process was killed on purpose (`restart`): its end is not a crash. */
   private killed = false;
+  /** `restart` is stopping the process gracefully to start it again: its end shows as restarting, not down. */
+  private restarting = false;
+  /** `stop` was called (ADE quits): a restart under way does not start the process again. */
+  private stopRequested = false;
 
   constructor(private readonly opts: Options) {}
 
@@ -45,6 +49,7 @@ export class ProcessSupervisor {
 
   start(): void {
     this.stopping = false;
+    this.stopRequested = false;
     this.failure = undefined;
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = null;
@@ -79,7 +84,7 @@ export class ProcessSupervisor {
       if (this.child !== child) return;
       this.child = null;
       if (this.stopping) {
-        this.opts.onStatus('down');
+        this.opts.onStatus(this.restarting ? 'restarting' : 'down');
         return;
       }
       console.error(`[main] ${this.opts.name} process exited with code ${code}; restarting`);
@@ -133,13 +138,31 @@ export class ProcessSupervisor {
     this.child?.postMessage(message);
   }
 
-  /** Kills the process on purpose (used by "restart" and by tests of the reconnect path). */
-  restart(): void {
+  /**
+   * "Restart the process": the same graceful shutdown as quitting (the host ends every agent with its process tree,
+   * killed only after the timeout), then a fresh start. A plain kill would leave the agents' trees running (hunt 7).
+   */
+  async restart(): Promise<void> {
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
     this.killed = true;
-    this.child?.kill();
+    this.restarting = true;
+    try {
+      await this.stopChild();
+    } finally {
+      this.restarting = false;
+    }
+    if (this.stopRequested) return;
+    this.restarts = [];
+    this.start();
   }
 
   async stop(): Promise<void> {
+    this.stopRequested = true;
+    await this.stopChild();
+  }
+
+  private async stopChild(): Promise<void> {
     this.stopping = true;
     const child = this.child;
     if (!child) return;

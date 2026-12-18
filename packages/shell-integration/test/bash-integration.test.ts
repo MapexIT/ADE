@@ -15,7 +15,7 @@ afterEach(() => {
  * Runs an interactive bash with ADE's integration and the given lines on stdin (no tty, so no readline, but history,
  * PROMPT_COMMAND and the DEBUG trap work as in a terminal). Returns the command lines it reported and its output.
  */
-function runBash(lines: string[], opts: { bashrc?: string; histcontrol?: string } = {}) {
+function runBash(lines: string[], opts: { bashrc?: string; histcontrol?: string; nonce?: string } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'ade-bash-'));
   homes.push(home);
   if (opts.bashrc) writeFileSync(join(home, '.bashrc'), opts.bashrc);
@@ -23,10 +23,10 @@ function runBash(lines: string[], opts: { bashrc?: string; histcontrol?: string 
     input: `${lines.join('\n')}\nexit\n`,
     encoding: 'utf8',
     windowsHide: true,
-    env: { ...process.env, HOME: home, HISTFILE: join(home, '.bash_history'), HISTCONTROL: opts.histcontrol ?? 'ignoreboth', PROMPT_COMMAND: '' },
+    env: { ...process.env, HOME: home, HISTFILE: join(home, '.bash_history'), HISTCONTROL: opts.histcontrol ?? 'ignoreboth', PROMPT_COMMAND: '', ...(opts.nonce ? { ADE_SHELL_NONCE: opts.nonce } : {}) },
     stdio: ['pipe', 'pipe', 'ignore'],
   });
-  const commands = new ShellIntegrationParser()
+  const commands = new ShellIntegrationParser(opts.nonce ?? null)
     .feed(out)
     .flatMap((e) => (e.type === 'command-line' ? [e.command] : []))
     .filter((c) => c !== 'exit');
@@ -37,6 +37,15 @@ describe.skipIf(!bash)('bash integration (SM-02)', () => {
   it('reports the line typed, also when HISTCONTROL=ignoreboth leaves it out of the history', () => {
     const { commands } = runBash(['echo one', ' echo two', 'echo one', 'echo one', '', 'echo three']);
     expect(commands).toEqual(['echo one', 'echo two', 'echo one', 'echo one', 'echo three']);
+  });
+
+  it('signs its sequences with the nonce and keeps the nonce from the commands it runs (hunt 7)', () => {
+    const nonce = 'f00dfeed0123456789abcdef01234567';
+    const { commands, out } = runBash(['echo "seen=[$ADE_SHELL_NONCE]"', 'echo "count=$(env | grep -c ADE_SHELL_NONCE)"'], { nonce });
+    expect(commands).toEqual(['echo "seen=[$ADE_SHELL_NONCE]"', 'echo "count=$(env | grep -c ADE_SHELL_NONCE)"']);
+    expect(out).toContain('seen=[]');
+    expect(out).toContain('count=0');
+    expect(out).toContain(`\x1b]133;D;0;n=${nonce}\x07`);
   });
 
   it('reports pipelines, lists and compound commands whole when they reach the history', () => {

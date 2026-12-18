@@ -2,7 +2,7 @@
 import type { MessagePortMain } from 'electron';
 import { existsSync } from 'node:fs';
 import { spawn } from 'node-pty';
-import { createPublisher, emitterPort, ptyApi, ptyTopics, RpcError, serveApi, type Handlers, type PtyApi } from '@ade/contracts';
+import { createPublisher, emitterPort, isDevicePath, ptyApi, ptyTopics, RpcError, serveApi, type Handlers, type PtyApi } from '@ade/contracts';
 import { TerminalManager } from './terminal-manager.ts';
 import { join } from 'node:path';
 import { DEFAULT_SCRIPTS_DIR } from '@ade/shell-integration'; // SM-23
@@ -32,6 +32,9 @@ const broadcast: Publish = (topic, payload) => {
 
 const manager = new TerminalManager(
   (file, args, opts) => {
+    // Hunt 7: a device path is refused before any file system call. A UNC folder is allowed: a workspace can be on a
+    // network share, and this process does not know the workspaces (the host's file service checks paths against them).
+    if (opts.cwd && isDevicePath(opts.cwd, process.platform)) throw new RpcError('forbidden', `${opts.cwd} is a device path; terminals open in folders only.`);
     // A deleted worktree (a landed or discarded session) otherwise fails with Windows' bare "error code: 267".
     if (opts.cwd && !existsSync(opts.cwd)) throw new RpcError('not_found', `The folder ${opts.cwd} no longer exists. Open the terminal in the repository instead.`);
     return spawn(file, args, { ...opts, useConpty: true });

@@ -375,8 +375,8 @@ const handlers: Handlers<MainApi> = {
     return { ok: true };
   },
   'main.info': () => ({ version: app.getVersion(), platform: process.platform, userData, isPackaged: app.isPackaged }),
-  'main.restartProcess': ({ which }) => {
-    supervisors[which].restart();
+  'main.restartProcess': async ({ which }) => {
+    await supervisors[which].restart();
     return { ok: true };
   },
   'main.startFresh': async () => {
