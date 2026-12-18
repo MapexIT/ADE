@@ -96,7 +96,7 @@ export function CliStatus() {
 }
 
 /** AP-07: the GitHub CLI, which ADE uses (when signed in) for pull request notifications in Needs you. */
-function GitHubCliRow() {
+export function GitHubCliRow() {
   const status = useGitHubStatus((s) => s.status);
   if (!status) return null;
   const t = gitHubStatusText(status);
@@ -122,7 +122,7 @@ function GitHubCliRow() {
   );
 }
 
-function CliRow({ agent: a }: { agent: AgentStatus }) {
+export function CliRow({ agent: a }: { agent: AgentStatus }) {
   const plan = useInstalls((s) => s.plans.find((p) => p.agentId === a.id));
   const state = useInstalls((s) => s.states[a.id]);
   const [error, setError] = useState<string | null>(null);

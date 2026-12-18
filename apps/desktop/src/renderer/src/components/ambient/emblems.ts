@@ -279,6 +279,21 @@ const sentinel: Scene = (pen) => {
   pen.dot(MID.x, MID.y, 1.3, 0.9);
 };
 
+/** CLIs: three prompts, each with a meter beside it that slowly fills and is reset, at its own pace. */
+const clis: Scene = (pen) => {
+  for (const [i, seconds] of [[0, 7], [1, 11], [2, 5]] as const) {
+    const y = 9 + i * 10;
+    // The prompt: a chevron and a blinking cursor.
+    pen.line([{ x: 8, y: y - 2 }, { x: 11, y: y + 1 }, { x: 8, y: y + 4 }], 0.75);
+    pen.box(14, y, 3, 2, 0.35 + 0.55 * wave(pen.t, 1.2, i / 3), true);
+    const k = loop(pen.t, seconds, i * 0.3);
+    const filled = ease(k / 0.9) * 32 * (1 - ease((k - 0.9) / 0.1));
+    pen.box(22, y - 1, 34, 4, 0.3);
+    pen.box(22, y - 1, filled, 4, 0.55, true);
+    pen.glow(22 + filled, y + 1, 6, 0.6 * inOut(k));
+  }
+};
+
 /** A page of the user's: three panels come in one after the other, stay, and go again. */
 const ownPage: Scene = (pen) => {
   const k = loop(pen.t, 7);
@@ -315,5 +330,6 @@ export const EMBLEMS: Record<EmblemTab, Scene> = {
   bench,
   territory,
   sentinel,
+  clis, // ST-09
   'own-page': ownPage, // PL-19
 };

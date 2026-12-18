@@ -1,7 +1,7 @@
 import './needs-you.css'; // AP-15
 import { HomeMark } from './HomeMark.tsx'; // PL-20
 import { useHomeKey } from '../lib/home-page.ts';
-import { Radar, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Radar, SquareChevronRight, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Badge, Button, cx, Kbd, Logo } from '@ade/ui';
@@ -51,6 +51,7 @@ const PAGE_ICONS: Record<Tab, LucideIcon> = {
   bench: FlaskConical, // HI-16
   territory: LandPlot, // PL-15
   sentinel: Radar, // CO-17
+  clis: SquareChevronRight, // ST-09
 };
 const TABS = PAGES.map((p) => ({ ...p, label: p.title, Icon: PAGE_ICONS[p.tab] }));
 /** The core pages are always tabs with their names; the rest are in the More menu (fewer, labelled tabs). */
