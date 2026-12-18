@@ -42,6 +42,8 @@ import { ExportAuditButton, InstructionFiles } from './HistoryTools.tsx';
 import { ALWAYS_ON_SETTING, SENTINEL_SETTING } from '@ade/contracts'; // PL-18, CO-17
 import { DEFAULT_GITHUB_CHECK_MINUTES, GITHUB_CHECK_SETTING, readGitHubCheckMinutes } from '@ade/contracts'; // AP-16
 import { GitHubCheckSetting } from './GitHubCheckSetting.tsx'; // AP-16
+import { CLI_STATUS_REFRESH_SETTING, DEFAULT_CLI_STATUS_REFRESH_SECONDS, readCliStatusRefresh } from '@ade/contracts'; // ST-09
+import { CliRefreshSetting } from './CliRefreshSetting.tsx'; // ST-09
 import { HomePageSetting } from './HomePageSetting.tsx'; // PL-20
 import { setHomePage, useHomeKey } from '../lib/home-page.ts';
 import { AlwaysOnSetting } from './AlwaysOnSetting.tsx'; // PL-18
@@ -549,6 +551,8 @@ export function SettingsDialog() {
   const [githubCheck, setGithubCheck] = useState(DEFAULT_GITHUB_CHECK_MINUTES); // AP-16
   // AP-16: chosen before the stored value arrived: the choice stays.
   const githubCheckChosen = useRef(false);
+  const [cliRefresh, setCliRefresh] = useState(DEFAULT_CLI_STATUS_REFRESH_SECONDS); // ST-09
+  const cliRefreshChosen = useRef(false);
   // PL-20: the home page, shown as it applies now (a deleted page of your own reads as Sessions).
   const homeNow = useHomeKey();
   const [home, setHome] = useState(homeNow);
@@ -596,6 +600,7 @@ export function SettingsDialog() {
     if (!open) {
       limitTyped.current = { cap: false, reasoning: false, startTimeout: false };
       githubCheckChosen.current = false;
+      cliRefreshChosen.current = false;
       homeChosen.current = false;
       return;
     }
@@ -613,6 +618,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => setSentinel(readSentinelSettings(v.value))); // CO-17
     void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => setAlwaysOn(v.value === true)); // PL-18
     void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => !githubCheckChosen.current && setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
+    void host.call('settings.get', { key: CLI_STATUS_REFRESH_SETTING }).then((v) => !cliRefreshChosen.current && setCliRefresh(readCliStatusRefresh(v.value))); // ST-09
     // HI-17: how ADE reconnects to remote workspaces.
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
       setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
@@ -716,6 +722,7 @@ export function SettingsDialog() {
     await attempt(() => host.call('settings.set', { key: SENTINEL_SETTING, value: sentinel })); // CO-17
     await attempt(() => host.call('settings.set', { key: ALWAYS_ON_SETTING, value: alwaysOn })); // PL-18
     await attempt(() => host.call('settings.set', { key: GITHUB_CHECK_SETTING, value: githubCheck })); // AP-16
+    await attempt(() => host.call('settings.set', { key: CLI_STATUS_REFRESH_SETTING, value: cliRefresh })); // ST-09
     if (home !== homeNow && !(await setHomePage(home))) failed++; // PL-20
     // HI-17: a typed maximum wait out of range is not saved, and says why.
     const remoteError = remoteSettingsError(remoteReconnect);
@@ -797,6 +804,13 @@ export function SettingsDialog() {
             onChange={(m) => {
               githubCheckChosen.current = true;
               setGithubCheck(m);
+            }}
+          />
+          <CliRefreshSetting
+            value={cliRefresh}
+            onChange={(n) => {
+              cliRefreshChosen.current = true;
+              setCliRefresh(n);
             }}
           />
           <AnimationSettings />
