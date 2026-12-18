@@ -1,0 +1,52 @@
+import type { TimelineItem } from '@ade/session-core';
+import { describe, expect, it } from 'vitest';
+import { calmRows, foldOf, summarise } from '../src/renderer/src/lib/calm-timeline.ts';
+
+const turn = (index: number, stopReason: string | null) => ({ kind: 'turn', key: `t${index}`, index, stopReason }) as TimelineItem;
+const user = (k: string) => ({ kind: 'user', key: k, content: [{ type: 'text', text: 'do it' }] }) as TimelineItem;
+const msg = (k: string, text = 'words', streaming = false) => ({ kind: 'agent-message', key: k, text, streaming }) as TimelineItem;
+const tool = (k: string, toolKind: string, status = 'completed') => ({ kind: 'tool-call', key: k, toolCallId: k, title: `${toolKind} ${k}`, toolKind, status, content: [], locations: [] }) as unknown as TimelineItem;
+const cmd = (k: string, exitCode: number | null, running = false) => ({ kind: 'command', key: k, terminalId: k, command: 'npm test', cwd: '/', output: '', truncated: false, running, exitCode, signal: null, killed: false }) as TimelineItem;
+
+describe('WA-01 calm timeline rows', () => {
+  it('folds an ended turn’s work and in-between sentences into one line before the final answer', () => {
+    const items = [turn(0, 'end_turn'), user('u'), msg('m1', 'Let me look'), tool('a', 'read'), tool('b', 'read'), cmd('c', 1), msg('m2', 'Now edit'), tool('d', 'edit'), msg('fin', 'Done.')];
+    const rows = calmRows(items, new Map([['fin', {}]]), new Set());
+    expect(rows.map((r) => (r.kind === 'work' ? `work(${r.indices.length})` : r.key))).toEqual(['t0', 'u', 'work(6)', 'fin']);
+    const work = rows[2]!;
+    expect(work.kind === 'work' && work.summary).toEqual({ steps: 4, parts: ['edited 1 file', 'ran 1 command', 'read 2 files', '2 notes'], failed: 1, now: null });
+  });
+
+  it('unfolds into every item, set under the line, and says which line hides an item', () => {
+    const items = [turn(0, 'end_turn'), user('u'), tool('a', 'read'), msg('fin')];
+    const finals = new Map([['fin', {}]]);
+    const folded = calmRows(items, finals, new Set());
+    expect(foldOf(folded, items, 'a')).toBe('work:a');
+    const open = calmRows(items, finals, new Set(['work:a']));
+    expect(open.map((r) => [r.key, r.kind === 'item' ? r.inGroup : r.open])).toEqual([['t0', null], ['u', null], ['work:a', true], ['a', 'work:a'], ['fin', null]]);
+    expect(foldOf(open, items, 'a')).toBeNull();
+  });
+
+  it('while a turn runs, the agent’s sentences stay and the newest step is said in words', () => {
+    const items = [turn(0, null), user('u'), tool('a', 'search'), msg('m1', 'Found it'), cmd('c', null, true)];
+    const rows = calmRows(items, new Map(), new Set());
+    expect(rows.map((r) => (r.kind === 'work' ? `work:${r.live}` : r.key))).toEqual(['t0', 'u', 'work:false', 'm1', 'work:true']);
+    const live = rows.at(-1)!;
+    expect(live.kind === 'work' && live.summary.now).toBe('Running npm test');
+  });
+
+  it('never folds what needs the user or a lone sentence', () => {
+    const perm = { kind: 'permission', key: 'p', title: 'Run', options: [], detail: null } as unknown as TimelineItem;
+    const items = [turn(0, null), tool('a', 'execute'), perm, msg('m')];
+    expect(calmRows(items, new Map(), new Set()).map((r) => r.key)).toEqual(['t0', 'work:a', 'p', 'm']);
+  });
+
+  it('keeps a tool call that started a sub-agent or a background task in view', () => {
+    const items = [turn(0, null), tool('a', 'read'), tool('sub', 'other'), tool('b', 'read')];
+    expect(calmRows(items, new Map(), new Set(), new Set(['sub'])).map((r) => r.key)).toEqual(['t0', 'work:a', 'sub', 'work:b']);
+  });
+
+  it('counts terminal commands and run tools as one', () => {
+    expect(summarise([tool('a', 'execute'), cmd('b', 0)]).parts).toEqual(['ran 2 commands']);
+  });
+});

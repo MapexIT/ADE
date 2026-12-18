@@ -288,7 +288,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       );
     case 'agent-message':
       if (final) return <FinalAnswer mark={final} />;
-      return <ReplyText text={item.text} className="max-w-[85%]" />;
+      return <ReplyText text={item.text} className="max-w-[min(85%,75ch)]" />;
     case 'agent-thought':
       return (
         <details className="max-w-[85%] text-ink-muted">

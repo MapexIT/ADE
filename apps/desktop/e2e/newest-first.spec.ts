@@ -27,6 +27,8 @@ test('WA-01: a long conversation opens at its end after a restart, and older par
 
   // The first thought was sent without its text; scrolled to, its text comes.
   const timeline = page.locator('[data-index]').first().locator('xpath=ancestor::div[contains(@class,"overflow-auto")][1]');
+  // The agent's work is folded into a line; unfolded, its steps show.
+  await page.getByTestId('work-line').first().click();
   await timeline.evaluate((el) => (el.scrollTop = 0));
   const first = page.locator('details', { hasText: 'Thinking' }).first();
   await first.locator('summary').click();

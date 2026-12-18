@@ -29,6 +29,8 @@ import { PlanPanel } from './PlanPanel.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { SessionMenu } from './SessionMenu.tsx';
 import { useSessionRemote } from '../remote/RemoteMarker.tsx';
+import { calmRows, foldOf } from '../../lib/calm-timeline.ts';
+import { WorkLine } from './WorkLine.tsx';
 import { FileMenu, useFileMenu } from './FileMenu.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
@@ -290,16 +292,31 @@ function Timeline({ sessionId }: { sessionId: string }) {
   const stick = useRef(true);
   /** Where the user last left the scroll position, so content growing under it is not taken for scrolling up. */
   const lastTop = useRef(0);
+  // The agent's work folds into quiet lines, so what was asked and answered stands out; unfolded ones are kept here.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  // A tool call that started a sub-agent or a background task stays in view: it is where that work opens from.
+  const subagentIds = useStore((s) => s.views[sessionId]?.subagents.byId);
+  const taskIds = useStore((s) => s.views[sessionId]?.background.byId);
+  const keep = useMemo(() => new Set([...Object.keys(subagentIds ?? {}), ...Object.keys(taskIds ?? {})]), [subagentIds, taskIds]);
+  const rows = useMemo(() => calmRows(items, finals, unfolded, keep), [items, finals, unfolded, keep]);
+  const toggle = (key: string) =>
+    setUnfolded((u) => {
+      const next = new Set(u);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const virtualizer = useVirtualizer({
-    count: items.length,
+    count: rows.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 64,
     overscan: 8,
-    getItemKey: (i) => items[i]?.key ?? i,
+    getItemKey: (i) => rows[i]?.key ?? i,
   });
-  // WA-01: older items come whole as the timeline nears them, and go back to an outline when it closes.
+  // WA-01: older items come whole as the timeline nears them, and go back to an outline when it closes. Only rows
+  // that show an item count: a folded line needs nothing filled.
   const shown = virtualizer.getVirtualItems();
-  useHeldTimeline(sessionId, items, shown[0]?.index ?? -1, shown.at(-1)?.index ?? -1);
+  const shownItems = shown.flatMap((v) => (rows[v.index]?.kind === 'item' ? [(rows[v.index] as { index: number }).index] : []));
+  useHeldTimeline(sessionId, items, shownItems.length ? Math.min(...shownItems) : -1, shownItems.length ? Math.max(...shownItems) : -1);
   // Entries that arrive while the timeline is open fade in once. What is already there when it opens (or switches
   // session) does not, a row the virtualiser re-mounts on scroll does not replay, and streaming text never animates.
   const seen = useRef<{ sessionId: string; keys: Set<string> } | null>(null);
@@ -332,7 +349,11 @@ function Timeline({ sessionId }: { sessionId: string }) {
     if (!focus || !wanted) return;
     // Asked for long ago, and the item never came: the user is somewhere else by now.
     if (Date.now() - focus.seq > 15_000) return useStore.getState().set({ timelineFocus: null });
-    const index = items.findIndex((i) => i.key === focus.key);
+    if (!items.some((i) => i.key === focus.key)) return;
+    // A step folded away is unfolded first; the next render finds its row.
+    const fold = foldOf(rows, items, focus.key);
+    if (fold) return toggle(fold);
+    const index = rows.findIndex((r) => r.key === focus.key);
     if (index < 0) return;
     // Done once: coming back to this session later must not jump here again.
     useStore.getState().set({ timelineFocus: null });
@@ -342,7 +363,7 @@ function Timeline({ sessionId }: { sessionId: string }) {
     setMarked(focus.key);
     // A session that still loads has the item a moment later; without a request, items arriving do nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus?.seq, wanted, sessionId, wanted ? items.length : 0]);
+  }, [focus?.seq, wanted, sessionId, wanted ? rows.length : 0]);
   // WA-14: Follow in the Now strip scrolls to the newest item and sticks there again.
   const followRequest = useStepsUi((u) => (u.followRequest?.sessionId === sessionId ? u.followRequest.seq : null));
   useEffect(() => {
@@ -350,7 +371,7 @@ function Timeline({ sessionId }: { sessionId: string }) {
     useStepsUi.setState({ followRequest: null });
     stick.current = true;
     setMarked(null);
-    if (items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
+    if (rows.length) virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followRequest]);
 
@@ -385,20 +406,31 @@ function Timeline({ sessionId }: { sessionId: string }) {
       }}
     >
       <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-        {virtualizer.getVirtualItems().map((v) => (
-          <div
-            key={v.key}
-            data-index={v.index}
-            ref={virtualizer.measureElement}
-            data-marked={marked === items[v.index]?.key || undefined}
-            className={cx('absolute left-0 w-full py-1.5', marked === items[v.index]?.key && 'ade-timeline-mark')}
-            style={{ transform: `translateY(${v.start}px)` }}
-          >
-            <TimelineEntry fresh={!seenKeys.has(String(v.key))}>
-              <TimelineRow item={items[v.index]!} sessionId={sessionId} final={finals.get(items[v.index]!.key)} />
-            </TimelineEntry>
-          </div>
-        ))}
+        {shown.map((v) => {
+          const row = rows[v.index]!;
+          const item = row.kind === 'item' ? items[row.index]! : null;
+          return (
+            <div
+              key={v.key}
+              data-index={v.index}
+              ref={virtualizer.measureElement}
+              data-marked={marked === row.key || undefined}
+              className={cx('absolute left-0 w-full', row.kind === 'work' ? 'py-0.5' : 'py-1.5', marked === row.key && 'ade-timeline-mark')}
+              style={{ transform: `translateY(${v.start}px)` }}
+            >
+              {row.kind === 'work' ? (
+                <WorkLine summary={row.summary} open={row.open} live={row.live} onToggle={() => toggle(row.key)} />
+              ) : (
+                // An unfolded step sits under its line, set in, so it reads as part of the work and not as an answer.
+                <div className={row.inGroup ? 'ml-3 border-l border-line pl-3 text-[12px]' : undefined}>
+                  <TimelineEntry fresh={!seenKeys.has(String(v.key))}>
+                    <TimelineRow item={item!} sessionId={sessionId} final={finals.get(item!.key)} />
+                  </TimelineEntry>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
       <div className="pb-3">
         <QueuedMessages sessionId={sessionId} />
