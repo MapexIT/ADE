@@ -41,6 +41,21 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # electron-builder makes the draft without a target_commitish, so publishing it would tag the newest commit of the
+      # default branch, not the one built. The draft is made here first, for this commit (GitHub's create-release API:
+      # tag_name, name, target_commitish, draft); electron-builder finds it by its tag (v<version>) and uploads to it.
+      - name: Make the draft for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./apps/desktop/package.json').version")"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$tag\") | [.draft, .target_commitish] | @tsv")
+          if [ -z "$existing" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f name="${tag#v}" -f target_commitish="$GITHUB_SHA" -F draft=true > /dev/null
+          elif [ "$existing" != "$(printf 'true\t%s' "$GITHUB_SHA")" ]; then
+            echo "::error::A release $tag already exists that is not a draft of this commit ($existing). Delete that draft on GitHub, or raise the version."
+            exit 1
+          fi
       - name: Build and upload to the draft
         env:
           GH_TOKEN: ${{ github.token }}
