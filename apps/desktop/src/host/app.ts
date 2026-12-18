@@ -1037,7 +1037,7 @@ export function createHost(config: HostConfig) {
       turns: repos.turns.list(sessionId),
       queued: sessions.queued(sessionId),
       queueHeld: sessions.queueHeld(sessionId),
-      opened: conversations.open(sessionId),
+      opened: conversations.open(sessionId, sessions.streaming(sessionId)),
     }),
     'sessions.items': ({ sessionId, keys }) => (repos.sessions.require(sessionId), conversations.items(sessionId, keys)),
     'observe.recent': ({ workspaceId }) => recentStream(repos.events, workspaceId),

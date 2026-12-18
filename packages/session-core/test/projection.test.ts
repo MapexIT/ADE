@@ -269,3 +269,30 @@ describe('a replayed user message (SR-10, SM-23)', () => {
     expect(v.items.map((i) => i.kind === 'user' && !!i.replayed)).toEqual([true, false]);
   });
 });
+
+describe('a session opened mid-stream (WA-01)', () => {
+  it('the coalescer says where each chunk starts and shows what it holds without taking it', () => {
+    const c = new ChunkCoalescer();
+    expect(c.push('message', 'm', 'Hello')).toBe(0);
+    expect(c.push('message', 'm', ', wor')).toBe(5);
+    expect(c.peek()).toMatchObject([{ kind: 'message', messageId: 'm', text: 'Hello, wor', offset: 0 }]);
+    expect(c.flush()).toHaveLength(1);
+    // A message that goes on after a flush keeps counting from where it was.
+    expect(c.push('message', 'm', 'ld')).toBe(10);
+    expect(c.peek()).toMatchObject([{ text: 'ld', offset: 10 }]);
+  });
+
+  it('a chunk the opened text already holds is not added twice, and only its new part is', () => {
+    const chunk = (text: string, offset?: number): SessionEvent => ({ sessionId: 's1', seq: 0, ts: '', type: 'agent.message.chunk', messageId: 'm', text, ...(offset === undefined ? {} : { offset }) });
+    // What the host sent with the opening: the text streamed so far.
+    let v = applyEvent(emptyView(), chunk('Hello, wor', 0));
+    // Chunks sent before the opening arrive after it.
+    v = applyEvent(v, chunk('Hello', 0));
+    v = applyEvent(v, chunk(', world', 5));
+    v = applyEvent(v, chunk('!', 12));
+    expect(v.items).toMatchObject([{ kind: 'agent-message', text: 'Hello, world!', streaming: true }]);
+    // A chunk without an offset appends as before.
+    v = applyEvent(v, chunk(' Bye'));
+    expect(v.items[0]).toMatchObject({ text: 'Hello, world! Bye' });
+  });
+});

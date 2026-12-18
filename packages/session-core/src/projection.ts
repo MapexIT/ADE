@@ -284,7 +284,18 @@ function upsertText(
   messageId: string,
   text: string,
   mode: 'append' | 'final',
+  offset?: number,
 ): TimelineItem[] {
+  // WA-01: a chunk that says where it starts adds only what the item does not hold yet (a session opened mid-stream
+  // got the text so far, and a chunk sent before that may still arrive).
+  if (mode === 'append' && offset !== undefined) {
+    const held = items.findLast((i) => i.kind === kind && i.messageId === messageId) as { text: string } | undefined;
+    const have = held?.text.length ?? 0;
+    if (offset < have) {
+      if (offset + text.length <= have) return items;
+      text = text.slice(have - offset);
+    }
+  }
   const last = items[items.length - 1];
   if (last && last.kind === kind && last.messageId === messageId) {
     const copy = items.slice();
@@ -375,11 +386,11 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     // WA-12: a sub-agent's words show in its own view, not as the main agent's.
     case 'agent.message.chunk':
       if (event.parentToolCallId) return v;
-      v.items = upsertText(v.items, 'agent-message', event.messageId, event.text, 'append');
+      v.items = upsertText(v.items, 'agent-message', event.messageId, event.text, 'append', event.offset);
       return v;
     case 'agent.thought.chunk':
       if (event.parentToolCallId) return v;
-      v.items = upsertText(v.items, 'agent-thought', event.messageId, event.text, 'append');
+      v.items = upsertText(v.items, 'agent-thought', event.messageId, event.text, 'append', event.offset);
       return v;
     case 'agent.message':
       if (event.parentToolCallId) return v;

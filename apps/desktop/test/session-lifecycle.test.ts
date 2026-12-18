@@ -83,6 +83,17 @@ describe('session lifecycle against hostile agents', { timeout: 60_000 }, () => 
     expect(host.repos.turns.list(session.id).every((t) => t.endedAt)).toBe(true);
   });
 
+  it('opening a session mid-reply shows what the agent has written so far (WA-01)', async () => {
+    const { session } = await start('say before the pause\nhang');
+    await waitFor(() => state(session.id) === 'working' && host.sessions.streaming(session.id).length > 0);
+    const opened = (await host.handlers['sessions.open']({ sessionId: session.id })).opened as { view: { items: { kind: string; text?: string; streaming?: boolean }[] } };
+    expect(opened.view.items.filter((i) => i.kind === 'agent-message')).toMatchObject([{ text: 'before the pause', streaming: true }]);
+    // Nothing of it is stored yet.
+    expect(messages(session.id)).toEqual([]);
+    await host.handlers['sessions.cancel']({ sessionId: session.id });
+    await waitFor(() => state(session.id) === 'ready');
+  });
+
   it('a permission request that arrives after cancel is answered cancelled, not shown to the user', async () => {
     const { session } = await start('askaftercancel rm -rf /');
     await waitFor(() => state(session.id) === 'working' && host.sessions.hasActiveTurn(session.id));

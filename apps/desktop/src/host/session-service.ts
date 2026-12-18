@@ -19,6 +19,7 @@ import {
   type NoteFrom,
   type NeedsYouItem,
   type NewSessionEvent,
+  type SessionEvent,
   type PermissionDecision,
   type PermissionProfile,
   type SandboxState,
@@ -1147,6 +1148,30 @@ export class SessionService {
     return live;
   }
 
+  /**
+   * WA-01: the text streaming now and not stored yet, as chunks that say where they start. Opening a session mid-stream
+   * folds them in, so the reply shows whole and not only what streams after the opening.
+   */
+  streaming(sessionId: string): SessionEvent[] {
+    const live = this.live.get(sessionId);
+    if (!live) return [];
+    const seq = this.repos.events.lastSeq(sessionId);
+    const ts = new Date().toISOString();
+    return live.coalescer.peek().map(
+      (m) =>
+        ({
+          sessionId,
+          seq,
+          ts,
+          type: m.kind === 'message' ? 'agent.message.chunk' : 'agent.thought.chunk',
+          messageId: m.messageId,
+          text: m.text,
+          offset: m.offset,
+          ...(m.parentToolCallId ? { parentToolCallId: m.parentToolCallId } : {}),
+        }) as SessionEvent,
+    );
+  }
+
   /** Stores buffered text: every stream's, or (WA-12) only the main agent's or one sub-agent's. */
   private flush(sessionId: string, live: LiveSession, stream?: string | null) {
     for (const m of stream === undefined ? live.coalescer.flush() : live.coalescer.flushStream(stream)) {
@@ -1165,8 +1190,8 @@ export class SessionService {
 
   private onAgentEvent(sessionId: string, live: LiveSession, e: AgentEvent) {
     if (e.type === 'agent.message.chunk' || e.type === 'agent.thought.chunk') {
-      live.coalescer.push(e.type === 'agent.message.chunk' ? 'message' : 'thought', e.messageId, e.text, e.parentToolCallId ?? null, new Date().toISOString());
-      this.emitTransient(sessionId, e);
+      const offset = live.coalescer.push(e.type === 'agent.message.chunk' ? 'message' : 'thought', e.messageId, e.text, e.parentToolCallId ?? null, new Date().toISOString());
+      this.emitTransient(sessionId, { ...e, offset });
       return;
     }
     if (e.type === 'command.output') {
