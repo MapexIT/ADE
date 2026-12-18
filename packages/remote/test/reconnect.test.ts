@@ -189,6 +189,11 @@ describe('connectionStep (HI-17)', () => {
     // A wait already shorter than the maximum is left as it is.
     const short: ConnectionState = { ...long, delayMs: 4000 };
     expect(connectionStep(short, { type: 'settings' }, opts).state).toBe(short);
+    // Hunt 7: the time already waited counts: 10 s left of 300 s stays 10 s, not 30 s from now.
+    expect(connectionStep(long, { type: 'settings', remainingMs: 10_000 }, opts)).toEqual({ state: long, effects: [] });
+    expect(connectionStep(long, { type: 'settings', remainingMs: 30_000 }, opts)).toEqual({ state: long, effects: [] });
+    expect(connectionStep(long, { type: 'settings', remainingMs: 200_000 }, opts)).toEqual({ state: { ...long, delayMs: 30_000 }, effects: [{ type: 'schedule', delayMs: 30_000 }] });
+    expect(connectionStep(long, { type: 'settings', remainingMs: -5 }, opts).effects).toEqual([]);
     // The next wait uses the new maximum.
     expect(connectionStep({ kind: 'connecting', attempt: 12 }, { type: 'failed', reason: 'Refused', fatal: null }, opts).state).toMatchObject({ delayMs: 30_000 });
     // Turning automatic reconnect off while waiting stops the wait and asks.

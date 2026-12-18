@@ -108,13 +108,30 @@ export function bootstrapLine(version: string, loader: string): string {
 }
 
 /**
- * HI-17 / SM-16: the remote command of a terminal: `cd` into the folder, then the user's login shell, or a program
- * (a run configuration, an agent's own terminal interface) in its place. Runs under `sh` whatever the login shell
- * is. Pure.
+ * HI-17 / SM-16: the POSIX `sh` script of a terminal: `cd` into the folder, then the user's login shell, or a program
+ * (a run configuration, an agent's own terminal interface) in its place. Pure.
  */
-export function terminalCommand(remotePath: string, program?: readonly string[]): string {
+export function terminalScript(remotePath: string, program?: readonly string[]): string {
   const inner = program?.length ? `cd "$1" && shift && exec "$@"` : `cd "$1" && exec "\${SHELL:-/bin/sh}" -l`;
   return `exec /bin/sh -c ${shQuote(inner)} sh ${shJoin([remotePath, ...(program ?? [])])}`;
+}
+
+/**
+ * Hunt 7: the text the remote login shell reads. POSIX quoting is not safe there: fish reads `\\` and `\'` inside
+ * single quotes, csh expands `!` and refuses a newline in quotes. So the login shell only ever sees this fixed,
+ * metacharacter-free decoder plus the script in base64 (`[A-Za-z0-9+/=]`), which bash, zsh, fish and csh all pass
+ * through as one plain word; `/bin/sh` decodes it with `base64 -d` (coreutils or BusyBox) and runs it.
+ */
+export const REMOTE_DECODER = `exec /bin/sh -c 'eval "$(printf %s "$1" | base64 -d)"' sh`;
+
+export function wrapForLoginShell(script: string): string {
+  if (script.includes('\0')) throw new Error('A command for the remote machine cannot contain a NUL character.');
+  return `${REMOTE_DECODER} ${Buffer.from(script, 'utf8').toString('base64')}`;
+}
+
+/** The remote command of a terminal (see `terminalScript`), safe under any login shell. Pure. */
+export function terminalCommand(remotePath: string, program?: readonly string[]): string {
+  return wrapForLoginShell(terminalScript(remotePath, program));
 }
 
 /**

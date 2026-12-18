@@ -1,4 +1,8 @@
 # ADE shell integration for zsh. ADE points ZDOTDIR here; restore the user's and load their config first.
+# The terminal's nonce goes into a shell variable and leaves the environment first, so programs cannot read it and
+# forge ADE's sequences; every sequence below ends with it.
+__ade_n="${ADE_SHELL_NONCE:+;n=$ADE_SHELL_NONCE}"
+unset ADE_SHELL_NONCE
 ZDOTDIR="${ADE_USER_ZDOTDIR:-$HOME}"
 unset ADE_USER_ZDOTDIR
 [ -f "$ZDOTDIR/.zshrc" ] && source "$ZDOTDIR/.zshrc"
@@ -30,20 +34,20 @@ __ade_urlencode() {
 __ade_precmd() {
   local ec=$?
   if [[ -n "$__ade_running" ]]; then
-    printf '\e]133;D;%s\a' "$ec"
+    printf '\e]133;D;%s%s\a' "$ec" "$__ade_n"
     unset __ade_running
   fi
-  printf '\e]7;file://%s%s\a' "${HOST:-localhost}" "$(__ade_urlencode "$PWD")"
-  printf '\e]133;A\a'
+  printf '\e]7;file://%s%s%s\a' "${HOST:-localhost}" "$(__ade_urlencode "$PWD")" "$__ade_n"
+  printf '\e]133;A%s\a' "$__ade_n"
 }
 
 __ade_preexec() {
   __ade_running=1
-  printf '\e]633;E;%s\a\e]133;C\a' "$(__ade_escape "$1")"
+  printf '\e]633;E;%s%s\a\e]133;C%s\a' "$(__ade_escape "$1")" "$__ade_n" "$__ade_n"
 }
 
 autoload -Uz add-zsh-hook
 add-zsh-hook precmd __ade_precmd
 add-zsh-hook preexec __ade_preexec
-PS1="${PS1}%{"$'\e]133;B\a'"%}"
+PS1="${PS1}%{"$'\e]133;B'"${__ade_n}"$'\a'"%}"
 export ADE_SHELL_INTEGRATION=1

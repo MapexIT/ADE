@@ -42,6 +42,34 @@ export function fileUrlToPath(url: string): string | null {
   return p;
 }
 
+/**
+ * An exit code from OSC 133;D: a plain integer (a shell reports 0-255, PowerShell any 32-bit value), otherwise
+ * unknown. `1.5`, `1e9`, `Infinity` or a huge number would break the integer the block's contract promises.
+ */
+export function parseExitCode(arg: string | undefined): number | null {
+  if (arg === undefined || !/^-?\d{1,10}$/.test(arg)) return null;
+  const n = Number(arg);
+  return n >= -0x80000000 && n <= 0xffffffff ? n : null;
+}
+
+/** The codes the integration scripts emit, and that must carry this terminal's nonce when it has one. */
+const SHELL_CODES = new Set(['133', '633', '7']);
+
+/**
+ * Hunt 7: a program's output could print the same sequences as the shell and forge command blocks, exit codes and the
+ * working folder. A smart terminal's shell is given a random nonce (ADE_SHELL_NONCE, removed from the environment by
+ * the script before the user's commands run) and ends every 133, 633 and 7 sequence with `;n=<nonce>`. With a nonce
+ * set, a shell sequence without it is ignored (it reaches the screen and the block output as an unknown OSC).
+ */
+function checkNonce(body: string, nonce: string | null): string | null {
+  if (nonce === null) return body;
+  const semi = body.indexOf(';');
+  const code = semi === -1 ? body : body.slice(0, semi);
+  if (!SHELL_CODES.has(code)) return body;
+  const tail = `;n=${nonce}`;
+  return body.endsWith(tail) ? body.slice(0, -tail.length) : null;
+}
+
 function interpret(body: string): ShellEvent | null {
   const semi = body.indexOf(';');
   const code = semi === -1 ? body : body.slice(0, semi);
@@ -52,10 +80,7 @@ function interpret(body: string): ShellEvent | null {
       if (kind === 'A') return { type: 'prompt-start' };
       if (kind === 'B') return { type: 'command-start' };
       if (kind === 'C') return { type: 'output-start' };
-      if (kind === 'D') {
-        const n = arg === undefined || arg === '' ? null : Number(arg);
-        return { type: 'command-end', exitCode: n === null || Number.isNaN(n) ? null : n };
-      }
+      if (kind === 'D') return { type: 'command-end', exitCode: parseExitCode(arg) };
       return null;
     }
     case '633': {
@@ -83,6 +108,12 @@ function interpret(body: string): ShellEvent | null {
 
 export class ShellIntegrationParser {
   private pending = '';
+  private readonly nonce: string | null;
+
+  /** `nonce`: the value this terminal's shell appends to its sequences; null accepts them without one. */
+  constructor(nonce: string | null = null) {
+    this.nonce = nonce;
+  }
 
   /** Feeds a chunk of terminal output; returns events in order. Unrecognised OSCs pass through as text. */
   feed(chunk: string): ShellEvent[] {
@@ -134,7 +165,8 @@ export class ShellIntegrationParser {
       const body = data.slice(start + 2, end);
       let event: ShellEvent | null = null;
       try {
-        event = interpret(body);
+        const checked = checkNonce(body, this.nonce);
+        event = checked === null ? null : interpret(checked);
       } catch {
         // A malformed sequence must never take the terminal (or the pty process) down; it shows as text.
       }

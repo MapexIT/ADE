@@ -89,6 +89,13 @@ describe('SM-12 images and SM-13 layouts', () => {
     const layout = { terminals: [{ kind: 'smart' as const, shell: 'bash', cwd: repo, sessionId: null, title: 'Smart · bash', scrollback: '$ ls\r\nREADME.md\r\n' }], activeIndex: 0, savedAt: new Date().toISOString() };
     await host.handlers['layout.save']({ workspaceId: ws.id, layout });
     expect(await host.handlers['layout.get']({ workspaceId: ws.id })).toEqual(layout);
+
+    // Hunt 7: secrets in the scrollback are masked before it is written to disk.
+    const secret = { ...layout, terminals: [{ ...layout.terminals[0]!, scrollback: '$ export PGPASSWORD=hunter22\r\n$ mysql -u root -phunter22\r\n' }] };
+    await host.handlers['layout.save']({ workspaceId: ws.id, layout: secret });
+    const saved = await host.handlers['layout.get']({ workspaceId: ws.id });
+    expect(saved?.terminals[0]?.scrollback).toBe('$ export PGPASSWORD=[redacted]\r\n$ mysql -u root -p[redacted]\r\n');
+    expect(JSON.stringify(saved)).not.toContain('hunter22');
   });
 });
 

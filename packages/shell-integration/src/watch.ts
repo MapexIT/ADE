@@ -1,4 +1,4 @@
-import type { WatchReason, WatchRule } from '@ade/contracts';
+import { redactCommand, type WatchReason, type WatchRule } from '@ade/contracts';
 import { stripAnsi } from './parser.ts';
 
 /**
@@ -237,8 +237,13 @@ export function watchReasonText(f: Pick<WatchFire, 'reason' | 'exitCode' | 'line
     case 'quiet':
       return `Quiet for ${f.quietSeconds ?? '?'} s · may be waiting for you`;
     case 'matched':
-      return `Printed: ${(f.line ?? '').slice(0, 120)}`;
+      return `Printed: ${redactCommand(f.line ?? '').slice(0, 120)}`;
   }
+}
+
+/** Hunt 7: the command as a toast or notification shows it: secrets masked first, then shortened. */
+export function watchCommandText(command: string): string {
+  return redactCommand(command).slice(0, 80);
 }
 
 /** The reason without any output, for an operating-system notification (nothing printed reaches a lock screen). */

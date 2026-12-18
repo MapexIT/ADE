@@ -48,8 +48,11 @@ export type ConnectionEvent =
   | { type: 'reconnect' }
   /** The user pressed Disconnect. */
   | { type: 'disconnect' }
-  /** The reconnect settings changed: a wait longer than the new maximum is shortened, or stopped when retrying is off. */
-  | { type: 'settings' }
+  /**
+   * The reconnect settings changed: a wait longer than the new maximum is shortened, or stopped when retrying is off.
+   * `remainingMs`: how long the armed wait still has to run (the whole `delayMs` when not given).
+   */
+  | { type: 'settings'; remainingMs?: number }
   /** ADE closes the connection (shut down, workspace removed). */
   | { type: 'close' };
 
@@ -137,7 +140,10 @@ export function connectionStep(
       if (event.type === 'settings') {
         if (!options.autoReconnect) return { state: { kind: 'failed', reason: state.reason, action: 'retry' }, effects: [{ type: 'cancel-timer' }] };
         const cap = Math.max(BASE_BACKOFF_MS, options.maxBackoffMs);
-        if (state.delayMs > cap) return { state: { ...state, delayMs: cap }, effects: [{ type: 'schedule', delayMs: cap }] };
+        // Hunt 7: the time already waited counts. A wait with less left than the new maximum runs on; a longer one
+        // fires after the maximum from now, never later than it would have.
+        const remaining = Math.max(0, event.remainingMs ?? state.delayMs);
+        if (remaining > cap) return { state: { ...state, delayMs: cap }, effects: [{ type: 'schedule', delayMs: cap }] };
       }
       return same;
   }
