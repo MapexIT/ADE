@@ -30,7 +30,7 @@ export const PAGES: readonly { tab: Tab; title: string; description: string; shi
   { tab: 'bench', title: 'Bench', description: 'Replay your landed work on other agents, models and modes, and compare them', shiftKey: 'b' },
   // PL-15: Ctrl Shift T is free in Electron's default menu, in Monaco and in the terminal (docs/DECISIONS.md).
   { tab: 'territory', title: 'Territory', description: 'Where in the repository each agent works, and what a new session would run into', shiftKey: 't' },
-  // ST-09: Ctrl Shift Y was checked free in Electron's default menu, Monaco and the terminal (HI-16, docs/DECISIONS.md).
+  // ST-09: Ctrl Shift Y is free in Electron's default menu, Monaco and the terminal (docs/DECISIONS.md).
   { tab: 'clis', title: 'CLIs', description: 'Each coding CLI: ready or not, its version, and its usage and limits, live while you look', shiftKey: 'y' },
 ];
 
