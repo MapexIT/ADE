@@ -75,7 +75,7 @@ describe('PL-21 review budget', () => {
     const a = progress.files.find((f) => f.path === 'src/a.ts')!;
     await host.handlers['sessions.markReviewed']({ sessionId: s.id, files: [{ path: a.path, fingerprint: a.fingerprint }] });
     // The Review screen reports reading time as the user works, which tells the meter that marks may have changed.
-    await host.handlers['reviewBudget.reading']({ sessionId: s.id, seconds: 0 });
+    await host.handlers['reviewBudget.reading']({ sessionId: s.id, seconds: 0, start: false });
     const after = await host.handlers['reviewBudget.get']({ workspaceId: ws.id });
     expect(after.sessions[0]).toMatchObject({ lines: 0, skimLines: 202, files: 2 });
     expect(after.minutesWaiting).toBe(2);
@@ -84,10 +84,10 @@ describe('PL-21 review budget', () => {
   it('learns the reading rate from time on Review and lines marked reviewed', async () => {
     const { ws, s } = await start(`edit src/a.ts ${lines(60)}\nsay done`);
     await ready(s.id);
-    await host.handlers['reviewBudget.reading']({ sessionId: s.id, seconds: 0 });
+    await host.handlers['reviewBudget.reading']({ sessionId: s.id, seconds: 0, start: true });
     const progress = await host.handlers['sessions.reviewProgress']({ sessionId: s.id });
     await host.handlers['sessions.markReviewed']({ sessionId: s.id, files: progress.files.map((f) => ({ path: f.path, fingerprint: f.fingerprint })) });
-    await host.handlers['reviewBudget.reading']({ sessionId: s.id, seconds: 120 });
+    await host.handlers['reviewBudget.reading']({ sessionId: s.id, seconds: 120, start: false });
     const view = await host.handlers['reviewBudget.get']({ workspaceId: ws.id });
     // 60 lines in 2 minutes.
     expect(view.rate).toEqual({ linesPerMinute: 30, samples: 1, learnt: true });

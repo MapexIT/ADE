@@ -1912,7 +1912,7 @@ export function createHost(config: HostConfig) {
     'crosstalk.deliver': ({ noteId, text }) => crosstalk.deliver(noteId, text),
     // PL-21
     'reviewBudget.get': ({ workspaceId }) => reviewBudget.get(workspaceId),
-    'reviewBudget.reading': ({ sessionId, seconds }) => reviewBudget.readingReport(sessionId, seconds),
+    'reviewBudget.reading': ({ sessionId, seconds, start }) => reviewBudget.readingReport(sessionId, seconds, start),
     'reviewBudget.startAnyway': ({ sessionId }) => reviewBudget.startAnyway(sessionId),
     'crosstalk.drop': ({ noteId }) => {
       crosstalk.drop(noteId);

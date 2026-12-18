@@ -89,9 +89,9 @@ export const ReviewBudgetInputs = {
   get: z.object({ workspaceId: Id }),
   /**
    * Seconds the user spent on the Review screen of a session since the last report, with the window focused and
-   * active. 0 starts a stretch (the reviewed lines now are its baseline).
+   * active. `start` begins a stretch (the reviewed lines now are its baseline) and counts no time.
    */
-  reading: z.object({ sessionId: Id, seconds: z.number().min(0).max(3600) }),
+  reading: z.object({ sessionId: Id, seconds: z.number().min(0).max(3600), start: z.boolean().default(false) }),
   startAnyway: z.object({ sessionId: Id }),
 };
 

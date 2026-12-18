@@ -259,17 +259,17 @@ export class ReviewBudgetService {
   // ------------------------------------------------------------------ learning the rate
 
   /**
-   * Seconds the user spent on the Review screen of this session since the last report. 0 starts a stretch. Once a
+   * Seconds the user spent on the Review screen of this session since the last report; `start` begins a stretch. Once a
    * stretch has a minute or more of reading and 20 or more weighted lines newly marked reviewed, it teaches the rate.
    */
-  async readingReport(sessionId: string, seconds: number): Promise<{ ok: true }> {
+  async readingReport(sessionId: string, seconds: number, start = false): Promise<{ ok: true }> {
     const session = this.deps.repos.sessions.get(sessionId);
     if (!session) throw new RpcError('not_found', 'Unknown session');
     const m = await this.measure(sessionId).catch(() => null);
     if (!m) return { ok: true };
     const now = m.reviewedWeighted;
     const stretch = this.reading.get(sessionId);
-    if (!stretch || seconds === 0) {
+    if (!stretch || start) {
       this.reading.set(sessionId, { baseline: now, seconds: 0 });
     } else {
       stretch.seconds += seconds;
