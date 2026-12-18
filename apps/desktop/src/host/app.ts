@@ -50,7 +50,7 @@ import { CROSSTALK_SERVER, CROSSTALK_SETTING } from '@ade/contracts';
 import { readFileSync, rmSync } from 'node:fs';
 import { relative as relPath } from 'node:path';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { ComposerState, LoopSettings, PromptBoxes, ReceiptSettings, TerminalLayout, type ConnectorSecret } from '@ade/contracts';
+import { ComposerState, LoopSettings, PromptBoxes, ReceiptSettings, redactCommand, TerminalLayout, type ConnectorSecret } from '@ade/contracts';
 import { changedFiles, diffPatch, git, ignoredPaths } from '@ade/git';
 import { RECEIPT_EVENTS, ReceiptService } from './receipts.ts';
 import { ReviewRequestWatch } from './review-requests.ts';
@@ -1483,7 +1483,10 @@ export function createHost(config: HostConfig) {
     'layout.save': async ({ workspaceId, layout }) => {
       workspaceRoot(workspaceId);
       await mkdir(join(config.userData, 'layouts'), { recursive: true });
-      await writeFile(join(config.userData, 'layouts', `${workspaceId}.json`), JSON.stringify(layout));
+      // Hunt 7: scrollback holds whatever was typed and printed (an exported token, a password on a command line); it is
+      // kept on disk, so secrets are masked here, for every writer of the layout.
+      const masked = { ...layout, terminals: layout.terminals.map((t) => ({ ...t, scrollback: redactCommand(t.scrollback) })) };
+      await writeFile(join(config.userData, 'layouts', `${workspaceId}.json`), JSON.stringify(masked));
       return { ok: true };
     },
     'checks.results': ({ sessionId }) => checks.last(sessionId),
