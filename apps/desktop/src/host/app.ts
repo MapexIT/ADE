@@ -1916,6 +1916,9 @@ export function createHost(config: HostConfig) {
     if (previewDriver && repos.settings.get<boolean>('preview.forAgents', true)) servers.push(await preview.specFor(sessionId));
     // CO-16: crosstalk, when switched on for this workspace (agents without HTTP MCP do not get it).
     if (crosstalk.enabled(workspaceId)) servers.push(await crosstalk.mcp.specFor(sessionId));
+    // CO-17: a Sentinel session gets neither the user's personal servers nor the connectors, so no tool of theirs (a
+    // GitHub MCP server, say) can merge or push around ADE's guard.
+    if (session?.startedBy === 'sentinel') return servers;
     // CO-10: the user's personal servers, for every workspace.
     const personal = chosen.personal;
     servers.push(...personal.servers);
