@@ -51,6 +51,13 @@ describe('WA-01 calm timeline rows', () => {
     expect(calmRows(items, new Map(), new Set(), new Set(['sub'])).map((r) => r.key)).toEqual(['t0', 'work:a', 'sub', 'work:b']);
   });
 
+  it('folds a replayed exchange on its own, not into the turn before it (SR-10, SM-23)', () => {
+    const replayed = (k: string) => ({ kind: 'user', key: k, content: [{ type: 'text', text: 'asked in the CLI' }], replayed: true }) as TimelineItem;
+    const items = [turn(0, 'end_turn'), user('u'), msg('fin', 'Turn answer'), replayed('r'), msg('m1', 'Let me look'), tool('a', 'read'), msg('rfin', 'Replayed answer')];
+    const rows = calmRows(items, new Map([['fin', {}], ['rfin', {}]]), new Set());
+    expect(rows.map((r) => (r.kind === 'work' ? `work(${r.indices.length})` : r.key))).toEqual(['t0', 'u', 'fin', 'r', 'work(2)', 'rfin']);
+  });
+
   it('counts terminal commands and run tools as one', () => {
     expect(summarise([tool('a', 'execute'), cmd('b', 0)]).parts).toEqual(['ran 2 commands']);
   });

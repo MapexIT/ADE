@@ -258,3 +258,14 @@ describe('a turn cut short', () => {
     expect(status(v, 'open')).toMatchObject({ status: 'in_progress' });
   });
 });
+
+describe('a replayed user message (SR-10, SM-23)', () => {
+  it('is marked, so the timeline gives its exchange a boundary of its own', () => {
+    seq = 0;
+    const v = projectSession([
+      ev({ type: 'user.message', content: [{ type: 'text', text: 'from the CLI' }], queued: false, origin: 'cli' }),
+      ev({ type: 'user.message', content: [{ type: 'text', text: 'from ADE' }], queued: false, origin: 'composer' }),
+    ]);
+    expect(v.items.map((i) => i.kind === 'user' && !!i.replayed)).toEqual([true, false]);
+  });
+});

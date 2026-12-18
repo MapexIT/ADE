@@ -33,6 +33,15 @@ describe('Final answer (WA-17)', () => {
     expect(finalAnswers([turn(0, 'crashed'), msg('a', 'Half done')]).get('agent-message:a')?.label).toBe('Last answer · stopped: the agent stopped unexpectedly');
   });
 
+  it('gives a replayed exchange its own answer and leaves the turn before it its own (SR-10, SM-23)', () => {
+    const replayed = (k: string): TimelineItem => ({ kind: 'user', key: k, content: [{ type: 'text', text: 'asked in the CLI' }], replayed: true });
+    const marks = finalAnswers([turn(0, 'end_turn'), msg('a', 'Turn answer'), replayed('r1'), msg('b', 'Thinking aloud'), tool('x'), msg('c', 'Replayed answer'), replayed('r2'), msg('d', 'Second replayed')]);
+    expect([...marks.keys()]).toEqual(['agent-message:a', 'agent-message:c', 'agent-message:d']);
+    expect(marks.get('agent-message:c')?.label).toBe('Final answer');
+    // A session continued from a CLI: its history has no turn of ADE's, only replayed exchanges.
+    expect([...finalAnswers([replayed('r1'), msg('a', 'One'), replayed('r2'), msg('b', 'Two'), turn(0, null)]).keys()]).toEqual(['agent-message:a', 'agent-message:b']);
+  });
+
   it('ignores blank replies', () => {
     expect(finalAnswers([turn(0, 'end_turn'), msg('a', ' \n ')]).size).toBe(0);
   });

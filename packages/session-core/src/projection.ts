@@ -34,8 +34,12 @@ import { applyPlanReviewEvent, emptyPlanReviews, type PlanReviewFold } from './p
 import { cutShort } from './stop-reasons.ts';
 
 export type TimelineItem =
-  /** CO-16: `noteFrom` is set on a note another session's agent left, which the user delivered. */
-  | { kind: 'user'; key: string; content: PromptBlock[]; noteFrom?: NoteFrom }
+  /**
+   * CO-16: `noteFrom` is set on a note another session's agent left, which the user delivered. SR-10, SM-23: `replayed`
+   * on a message from a conversation the agent replayed (Continue from a CLI, back from a terminal); it is outside any
+   * of ADE's turns, so it starts an exchange of its own.
+   */
+  | { kind: 'user'; key: string; content: PromptBlock[]; noteFrom?: NoteFrom; replayed?: true }
   /** CO-16: this session's agent staked a claim on paths (a claim, not a lock). */
   | { kind: 'crosstalk-claim'; key: string; paths: string[]; reason: string }
   /** CO-16: this session's agent left a note for a peer; `outcome` is null while it waits for the user. */
@@ -331,7 +335,10 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
   const v: SessionView = { ...view, lastSeq: transient ? view.lastSeq : event.seq };
   switch (event.type) {
     case 'user.message':
-      v.items = [...v.items, { kind: 'user', key: `user:${event.seq}`, content: event.content, ...(event.noteFrom ? { noteFrom: event.noteFrom } : {}) }];
+      v.items = [
+        ...v.items,
+        { kind: 'user', key: `user:${event.seq}`, content: event.content, ...(event.noteFrom ? { noteFrom: event.noteFrom } : {}), ...(event.origin === 'cli' ? { replayed: true as const } : {}) },
+      ];
       // ST-11: a prompt spends the agent's suggestion, and so does new work (ACP withdraws them when work starts).
       v.promptSuggestions = [];
       return v;

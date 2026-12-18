@@ -87,8 +87,10 @@ export function calmRows(items: readonly Item[], finals: ReadonlyMap<string, unk
     if (turnStart < 0 || fin < 0) return;
     for (let j = turnStart + 1; j < turnStart + 1 + fin; j++) if (items[j]!.kind === 'agent-message') foldMessage.add(j);
   };
+  // A replayed user message (SR-10, SM-23) starts an exchange of its own, as finalAnswers reads it.
+  const boundary = (i: Item) => i.kind === 'turn' || i.kind === 'fresh-start' || (i.kind === 'user' && !!i.replayed);
   items.forEach((i, n) => {
-    if (i.kind === 'turn' || i.kind === 'fresh-start') {
+    if (boundary(i)) {
       closeTurn(n);
       turnStart = n;
     }
@@ -118,6 +120,7 @@ export function calmRows(items: readonly Item[], finals: ReadonlyMap<string, unk
   let turnLive = false;
   items.forEach((i, n) => {
     if (i.kind === 'turn') turnLive = i.stopReason === null;
+    else if (i.kind === 'user' && i.replayed) turnLive = false;
     const stays = (i.kind === 'tool-call' && keep.has(i.toolCallId)) || (i.kind === 'command' && (turnLive || keep.has(i.key)));
     if ((STEP.has(i.kind) && !stays) || foldMessage.has(n)) run.push(n);
     else {
