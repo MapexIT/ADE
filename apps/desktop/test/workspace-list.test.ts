@@ -174,4 +174,13 @@ describe('PL-05: a damaged database', () => {
     expect(failure(join(folder, 'ade.db'))).toBeNull();
     expect(setDatabaseAside(folder, at)).toBe('ade-damaged-2026-01-02-03-04-05-2.db');
   });
+
+  it('moves nothing when the database itself cannot be moved, so no old -wal is left next to a new database', () => {
+    const folder = join(root, 'data');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'ade.db-wal'), 'wal');
+    writeFileSync(join(folder, 'ade.db-shm'), 'shm');
+    expect(() => setDatabaseAside(folder)).toThrow();
+    expect(readdirSync(folder).sort()).toEqual(['ade.db-shm', 'ade.db-wal']);
+  });
 });
