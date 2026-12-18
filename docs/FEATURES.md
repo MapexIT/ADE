@@ -257,7 +257,7 @@ Linux.
 | WF-04 | Templates | v1 | Plan-build-review, fix failing tests, cross-review, spec first, story to pull request. |
 | WF-05 | Hand-off packet | v1 | Summary, diff and check output passed between nodes. |
 | WF-06 | Run view | v1 | Node status, session per node, time and cost per node. |
-| WF-07 | Budgets and stop rules | v1 | Time, turns, loops and cost limits; a run that hits one pauses and asks. A run stopped by its cost limit can be resumed with a higher one. |
+| WF-07 | Budgets and stop rules | v1 | Time, turns, loops and cost limits; a run that hits one pauses and asks. A run stopped by its cost limit can be resumed with a higher one; what it has cost always counts, so retrying one of its steps asks for the higher limit first too. |
 | WF-08 | Retry from step | v1 | Re-run from any node using its checkpoint. |
 | WF-09 | Mixed agents per step | v1 | Different agent or model per node. |
 | WF-10 | Manual and event triggers | v1 | By hand, from a terminal command, on a failed check or a ready session. |

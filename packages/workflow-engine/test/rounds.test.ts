@@ -53,15 +53,17 @@ edges:
 `);
   const paused = play(costly, [start, done('a', 'pass', { costUsd: 1.2 })]);
 
-  it('asks, and gives the run the same again when the user goes on', () => {
+  it('asks, and goes on only with a higher limit: what was spent still counts', () => {
     expect(paused).toMatchObject({ status: 'paused', used: { costUsd: 1.2 } });
-    const on = play(costly, [{ type: 'resume', at: 3 }], paused);
+    expect(() => play(costly, [{ type: 'resume', at: 3 }], paused)).toThrow(/Raise its cost limit/);
+    const on = play(costly, [{ type: 'resume', costLimitUsd: 2, at: 3 }], paused);
     expect(on).toMatchObject({ status: 'running', current: 'b', used: { costUsd: 1.2 } });
     expect(play(costly, [done('b', 'pass', { costUsd: 0.5 })], on)).toMatchObject({ status: 'running', current: 'c' });
     expect(play(costly, [done('b', 'pass', { costUsd: 1 })], on)).toMatchObject({ status: 'paused' });
   });
-  it('does not stop a step the user retries from the pause', () => {
-    expect(play(costly, [{ type: 'retry-from', nodeId: 'a', at: 3 }], paused)).toMatchObject({ status: 'running', current: 'a' });
+  it('retries a step from the pause only once the limit is above what was spent', () => {
+    expect(() => play(costly, [{ type: 'retry-from', nodeId: 'a', at: 3 }], paused)).toThrow(/Raise its cost limit/);
+    expect(play(costly, [{ type: 'retry-from', nodeId: 'a', at: 3 }], { ...paused, costLimitUsd: 2 })).toMatchObject({ status: 'running', current: 'a' });
   });
 });
 

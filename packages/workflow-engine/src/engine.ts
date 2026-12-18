@@ -400,6 +400,9 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
       return settle(step);
     }
     case 'retry-from': {
+      // WF-07: spent money is never forgotten, so a run over its cost limit is resumed with a higher one first.
+      const limit = costLimit(wf, s);
+      if (s.status === 'paused' && limit !== undefined && s.used.costUsd >= limit) throw new RunError(`The run has cost $${s.used.costUsd.toFixed(2)}. Raise its cost limit above that and resume, then retry.`);
       const target = node(wf, e.nodeId);
       const nodes = { ...s.nodes };
       const reset = new Set(downstream(wf, target.id));
