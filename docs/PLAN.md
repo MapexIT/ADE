@@ -826,3 +826,14 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **PL-19-T01** Panels, session tabs and lists per page. Done when `apps/desktop/test/own-pages.test.ts` and
   `session-tabs.test.ts` pass.
 - [x] **PL-19-T02** The pages, their tabs, names, saving and deleting. Done when `e2e/own-pages.spec.ts` passes.
+
+## Eleven decisions (2026-12-16)
+
+- [x] **CN-13-T01** The Git guard, its bar and dialog. Done when `apps/desktop/test/git-trust.test.ts` passes.
+- [x] **HI-19-T01** Missing, Locate and Remove from list. Done when `apps/desktop/test/workspace-list.test.ts` and
+  `e2e/workspace-folder.spec.ts` pass.
+- [x] **PL-05-T02** Start fresh for a damaged database. Done when `e2e/persistence.spec.ts` passes.
+- [x] **PK-03-T01** Updates from GitHub Releases. Done when `apps/desktop/test/updates.test.ts` and `e2e/updates.spec.ts`
+  pass. Still needed from a person: a Windows signing certificate, and publishing the first release.
+- [x] **SR-02-T02** The queue, the cap, plans, Read-only, masked secrets, cost limits and late shells. Done when
+  `apps/desktop/test/session-decisions.test.ts` passes.

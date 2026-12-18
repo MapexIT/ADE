@@ -6,15 +6,63 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import type { AcpRuntime } from '@ade/acp-client';
 import { AGENT_LABELS, RpcError, type AgentId, type AgentStatus, type FileContent, type FileEntry, type RunConfig, type Workspace } from '@ade/contracts';
 import { git, isGitRepo, repoRoot } from '@ade/git';
+import { isLive, isTerminal } from '@ade/session-core';
 import type { Repositories } from './repositories.ts';
 import type { SessionService } from './session-service.ts';
 
 /** Opening repositories (M1-T05). Only Git repositories can become workspaces. */
 export class WorkspaceService {
-  constructor(private readonly repos: Repositories) {}
+  constructor(
+    private readonly repos: Repositories,
+    /** CN-13: what the user accepted for the repository goes with it when it moves. */
+    private readonly moved: (from: string, to: string) => Promise<void> = () => Promise.resolve(),
+  ) {}
 
-  list(): Workspace[] {
-    return this.repos.workspaces.list();
+  async list(): Promise<Workspace[]> {
+    return Promise.all(
+      this.repos.workspaces.shown().map(async (w) => {
+        const there = w.remote || (await stat(w.rootPath).then(() => true, () => false));
+        return there ? w : { ...w, missing: true };
+      }),
+    );
+  }
+
+  /**
+   * HI-19: the folder of a workspace was moved. The new place must be the same repository, which its sessions' base
+   * commits tell; `git worktree repair` then points the sessions' worktrees and the repository at each other again.
+   */
+  async relocate(workspaceId: string, path: string): Promise<Workspace> {
+    const ws = this.repos.workspaces.get(workspaceId);
+    if (!ws || ws.remote) throw new RpcError('not_found', 'Unknown workspace');
+    if (existsSync(ws.rootPath)) throw new RpcError('not_missing', 'The folder of this workspace is still there.');
+    if (!isAbsolute(path) || !existsSync(path)) throw new RpcError('not_found', 'That folder does not exist.');
+    const sessions = this.repos.sessions.list(workspaceId);
+    await this.moved(ws.rootPath, path);
+    if (!(await isGitRepo(path))) throw await notARepository(path);
+    const root = await repoRoot(path);
+    const other = this.repos.workspaces.byRoot(root);
+    if (other && other.id !== ws.id && this.repos.sessions.list(other.id).length) {
+      throw new RpcError('already_open', `"${other.name}" is already open from that folder and has sessions of its own.`);
+    }
+    const bases = [...new Set(sessions.flatMap((s) => (s.baseCommit ? [s.baseCommit] : [])))].slice(0, 20);
+    const known = await Promise.all(bases.map((b) => git(['cat-file', '-e', `${b}^{commit}`], { cwd: root }).then(() => true, () => false)));
+    if (bases.length && !known.includes(true)) throw new RpcError('other_repository', `That folder is another repository: it has none of the commits the sessions of "${ws.name}" started from.`);
+    const worktrees = sessions.filter((s) => !isTerminal(s.state) && !s.inPlace && s.worktreePath && existsSync(s.worktreePath)).map((s) => s.worktreePath!);
+    if (worktrees.length) await git(['worktree', 'repair', ...worktrees], { cwd: root });
+    const updated = this.repos.workspaces.relocate(ws.id, root, workspaceName(root));
+    for (const s of sessions) if (s.inPlace && s.worktreePath === ws.rootPath) this.repos.sessions.update(s.id, { worktreePath: root });
+    this.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: 'workspace.relocated', detail: { from: ws.rootPath, to: root } });
+    return updated;
+  }
+
+  /** HI-19: off the list. Sessions, worktrees and the folder stay as they are. */
+  remove(workspaceId: string): void {
+    const ws = this.repos.workspaces.get(workspaceId);
+    if (!ws) throw new RpcError('not_found', 'Unknown workspace');
+    const busy = this.repos.sessions.list(workspaceId).filter((s) => isLive(s.state) || s.state === 'queued');
+    if (busy.length) throw new RpcError('busy', `${busy.length === 1 ? 'A session is' : `${busy.length} sessions are`} still running in "${ws.name}". Let ${busy.length === 1 ? 'it' : 'them'} finish or cancel ${busy.length === 1 ? 'it' : 'them'} first.`);
+    this.repos.workspaces.remove(workspaceId);
+    this.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: 'workspace.removed', detail: { path: ws.rootPath } });
   }
 
   async open(path: string): Promise<Workspace> {
@@ -151,6 +199,7 @@ export class FileService {
 
   async list(root: string): Promise<FileEntry[]> {
     const base = this.assertAllowed(root);
+    if (!remoteFor(base) && !existsSync(base)) return []; // HI-19: the bar at the top says that the folder is gone
     let files: string[];
     if (await isGitRepo(base)) {
       const out = await git(['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: base });

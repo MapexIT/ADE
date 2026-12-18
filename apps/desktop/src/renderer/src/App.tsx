@@ -153,7 +153,7 @@ function useWiring() {
       keepSessionFold(),
       keepPlanDrafts(),
       host.onConnection((up) => {
-        useStore.setState((st) => ({ connection: { ...st.connection, host: up, ...(up ? { hostProblem: null } : {}) } }));
+        useStore.setState((st) => ({ connection: { ...st.connection, host: up, ...(up ? { hostProblem: null, hostDamaged: false } : {}) } }));
         if (up) restoreSessionFold();
         if (up) restorePlanDrafts();
         if (up)
@@ -190,8 +190,8 @@ function useWiring() {
       // AP-15: notifications are kept in the host; muted, a new one slides the notifications drawer in.
       followNotices(),
       // A host that cannot start says why; the banner shows it while main keeps trying.
-      onMain('process.status', ({ which, status, reason }) => {
-        if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null } }));
+      onMain('process.status', ({ which, status, reason, damaged }) => {
+        if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null, hostDamaged: damaged === true } }));
       }),
       // AP-14: a review request opens on its own window; everything else on Needs you.
       onMain('focus.inbox', ({ reviewUrl }) => useStore.getState().set(reviewUrl ? { reviewPullUrl: reviewUrl, inboxOpen: false } : { inboxOpen: true })),
@@ -258,6 +258,10 @@ function useShortcuts() {
 }
 
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
+import { UpdateBar } from './components/Updates.tsx';
+import { useUpdateWatch } from './lib/updates.ts';
+import { GitTrustBar } from './components/GitTrustBar.tsx';
+import { MissingFolderBar } from './components/MissingFolderBar.tsx';
 import { followNotices } from './lib/notices.ts'; // AP-15
 import { NoticeDrawer } from './components/NoticeDrawer.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
@@ -303,6 +307,7 @@ export function App() {
   useWiring();
   useShortcuts();
   useWindowTitle();
+  useUpdateWatch(useStore((s) => s.connection.host));
   const openWorkspaceId = useStore((s) => s.workspaceId);
   const tab = useStore((s) => s.tab);
   const page = useStore((s) => s.page); // PL-19
@@ -318,6 +323,9 @@ export function App() {
       <ErrorBoundary where="A banner" kind="part">
         <ReconnectBanner />
         <RemoteBanner />
+        <GitTrustBar />
+        <MissingFolderBar />
+        <UpdateBar />
         <TrialBanner />
       </ErrorBoundary>
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">

@@ -10,6 +10,7 @@ import { createHost, defaultAdapterEntry, TERMINAL_KILL_TIMEOUT_MS, type Host } 
 import { localNodeTransport } from '@ade/remote';
 import { runFile, type Runner } from './connectors.ts';
 import { runSmokeChecks } from './smoke.ts';
+import { DatabaseError } from './db.ts';
 import { FileProbe } from './system-probe.ts';
 import { TransientBatcher } from './transient-batcher.ts';
 import { UsageThrottle } from './usage-throttle.ts';
@@ -45,7 +46,7 @@ function startHost(config: Parameters<typeof createHost>[0]): Host {
     return createHost(config);
   } catch (err) {
     console.error('[host] could not start', err);
-    parent.postMessage({ type: 'start-failed', reason: String((err as Error)?.message ?? err).slice(0, 1000) });
+    parent.postMessage({ type: 'start-failed', reason: String((err as Error)?.message ?? err).slice(0, 1000), damaged: err instanceof DatabaseError && err.damaged });
     // The throw stops the rest of this module; the guard above ends the process once the message has left.
     throw err;
   }
@@ -126,6 +127,7 @@ host.bus.on('baseline.changed', (e) => broadcast('baseline.changed', e));
 host.bus.on('coverage.changed', (e) => broadcast('coverage.changed', e)); // RV-25
 host.bus.on('worktrees.changed', (e) => broadcast('worktrees.changed', e));
 host.bus.on('git.changed', (e) => broadcast('git.changed', e)); // HI-18
+host.bus.on('gitTrust.changed', (e) => broadcast('gitTrust.changed', e)); // CN-13
 host.bus.on('turnSearch.changed', (e) => broadcast('turnSearch.changed', e));
 host.bus.on('remote.status', (e) => broadcast('remote.status', e)); // HI-17: the connection control and banner follow it
 host.bus.on('staleReads.changed', (e) => broadcast('staleReads.changed', e));

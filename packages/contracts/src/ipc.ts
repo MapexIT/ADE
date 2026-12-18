@@ -24,6 +24,7 @@ import { Lesson, LessonAdvice, LessonDraft, LessonFiles, LessonRehearsal } from 
 import { defineApi, defineTopics, method } from './rpc.ts';
 import { sharingApi, sharingMainApi, SkillName, SkillOwner } from './sharing.ts';
 import { AwakeStatus, awakeMainApi } from './awake.ts'; // PL-16
+import { UpdateState, updatesMainApi } from './updates.ts'; // PK-03
 import { AppErrorList, appErrorsMainApi } from './app-errors.ts'; // HI-20
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
@@ -65,7 +66,7 @@ import { SendPlanComments } from './plan-review.ts'; // AP-13
 import { CommitSha, ReviewPull } from './review-start.ts'; // AP-14
 import { SentinelActivityPage, SentinelActivityQuery, SentinelHomes, SentinelItem, SentinelListInput, SentinelProject, SentinelRepo, SentinelView, SentinelWatch } from './sentinel.ts'; // CO-17
 // RV-26
-import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitWorkingDiff } from './git-ops.ts'; // HI-18
+import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitTrustItem, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
 
 const Id = z.string().min(1).max(200);
@@ -716,6 +717,8 @@ export const SessionDetail = z.object({
   turns: z.array(Turn),
   events: z.array(SessionEvent),
   queued: z.array(z.object({ id: z.string(), content: z.array(PromptBlock) })),
+  /** SR-02, PL-02: why the queue is not sent by itself: the user cancelled the turn, or no agent slot is free. */
+  queueHeld: z.enum(['cancelled', 'slot']).nullable(),
 });
 export type SessionDetail = z.infer<typeof SessionDetail>;
 /** A session's turns and queue, without its events (refreshed at every turn boundary). */
@@ -880,6 +883,10 @@ export const hostApi = defineApi({
 
   'workspace.list': method(z.object({}), z.array(Workspace)),
   'workspace.open': method(z.object({ path: AbsPath }), Workspace),
+  /** HI-19: points a workspace whose folder was moved at its new place. Its sessions keep working. */
+  'workspace.relocate': method(z.object({ workspaceId: Id, path: AbsPath }), Workspace),
+  /** HI-19: takes a workspace off the list. Nothing on disk changes; opening the folder again brings it back. */
+  'workspace.remove': method(z.object({ workspaceId: Id }), Ok),
   'workspace.setupFile': method(z.object({ workspaceId: Id }), z.object({ exists: z.boolean(), content: z.string() })),
 
   'settings.get': method(z.object({ key: z.string().min(1).max(100) }), z.object({ value: z.unknown() })),
@@ -954,6 +961,8 @@ export const hostApi = defineApi({
     }),
     Ok,
   ),
+  /** SR-02: sends a queue that is held, or was left over, from its first message on. */
+  'sessions.sendQueued': method(z.object({ sessionId: Id }), Ok),
   'sessions.cancel': method(z.object({ sessionId: Id }), Ok),
   /** WA-10: "Not a loop": no more loop warnings in the session's current turn. */
   'sessions.dismissLoop': method(z.object({ sessionId: Id }), Ok),
@@ -967,7 +976,7 @@ export const hostApi = defineApi({
   /** AP-11: Auto Answers for a session: questions are answered with the recommended option and the turn goes on. */
   'sessions.setAutoAnswers': method(z.object({ sessionId: Id, enabled: z.boolean() }), Ok),
   'sessions.answerPermission': method(
-    z.object({ sessionId: Id, requestId: Id, optionId: z.string().min(1).max(500).nullable(), note: z.string().max(10_000).optional() }),
+    z.object({ sessionId: Id, requestId: Id, optionId: z.string().min(1).max(500).nullable(), note: z.string().max(10_000).optional(), /** CN-12: the user confirmed that this answer gives the agent full access. */ fullAccess: z.boolean().optional() }),
     Ok,
   ),
   /** AP-13: declines a plan with the agent's reject option and one note listing every comment, in document order. */
@@ -1140,6 +1149,9 @@ export const hostApi = defineApi({
   'git.commitDiff': method(z.object({ workspaceId: Id, hash: CommitHash, path: z.string().min(1).max(4096), oldPath: z.string().max(4096).nullable() }), DiffText),
   // HI-18: the Git page's actions
   'git.state': method(GitOpsInputs.state, GitState),
+  /** CN-13: settings and hooks added to the repository that can run programs; ADE runs no Git until they are answered. */
+  'git.untrusted': method(z.object({ workspaceId: Id }), z.array(GitTrustItem)),
+  'git.answerUntrusted': method(z.object({ workspaceId: Id, ids: z.array(z.string().max(1000)).min(1).max(1000), how: z.enum(['trust', 'turn-off']) }), z.array(GitTrustItem)),
   'git.run': method(GitOpsInputs.run, GitOpResult),
   'git.cancel': method(GitOpsInputs.cancel, z.object({ cancelled: z.boolean() })),
   'git.undo': method(GitOpsInputs.undo, GitOpResult),
@@ -1285,7 +1297,7 @@ export const hostApi = defineApi({
   /** HI-13: deletes finished runs (succeeded, failed or cancelled); all finished ones without ids. */
   'workflows.deleteRuns': method(z.object({ workspaceId: Id, runIds: z.array(Id).min(1).max(500).optional() }), z.object({ deleted: z.number().int() })),
   'workflows.decideGate': method(z.object({ runId: Id, nodeId: z.string(), approved: z.boolean() }), Ok),
-  'workflows.resume': method(z.object({ runId: Id }), Ok),
+  'workflows.resume': method(z.object({ runId: Id, /** A higher cost limit for this run, when it stopped at the old one. */ costLimitUsd: z.number().positive().max(100_000).optional() }), Ok),
   'workflows.retryFrom': method(z.object({ runId: Id, nodeId: z.string() }), Ok),
   'workflows.cancel': method(z.object({ runId: Id }), Ok),
   'skills.list': method(z.object({ workspaceId: Id.nullable() }), z.array(Skill)),
@@ -1527,6 +1539,7 @@ export const hostTopics = defineTopics({
   'worktrees.changed': WorktreesChanged,
   /** HI-18: a Git action finished in this workspace; the graph and lists reload. */
   'git.changed': z.object({ workspaceId: z.string() }),
+  'gitTrust.changed': z.object({}), // CN-13
   'turnSearch.changed': TurnSearchChanged,
   'staleReads.changed': StaleReadsChanged,
   /** CO-15: a bulk run changed (an item started, failed, was retried or cancelled); `run` is null once dismissed. */
@@ -1710,6 +1723,8 @@ export const mainApi = defineApi({
     z.object({ version: z.string(), platform: z.string(), userData: z.string(), isPackaged: z.boolean() }),
   ),
   'main.restartProcess': method(z.object({ which: z.enum(['host', 'pty']) }), Ok),
+  /** PL-05: sets a broken database aside and starts with an empty one. `file` is the name the old one has now. */
+  'main.startFresh': method(z.object({}), z.object({ file: z.string() })),
   /** CR-11: secret values of environment sets, kept with safeStorage like connector tokens. */
   'main.envSecret.set': method(z.object({ key: z.string().regex(/^env:[\w-]+:[A-Za-z_][A-Za-z0-9_]*$/), value: z.string().min(1).max(10_000) }), Ok),
   'main.envSecret.delete': method(z.object({ key: z.string().regex(/^env:[\w-]+:[A-Za-z_][A-Za-z0-9_]*$/) }), Ok),
@@ -1724,18 +1739,20 @@ export const mainApi = defineApi({
   'main.unsaved.leave': method(z.object({ action: UnsavedLeave }), Ok),
   ...sharingMainApi,
   ...awakeMainApi, // PL-16
+  ...updatesMainApi, // PK-03
   ...appErrorsMainApi, // HI-20
 });
 export type MainApi = typeof mainApi;
 
 export const mainTopics = defineTopics({
   // `reason`: why the process could not start (its database could not be opened), while main keeps restarting it.
-  'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']), reason: z.string().max(2000).optional() }),
+  'process.status': z.object({ which: z.enum(['host', 'pty']), status: z.enum(['up', 'restarting', 'down']), reason: z.string().max(2000).optional(), damaged: z.boolean().optional() }),
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
   'focus.inbox': z.object({ reviewUrl: z.string().optional() }),
   /** PL-16: the stay-awake hold started, stopped or changed its session count. */
   'awake.changed': AwakeStatus,
+  'updates.changed': UpdateState, // PK-03
   /** PL-05: a close or quit waits while the window has unsaved work; the renderer asks and answers `main.unsaved.leave`. */
   'unsaved.confirm': z.object({ action: UnsavedLeave }),
   /** HI-20: an error was caught, or the list was looked at or cleared. */

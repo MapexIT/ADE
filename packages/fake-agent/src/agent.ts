@@ -296,6 +296,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
             toolCall: { toolCallId, title: 'Approve Plan', kind: 'switch_mode', rawInput: { plan: step.plan }, content: [{ type: 'content', content: { type: 'text', text: step.plan } }] },
             options: [
               { optionId: 'exit-plan-auto', name: 'Yes, and use auto mode', kind: 'allow_always' },
+              { optionId: 'exit-plan-bypass', name: 'Yes, and bypass permissions', kind: 'allow_always' },
               { optionId: 'exit-plan-default', name: 'Yes, manually approve edits', kind: 'allow_once' },
               { optionId: 'reject', name: 'No, keep planning', kind: 'reject_once' },
             ],

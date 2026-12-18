@@ -1,4 +1,17 @@
 import { z } from 'zod';
+
+/** CN-13: a Git setting or hook that can run a program and that the user has not accepted yet. */
+export const GitTrustItem = z.object({
+  id: z.string().max(1000),
+  kind: z.enum(['setting', 'hook']),
+  name: z.string(),
+  file: z.string(),
+  /** What it runs, with known secrets masked: the setting's value, or the start of the hook. */
+  runs: z.string(),
+  /** False for a hook that is a file of the project: it is changed there, like any other file. */
+  canTurnOff: z.boolean(),
+});
+export type GitTrustItem = z.infer<typeof GitTrustItem>;
 import { FileChange, SessionState } from './entities.ts';
 
 /**

@@ -1,9 +1,9 @@
 import './needs-you.css'; // AP-15
-import { Radar, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Radar, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { Button, cx, Kbd, Logo } from '@ade/ui';
-import { pickAndOpenWorkspace } from '../lib/commands.ts';
+import { Badge, Button, cx, Kbd, Logo } from '@ade/ui';
+import { pickAndOpenWorkspace, removeWorkspace } from '../lib/commands.ts';
 import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
 import { RemoteMarker } from './remote/RemoteMarker.tsx';
@@ -141,6 +141,7 @@ export function TopBar() {
                 <span className={cx('flex items-center gap-2', w.id === workspace?.id && 'font-semibold')}>
                   {w.name}
                   <RemoteMarker workspace={w} />
+                  {w.missing ? <Badge tone="attention">Folder missing</Badge> : null}
                 </span>
                 <span className="font-mono text-[11px] text-ink-muted">{workspaceLocation(w)}</span>
               </Menu.Item>
@@ -161,6 +162,15 @@ export function TopBar() {
               <Server className="size-4 text-ink-muted" aria-hidden="true" />
               Add remote workspace…
             </Menu.Item>
+            {workspace ? (
+              <Menu.Item
+                onSelect={() => removeWorkspace(workspace)}
+                className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
+              >
+                <ListX className="size-4 text-ink-muted" aria-hidden="true" />
+                Remove {workspace.name} from the list…
+              </Menu.Item>
+            ) : null}
           </Menu.Content>
         </Menu.Portal>
       </Menu.Root>

@@ -14,7 +14,8 @@ import { SensitiveService } from './sensitive.ts';
 import { RepeatsService } from './repeats.ts'; // RV-23
 import { AgentInstaller } from './agent-install.ts';
 import { AgentService, detectRunConfigs, FileService, WorkspaceService } from './services.ts';
-import { SessionService, type HostPaths } from './session-service.ts';
+import { isIsolatedCopy, SessionService, type HostPaths } from './session-service.ts';
+import { GitTrust } from './git-trust.ts'; // CN-13
 import { sessionName } from './session-names.ts';
 import { readWorkspaceConfig } from './workspace-config.ts';
 import type { McpServerSpec } from '@ade/acp-client';
@@ -192,6 +193,8 @@ export function createHost(config: HostConfig) {
     },
     config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry, ...(config.fakeStandIns ? { fakeStandIns: config.fakeStandIns } : {}) } : {},
   );
+  // CN-13: before any Git call, so the first look at a repository comes before any agent works in it.
+  const gitTrust = new GitTrust(repos, bus, config.userData, isIsolatedCopy);
   const sessions = new SessionService(repos, bus, runtimes, paths);
   const conversations = new Conversations(repos.events); // WA-01
   // HI-17: remote workspaces over SSH; every remote host is registered before any Git call on its paths.
@@ -238,7 +241,7 @@ export function createHost(config: HostConfig) {
     },
   });
   const trace = new TraceService(repos);
-  const workspaces = new WorkspaceService(repos);
+  const workspaces = new WorkspaceService(repos, (from, to) => gitTrust.moved(from, to));
   const agents = new AgentService(runtimes);
   // ST-07: installs a missing coding CLI when the user asks; health is detected again afterwards.
   const installer = new AgentInstaller({
@@ -464,7 +467,7 @@ export function createHost(config: HostConfig) {
     ...config.shellHistory,
   });
   const reviewRequests = new ReviewRequestWatch({
-    workspaces: () => repos.workspaces.list(),
+    workspaces: () => repos.workspaces.shown(),
     creds: credentials,
     run: ghRun,
     gh,
@@ -479,7 +482,7 @@ export function createHost(config: HostConfig) {
   });
   sessions.inboxSources.push(() => reviewRequests.inbox());
   const reviewStart = new ReviewStart({
-    workspaces: () => repos.workspaces.list(),
+    workspaces: () => repos.workspaces.shown(),
     read: (path) => reviewRequests.read(path),
     asked: (url) => reviewRequests.asksFor(url),
     session: (id) => repos.sessions.get(id),
@@ -917,6 +920,8 @@ export function createHost(config: HostConfig) {
     'remote.browse': ({ host, path }) => remote.browse(host, path),
     'remote.open': ({ host, path }) => remote.open(host, path),
     'remote.status': () => remote.status(),
+    'git.untrusted': ({ workspaceId }) => gitTrust.list(workspaceId),
+    'git.answerUntrusted': ({ workspaceId, ids, how }) => gitTrust.answer(workspaceId, ids, how),
     'remote.retry': ({ host }) => remote.retry(host),
     'remote.connect': ({ host }) => remote.connect(host),
     'remote.disconnect': ({ host }) => remote.disconnect(host),
@@ -925,6 +930,12 @@ export function createHost(config: HostConfig) {
     'remote.terminalFolder': ({ host }) => remote.terminalFolder(host),
     'workspace.list': () => workspaces.list(),
     'workspace.open': ({ path }) => workspaces.open(path),
+    'workspace.relocate': ({ workspaceId, path }) => workspaces.relocate(workspaceId, path),
+    'workspace.remove': ({ workspaceId }) => {
+      workspaces.remove(workspaceId);
+      sessions.refreshInbox();
+      return { ok: true };
+    },
     'workspace.setupFile': async ({ workspaceId }) => {
       const res = await readWorkspaceConfig(workspaceRoot(workspaceId));
       return { exists: res.exists, content: res.raw };
@@ -1018,12 +1029,14 @@ export function createHost(config: HostConfig) {
       turns: repos.turns.list(sessionId),
       events: repos.events.list(sessionId),
       queued: sessions.queued(sessionId),
+      queueHeld: sessions.queueHeld(sessionId),
     }),
-    'sessions.brief': ({ sessionId }) => ({ session: repos.sessions.require(sessionId), turns: repos.turns.list(sessionId), queued: sessions.queued(sessionId) }),
+    'sessions.brief': ({ sessionId }) => ({ session: repos.sessions.require(sessionId), turns: repos.turns.list(sessionId), queued: sessions.queued(sessionId), queueHeld: sessions.queueHeld(sessionId) }),
     'sessions.open': ({ sessionId }) => ({
       session: repos.sessions.require(sessionId),
       turns: repos.turns.list(sessionId),
       queued: sessions.queued(sessionId),
+      queueHeld: sessions.queueHeld(sessionId),
       opened: conversations.open(sessionId),
     }),
     'sessions.items': ({ sessionId, keys }) => (repos.sessions.require(sessionId), conversations.items(sessionId, keys)),
@@ -1100,10 +1113,14 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'sessions.killCommand': async ({ sessionId, terminalId }) => ({ killed: await sessions.killCommand(sessionId, terminalId) }),
+    'sessions.sendQueued': async ({ sessionId }) => {
+      await sessions.sendQueued(sessionId);
+      return { ok: true };
+    },
     'sessions.cancel': async ({ sessionId }) => {
       // Cancelling stops a reasoning run too; nothing it was preparing is sent.
       reasoning.cancel(sessionId);
-      await sessions.cancel(sessionId);
+      await sessions.cancelAndHold(sessionId);
       return { ok: true };
     },
     'sessions.dismissLoop': ({ sessionId }) => {
@@ -1127,8 +1144,8 @@ export function createHost(config: HostConfig) {
       sessions.questions.setAutoAnswers(sessionId, enabled);
       return { ok: true };
     },
-    'sessions.answerPermission': ({ sessionId, requestId, optionId, note }) => {
-      sessions.answerPermission(sessionId, requestId, optionId, note);
+    'sessions.answerPermission': ({ sessionId, requestId, optionId, note, fullAccess }) => {
+      sessions.answerPermission(sessionId, requestId, optionId, note, fullAccess);
       return { ok: true };
     },
     'sessions.sendPlanComments': ({ sessionId, requestId, comments }) => {
@@ -1579,7 +1596,7 @@ export function createHost(config: HostConfig) {
     'workflows.save': ({ workspaceId, file, definition }) => workflows.save(workspaceId, file, definition),
     'workflows.testNode': (input) => workflows.testNode(input),
     'workflows.decideGate': ({ runId, nodeId, approved }) => workflows.decideGate(runId, nodeId, approved),
-    'workflows.resume': ({ runId }) => workflows.resume(runId),
+    'workflows.resume': ({ runId, costLimitUsd }) => workflows.resume(runId, costLimitUsd),
     'workflows.retryFrom': ({ runId, nodeId }) => workflows.retryFrom(runId, nodeId),
     'workflows.cancel': ({ runId }) => workflows.cancel(runId),
     'skills.list': ({ workspaceId }) => skills.list(rootOrNull(workspaceId)),
@@ -2009,6 +2026,7 @@ export function createHost(config: HostConfig) {
       await landings.dispose(); // RV-22
       await bench.dispose(); // HI-16
       await remote.dispose(); // HI-17: after the sessions, so their remote processes end first
+      gitTrust.dispose();
       db.close();
     },
   };

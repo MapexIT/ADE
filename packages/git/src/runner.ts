@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { remoteFor, type RemoteTarget } from '@ade/remote';
+import { assertGitTrusted, gitRan, runsHooks, safeArgs } from './guard.ts';
 
 export class GitError extends Error {
   readonly args: string[];
@@ -28,18 +29,20 @@ export interface RunOptions {
 
 /**
  * Runs Git with an argument array, never a shell string (rule 10). Prompts are disabled so a missing
- * credential never hangs the host.
+ * credential never hangs the host. CN-13: the guard is asked first, and no watcher and, unless the command is meant to
+ * run them, no hook runs.
  */
 export function git(args: string[], opts: RunOptions & { binary: true }): Promise<Buffer>;
 export function git(args: string[], opts: RunOptions): Promise<string>;
-export function git(args: string[], opts: RunOptions): Promise<string | Buffer> {
+export async function git(args: string[], opts: RunOptions): Promise<string | Buffer> {
   // HI-17: a folder on a remote machine runs Git there, over that machine's connection.
   const remote = remoteFor(opts.cwd);
   if (remote) return remoteGit(remote, args, opts);
-  return new Promise((resolve, reject) => {
+  await assertGitTrusted(opts.cwd, runsHooks(args));
+  return new Promise<string | Buffer>((resolve, reject) => {
     const child = execFile(
       'git',
-      ['-c', 'core.quotepath=false', ...args],
+      [...safeArgs(args), ...args],
       {
         cwd: opts.cwd,
         env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', ...opts.env },
@@ -69,7 +72,7 @@ const MAX_OUTPUT = 64 * 1024 * 1024;
  * remote machine ends at its time limit.
  */
 export async function gitOutput(args: string[], opts: RunOptions & { signal?: AbortSignal; kill?: (pid: number) => Promise<void> }): Promise<{ code: number | null; stdout: string; stderr: string }> {
-  const full = ['-c', 'core.quotepath=false', ...args];
+  const full = [...safeArgs(args), ...args];
   const remote = remoteFor(opts.cwd);
   if (remote) {
     const r = await remote.exec('git', full, {
@@ -81,6 +84,14 @@ export async function gitOutput(args: string[], opts: RunOptions & { signal?: Ab
     return { code: r.error ? null : r.code, stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8') || r.error?.message || '' };
   }
   if (opts.signal?.aborted) return { code: null, stdout: '', stderr: 'Stopped by you.' };
+  const refused = await assertGitTrusted(opts.cwd, runsHooks(args)).then(() => null, (err: Error) => err.message);
+  if (refused) return { code: null, stdout: '', stderr: refused };
+  const result = await localOutput(full, opts);
+  if (result.code === 0) await gitRan(opts.cwd, args);
+  return result;
+}
+
+function localOutput(full: string[], opts: RunOptions & { signal?: AbortSignal; kill?: (pid: number) => Promise<void> }): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     const child = spawn('git', full, {
       cwd: opts.cwd,
@@ -130,7 +141,7 @@ export async function gitOutput(args: string[], opts: RunOptions & { signal?: Ab
 
 /** Same contract as the local run: argument array, no prompts, the same errors. Host paths are mapped by the target. */
 async function remoteGit(remote: RemoteTarget, args: string[], opts: RunOptions): Promise<string | Buffer> {
-  const r = await remote.exec('git', ['-c', 'core.quotepath=false', ...args], {
+  const r = await remote.exec('git', [...safeArgs(args), ...args], {
     cwd: opts.cwd,
     env: { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', ...opts.env },
     ...(opts.input !== undefined ? { input: opts.input } : {}),

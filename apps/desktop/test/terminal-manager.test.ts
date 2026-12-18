@@ -225,6 +225,27 @@ describe('TerminalManager', () => {
       vi.useRealTimers();
     }
   });
+
+  it('becomes smart after all when a slow profile finishes after the fallback (SM-02)', () => {
+    vi.useFakeTimers();
+    try {
+      const { manager, changed, blocks } = setup();
+      const info = manager.create({ kind: 'smart', shell: 'bash', cwd: '/repo', cols: 80, rows: 24, sessionId: null, telegram: false });
+      vi.advanceTimersByTime(6000);
+      expect(changed.at(-1)).toMatchObject({ smart: false, telegram: null });
+      // Text, or a folder another program reports, is not ADE's integration.
+      FakePty.last.emit(`loading conda${OSC('7;file:///tmp')}`);
+      expect(changed.at(-1)?.smart).toBe(false);
+
+      FakePty.last.emit(PROMPT);
+      expect(changed.at(-1)).toMatchObject({ smart: true, telegram: false });
+      FakePty.last.emit(`${OSC('633;E;npm test')}${OSC('133;C')}ok\r\n${OSC('133;D;0')}${PROMPT}`);
+      expect(blocks.at(-1)).toMatchObject({ command: 'npm test', exitCode: 0 });
+      expect(() => manager.watch(info.id, WatchRule.parse({ end: 'fail', match: null }))).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('TerminalManager: robustness', () => {

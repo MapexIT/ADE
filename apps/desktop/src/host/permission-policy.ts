@@ -22,6 +22,13 @@ export interface PolicyContext {
 
 const WRITE_KINDS = new Set(['edit', 'delete', 'move', 'execute']);
 
+/**
+ * AP-01: in a Read-only session an "allow" rule counts only for requests that cannot change anything. Deny rules
+ * always count. A request whose kind the agent does not name (an MCP tool) is left to the user.
+ */
+const READ_KINDS = new Set(['read', 'search', 'fetch', 'think']);
+export const ruleMayAllow = (profile: PermissionProfile, kind: string | null): boolean => profile !== 'read-only' || (kind !== null && READ_KINDS.has(kind));
+
 const pick = (request: PermissionRequestInfo, kinds: string[]) => request.options.find((o) => kinds.includes(o.kind));
 
 export const profilePolicy: PermissionPolicy = {

@@ -13,6 +13,7 @@ import {
 } from '@ade/contracts';
 import { diffPatch, git, revParse, snapshot } from '@ade/git';
 import {
+  costLimit,
   downstream,
   initialState,
   parseWorkflow,
@@ -480,10 +481,17 @@ export class WorkflowService {
     });
   }
 
-  resume(runId: string) {
-    if (this.load(runId).runner.current.status !== 'paused')
+  resume(runId: string, costLimitUsd?: number) {
+    const { wf, ctx, runner } = this.load(runId);
+    if (runner.current.status !== 'paused')
       throw new RpcError('not_paused', 'Only a paused run can resume.');
-    return this.act(runId, (r) => r.runner.resume());
+    const limit = costLimitUsd ?? costLimit(wf, runner.current);
+    const spent = runner.current.used.costUsd;
+    if (limit !== undefined && spent >= limit) throw new RpcError('cost_limit', `The run has cost $${spent.toFixed(2)}. Raise its cost limit above that to resume.`);
+    if (costLimitUsd !== undefined) {
+      this.repos.audit.append({ workspaceId: ctx.workspaceId, sessionId: ctx.head?.sessionId ?? null, actor: 'user', action: 'workflow.costLimit.raised', detail: { runId, costLimitUsd } });
+    }
+    return this.act(runId, (r) => r.runner.resume(costLimitUsd));
   }
 
   retryFrom(runId: string, nodeId: string) {
@@ -644,7 +652,7 @@ export function buildView(
     }),
     edges: edgeViews(wf),
     used: s.used,
-    budgets: wf.budgets,
+    budgets: { ...wf.budgets, ...(s.costLimitUsd !== undefined ? { costUsd: s.costLimitUsd } : {}) },
     log: s.log,
     createdAt,
   };

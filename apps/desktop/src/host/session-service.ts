@@ -36,10 +36,10 @@ import { bringChanges, changedFiles, copyFiles, createWorktree, currentBranch, d
 import { givenTitle, assignMark, ChunkCoalescer, PROMPT_SUGGESTIONS_SETTING, isLive, isTerminal, liveMarks, nextState, type SessionTrigger } from '@ade/session-core';
 import { limitRemainingMs, SLEEP_RECORD_STATES, type SleepSpan } from '@ade/session-core'; // PL-16
 // AP-13
-import { foldPlanReviews, formatPlanNote, inDocumentOrder, isPlanRequest, planVersionOf, rejectOptionOf } from '@ade/session-core';
+import { foldPlanReviews, formatPlanNote, grantsFullAccess, inDocumentOrder, isPlanRequest, planVersionOf, rejectOptionOf } from '@ade/session-core';
 import { NO_PLAN_COMMENTS, type PlanComment } from '@ade/contracts';
 import type { EventBus } from './bus.ts';
-import { profilePolicy, type PermissionPolicy } from './permission-policy.ts';
+import { profilePolicy, ruleMayAllow, type PermissionPolicy } from './permission-policy.ts';
 import type { Repositories } from './repositories.ts';
 import { readWorkspaceConfig, toArgv } from './workspace-config.ts';
 import { QuestionDesk } from './questions.ts';
@@ -325,7 +325,10 @@ export class SessionService {
 
   /** PL-02: the sessions that hold a slot. */
   private liveCount(): number {
-    return this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length;
+    const live = this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']);
+    // A follow-up whose turn is being set up already has its slot, although its session still reads Ready.
+    const settingUp = [...this.sending].filter((id) => !live.some((s) => s.id === id)).length;
+    return live.length + settingUp;
   }
 
   /** PL-02: the cap setting changed. A raised cap starts sessions waiting as Queued now; a lowered one stops nothing. */
@@ -423,7 +426,9 @@ export class SessionService {
         });
       }
     }
+    const shown = new Set(this.repos.workspaces.shown().map((w) => w.id));
     for (const s of this.repos.sessions.inStates(['interrupted'])) {
+      if (!shown.has(s.workspaceId)) continue; // HI-19: off the list, out of Needs you
       // Only the state changes: Needs you is rebuilt on every state change, and a long session has thousands of events.
       const last = this.repos.events.listOfTypes(s.id, ['session.state_changed']).at(-1);
       const reason = last?.type === 'session.state_changed' ? last.reason : null;
@@ -702,6 +707,12 @@ export class SessionService {
   private maybeDequeue() {
     if (this.disposed) return;
     const cap = this.concurrencyCap();
+    // Follow-ups first: their sessions are under way and somebody is waiting for the answer.
+    for (const id of [...this.waitingForSlot]) {
+      if (this.liveCount() >= cap) return;
+      this.waitingForSlot.delete(id);
+      void this.sendNext(id).catch((err: Error) => this.append(id, { type: 'notice', level: 'error', text: err.message }));
+    }
     let liveCount = this.liveCount();
     for (const s of this.repos.sessions.inStates(['queued'])) {
       if (liveCount >= cap) break;
@@ -1179,7 +1190,9 @@ export class SessionService {
 
     // AP-06: workspace rules answer first; then the permission profile. Every automatic answer is logged.
     // AP-13: never a plan review: no rule answers one (and no profile does, see permission-policy.ts).
-    const byRule = isPlanRequest(info) ? null : ruleAnswer(this.rules(session.workspaceId), info);
+    // AP-01: Read-only wins over an "allow" rule; a "deny" rule holds in every profile.
+    const ruled = isPlanRequest(info) ? null : ruleAnswer(this.rules(session.workspaceId), info);
+    const byRule = ruled && (ruled.rule.decision === 'deny' || ruleMayAllow(session.permissionProfile, info.kind)) ? ruled : null;
     const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info, { outsideWorktree: namesOutside(session.worktreePath, info.locations) });
     if (auto) {
       this.recordDecision(sessionId, info.requestId, auto.decision, auto.decidedBy, byRule ? `Workspace rule: ${byRule.rule.decision} "${byRule.rule.pattern}"` : null);
@@ -1289,6 +1302,36 @@ export class SessionService {
   /** Sessions whose next turn is being set up; `live.turn` is only set after the start checkpoint. */
   private readonly sending = new Set<string>();
 
+  /** SR-02: sessions whose turn the user cancelled while messages were queued: nothing more goes out by itself. */
+  private readonly held = new Set<string>();
+  /** PL-02: sessions with a follow-up that waits for a free slot, in the order they asked. */
+  private readonly waitingForSlot = new Set<string>();
+
+  /** Why the queue of a session is not sent by itself, or null. */
+  queueHeld(sessionId: string): 'cancelled' | 'slot' | null {
+    if (!this.repos.queue.list(sessionId).length) return null;
+    return this.held.has(sessionId) ? 'cancelled' : this.waitingForSlot.has(sessionId) ? 'slot' : null;
+  }
+
+  /** PL-02: true when the session's next turn would go over the cap; it then waits for a slot. */
+  private waitsForSlot(session: Session): boolean {
+    if (isLive(session.state) || !this.repos.queue.list(session.id).length || this.liveCount() < this.concurrencyCap()) return false;
+    if (!this.waitingForSlot.has(session.id)) {
+      this.waitingForSlot.add(session.id);
+      this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
+    }
+    return true;
+  }
+
+  /** SR-02: the user sends what was held, or left over, in order. */
+  async sendQueued(sessionId: string): Promise<void> {
+    const session = this.repos.sessions.require(sessionId);
+    if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
+    this.held.delete(sessionId);
+    this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
+    void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
+  }
+
   /**
    * Keeps messages in the queue while the session's agent is exchanged for another one: sent meanwhile, one would start
    * an agent of its own next to the new one. What waited is sent afterwards, when an agent runs.
@@ -1305,6 +1348,7 @@ export class SessionService {
   }
 
   private async sendNext(sessionId: string): Promise<void> {
+    if (this.held.has(sessionId)) return;
     const live = this.live.get(sessionId);
     if (live?.turn || this.sending.has(sessionId)) return;
     const session = this.repos.sessions.require(sessionId);
@@ -1315,6 +1359,8 @@ export class SessionService {
       this.restartBoot(sessionId);
       return;
     }
+    if (this.waitsForSlot(session)) return;
+    this.waitingForSlot.delete(sessionId);
     // CN-11: a slimmed worktree runs the workspace setup before its next prompt; a failure keeps the message queued.
     if (this.needsSetup?.(sessionId) && this.repos.queue.list(sessionId).length && !(await this.setupBeforePrompt(sessionId))) return;
     // A worktree removed outside ADE: the agent cannot start in it, so the message waits in the queue, said in words.
@@ -1354,7 +1400,11 @@ export class SessionService {
       if (!started && !isTerminal(this.repos.sessions.require(sessionId).state)) this.requeue(sessionId, next.content, origin, noteFrom);
       throw err;
     } finally {
-      if (!started) this.sending.delete(sessionId);
+      if (!started) {
+        this.sending.delete(sessionId);
+        // The slot it held while starting is free again.
+        setImmediate(() => this.maybeDequeue());
+      }
     }
   }
 
@@ -1438,13 +1488,15 @@ export class SessionService {
     const id = this.repos.queue.push(sessionId, content);
     this.origins.set(id, origin);
     if (noteFrom) this.noteFroms.set(id, noteFrom);
+    // SR-02: sending again releases a queue that Cancel turn held; it goes out in order.
+    this.held.delete(sessionId);
     // A session that finished booting can stay in "starting" until its first turn; it is only busy while booting.
     const busy = this.hasActiveTurn(sessionId) || this.sending.has(sessionId) || ['queued', 'working', 'waiting-on-user'].includes(session.state) || (session.state === 'starting' && this.booting.has(sessionId));
     // A start that never finished starts again; the message waits in the queue until the agent is ready.
     if (!busy && this.canRetryStart(session) && this.restartBoot(sessionId)) return { id, queued: true };
     if (!busy) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
     else this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
-    return { id, queued: busy };
+    return { id, queued: busy || this.waitingForSlot.has(sessionId) };
   }
 
   queued(sessionId: string) {
@@ -1480,6 +1532,12 @@ export class SessionService {
     await live.agent.cancel();
   }
 
+  /** SR-02: the user's Cancel turn. Messages already queued wait until the user sends again or presses Send now. */
+  async cancelAndHold(sessionId: string): Promise<void> {
+    if (this.hasActiveTurn(sessionId) && this.repos.queue.list(sessionId).length) this.held.add(sessionId);
+    await this.cancel(sessionId);
+  }
+
   /**
    * WF-02: a cancelled run's agent step does nothing more. A step still waiting for a slot (PL-02) is discarded before
    * it starts; one still starting gets its messages dropped, so nothing is sent once the agent is up; a running turn is
@@ -1488,26 +1546,53 @@ export class SessionService {
   async cancelStep(sessionId: string): Promise<void> {
     if (this.cancelQueued(sessionId)) return;
     if (!this.hasActiveTurn(sessionId)) for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
-    await this.cancel(sessionId);
+    await this.cancelAndHold(sessionId);
   }
 
   /** SR-03: cancel the turn and send `content` as soon as it has ended. */
   async interrupt(sessionId: string, content: PromptBlock[]): Promise<void> {
     this.origins.set(this.repos.queue.push(sessionId, content, true), 'interrupt');
+    this.held.delete(sessionId);
     if (this.hasActiveTurn(sessionId)) await this.cancel(sessionId);
     else await this.sendNext(sessionId);
   }
 
-  answerPermission(sessionId: string, requestId: string, optionId: string | null, note?: string): void {
+  answerPermission(sessionId: string, requestId: string, optionId: string | null, note?: string, fullAccess = false): void {
     // AP-02: only an option the agent offered is sent back to it.
     const offered = this.live.get(sessionId)?.pending.get(requestId)?.info.options;
     if (optionId && offered && !offered.some((o) => o.optionId === optionId)) throw new RpcError('unknown_option', 'The agent did not offer that answer.');
+    const request = this.live.get(sessionId)?.pending.get(requestId)?.info;
+    const chosen = offered?.find((o) => o.optionId === optionId);
+    const toFullAccess = !!request && !!chosen && grantsFullAccess(request, chosen) && this.confirmFullAccess(sessionId, fullAccess);
     const decision: PermissionDecision = optionId ? { outcome: 'selected', optionId } : { outcome: 'cancelled' };
     if (!this.decide(sessionId, requestId, decision, 'user', note?.trim() || null)) {
       throw new RpcError('not_pending', 'That request is no longer waiting for an answer.');
     }
+    if (toFullAccess) this.nowFullAccess(sessionId);
     // Queued only once the request was really answered, so a repeated press does not send the note twice.
     if (note?.trim()) this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text: note.trim() }]), 'reject-note');
+  }
+
+  /**
+   * CN-12: an answer that puts the agent in full access needs the same confirmation as starting a session with it.
+   * False when the session has that access already.
+   */
+  private confirmFullAccess(sessionId: string, confirmed: boolean): boolean {
+    const session = this.repos.sessions.require(sessionId);
+    if (session.permissionProfile === 'autonomous') return false;
+    if (session.sandboxState !== 'sandboxed' && this.runtimes.get(session.agentId)?.fullAccessWithoutSandbox !== true) {
+      throw new RpcError('mode_refused', 'That answer lets the agent act without asking, and this session has no sandbox. Pick another answer.');
+    }
+    if (!confirmed) throw new RpcError('full_access_unconfirmed', 'That answer gives the agent full access: nothing asks you any more. Confirm it first.');
+    return true;
+  }
+
+  /** The profile follows what the agent may do from now on, so the header and New session rules stay true (rule 5). */
+  private nowFullAccess(sessionId: string): void {
+    const session = this.repos.sessions.update(sessionId, { permissionProfile: 'autonomous' });
+    this.append(sessionId, { type: 'notice', level: 'warning', text: 'You approved the plan with full access. The agent no longer asks before it acts in this session.' });
+    this.audit(session, 'session.full_access', { by: 'plan' });
+    this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
   }
 
   /**
@@ -1764,10 +1849,13 @@ export class SessionService {
     const { maxTurns } = this.limits();
     if (maxTurns !== null && this.repos.turns.list(sessionId).length >= maxTurns) throw new RpcError('turn_limit', `This session reached its limit of ${maxTurns} turns. Raise it in Settings, Agent limits.`);
     const from = this.repos.events.lastSeq(sessionId);
+    let asked: string | null = null;
     let quiet = () => undefined as void;
     const ended = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         off();
+        // Still waiting for a slot (PL-02): it must not be asked later, when nobody reads the answer.
+        if (asked) this.repos.queue.remove(sessionId, asked);
         reject(new RpcError('timeout', 'The agent did not answer in time.'));
       }, timeoutMs);
       quiet = () => {
@@ -1787,12 +1875,14 @@ export class SessionService {
     });
     ended.catch(() => undefined);
     const content: PromptBlock[] = [{ type: 'text', text }];
-    this.origins.set(this.repos.queue.push(sessionId, content), origin);
+    asked = this.repos.queue.push(sessionId, content);
+    this.origins.set(asked, origin);
     // A question that could not be sent is answered with the reason now, and never sent later on its own.
     const unsent = async (reason: string | null) => {
       const left = this.repos.queue.list(sessionId).filter((q) => JSON.stringify(q.content) === JSON.stringify(content));
       if (!left.length && !reason) return ended;
-      if (this.booting.has(sessionId)) return ended; // the start sends it
+      // The start sends it, or a free agent slot does (PL-02); the timeout above takes it back if neither comes.
+      if (this.booting.has(sessionId) || (!reason && this.waitingForSlot.has(sessionId))) return ended;
       quiet();
       for (const q of left) this.repos.queue.remove(sessionId, q.id);
       throw new RpcError('agent_failed', reason ?? 'The message could not be sent. The timeline of the session says why.');

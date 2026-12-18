@@ -367,7 +367,7 @@ Standing notes from the user:
   `CODEX_CONFIG`, and Claude Code's sandbox on macOS.
 - ~~Each agent's skills folder and discovery rules.~~ Verified in M6-T05, see the decisions table.
 - `safeStorage.getSelectedStorageBackend()` on Linux and the plain-text fallback.
-- electron-updater behaviour for AppImage and `.deb`.
+- ~~electron-updater behaviour for AppImage and `.deb`.~~ Read in 6.8.11, see "Eleven open questions decided".
 - The ACP TypeScript SDK's exact API (read its types; do not rely on memory).
 - ~~**What adapters put in a permission request's `toolCall.rawInput` (AP-09).**~~ Read in M12 from the installed
   packages: the ACP SDK 2.8.0 types `rawInput` as `unknown` (`dist/v1/schema/types.gen.d.ts`).
@@ -968,38 +968,17 @@ Standing notes from the user:
   and plan text is lost as before in that case only.
 - **Leaving the Sessions page with unsaved editor text.** The Sessions page stays mounted under other pages, so its
   editor text survives a page change and only close and quit ask. Default: keep.
-- **Cancel turn sends the next queued message (SR-02).** A turn the user cancels ends like any other, so the next
-  queued message goes out at once. Should Cancel turn hold the queue until the user sends again? Default: keep (SR-02
-  says a queued message is sent when the turn ends).
 - **Two Interrupt and send in a row (SR-03).** Each interrupt message goes to the front of the queue, so a second one
   pressed before the turn has ended is sent before the first. Default: keep; changing it needs a reading of whether
   the later message replaces, follows or precedes the earlier one.
 - **Interrupt and send during a reasoning run (GN-01).** Interrupt sends the words as written, but a reasoning run
   already going on for the session carries on and sends its reasoned prompt after them. Default: keep; Cancel turn
   stops the run.
-- **Follow-up messages and the concurrency cap (PL-02).** The cap queues every start: a new session, Try again and the
-  next message to a start that never finished (Interrupted to Queued). A follow-up to a Ready session, or a message
-  that reopens an Interrupted session that already had turns (also after a restart), starts its turn at once even
-  when the cap is reached, because PL-02 speaks of sessions started. Default: keep; queueing follow-ups would need a
-  decision on how a Ready session waits.
 - **Interrupted sessions on the fleet board (WA-15).** An Interrupted lane sorts with the finished ones and the
   summary counts it as idle, although the sessions list puts it under Needs you. Default: keep until decided.
-- **A database ADE cannot open (persistence).** A corrupt or locked `ade.db` stops the host from starting; main keeps
-  restarting it (up to every 10 s) and the banner now names the file and SQLite's reason. ADE does not move the file
-  aside or offer to start empty. Default: report only; recovery needs a decision.
 - **A database from a newer ADE (persistence).** An older ADE opening a database migrated by a newer one runs with
   the newer schema and does not say so. Default: keep until a migration adds a column older code cannot write.
-- **A workspace whose folder was moved or deleted (persistence).** It stays in the workspace switcher and is opened
-  as before; Git calls then fail one by one. Opening the new location makes a second workspace, without the old
-  sessions. Default: keep; a "folder missing" state, Remove from list and Relocate need a decision.
-- **Self-update (PK-03).** electron-updater is not a dependency yet and the publish URL in `electron-builder.yml` is a
-  placeholder, so no build updates itself or announces a new version. Needs the release host first.
 
-- **A smart shell whose integration starts late (SM-02, 2026-12-15).** A smart terminal falls back to plain when no
-  integration sequence arrives within 5 seconds, and stays plain. A PowerShell or bash profile that takes longer
-  (conda init, a slow network drive, a profile that asks a question) loses command blocks, watches and Telegram
-  alerts for the life of the terminal, even though the sequences arrive later. Open: switch smart mode back on when
-  integration arrives after the fallback (with a second notice), or make the grace period longer or a setting.
 - **Prompts that are rebuilt every time (SM-02, 2026-12-15).** ADE wraps PS1 once, after the user's config. zsh themes
   that set PS1 in precmd (Powerlevel10k, many oh-my-zsh themes) and bash prompts built by PROMPT_COMMAND (starship)
   replace it, so OSC 133;B is lost in zsh and both 133;A and B in bash. Blocks still form from 133;C and D, but SM-21's
@@ -1331,6 +1310,37 @@ Standing notes from the user:
   - *A shared skill* carries the rest of its frontmatter, and the import lists it, because `allowed-tools` lets an agent do more.
   - *A run whose environment set cannot be read in full* does not start.
   - *Checks after each turn* run once more when a turn ended while they ran.
+
+- **Eleven open questions decided (2026-12-16).** The user asked for them to be decided and built:
+  - *Programs in Git's settings and hooks (CN-13).* An agent can write the repository's `.git/config` and hooks, and Git
+    then starts those programs for ADE, outside any sandbox. `packages/git/src/guard.ts` lists the settings that can run
+    one and every hook; `GitTrust` takes what is there when ADE first sees a repository as known (by content hash, in
+    the setting `gitTrust.<hash>`) and refuses Git for anything added or changed since, until the user answers in the
+    bar. What the user sets on the Git page is accepted. ADE's own commands never start a file watcher, and only
+    commands meant to run hooks run them. Limits: a known hook that starts a script of the project runs the version in
+    the worktree; something written between the check and the run is missed; remote workspaces are not checked; what an
+    agent added before this version is taken as known.
+  - *A plan approved into full access* asks first, like New session does. *Read-only* beats every allow rule.
+  - *Secrets in commands* (known token shapes, and values of options such as `--password`) are masked before an event,
+    approval, audit entry or run is stored, so the approval card shows them masked too. Records from before are not
+    rewritten; deleting the history removes them.
+  - *Follow-ups and the cap (PL-02).* A message to a session that is not working waits for a slot like a start does.
+  - *Cancel turn (SR-02)* holds the queue until the user sends again or presses Send now.
+  - *A workflow stopped by its cost limit (WF-07)* can be resumed with a higher one. Merged with main on 2026-12-18:
+    resuming (or retrying from a pause) still grants turns, minutes and loops again, but money already spent always
+    counts towards the limit; main's earlier reading, where each resume started the cost count afresh, was dropped.
+  - *A damaged database (PL-05).* Only SQLite's codes 11 (malformed) and 26 (not a database) offer Start fresh; a locked
+    file does not. Main renames `ade.db`, `-wal` and `-shm` to `ade-damaged-<time>.db` while the host is stopped.
+  - *A moved or removed workspace (HI-19).* Locate accepts a folder that has a commit one of the sessions started from,
+    and runs `git worktree repair`. Removing sets `workspaces.removed_at`; nothing is deleted.
+  - *A late smart shell (SM-02)* becomes smart when its first integration sequence arrives.
+  - *Self-update (PK-03).* GitHub Releases is the host. Read in electron-updater 6.8.11: it makes up an ID for each
+    install (`.updaterId`) and sends it as `x-user-staging-id` with every request, so ADE sends zeros instead (rule 8).
+    `autoDownload` and `autoInstallOnAppQuit` are off; the daily check is off until the user turns it on. Install runs
+    after the unsaved-work question and once the host and terminals have stopped. AppImage replaces its own file; a
+    `.deb` would need administrator rights through the package manager, so ADE only links to the release. On Windows
+    `publisherName` is checked against the signature, so an unsigned build cannot be updated in place. A copy installed
+    before this version has no updater and needs one last manual install. `release.yml` uploads to a draft only.
 
 - **Review with a skill (AP-14, 2026-12-16).** Asked for by the user. `github.reviewPull` reads `GET /repos/{owner}/{repo}/pulls/{n}` and its `/files` (first 100), through `gh api` or with the stored token, the same login as AP-07, and only for a pull request that is waiting in Needs you. `github.prepareReview` runs `git fetch --no-tags <remote> refs/pull/{n}/head +refs/heads/{base}:refs/remotes/<remote>/{base}` in the workspace whose remote is that repository; GitHub keeps `refs/pull/{n}/head` for pull requests from forks too. The session's base is the pull request's head, so Review shows only what the agent itself changed, and the agent is told `git diff {base sha}...HEAD` for the pull request's own change. A skill counts as a review skill from its name and description only; nothing is guessed about what it does, and the rest are one tick away. Skills in the repository's own agent folder are copied into the worktree when the pull request's commit lacks them (`SkillService.resolve` falls back to them). The profile is Ask, whatever the user's usual default, because the worktree holds someone else's code and its setup commands run there; More options can change it. The session is remembered per address in `reviewSessions`, not as a work item, so CO-05 never comments on the pull request.
 

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Ban, Bot, Brain, Check, CheckCheck, CornerDownLeft, FilePen, FileText, Globe, MessageSquareX, MoveRight, Pencil, Save, Search, SquareTerminal, Trash2, Wrench, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, Ban, Bot, Brain, Check, CheckCheck, CornerDownLeft, FilePen, FileText, Globe, MessageSquareX, MoveRight, Pencil, Save, Search, Send, SquareTerminal, Trash2, Wrench, X, type LucideIcon } from 'lucide-react';
 import { QuestionCard } from './QuestionCard.tsx';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, PromptBlock, ToolContent } from '@ade/contracts';
@@ -6,6 +6,7 @@ import { backgroundStatusText, type TimelineItem } from '@ade/session-core';
 import { memo, useEffect, useId, useRef, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, promptPreview, TOOL_STATUS_LABELS } from '../../lib/format.ts';
+import { confirmFullAccess } from '../../lib/full-access.ts';
 import { useKept } from '../../lib/kept.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { hintFor } from '../../lib/rule-advice.ts';
@@ -165,9 +166,9 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
   // The Needs-you inbox carries when the request arrived (its id is the request id).
   const waitingSince = useStore((s) => (pending ? s.inbox.find((i) => i.id === item.requestId)?.createdAt : undefined));
 
-  const answer = async (optionId: string | null, withNote?: string) => {
+  const answer = async (optionId: string | null, withNote?: string, fullAccess = false) => {
     setBusy(true);
-    await attempt(() => host.call('sessions.answerPermission', { sessionId, requestId: item.requestId, optionId, ...(withNote ? { note: withNote } : {}) }));
+    await attempt(() => host.call('sessions.answerPermission', { sessionId, requestId: item.requestId, optionId, ...(withNote ? { note: withNote } : {}), ...(fullAccess ? { fullAccess } : {}) }));
     setBusy(false);
   };
 
@@ -199,7 +200,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
       key={o.optionId}
       variant={o.optionId === primaryId ? 'primary' : 'secondary'}
       disabled={busy}
-      onClick={() => void answer(o.optionId)}
+      onClick={() => confirmFullAccess(sessionId, item, o, (fullAccess) => void answer(o.optionId, undefined, fullAccess))}
       icon={<OptionIcon kind={o.kind} />}
     >
       {o.name}
@@ -372,6 +373,11 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
 
 export function QueuedMessages({ sessionId }: { sessionId: string }) {
   const queued = useStore((s) => s.queued[sessionId] ?? EMPTY);
+  const held = useStore((s) => s.queueHeld[sessionId] ?? null);
+  const state = useStore((s) => s.sessions[sessionId]?.state);
+  // Nothing is running that would send it: the turn was cancelled, no slot is free, or it was left over.
+  const resting = state === 'ready' || state === 'interrupted';
+  const words = !resting ? 'Queued · sent when the turn ends' : held === 'slot' ? 'Queued · sent when an agent slot is free' : held === 'cancelled' ? 'Held · you cancelled the turn' : 'Held · not sent yet';
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const before = useRef('');
@@ -390,7 +396,7 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
     <div className="flex flex-col gap-2" aria-label="Queued messages">
       {queued.map((q) => (
         <div key={q.id} className="ml-auto flex max-w-[75%] flex-col gap-2 rounded-[var(--radius)] border border-dashed border-accent px-3 py-2">
-          <span className="text-[12px] text-accent-soft">Queued · sent when the turn ends</span>
+          <span className="text-[12px] text-accent-soft">{words}</span>
           {editing === q.id ? (
             <>
               <label htmlFor={`q-${q.id}`} className="sr-only">
@@ -442,6 +448,11 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
           )}
         </div>
       ))}
+      {resting && held !== 'slot' ? (
+        <Button className="ml-auto" size="dense" icon={<Send className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => host.call('sessions.sendQueued', { sessionId }))}>
+          {queued.length === 1 ? 'Send it now' : `Send ${queued.length} now, in order`}
+        </Button>
+      ) : null}
     </div>
   );
 }

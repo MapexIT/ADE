@@ -22,6 +22,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel } from '../../lib/format.ts';
+import { confirmFullAccess } from '../../lib/full-access.ts';
 import { decidedByText, planLines, textOffset, useSessionDrafts, usePlanDrafts, type DraftComment, type LineKind, type PermissionItem } from '../../lib/plan-review.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { Modal } from '../Modal.tsx';
@@ -211,14 +212,15 @@ function PendingPlan({ item, sessionId, version, fold }: { item: PermissionItem;
     window.getSelection()?.removeAllRanges();
   };
 
-  const answer = (o: PermissionOption) => {
-    setBusy(true);
-    void attempt(() => host.call('sessions.answerPermission', { sessionId, requestId: item.requestId, optionId: o.optionId })).then((ok) => {
-      setBusy(false);
-      // Approving (or declining without a note) ends this proposal; drafts on it would not apply to a new plan.
-      if (ok && o.kind.startsWith('allow')) clear(sessionId);
+  const answer = (o: PermissionOption) =>
+    confirmFullAccess(sessionId, item, o, (fullAccess) => {
+      setBusy(true);
+      void attempt(() => host.call('sessions.answerPermission', { sessionId, requestId: item.requestId, optionId: o.optionId, ...(fullAccess ? { fullAccess } : {}) })).then((ok) => {
+        setBusy(false);
+        // Approving (or declining without a note) ends this proposal; drafts on it would not apply to a new plan.
+        if (ok && o.kind.startsWith('allow')) clear(sessionId);
+      });
     });
-  };
 
   const send = () => {
     if (!canSend) return;

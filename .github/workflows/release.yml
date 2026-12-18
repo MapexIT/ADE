@@ -1,0 +1,58 @@
+name: Release draft
+
+# PK-03: builds the Windows and Linux installers of one commit, by hand only, and uploads them with the update feeds
+# (latest.yml, latest-linux.yml) to a DRAFT GitHub release named after the version in apps/desktop/package.json.
+# Installed copies of ADE see nothing until a person opens the draft on GitHub and publishes it.
+# Windows is signed when these repository secrets exist; an unsigned Windows build cannot be updated in place:
+#   WIN_CSC_LINK, WIN_CSC_KEY_PASSWORD    code signing certificate (base64 .pfx) and password
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  installers:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      # One at a time, so both upload to the same draft.
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      HUSKY: '0'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build and upload to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        # Secrets that are not set arrive as empty strings, which electron-builder would treat as a path.
+        run: |
+          for v in WIN_CSC_LINK WIN_CSC_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then unset "$v"; fi
+          done
+          if [ "$RUNNER_OS" = "Windows" ] && [ -z "${WIN_CSC_LINK:-}" ]; then
+            echo "::warning::No signing certificate: this Windows build cannot be updated in place."
+          fi
+          pnpm --filter @ade/desktop build
+          pnpm --filter @ade/desktop exec electron-builder --publish always

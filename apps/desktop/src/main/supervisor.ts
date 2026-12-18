@@ -7,8 +7,11 @@ interface Options {
   name: ProcessName;
   entry: string;
   env: Record<string, string>;
-  /** `reason`: why the process could not start, as it said before exiting (kept until it starts). */
-  onStatus: (status: ProcessStatus, reason?: string) => void;
+  /**
+   * `reason`: why the process could not start, as it said before exiting (kept until it starts). `damaged`: because its
+   * database file is broken, so trying again cannot help.
+   */
+  onStatus: (status: ProcessStatus, reason?: string, damaged?: boolean) => void;
   onMessage?: (message: unknown) => void;
   onReady?: () => void;
   /** HI-20: the process ended by itself: how, and the last it wrote to its error stream. */
@@ -29,6 +32,8 @@ export class ProcessSupervisor {
   private stopping = false;
   /** What the process said when it could not start; cleared once it is ready. */
   private failure: string | undefined;
+  private damagedFile = false;
+  private restartTimer: NodeJS.Timeout | null = null;
   /** The process was killed on purpose (`restart`): its end is not a crash. */
   private killed = false;
 
@@ -41,6 +46,8 @@ export class ProcessSupervisor {
   start(): void {
     this.stopping = false;
     this.failure = undefined;
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
     this.killed = false;
     let output = '';
     const child = utilityProcess.fork(this.opts.entry, [], {
@@ -56,10 +63,13 @@ export class ProcessSupervisor {
       process.stderr.write(d);
     });
     child.on('message', (msg: unknown) => {
-      const m = msg as { type?: string; reason?: unknown } | null;
+      const m = msg as { type?: string; reason?: unknown; damaged?: unknown } | null;
       if (m?.type === 'start-failed') {
         this.failure = typeof m.reason === 'string' ? m.reason : 'The process could not start.';
+        this.damagedFile = m.damaged === true;
       } else if (m?.type === 'ready') {
+        // Kept through the retries, so an answer given while one is starting still counts.
+        this.damagedFile = false;
         this.opts.onReady?.();
         this.opts.onStatus('up');
         for (const wc of this.renderers) this.connect(wc);
@@ -75,12 +85,30 @@ export class ProcessSupervisor {
       console.error(`[main] ${this.opts.name} process exited with code ${code}; restarting`);
       // A start that failed has said why itself.
       if (!this.killed && !this.failure) this.opts.onCrash?.(code, output);
-      this.opts.onStatus('restarting', this.failure);
+      this.opts.onStatus('restarting', this.failure, this.damagedFile);
       const now = Date.now();
       this.restarts = [...this.restarts.filter((t) => now - t < 60_000), now];
       const delay = Math.min(10_000, 200 * 2 ** (this.restarts.length - 1));
-      setTimeout(() => this.start(), delay);
+      this.restartTimer = setTimeout(() => this.start(), delay);
     });
+  }
+
+  /** Whether the last start failed because the process's database file is broken. */
+  get damaged(): boolean {
+    return this.damagedFile;
+  }
+
+  /** Ends the process, does `work` while nothing has its files open, and starts it again whatever came of it. */
+  async whileStopped<T>(work: () => T): Promise<T> {
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
+    await this.stop();
+    this.restarts = [];
+    try {
+      return work();
+    } finally {
+      this.start();
+    }
   }
 
   /** Gives `wc` a direct port to the process. Called on attach and again after every restart. */
