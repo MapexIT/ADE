@@ -43,6 +43,14 @@ export const realFolder = (p: string): string => {
     return resolve(p);
   }
 };
+/**
+ * Whether two paths are the same folder: compared by their real paths (links, short names and case resolved as the
+ * system has them), and without case on Windows.
+ */
+export const samePath = (a: string, b: string): boolean => {
+  const [x, y] = [realFolder(a), realFolder(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
 const text = (p: string) => readFile(p, 'utf8').catch(() => null);
 
 /** Where Git would find its repository from `cwd`, read without running Git. Null outside a repository. */

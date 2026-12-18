@@ -1,6 +1,5 @@
 import { RpcError, type GitOp, type GitOperation } from '@ade/contracts';
-import { checkoutPaths, CHECKPOINT_IDENTITY, currentOperation, git, gitOutput, ignoredByGit, isUnder, listStashes, listWorktrees, onDisk, outputPath, snapshot } from '@ade/git';
-import { resolve } from 'node:path';
+import { checkoutPaths, CHECKPOINT_IDENTITY, currentOperation, git, gitOutput, ignoredByGit, isUnder, listStashes, listWorktrees, onDisk, outputPath, samePath, snapshot } from '@ade/git';
 
 /**
  * HI-18: undo and redo of the Git page's actions. A `Change` holds only what one action did: where each branch it may
@@ -166,7 +165,6 @@ export async function keepChange(cwd: string, id: string, c: Change): Promise<vo
   if (lines.length) await git(['update-ref', '--stdin'], { cwd, input: `${lines.join('\n')}\n` });
 }
 
-const samePath = (a: string, b: string) => (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
 
 /** Branches checked out in the repository's other worktrees. */
 export async function checkedOutElsewhere(cwd: string): Promise<Set<string>> {

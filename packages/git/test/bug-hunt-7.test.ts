@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { git, revParse, runGitOp } from '../src/index.ts';
+import { git, revParse, runGitOp, samePath } from '../src/index.ts';
 
 let root: string;
 let repo: string;
@@ -33,5 +33,16 @@ describe('taking back the first commit', () => {
     await expect(runGitOp({ kind: 'undo-commit' }, { cwd: repo })).rejects.toThrow('HEAD is not on a branch');
     expect(existsSync(join(repo, '.git', 'HEAD'))).toBe(true);
     expect(await revParse(repo, 'HEAD')).toBe(head);
+  });
+});
+
+describe('the same folder', () => {
+  it('is known by its real path, through a link and the name the system has for it', () => {
+    const link = join(root, 'link');
+    symlinkSync(repo, link, 'junction');
+    expect(samePath(link, repo)).toBe(true);
+    expect(samePath(join(link, '.'), realpathSync.native(repo))).toBe(true);
+    expect(samePath(join(root, 'gone'), join(root, 'gone', '..', 'gone'))).toBe(true);
+    expect(samePath(repo, root)).toBe(false);
   });
 });
