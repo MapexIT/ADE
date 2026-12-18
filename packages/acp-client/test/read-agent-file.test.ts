@@ -27,7 +27,7 @@ describe('fs/read_text_file (hunt 7)', () => {
   });
 
   it.skipIf(process.platform === 'win32')('refuses a FIFO instead of blocking on it', async () => {
-    execFileSync('mkfifo', [join(dir, 'pipe')]);
+    execFileSync('mkfifo', [join(dir, 'pipe')], { windowsHide: true });
     await expect(readAgentFile(join(dir, 'pipe'), 'pipe')).rejects.toThrow(/not a regular file/);
   });
 });
