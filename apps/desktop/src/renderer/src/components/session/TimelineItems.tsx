@@ -31,7 +31,7 @@ import { ClaimItem, NoteFromLabel, NoteItem } from './CrosstalkItems.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
 // WA-17
 import { FinalAnswer } from './FinalAnswer.tsx';
-import { ReplyText } from './ReplyText.tsx';
+import { InterimReply, ThoughtItem } from './InterimItems.tsx';
 import type { FinalAnswerMark } from '../../lib/final-answer.ts';
 // AP-13
 import { PlanReviewCard } from './PlanReview.tsx';
@@ -289,14 +289,9 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       );
     case 'agent-message':
       if (final) return <FinalAnswer mark={final} />;
-      return <ReplyText text={item.text} className="max-w-[min(85%,75ch)]" />;
+      return <InterimReply text={item.text} />;
     case 'agent-thought':
-      return (
-        <details className="max-w-[85%] text-ink-muted">
-          <summary className="cursor-pointer">Thinking{item.streaming ? '…' : ''}</summary>
-          <div className="mt-1 whitespace-pre-wrap">{item.elided ? <Loading /> : item.text}</div>
-        </details>
-      );
+      return <ThoughtItem text={item.text} streaming={!!item.streaming} elided={!!item.elided} />;
     case 'tool-call':
       return (
         <div className="flex flex-col gap-2 rounded-[var(--radius-card)] border border-line bg-surface px-3 py-2">

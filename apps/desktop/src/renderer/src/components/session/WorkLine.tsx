@@ -19,7 +19,7 @@ export function WorkLine({ summary, open, live, onToggle }: { summary: WorkSumma
     >
       <ChevronRight className={cx('size-3.5 shrink-0 transition-transform duration-150 ease-out motion-reduce:transition-none', open && 'rotate-90')} aria-hidden="true" />
       <Icon className={cx('size-3.5 shrink-0', live && 'animate-spin text-accent-soft motion-reduce:animate-none')} aria-hidden="true" />
-      <span className="shrink-0 font-semibold text-ink">{lead}</span>
+      <span className={cx('shrink-0 font-medium', live ? 'text-ink' : 'text-ink-muted group-hover:text-ink')}>{lead}</span>
       <span className="min-w-0 truncate">{live && summary.now ? summary.now : summary.parts.join(', ')}</span>
       {summary.failed ? (
         <Badge tone="attention" className="shrink-0">

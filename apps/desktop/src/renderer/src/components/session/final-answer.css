@@ -30,3 +30,19 @@
 .ade-answer-latest::before {
   background: linear-gradient(90deg, rgb(139 92 246 / 0.34), rgb(139 92 246 / 0.08));
 }
+/*
+ * Readability: a solid violet bar down the left edge. Colour and thickness are read before words, so the answer is
+ * told apart from the grey, thin-ruled updates and thoughts while scrolling, without reading a label.
+ */
+.ade-answer::after {
+  content: '';
+  position: absolute;
+  inset: 10px auto 10px -1px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  pointer-events: none;
+  background: rgb(139 92 246 / 0.55);
+}
+.ade-answer-latest::after {
+  background: linear-gradient(180deg, var(--accent-soft), var(--accent));
+}
