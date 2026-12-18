@@ -40,6 +40,9 @@ test('HI-17: add a remote workspace, run a session there, land a file into the r
   await page.getByRole('button', { name: 'Start session' }).click();
   await expect(page.getByRole('heading', { name: 'Remote edit' })).toBeVisible();
   await expect(page.getByText('Turn 1 · finished')).toBeVisible({ timeout: 30_000 });
+  // The session says it is a remote workspace's and that its machine is connected.
+  await expect(page.getByTestId('session-remote')).toHaveText('Remote · devbox · Connected');
+  await expect(page.getByRole('complementary', { name: 'Sessions' }).getByText(/Remote · devbox · Connected/).first()).toBeVisible();
   await page.screenshot({ path: process.env.ADE_REMOTE_SHOTS ? join(process.env.ADE_REMOTE_SHOTS, 'remote-session.png') : join(tmpdir(), 'ade-remote-session.png') });
 
   // Review and land: the file goes into the checkout on the remote computer, only on this explicit action.

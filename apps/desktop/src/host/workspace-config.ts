@@ -23,15 +23,26 @@ export type WorkspaceConfig = z.infer<typeof WorkspaceConfig>;
 export const WORKSPACE_FILE = join('.ade', 'workspace.yaml');
 
 /**
- * A setup command written as a string is split on whitespace (quotes group words). It is never handed to a
+ * A setup command written as a string is split on whitespace; quotes group words, also inside one
+ * (`--root="C:\Program Files"`), and a quote without its partner is an ordinary character. It is never handed to a
  * shell; people who need shell features write `["bash", "-c", "..."]` explicitly.
  */
 export function toArgv(command: string | string[]): string[] {
   if (Array.isArray(command)) return command;
   const out: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(command))) out.push(m[1] ?? m[2] ?? m[3] ?? '');
+  let word: string | null = null;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i]!;
+    const end = c === '"' || c === "'" ? command.indexOf(c, i + 1) : -1;
+    if (end > 0) {
+      word = (word ?? '') + command.slice(i + 1, end);
+      i = end;
+    } else if (/\s/.test(c)) {
+      if (word !== null) out.push(word);
+      word = null;
+    } else word = (word ?? '') + c;
+  }
+  if (word !== null) out.push(word);
   return out;
 }
 

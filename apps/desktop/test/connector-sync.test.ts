@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
@@ -204,6 +204,37 @@ describe('CO-05 and CO-08 with Shortcut', () => {
     expect(host.repos.audit.forSession(session.id, 'session.land.merged')[0]!.actor).toBe('github');
   }, 40_000);
 
+  it('a merge while the agent works, or with newer changes, neither stops the agent nor ends the session (CO-05)', async () => {
+    const { session } = await start('edit feature.txt done');
+    await openPr(session.id, ['feature.txt']);
+    ghAnswers = (args) => (args[1] === 'view' ? { code: 0, stdout: JSON.stringify({ state: 'MERGED', number: 7 }) } : args[1] === 'checks' ? { code: 0, stdout: '[]' } : null);
+    await host.sessions.prompt(session.id, [{ type: 'text', text: 'edit later.txt more\nhang' }]);
+    await waitFor(() => existsSync(join(session.worktreePath!, 'later.txt')));
+    await host.handlers['sessions.pullRequestStatus']({ sessionId: session.id });
+    expect(host.sessions.hasActiveTurn(session.id)).toBe(true);
+    await host.handlers['sessions.cancel']({ sessionId: session.id });
+    await waitFor(() => !host.sessions.hasActiveTurn(session.id) && host.repos.sessions.require(session.id).state === 'ready');
+    await host.handlers['sessions.pullRequestStatus']({ sessionId: session.id });
+    await host.handlers['sessions.pullRequestStatus']({ sessionId: session.id });
+    expect(host.repos.sessions.require(session.id).state).toBe('ready');
+    const said = host.repos.events.list(session.id).flatMap((e) => (e.type === 'notice' && e.text.includes('so it stays open') ? [e.text] : []));
+    expect(said).toHaveLength(1);
+  }, 40_000);
+
+  it('a file changed by hand after the push keeps the session open, and nothing is pushed to a merged pull request', async () => {
+    const { session } = await start('edit feature.txt done');
+    await openPr(session.id, ['feature.txt']);
+    writeFileSync(join(session.worktreePath!, 'by-hand.txt'), 'mine');
+    ghAnswers = (args) => (args[1] === 'view' ? { code: 0, stdout: JSON.stringify({ state: 'MERGED', number: 7 }) } : args[1] === 'checks' ? { code: 0, stdout: '[]' } : null);
+    await host.handlers['sessions.pullRequestStatus']({ sessionId: session.id });
+    expect(host.repos.sessions.require(session.id).state).toBe('ready');
+    await expect(host.handlers['sessions.pushUpdate']({ sessionId: session.id, message: 'More' })).rejects.toMatchObject({ code: 'not_open' });
+    // Without it there is nothing newer, and the session lands.
+    rmSync(join(session.worktreePath!, 'by-hand.txt'));
+    await host.handlers['sessions.pullRequestStatus']({ sessionId: session.id });
+    expect(host.repos.sessions.require(session.id).state).toBe('landed');
+  }, 40_000);
+
   it('builds the iteration board with session badges', async () => {
     const { ws, session } = await start('say hi', 'sc-42');
     const board = await host.handlers['board.get']({ workspaceId: ws.id });
@@ -292,6 +323,7 @@ describe('CO-08 with GitHub issues and CO-10 personal MCP servers', () => {
     const comment = gh.find((c) => c.args[0] === 'issue' && c.args[1] === 'comment')!.args;
     expect(comment.slice(0, 5)).toEqual(['issue', 'comment', '12', '--repo', 'example/demo']);
     expect(comment[6]).toContain('Fixed the crash.');
+    expect(comment[6]).toMatch(/\(Progress note by ADE\)$/);
   }, 40_000);
 
   it('validates personal MCP servers and gives them to every session', async () => {

@@ -5,14 +5,29 @@ import { spawn } from 'node-pty';
 import { createPublisher, emitterPort, ptyApi, ptyTopics, RpcError, serveApi, type Handlers, type PtyApi } from '@ade/contracts';
 import { TerminalManager } from './terminal-manager.ts';
 import { join } from 'node:path';
+import { DEFAULT_SCRIPTS_DIR } from '@ade/shell-integration'; // SM-23
+import { openInbox } from './inbox.ts'; // SM-23
 import { findSsh, REMOTE_HOSTS_FOLDER } from '@ade/remote';
+import { ErrorRelay, isUnexpected, toErrorReport } from '@ade/contracts'; // HI-20
+import { guardProcess } from '../main/process-guard.ts'; // HI-20
 
 const parent = process.parentPort;
+
+// HI-20: an error nothing caught must not end the process: every open terminal would go with it.
+let started = false;
+const errors = new ErrorRelay((report) => parent.postMessage({ type: 'app-error', report }));
+guardProcess({ source: 'terminals', report: (r) => errors.push(r), starting: () => void (started || setTimeout(() => process.exit(1), 100)) });
 
 type Publish = ReturnType<typeof createPublisher<typeof ptyTopics>>;
 const publishers = new Set<Publish>();
 const broadcast: Publish = (topic, payload) => {
-  for (const p of publishers) p(topic, payload);
+  for (const p of publishers) {
+    try {
+      p(topic, payload);
+    } catch (err) {
+      errors.push(toErrorReport(err, { source: 'terminals', where: `Sending ${topic} to the window` }));
+    }
+  }
 };
 
 const manager = new TerminalManager(
@@ -32,6 +47,12 @@ const manager = new TerminalManager(
   },
   process.env.ADE_SHELL_SCRIPTS || undefined,
 );
+
+// SM-23: `ade continue`, from a shell or from inside an agent's CLI.
+const inbox = openInbox((id, request) => {
+  if (request === 'continue' && manager.list().some((t) => t.id === id)) broadcast('pty.continueHere', { id });
+});
+manager.handover = { bin: join(process.env.ADE_SHELL_SCRIPTS || DEFAULT_SCRIPTS_DIR, 'bin'), inbox: inbox.dir };
 
 // HI-17: terminals in a remote workspace run `ssh` (the stand-in paths live under ADE's data folder). End-to-end tests
 // set ADE_REMOTE_TEST_HOME, so this machine stands in for the remote one and the shell runs here.
@@ -69,6 +90,7 @@ const handlers: Handlers<PtyApi> = {
     manager.watch(id, rule);
     return { ok: true };
   },
+  'pty.endCli': async ({ id }) => ({ ended: await manager.endCli(id) }),
   'pty.setTelegram': ({ id, on }) => {
     manager.setTelegram(id, on);
     return { ok: true };
@@ -81,7 +103,9 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   if (msg?.type === 'renderer-port' && event.ports[0]) {
     const raw = event.ports[0];
     const port = emitterPort(raw);
-    const stop = serveApi(ptyApi, handlers, port);
+    const stop = serveApi(ptyApi, handlers, port, (err, method) => {
+      if (isUnexpected(err)) errors.push(toErrorReport(err, { source: 'terminals', where: `Answering ${method}`, quiet: true }));
+    });
     const publish = createPublisher(ptyTopics, port);
     publishers.add(publish);
     raw.on('close', () => {
@@ -98,7 +122,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
     if (typeof m.id !== 'number' || typeof m.sessionId !== 'string') return;
     void manager.killSession(m.sessionId, typeof m.path === 'string' ? m.path : null).then(done, () => done([]));
   } else if (msg?.type === 'shutdown') {
-    void manager.dispose().finally(() => process.exit(0));
+    void manager.dispose().finally(() => {
+      inbox.stop();
+      process.exit(0);
+    });
   }
 });
 
@@ -134,4 +161,7 @@ async function smokeShell(): Promise<{ name: string; ok: boolean; detail: string
   }
 }
 
+started = true;
 parent.postMessage({ type: 'ready', pid: process.pid });
+// HI-20: end-to-end runs check that an error nothing caught does not end this process (fake agent only).
+if (process.env.ADE_ENABLE_FAKE_AGENT === '1' && process.env.ADE_TEST_THROW?.includes('terminals')) setTimeout(() => void Promise.reject(new Error('Test error in the terminals')), 500);

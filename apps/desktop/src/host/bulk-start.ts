@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isTerminal } from '@ade/session-core';
 import {
   AGENT_LABELS,
   BulkItemInput,
@@ -221,7 +222,17 @@ export class BulkStartService {
   }
 
   private onSession(session: Session) {
-    if (session.state !== 'interrupted') return;
+    if (session.state !== 'interrupted') {
+      // Brought back from Needs you or with a message: it works now, so Retry would start a second agent on the item.
+      if (isTerminal(session.state)) return;
+      for (const run of this.stored()) {
+        if (!run.items.some((i) => i.sessionId === session.id && i.status === 'failed')) continue;
+        this.update(run.id, (r) => {
+          for (const i of r.items) if (i.sessionId === session.id && i.status === 'failed') Object.assign(i, { status: 'started', error: null });
+        });
+      }
+      return;
+    }
     for (const run of this.stored()) {
       const item = run.items.find((i) => i.sessionId === session.id && i.status === 'started');
       if (!item) continue;

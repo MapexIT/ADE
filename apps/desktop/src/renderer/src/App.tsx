@@ -11,10 +11,15 @@ import { WorktreesScreen } from './components/WorktreesScreen.tsx';
 import { LandingsScreen } from './components/LandingsScreen.tsx';
 import { BenchScreen } from './components/BenchScreen.tsx';
 import { TerritoryScreen } from './components/TerritoryScreen.tsx';
+import { SentinelScreen } from './components/SentinelScreen.tsx';
+import { openSession } from './lib/open-session.ts';
+import { followSentinel } from './lib/sentinel.ts';
 import { McpDialog } from './components/McpDialog.tsx';
 import { motion } from 'motion/react';
 import { pageIn } from './lib/motion.ts';
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { OwnPagesView } from './components/own-pages/OwnPagesView.tsx';
+import { PageNameDialog } from './components/own-pages/PageNameDialog.tsx';
 import { ConfirmDialog } from './components/Modal.tsx';
 import { SubagentDialog } from './components/session/SubagentPanel.tsx';
 import {
@@ -54,7 +59,9 @@ import { foldFrom, SESSION_FOLD_SETTING, useSessionFold } from './lib/session-fo
 import { draftsFrom, PLAN_DRAFTS_SETTING, usePlanDrafts } from './lib/plan-review.ts';
 import { buildCommands } from './lib/commands.ts';
 import { runTerminalShortcut, terminalShortcut } from './lib/terminal-shortcuts.ts';
-import { pageForKey, pageForShiftKey } from './lib/pages.ts';
+import { pageForKey, pageForShiftKey, PAGES } from './lib/pages.ts';
+import { closeAppErrors, followAppErrors } from './lib/app-errors.ts'; // HI-20
+import { AppErrorsDialog } from './components/AppErrors.tsx'; // HI-20
 import { TooltipProvider } from './components/Tooltip.tsx';
 import { useStore } from './lib/store.ts';
 import { streamIntake } from './lib/stream.ts';
@@ -62,6 +69,7 @@ import { forgetEndedSessionTerminals, onBlockFinished, wireTerminals } from './l
 import { wireRuns } from './lib/runs.ts';
 import { wireWatch } from './lib/watch.ts';
 import { wireTelegramAlerts } from './lib/telegram-alerts.ts';
+import { wireHandover } from './lib/handover.ts'; // SM-23
 import { wireComparisons } from './lib/comparisons.ts';
 import { FanOutDialog } from './components/terminal/Comparison.tsx';
 import { recordBlock } from './lib/problems.ts';
@@ -165,6 +173,7 @@ function useWiring() {
           wireRuns();
           wireWatch();
           wireTelegramAlerts();
+          wireHandover();
           wireComparisons();
         }
       }),
@@ -178,12 +187,8 @@ function useWiring() {
         if (before && before !== 'landed' && before !== 'discarded') forgetEndedSessionTerminals(session);
       }),
       host.on('inbox.changed', (inbox) => useStore.setState({ inbox })),
-      // AP-07: the desktop notification is skipped while ADE has focus, so say it in the window instead.
-      host.on('notify', (n) => {
-        if (n.target !== 'inbox' || !document.hasFocus()) return;
-        const url = n.reviewUrl;
-        useStore.getState().toast(`${n.title}: ${n.body}`, 'info', url ? { label: 'Review', run: () => useStore.getState().set({ reviewPullUrl: url, inboxOpen: false }) } : undefined);
-      }),
+      // AP-15: notifications are kept in the host; muted, a new one slides the notifications drawer in.
+      followNotices(),
       // A host that cannot start says why; the banner shows it while main keeps trying.
       onMain('process.status', ({ which, status, reason, damaged }) => {
         if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null, hostDamaged: damaged === true } }));
@@ -191,9 +196,10 @@ function useWiring() {
       // AP-14: a review request opens on its own window; everything else on Needs you.
       onMain('focus.inbox', ({ reviewUrl }) => useStore.getState().set(reviewUrl ? { reviewPullUrl: reviewUrl, inboxOpen: false } : { inboxOpen: true })),
       onMain('focus.session', ({ sessionId }) => {
-        useStore.getState().selectSession(sessionId);
-        useStore.getState().setTab('sessions');
+        void openSession(sessionId);
       }),
+      // CO-17: the watched items, for the page, the top bar and Needs you.
+      followSentinel(),
       // WA-16: the activity stream folds live events into its own store (lib/stream.ts).
       host.on('session.event', streamIntake),
       // SR-12: asides and their streamed answers go to the Aside pane's store.
@@ -202,6 +208,8 @@ function useWiring() {
       followRemote(),
       // PL-05: closing or quitting with unsaved editor text or an unsaved plan asks first.
       startLeaveGuard(),
+      // HI-20: errors caught anywhere in ADE, for the top bar and the toasts.
+      followAppErrors(),
     ];
     if (host.connected) void s.init();
     return () => offs.forEach((off) => off());
@@ -254,8 +262,46 @@ import { UpdateBar } from './components/Updates.tsx';
 import { useUpdateWatch } from './lib/updates.ts';
 import { GitTrustBar } from './components/GitTrustBar.tsx';
 import { MissingFolderBar } from './components/MissingFolderBar.tsx';
+import { followNotices } from './lib/notices.ts'; // AP-15
+import { NoticeDrawer } from './components/NoticeDrawer.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
 import { followRemote } from './lib/remote.ts';
+
+/** Closes what the store keeps open, so a dialog that failed does not fail again at once. */
+const shut = (patch: Parameters<ReturnType<typeof useStore.getState>['set']>[0]) => () => useStore.getState().set(patch);
+
+/** HI-20: everything drawn over the pages. Each has a boundary of its own: one that fails leaves the rest usable. */
+const OVERLAYS: [where: string, Overlay: () => ReactNode, close?: () => void][] = [
+  ['New session', NewSessionDialog, shut({ newSession: null })],
+  ['Start several sessions', BulkStartDialog],
+  ['Continue a CLI session', ContinueCliDialog, shut({ cliSessionsOpen: false })],
+  ['Add remote workspace', AddRemoteWorkspaceDialog],
+  ['Compare', CompareDialog],
+  ['Search sessions', SessionSearchDialog, shut({ sessionSearchOpen: false })],
+  ['Hand off', HandOffDialog],
+  ['Fresh start', FreshStartDialog],
+  ['Switch agent', SwitchAgentDialog],
+  ['Usage limit', MarkQuotaDialog],
+  ['Search and commands', CommandPalette, shut({ paletteOpen: false })],
+  ['Help centre', HelpCenter, shut({ helpOpen: false })],
+  ['Needs you', InboxDialog, shut({ inboxOpen: false })],
+  ['Review a pull request', ReviewPullDialog, shut({ reviewPullUrl: null })],
+  ['Run on several', FanOutDialog],
+  ['Settings', SettingsDialog, shut({ settingsOpen: false })],
+  ['Rule suggestions', RuleSuggestionDialog],
+  ['Lessons', LessonDialog],
+  ['MCP servers', McpDialog, shut({ mcpOpen: false })],
+  ['Welcome', FirstRunDialog, shut({ firstRunOpen: false })],
+  ['Protocol log', ProtocolDialog],
+  ['Subagent', SubagentDialog],
+  ['Peek', PeekRoot],
+  ['Notifications', NoticeDrawer],
+  ['Name a page', PageNameDialog],
+  ['Confirm', ConfirmDialog, shut({ confirm: null })],
+  ['Usage', UsagePanel],
+  ['Errors in ADE', AppErrorsDialog, closeAppErrors],
+  ['Messages', Toasts],
+];
 
 export function App() {
   useWiring();
@@ -264,26 +310,32 @@ export function App() {
   useUpdateWatch(useStore((s) => s.connection.host));
   const openWorkspaceId = useStore((s) => s.workspaceId);
   const tab = useStore((s) => s.tab);
+  const page = useStore((s) => s.page); // PL-19
   // HI-17: a page that does not work on a remote workspace yet says so instead of loading.
   const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);
   const gated = remoteHost ? (REMOTE_GATED_TABS[tab] ?? null) : null;
   return (
     <TooltipProvider delayDuration={300} skipDelayDuration={200}>
     <div className="flex h-full flex-col">
-      <TopBar />
-      <ReconnectBanner />
-      <RemoteBanner />
-      <GitTrustBar />
-      <MissingFolderBar />
-      <UpdateBar />
-      <TrialBanner />
+      <ErrorBoundary where="The top bar" kind="part">
+        <TopBar />
+      </ErrorBoundary>
+      <ErrorBoundary where="A banner" kind="part">
+        <ReconnectBanner />
+        <RemoteBanner />
+        <GitTrustBar />
+        <MissingFolderBar />
+        <UpdateBar />
+        <TrialBanner />
+      </ErrorBoundary>
       <div className="relative min-h-0 flex-1 mr-[var(--peek-dock,0px)]">
         {/* The sessions workspace stays mounted so its layout, terminals and scroll positions survive tab switches. */}
-        <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions'}>
-          <ErrorBoundary>
+        <div className="ade-fade-in absolute inset-0" hidden={tab !== 'sessions' || !!page}>
+          <ErrorBoundary where="Sessions">
             <SessionsWorkspace />
           </ErrorBoundary>
         </div>
+        <OwnPagesView />
         {tab !== 'sessions' ? (
           <motion.div
             key={tab}
@@ -292,7 +344,7 @@ export function App() {
             initial="initial"
             animate="animate"
           >
-            <ErrorBoundary>
+            <ErrorBoundary where={PAGES.find((p) => p.tab === tab)?.title ?? tab}>
               {gated ? <RemoteUnsupported feature={gated} hostName={remoteHost!} /> : null}
               {!gated && tab === 'work-items' ? (
                 <PageFrame tab="work-items" icon={<ListTodo className="size-5" />}>
@@ -334,36 +386,16 @@ export function App() {
               {!gated && tab === 'landings' ? <LandingsScreen /> : null}
               {!gated && tab === 'bench' ? <BenchScreen /> : null}
               {!gated && tab === 'territory' ? <TerritoryScreen /> : null}
+              {tab === 'sentinel' ? <SentinelScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}
       </div>
-      <NewSessionDialog />
-      <BulkStartDialog />
-      <ContinueCliDialog />
-      <AddRemoteWorkspaceDialog />
-      <CompareDialog />
-      <SessionSearchDialog />
-      <HandOffDialog />
-      <FreshStartDialog />
-      <SwitchAgentDialog />
-      <MarkQuotaDialog />
-      <CommandPalette />
-      <HelpCenter />
-      <InboxDialog />
-      <ReviewPullDialog />
-      <FanOutDialog />
-      <SettingsDialog />
-      <RuleSuggestionDialog />
-      <LessonDialog />
-      <McpDialog />
-      <FirstRunDialog />
-      <ProtocolDialog />
-      <SubagentDialog />
-      <PeekRoot />
-      <ConfirmDialog />
-      <UsagePanel />
-      <Toasts />
+      {OVERLAYS.map(([where, Overlay, close]) => (
+        <ErrorBoundary key={where} where={where} kind="part" {...(close ? { onRetry: close } : {})}>
+          <Overlay />
+        </ErrorBoundary>
+      ))}
     </div>
     </TooltipProvider>
   );

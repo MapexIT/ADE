@@ -108,6 +108,15 @@ export function baseSessionName(s: Named): string {
 }
 
 /**
+ * The name the user gave a session, else the title it started with. For text about one session on its own (a message, a
+ * list on another page) where the work item and the number behind a shared name would only be in the way.
+ */
+export const givenTitle = (s: Pick<Session, 'title'> & { identity?: SessionIdentity | undefined }): string => s.identity?.name ?? s.title;
+
+/** `givenTitle` for a session that may not be loaded, so a caller can fall back with `??`. */
+export const maybeTitle = (s: Parameters<typeof givenTitle>[0] | null | undefined): string | undefined => (s ? givenTitle(s) : undefined);
+
+/**
  * Names for a set of sessions, by id. When two live (not landed or discarded) sessions would show the same name, the
  * later ones get " (2)", " (3)" in the order they were created. Ended sessions keep their plain name.
  */

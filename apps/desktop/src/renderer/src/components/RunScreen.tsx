@@ -1,10 +1,11 @@
+import { givenTitle, maybeTitle } from '@ade/session-core';
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
 import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Square, Trash2, X } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs, Waiting } from '@ade/ui';
 import { redactArgs, type EnvSet, type Run, type RunConfig } from '@ade/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { host, main, pty } from '../lib/bridge.ts';
-import { attachmentText, joinPath } from '../lib/format.ts';
+import { attachmentText, joinPath, liveWorktree } from '../lib/format.ts';
 import { sendChecked } from '../lib/guards.ts';
 import { startRun } from '../lib/runs.ts';
 import { attempt, currentWorkspace, selectedSession, useStore } from '../lib/store.ts';
@@ -118,7 +119,7 @@ export function RunScreen() {
   }, [refresh, runsVersion, editingEnv]);
 
   useEffect(() => {
-    if (session?.worktreePath) setTarget(session.id);
+    if (liveWorktree(session)) setTarget(session!.id);
   }, [session]);
 
   // A new run (from the run bar, the editor or the scratchpad) shows its output.
@@ -135,10 +136,12 @@ export function RunScreen() {
   if (!workspace) return <EmptyState icon={<Play className="size-5" />} title="No repository open" body="Open a repository to detect its run, test and build commands." action={<OpenRepositoryButton />} />;
 
   const worktrees = Object.values(sessions).filter((s) => s.worktreePath && s.state !== 'landed' && s.state !== 'discarded');
+  // A session that has landed since is no longer in the list, which then shows the checkout: so that is where it runs.
+  const where = worktrees.some((s) => s.id === target) ? target : 'checkout';
   const config = configs.find((c) => c.id === configId);
   const run = async () => {
     if (!config) return;
-    const sessionId = target === 'checkout' ? null : target;
+    const sessionId = where === 'checkout' ? null : where;
     const base = sessionId ? sessions[sessionId]?.worktreePath : workspace.rootPath;
     if (!base) return;
     const cwd = config.cwd === '.' ? base : joinPath(base, config.cwd);
@@ -165,11 +168,11 @@ export function RunScreen() {
           </select>
         </Field>
         <Field label="Worktree" htmlFor="run-target">
-          <select id="run-target" value={target} onChange={(e) => setTarget(e.target.value)} className={`${inputClass} min-w-56`}>
+          <select id="run-target" value={where} onChange={(e) => setTarget(e.target.value)} className={`${inputClass} min-w-56`}>
             <option value="checkout">Your checkout</option>
             {worktrees.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.title}
+                {givenTitle(s)}
               </option>
             ))}
           </select>
@@ -282,7 +285,7 @@ export function RunScreen() {
                 </Tooltip>
               </div>
               <span className="text-[12px] text-ink-muted">
-                {new Date(r.startedAt).toLocaleString('en-GB')} · {r.sessionId ? (sessions[r.sessionId]?.title ?? 'session') : 'your checkout'}
+                {new Date(r.startedAt).toLocaleString('en-GB')} · {r.sessionId ? (maybeTitle(sessions[r.sessionId]) ?? 'session') : 'your checkout'}
               </span>
               <div className="flex flex-wrap gap-2">
                 <label className="flex min-h-9 items-center gap-1.5 text-[12px]">

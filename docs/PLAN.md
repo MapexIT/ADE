@@ -795,6 +795,38 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **AP-14-T02** The dialog, opened from Needs you, the notification and the toast. Done when
   `e2e/review-with-skill.spec.ts` passes.
 
+## Sentinel (CO-17) and Always on (PL-18)
+
+- [x] **CO-17-T01** Contracts and the pure rules (what is news, trust, prompt, signature). Done when
+  `packages/session-core/test/sentinel.test.ts` passes.
+- [x] **CO-17-T02** `SentinelService` with its GitHub and Shortcut sources, tables and activity log. Done when
+  `apps/desktop/test/sentinel.test.ts` passes with the fake agent and a scripted `gh`.
+- [x] **CO-17-T03** The page, the button in Needs you, the settings and the mark on its sessions. Done when
+  `e2e/sentinel.spec.ts` passes.
+- [x] **CO-17-T04** The Sentinel never merges. Done when `packages/session-core/test/sentinel-guard.test.ts`,
+  `apps/desktop/test/sentinel.test.ts` and `e2e/sentinel.spec.ts` pass.
+- [x] **PL-18-T01** Always on: closing hides the window. Done when `apps/desktop/test/background.test.ts` and
+  `e2e/sentinel.spec.ts` pass.
+
+## Between sessions and terminals (SM-23)
+
+- [x] **SM-23-T01** Which conversation a CLI held and what is new in it. Done when
+  `packages/session-core/test/handover.test.ts` passes.
+- [x] **SM-23-T02** `ade continue`, the host's side and both buttons. Done when
+  `apps/desktop/test/terminal-handover.test.ts` and `e2e/terminal-handover.spec.ts` pass.
+
+## Help with commands (SM-24)
+
+- [x] **SM-24-T01** The catalogue and reading the line. Done when
+  `packages/shell-integration/test/command-help.test.ts` passes.
+- [x] **SM-24-T02** Suggestions, the help panel and the setting. Done when `e2e/command-help.spec.ts` passes.
+
+## Pages of your own (PL-19)
+
+- [x] **PL-19-T01** Panels, session tabs and lists per page. Done when `apps/desktop/test/own-pages.test.ts` and
+  `session-tabs.test.ts` pass.
+- [x] **PL-19-T02** The pages, their tabs, names, saving and deleting. Done when `e2e/own-pages.spec.ts` passes.
+
 ## Eleven decisions (2026-12-16)
 
 - [x] **CN-13-T01** The Git guard, its bar and dialog. Done when `apps/desktop/test/git-trust.test.ts` passes.

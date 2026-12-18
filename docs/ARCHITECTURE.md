@@ -16,6 +16,9 @@ Requests go renderer -> main -> host/pty with `invoke`-style calls. High-volume 
 terminal bytes) use `MessagePort`s between the renderer and the host or pty process so they bypass main.
 `VERIFY` the current Electron guidance for `utilityProcess` and `MessagePortMain` before wiring this.
 
+An error nothing caught does not end a process (HI-20): `main/process-guard.ts` reports it to main, whose `ErrorLog`
+keeps it in `errors.json` (not in SQLite, which may be what failed) and publishes `errors.changed`.
+
 If the host or pty process dies, main restarts it and the renderer shows a reconnect banner. Sessions that
 were mid-turn become `Interrupted`. A host that cannot start (its database is not a database, or is locked) posts
 `{ type: 'start-failed', reason }` before it exits; main passes the reason on with `process.status` and the banner
@@ -247,6 +250,18 @@ deleted files, renames, binary files and CRLF line endings.
 - Watch (SM-19): `pty.watch` sets a `WatchRule` on a smart terminal; the pty process feeds the pure
   `watchStep` reducer from the parser and publishes `pty.watchFired`; `TerminalInfo.watch` carries the rule.
 - Run when ready (SM-21): `pty.runWhenReady` types one line into a smart shell once its prompt is ready.
+- Continue in Sessions (SM-23): the `ade` command (`packages/shell-integration/scripts/bin`, first on PATH in every
+  terminal) leaves a file in a folder the pty process watches (`ADE_INBOX`, named after `ADE_TERMINAL`), because output
+  printed from inside a CLI never reaches the terminal. The pty process publishes `pty.continueHere`; the renderer
+  finds the CLI in the terminal's blocks, has `pty.endCli` close it and calls `sessions.fromTerminal`
+  (`src/host/terminal-handover.ts`), which picks the conversation (`heldConversation`) and either hands it back to its
+  session (`takeBack`, adding only what `sinceLastKnown` says is new) or creates one.
+- Pages of panels (PL-14, PL-19): a `Dock` (`lib/session-tabs.ts`) is Sessions or a page of the user's, with its own session
+  tabs, lists and settings keys; `PanelDock` draws one. `workspaceLayout` is the one in front, and `session-tabs-wire.ts`
+  hands the selected session from page to page. `useStore().page` is the user's page in front, while `tab` is `sessions`.
+- Help with commands (SM-24): `followPrompt` (renderer) marks where the prompt ends (OSC 133;B) and reads the typed line
+  from xterm's own buffer up to the cursor; nothing is asked of the shell. `@ade/shell-integration/command-help` is
+  pure: a catalogue written as plain text (`common.ts`, `shells.ts`), `suggestions` and `helpFor`.
 - Agent CLI Telegram alerts (SM-22): `TerminalInfo.telegram` is true or false in smart PowerShell and bash terminals
   (on by default) and null elsewhere; `pty.setTelegram` switches it and `pty.create` takes a restored choice. The
   pty process feeds the pure `alertStep` reducer (`@ade/shell-integration/agent-alert`) with the running block's
@@ -1069,3 +1084,23 @@ landing into a checkout that shows a trial), `LandingsDeps.trialGuard` (Take bac
 `SessionService.trialBlocks` (a new in-place session). Remote workspaces are refused (`REMOTE_GATES`). Renderer:
 `components/TrialBanner.tsx` (the banner under the top bar, the Stop dialog with the armed Throw away, and the Review
 button with its preflight dialog) and `lib/trial.ts` (the store, reloaded on `trial.changed`).
+
+## 34. Sentinel (CO-17)
+
+`SentinelService` (`apps/desktop/src/host/sentinel/service.ts`) owns the one-minute timer, which only runs while something
+is watched. A round reads GitHub through `GitHubSource` (aliased `resource(url:)` or `node(id:)` fields, twenty a request,
+over `GitHubGraph`: the user's `gh`, else the stored token) and Shortcut through `ShortcutSource` (the connector's MCP
+client). Each item becomes a `SentinelSnapshot`; the pure `sentinelChanges` (`packages/session-core/src/sentinel.ts`)
+compares it with the stored cursor and returns what is new.
+
+**Storage.** `sentinel_watches` has one row per item: what it is, and as JSON its cursor, the changes not handed over yet
+(`pending`), those that wait for the user (`held`) and comments not posted yet (`outbox`). A round saves them before
+anything starts, so quitting in between loses nothing; what fails stays and is tried at the next round.
+`sentinel_activity` is the log, pruned to 30 days. `sessions.started_by` marks the sessions.
+
+**Handing over.** Work on one item runs in one chain. For a pull request the head and base are fetched first
+(`ReviewStart.fetchPull`) and a new session starts on the head commit. News for a session that has not ended goes through
+`sessions.prompt` with the origin `sentinel`, so it queues behind a running turn.
+
+**Answering.** On `turn.ended` ADE takes the last `<sentinel-comment>` block of that turn's messages, masks secrets, adds
+the signature and posts it. Requests are `sentinel.*`; the topic `sentinel.changed` carries the whole view.

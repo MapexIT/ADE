@@ -82,6 +82,35 @@ if (cmd === 'auth' && sub === 'status') {
   const pr = find(args[2]);
   if (pr) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString() });
   save(state);
+} else if (cmd === 'api' && sub === 'graphql' && args.some((a) => a.includes('done: pullRequests('))) {
+  // AP-16: the user's own pull requests with their checks (`state.pulse.open`) and the merged or closed ones (`state.pulse.done`).
+  const node = (p) => ({ number: p.number, title: p.title, url: p.url, state: p.state ?? 'OPEN', commits: { nodes: [{ commit: { statusCheckRollup: p.checks ? { state: p.checks } : null } }] } });
+  out({ data: { viewer: { open: { nodes: (state.pulse?.open ?? []).map(node) }, done: { nodes: (state.pulse?.done ?? []).map(node) } } } });
+} else if (cmd === 'api' && sub === 'graphql' && state.sentinel && !args.some((a) => a.includes('review-requested:@me'))) {
+  // CO-17: the Sentinel's lists, looks and comments. `state.sentinel.items` has each item's content by address.
+  const query = flag(args, '-f')?.replace(/^query=/, '') ?? '';
+  const value = (name) => args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
+  const items = Object.entries(state.sentinel.items);
+  const viewer = { login: 'e2e' };
+  if (query.startsWith('mutation')) {
+    // Kept beside the state file, so a test editing that one never loses a comment.
+    const posted = `${file}.posted.json`;
+    writeFileSync(posted, JSON.stringify([...(existsSync(posted) ? JSON.parse(readFileSync(posted, 'utf8')) : []), { id: value('id'), body: value('body') }]));
+    out({ data: { addComment: { commentEdge: { node: { url: 'https://github.com/acme/demo/issues/3#issuecomment-1' } } } } });
+  } else if (query.includes('repositories(first')) {
+    out({ data: { viewer: { ...viewer, repositories: { pageInfo: { hasNextPage: false }, nodes: [{ nameWithOwner: 'acme/other', isPrivate: true }, { nameWithOwner: 'acme/demo', isPrivate: false }] } } } });
+  } else if (query.includes('projectsV2(')) {
+    process.stdout.write(JSON.stringify({ data: { viewer: { ...viewer, projectsV2: null, organizations: null } }, errors: [{ type: 'INSUFFICIENT_SCOPES', message: 'Your token has not been granted the required scopes', path: ['viewer', 'projectsV2'] }] }));
+    process.exitCode = 1;
+  } else if (/(issues|pullRequests)\(first/.test(query)) {
+    const kind = query.includes('pullRequests(first') ? 'pullRequests' : 'issues';
+    const part = kind === 'issues' ? '/issues/' : '/pull/';
+    out({ data: { repository: { [kind]: { nodes: items.filter(([url]) => url.includes(part)).map(([url, c]) => ({ number: Number(url.split('/').at(-1)), title: c.title, url })) } } } });
+  } else {
+    const data = { viewer };
+    for (const m of query.matchAll(/(w\d+):resource\(url:"([^"]+)"\)/g)) data[m[1]] = state.sentinel.items[m[2]] ?? null;
+    out({ data });
+  }
 } else if (cmd === 'api' && sub === 'graphql' && args.some((a) => a.includes('review-requested:@me'))) {
   // AP-07, AP-14: the review requests the test put in the state file.
   out({ data: { viewer: { login: 'e2e', pullRequests: { nodes: [] } }, search: { nodes: state.requested ?? [] } } });

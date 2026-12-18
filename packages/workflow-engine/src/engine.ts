@@ -58,6 +58,8 @@ export interface RunState {
   blocked: { nodeId: string; token: Token }[];
   /** A branch failed with nowhere to go: the run ends as failed once every branch has stopped. */
   failedBranch: boolean;
+  /** The steps that failed so. One that runs again, or comes after one that does, is judged anew. Older saved runs lack it. */
+  deadEnds?: string[];
 }
 
 export type RunEvent =
@@ -65,7 +67,8 @@ export type RunEvent =
   | { type: 'node.started'; nodeId: string; sessionId?: string; at: number }
   | { type: 'node.session'; nodeId: string; sessionId: string; launch?: number }
   | { type: 'node.finished'; nodeId: string; outcome: 'pass' | 'fail'; packet: Partial<HandOff>; turns?: number; costUsd?: number; launch?: number; at: number }
-  | { type: 'gate.decided'; nodeId: string; approved: boolean; at: number }
+  /** `packet`: what changed in the work while the gate waited. */
+  | { type: 'gate.decided'; nodeId: string; approved: boolean; packet?: Partial<HandOff>; at: number }
   | { type: 'tick'; minutes: number }
   /** `costLimitUsd`: a higher cost limit for the rest of this run. Spent money is never forgotten, so a run over its limit needs one. */
   | { type: 'resume'; costLimitUsd?: number; at: number }
@@ -171,12 +174,25 @@ function pause(s: RunState, nodeId: string, token: Token, reason: string): Step 
   };
 }
 
+/**
+ * `nodeId` starts (again): what it and the steps after it handed on in an earlier round no longer counts, so a join
+ * waits for their new results, and a failure of an earlier round does not decide how the run ends.
+ */
+function forgetAfter(wf: Workflow, s: RunState, nodeId: string): RunState {
+  const again = reachable(wf, nodeId);
+  const inbox = Object.fromEntries(Object.entries(s.inbox).map(([id, box]) => [id, Object.fromEntries(Object.entries(box).filter(([k]) => !again.has(wf.edges[Number(k)]!.from)))]));
+  if (!s.deadEnds?.length) return { ...s, inbox };
+  const deadEnds = s.deadEnds.filter((id) => !again.has(id));
+  return { ...s, inbox, deadEnds, failedBranch: deadEnds.length > 0 };
+}
+
 /** Starts `nodeId` with what it received, resolving control nodes (loop, branch) inline. */
-function enter(wf: Workflow, s: RunState, nodeId: string, token: Token, at: number): Step {
-  if (s.status === 'paused') return pause(s, nodeId, token, s.pauseReason ?? 'Paused');
+function enter(wf: Workflow, before: RunState, nodeId: string, token: Token, at: number): Step {
+  if (before.status === 'paused') return pause(before, nodeId, token, before.pauseReason ?? 'Paused');
   const n = node(wf, nodeId);
-  const budget = overBudget(wf, s);
-  if (budget) return pause(s, nodeId, token, budget);
+  const budget = overBudget(wf, before);
+  if (budget) return pause(before, nodeId, token, budget);
+  const s = forgetAfter(wf, before, nodeId);
 
   if (n.type === 'loop') {
     const count = (s.loops[n.id] ?? 0) + 1;
@@ -195,6 +211,21 @@ function enter(wf: Workflow, s: RunState, nodeId: string, token: Token, at: numb
   const next = withActive({ ...s, nodes, packet: token.packet }, [...s.active.filter((x) => x !== n.id), n.id]);
   if (n.type === 'gate') return { state: next, effects: [{ type: 'await-gate', nodeId: n.id }] };
   return { state: { ...next, status: 'running' }, effects: [{ type: 'run-node', nodeId: n.id, packet: token.packet, launch }] };
+}
+
+/** `from` and every step after it, back edges left out. */
+function reachable(wf: Workflow, from: string): Set<string> {
+  const back = backEdges(wf);
+  const seen = new Set([from]);
+  const queue = [from];
+  for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+    for (const e of outgoing(wf, id)) {
+      if (back.has(e.index) || seen.has(e.to)) continue;
+      seen.add(e.to);
+      queue.push(e.to);
+    }
+  }
+  return seen;
 }
 
 /** The nodes a back edge sends round again: on a forward path from its target to its source. */
@@ -266,7 +297,7 @@ function propagate(wf: Workflow, s: RunState, nodeId: string, result: Token | nu
   const effects: Effect[] = [];
   const out = outgoing(wf, nodeId);
   const taken = (e: (typeof out)[number]) => !!result && (e.when ? e.when === result.outcome : result.outcome === 'pass');
-  if (result && result.outcome === 'fail' && !out.some(taken)) state = { ...state, failedBranch: true, log: [...state.log, `${nodeId}: failed with no next step`] };
+  if (result && result.outcome === 'fail' && !out.some(taken)) state = { ...state, failedBranch: true, deadEnds: [...(state.deadEnds ?? []), nodeId], log: [...state.log, `${nodeId}: failed with no next step`] };
   // Going back round a cycle means this step will send again after the next round, so the edges it did not take
   // are not ruled out yet: a join after it keeps waiting instead of running without it.
   const back = backEdges(wf);
@@ -286,6 +317,12 @@ function finish(wf: Workflow, s: RunState, nodeId: string, outcome: 'pass' | 'fa
   const after = withActive({ ...s, nodes, packet, log: opts.quiet ? s.log : [...s.log, `${nodeId}: ${outcome}`] }, s.active.filter((x) => x !== nodeId));
   return propagate(wf, after, nodeId, { packet, outcome }, at);
 }
+
+/**
+ * Going on after a pause grants the run its turns, minutes, loops and cycle rounds again from here: the user chose to.
+ * Spent money is never forgotten: a run over its cost limit needs a higher one (WF-07).
+ */
+const granted = (s: RunState): RunState => ({ ...s, used: { turns: 0, minutes: 0, loops: 0, costUsd: s.used.costUsd }, loops: {}, rounds: {} });
 
 /**
  * The run state machine (M6-T01, WF-16, WF-17, WF-18): a pure reducer from events to state plus effects. Every step
@@ -333,7 +370,7 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
     }
     case 'gate.decided': {
       if (!s.active.includes(e.nodeId) || s.nodes[e.nodeId]?.status !== 'waiting') throw new RunError(`${e.nodeId} is not waiting for a decision.`);
-      const packet = s.nodes[e.nodeId]!.input ?? s.packet;
+      const packet = { ...(s.nodes[e.nodeId]!.input ?? s.packet), ...e.packet };
       const outcome = e.approved ? 'pass' : 'fail';
       const rejectedEnd = !e.approved && !outgoing(wf, e.nodeId).some((x) => x.when === 'fail');
       const nodes = { ...s.nodes, [e.nodeId]: { ...s.nodes[e.nodeId]!, status: e.approved ? ('passed' as const) : ('failed' as const), output: packet, endedAt: e.at } };
@@ -355,7 +392,7 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
       const cost = e.costLimitUsd ?? costLimit(wf, s);
       if (cost !== undefined && s.used.costUsd >= cost) throw new RunError(`The run has cost $${s.used.costUsd.toFixed(2)}. Raise its cost limit above that to resume.`);
       // Resuming grants the run its budget, loops and cycle rounds again from here (the user chose to continue).
-      let step: Step = { state: { ...s, ...(e.costLimitUsd !== undefined ? { costLimitUsd: e.costLimitUsd } : {}), status: 'running', pauseReason: null, blocked: [], used: { turns: 0, minutes: 0, loops: 0, costUsd: s.used.costUsd }, loops: {}, rounds: {} }, effects: [] };
+      let step: Step = { state: { ...granted(s), ...(e.costLimitUsd !== undefined ? { costLimitUsd: e.costLimitUsd } : {}), status: 'running', pauseReason: null, blocked: [] }, effects: [] };
       for (const b of s.blocked) {
         const next = enter(wf, step.state, b.nodeId, b.token, e.at);
         step = { state: next.state, effects: [...step.effects, ...next.effects] };
@@ -391,7 +428,9 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
         }
       }
       const packet = s.nodes[target.id]?.input ?? s.packet;
-      const fresh = withActive({ ...s, nodes, inbox, status: 'running', pauseReason: null, blocked: [], failedBranch: false, log: [...s.log, `retry from ${target.id}`] }, s.active.filter((x) => !reset.has(x)));
+      // A branch outside the retried part that failed for good has still failed.
+      const deadEnds = (s.deadEnds ?? []).filter((id) => !reset.has(id));
+      const fresh = withActive({ ...(s.status === 'paused' ? granted(s) : s), nodes, inbox, status: 'running', pauseReason: null, blocked: [], failedBranch: deadEnds.length > 0, deadEnds, log: [...s.log, `retry from ${target.id}`] }, s.active.filter((x) => !reset.has(x)));
       // Steps a pause held back outside the retried part start too: the run is no longer paused, and nothing else
       // would ever start them. Those inside it run again when the retried step reaches them.
       let step = enter(wf, fresh, target.id, { packet, outcome: 'pass' }, e.at);

@@ -121,6 +121,7 @@ export class SessionRepo {
     inPlace: Number(r.in_place ?? 0) === 1,
     compareGroup: str(r.compare_group),
     benchRunId: str(r.bench_run_id),
+    ...(r.started_by === 'sentinel' ? { startedBy: 'sentinel' as const } : {}), // CO-17
     agentSessionId: str(r.agent_session_id),
     workItemRef: str(r.work_item_ref),
     createdAt: String(r.created_at),
@@ -139,10 +140,10 @@ export class SessionRepo {
   insert(s: Session): void {
     this.db.run(
       `INSERT INTO sessions (id, workspace_id, agent_id, title, state, base_commit, branch, worktree_path, permission_profile,
-        sandbox_state, containment, in_place, compare_group, bench_run_id, agent_session_id, work_item_ref, created_at, ended_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        sandbox_state, containment, in_place, compare_group, bench_run_id, agent_session_id, work_item_ref, created_at, ended_at, started_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       s.id, s.workspaceId, s.agentId, s.title, s.state, s.baseCommit, s.branch, s.worktreePath, s.permissionProfile,
-      s.sandboxState, s.containment, s.inPlace ? 1 : 0, s.compareGroup, s.benchRunId, s.agentSessionId, s.workItemRef, s.createdAt, s.endedAt,
+      s.sandboxState, s.containment, s.inPlace ? 1 : 0, s.compareGroup, s.benchRunId, s.agentSessionId, s.workItemRef, s.createdAt, s.endedAt, s.startedBy ?? null,
     );
   }
 
@@ -277,6 +278,13 @@ export class EventStore {
   list(sessionId: string): SessionEvent[] {
     return this.db
       .all<{ payload_json: string }>('SELECT payload_json FROM events WHERE session_id = ? ORDER BY seq', sessionId)
+      .map((r) => JSON.parse(r.payload_json) as SessionEvent);
+  }
+
+  /** WA-01: the events after `seq`, in order. */
+  listAfter(sessionId: string, seq: number): SessionEvent[] {
+    return this.db
+      .all<{ payload_json: string }>('SELECT payload_json FROM events WHERE session_id = ? AND seq > ? ORDER BY seq', sessionId, seq)
       .map((r) => JSON.parse(r.payload_json) as SessionEvent);
   }
 
@@ -506,6 +514,13 @@ export class AuditRepo {
     }));
   }
 
+  /** RV-11: the base the session had at `since`, when it has moved onto another commit after that. */
+  movedFrom(sessionId: string, since: string): string | null {
+    const r = this.db.get<R>("SELECT detail_json FROM audit_log WHERE session_id = ? AND action IN ('session.rebased', 'integration.resolve') AND ts >= ? ORDER BY ts ASC, rowid ASC LIMIT 1", sessionId, since);
+    const from = r ? (JSON.parse(String(r.detail_json)) as { from?: unknown }).from : null;
+    return typeof from === 'string' ? from : null;
+  }
+
   /** RV-22: the newest entries of a workspace whose action starts with one of `prefixes`, newest first. */
   byActionPrefix(workspaceId: string, prefixes: readonly string[], limit: number): AuditEntry[] {
     if (!prefixes.length) return [];
@@ -589,8 +604,9 @@ export class RunRepo {
   record(run: Omit<Run, 'id'>, workspaceId: string | null): Run {
     const id = randomUUID();
     this.db.run(
-      'INSERT INTO runs (id, run_config_id, session_id, workspace_id, worktree_path, command_json, started_at, ended_at, exit_code, output) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO runs (id, run_config_id, session_id, workspace_id, worktree_path, command_json, started_at, ended_at, exit_code, output, again_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       id, run.runConfigId, run.sessionId, workspaceId, run.worktreePath, JSON.stringify(redactArgs(run.command)), run.startedAt, run.endedAt, run.exitCode, redactKnownSecrets(run.output.slice(-200_000)),
+      run.base || run.envSetId ? JSON.stringify({ base: run.base, envSetId: run.envSetId }) : null,
     );
     return { ...run, id };
   }
@@ -612,6 +628,7 @@ export class RunRepo {
       endedAt: str(r.ended_at),
       exitCode: r.exit_code === null ? null : Number(r.exit_code),
       output: String(r.output),
+      ...(r.again_json ? (JSON.parse(String(r.again_json)) as Pick<Run, 'base' | 'envSetId'>) : {}),
     }));
   }
 }

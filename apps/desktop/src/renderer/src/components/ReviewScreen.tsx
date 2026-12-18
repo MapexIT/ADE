@@ -4,7 +4,7 @@ import { Archive, Check, Columns2, ListChecks, FileInput, FileQuestion, GitCommi
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, ToggleButton } from '@ade/ui';
 import { BENCH_NO_LAND, type DiffText, type PullRequestStatus, type ReviewAssessment, type TraceFile, type TraceLine } from '@ade/contracts';
-import { baselineLandWarning, driftInvolves, isLive } from '@ade/session-core';
+import { baselineLandWarning, driftInvolves, givenTitle, isLive } from '@ade/session-core';
 import { driftLandWarning, groupDrift, useDrift } from '../lib/drift.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type * as Monaco from 'monaco-editor';
@@ -70,7 +70,7 @@ export function ReviewScreen() {
   const [diff, setDiff] = useState<DiffText | null>(null);
   const [inline, setInline] = useState(false);
   const [sinceReview, setSinceReview] = useState(false);
-  const [comment, setComment] = useState<{ line: number; text: string } | null>(null);
+  const [comment, setComment] = useState<{ path: string; line: number; text: string } | null>(null);
   const [commitMessage, setCommitMessage] = useState('');
   const [pending, setPending] = useState<ReviewComment[]>([]);
   const [drafting, setDrafting] = useState(false);
@@ -154,6 +154,7 @@ export function ReviewScreen() {
   // Comments belong to the session they were written for.
   useEffect(() => {
     setPending([]);
+    setComment(null);
     setCommitMessage('');
   }, [session?.id]);
   const editorRef = useRef<Monaco.editor.IStandaloneDiffEditor | null>(null);
@@ -388,8 +389,8 @@ export function ReviewScreen() {
   };
 
   const addToReview = () => {
-    if (!comment || !active || !comment.text.trim()) return;
-    setPending((p) => [...p, { path: active, line: comment.line, text: comment.text.trim() }]);
+    if (!comment?.text.trim()) return;
+    setPending((p) => [...p, { path: comment.path, line: comment.line, text: comment.text.trim() }]);
     setComment(null);
   };
 
@@ -401,8 +402,8 @@ export function ReviewScreen() {
   };
 
   const sendComment = (mode: 'now') => {
-    if (!comment || !active) return;
-    const text = `Review comment on ${active}:${comment.line}\n${comment.text}`;
+    if (!comment) return;
+    const text = `Review comment on ${comment.path}:${comment.line}\n${comment.text}`;
     void attempt(() => host.call(mode === 'now' ? 'sessions.prompt' : 'sessions.queue', { sessionId: session.id, content: [{ type: 'text', text }], origin: 'review-comment' })).then((ok) => {
       if (ok) {
         setComment(null);
@@ -638,7 +639,7 @@ export function ReviewScreen() {
                       size="dense"
                       onClick={() => {
                         const line = editorRef.current?.getModifiedEditor().getPosition()?.lineNumber ?? 1;
-                        setComment({ line, text: '' });
+                        setComment({ path: active, line, text: '' });
                       }}
                     >
                       Comment on line
@@ -681,7 +682,7 @@ export function ReviewScreen() {
                 {comment ? (
                   <section aria-label={`Comment on line ${comment.line}`} className="flex flex-col gap-2 rounded-[var(--radius)] border border-accent bg-surface p-3">
                     <label htmlFor="line-comment" className="font-semibold">
-                      Comment on line {comment.line} for the agent
+                      Comment on {comment.path === active ? '' : `${comment.path}, `}line {comment.line} for the agent
                     </label>
                     <textarea id="line-comment" rows={2} value={comment.text} onChange={(e) => setComment({ ...comment, text: e.target.value })} autoFocus className="rounded-[var(--radius)] border border-line-control bg-bg p-2.5 text-ink focus:border-accent focus:outline-none" />
                     <div className="flex gap-2">
@@ -717,7 +718,7 @@ export function ReviewScreen() {
                   <label htmlFor="commit-msg" className="sr-only">
                     Commit message
                   </label>
-                  <textarea id="commit-msg" rows={commitMessage.includes('\n') ? 4 : 1} value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} placeholder={`Commit message (default: ${session.title})`} className="min-h-11 min-w-64 flex-1 rounded-[var(--radius)] border border-line-control bg-bg px-3 py-2.5 text-ink focus:border-accent focus:outline-none" />
+                  <textarea id="commit-msg" rows={commitMessage.includes('\n') ? 4 : 1} value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} placeholder={`Commit message (default: ${givenTitle(session)})`} className="min-h-11 min-w-64 flex-1 rounded-[var(--radius)] border border-line-control bg-bg px-3 py-2.5 text-ink focus:border-accent focus:outline-none" />
                   <Tooltip label="Asks this session's agent to write the message (adds a turn)"><Button busy={drafting} icon={<Sparkles className="size-4" aria-hidden="true" />} size="dense" variant="ghost" disabled={busy || drafting || !changes.length} onClick={() => void draftMessage()}>
                     {drafting ? 'Drafting…' : 'Draft with the agent'}
                   </Button></Tooltip>
@@ -772,7 +773,7 @@ export function ReviewScreen() {
               side={traced.side}
               origin={tracedOrigin}
               loading={!traceIndex}
-              onComment={(origin, prompt) => setComment({ line: traced.line, text: origin ? commentPrefill(origin, prompt) : '' })}
+              onComment={(origin, prompt) => setComment({ path: traced.path, line: traced.line, text: origin ? commentPrefill(origin, prompt) : '' })}
               onClose={() => {
                 setTraced(null);
                 (traced.side === 'old' ? editorRef.current?.getOriginalEditor() : editorRef.current?.getModifiedEditor())?.focus();

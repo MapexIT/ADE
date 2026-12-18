@@ -1,9 +1,12 @@
+import { showsSession } from '../../lib/session-tabs.ts';
 import { useSessionIdentity } from '../../lib/session-identity.ts';
 import { Eye } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { CHIP, chipPlacement, DOCK_MIN_WIDTH, isPeekShortcut, panelWidth, parsePinned, peek, pinnedKey, serialisePinned, targetOf, usePeek } from '../../lib/peek.ts';
 import { useStore } from '../../lib/store.ts';
+import { useWindowWidth } from '../../lib/window-width.ts';
+import { SideFlyout } from '../SideFlyout.tsx';
 import { closePeek, contextNow, focusInPanel, focusPanel, openPeek, returnFocus } from './controller.ts';
 import { peekMotion } from './motion.ts';
 import { PeekPanel } from './PeekPanel.tsx';
@@ -30,17 +33,6 @@ const storage = {
   },
 };
 
-/** The window width, live. */
-function useWindowWidth() {
-  const [width, setWidth] = useState(() => window.innerWidth);
-  useEffect(() => {
-    const on = () => setWidth(window.innerWidth);
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, []);
-  return width;
-}
-
 /**
  * PL-09: mounted once beside the dialogs. Owns the window listeners (the shortcut, Esc, focus follow, the hover
  * chip), keeps the peek in step with the page, the workspace and the stored pin, and renders the panel.
@@ -50,7 +42,6 @@ export function PeekRoot() {
   usePeekFollow();
   usePeekSync();
   const { open, pinned, sessionId } = usePeek();
-  const reduce = !!useReducedMotion();
   const width = useWindowWidth();
   const panel = panelWidth(width);
   const docked = pinned && open && width >= DOCK_MIN_WIDTH;
@@ -64,7 +55,6 @@ export function PeekRoot() {
     return () => void root.style.removeProperty('--peek-dock');
   }, [docked, panel]);
 
-  const m = peekMotion(reduce);
   return (
     <>
       <PeekChip />
@@ -73,21 +63,9 @@ export function PeekRoot() {
       </div>
       <AnimatePresence>
         {open ? (
-          <motion.aside
-            key="peek"
-            id="peek-panel"
-            role="complementary"
-            aria-label={`Peek: ${title ?? 'no session'}`}
-            tabIndex={-1}
-            {...m.panel}
-            style={{ width: panel }}
-            className={
-              'fixed top-13 right-0 bottom-0 z-30 flex flex-col border-l border-line bg-surface outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ' +
-              (docked ? '' : 'shadow-[var(--shadow-pop)]')
-            }
-          >
+          <SideFlyout key="peek" id="peek-panel" label={`Peek: ${title ?? 'no session'}`} docked={docked}>
             <PeekPanel sessionId={sessionId} pinned={pinned} canPin={width >= DOCK_MIN_WIDTH} />
-          </motion.aside>
+          </SideFlyout>
         ) : null}
       </AnimatePresence>
     </>
@@ -182,7 +160,7 @@ function usePeekSync() {
     if (useStore.getState().workspaceId) restore();
     const offStore = useStore.subscribe((s, prev) => {
       if (s.workspaceId !== prev.workspaceId) return restore();
-      if (s.tab !== prev.tab) peek({ type: 'tabChanged', tab: s.tab, selectedSessionId: s.selectedSessionId });
+      if (s.tab !== prev.tab || s.page !== prev.page) peek({ type: 'tabChanged', tab: s.tab, selectedSessionId: s.selectedSessionId });
       else if (s.selectedSessionId !== prev.selectedSessionId) peek({ type: 'selectedChanged', tab: s.tab, selectedSessionId: s.selectedSessionId });
       if (s.sessions !== prev.sessions) {
         const gone = Object.keys(prev.sessions).filter((id) => !s.sessions[id]);
@@ -224,7 +202,7 @@ function PeekChip() {
     const eligible = (sessionId: string) => {
       const s = useStore.getState();
       // No chip on the session the Sessions page is showing, nor on the one already in the peek.
-      if (s.tab === 'sessions' && s.selectedSessionId === sessionId) return false;
+      if (showsSession(s) && s.selectedSessionId === sessionId) return false;
       const p = usePeek.getState();
       return !(p.open && p.sessionId === sessionId);
     };

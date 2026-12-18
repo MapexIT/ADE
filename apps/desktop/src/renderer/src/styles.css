@@ -113,7 +113,7 @@ body {
 /* Top bar fit (lib/topbar-fit.ts): each level drops more words, then space, until every tab and control shows. */
 header[data-fit='1'] [data-fit-hide='1'],
 header[data-fit='2'] :is([data-fit-hide='1'], [data-fit-hide='2']),
-header[data-fit='3'] :is([data-fit-hide='1'], [data-fit-hide='2']),
+header[data-fit='3'] :is([data-fit-hide='1'], [data-fit-hide='2'], [data-fit-hide='3']),
 header:is([data-fit='4'], [data-fit='5']) [data-fit-hide] {
   display: none !important;
 }
@@ -278,6 +278,19 @@ header[data-fit='5'] {
   from {
     opacity: 0;
     transform: translateY(-4px) scale(0.98);
+  }
+}
+
+/* SM-24: the help slides over the command history from the edge it belongs to. */
+@media (prefers-reduced-motion: no-preference) {
+  .ade-help-panel {
+    animation: ade-help-in var(--motion) var(--ease);
+  }
+}
+@keyframes ade-help-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
   }
 }
 

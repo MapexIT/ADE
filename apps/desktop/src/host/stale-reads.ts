@@ -13,6 +13,7 @@ import {
 } from '@ade/contracts';
 import { changedFiles, fileAt, git, looksBinary, revParse, treePaths } from '@ade/git';
 import {
+  givenTitle,
   foundFold,
   isTerminal,
   newlyFound,
@@ -335,7 +336,7 @@ export class StaleReadsService {
         if (e.type !== 'session.landed' || Date.parse(e.ts) <= since) continue;
         for (const path of e.files) {
           const prev = out.get(path);
-          if (!prev || prev.at < e.ts) out.set(path, { sessionId: other.id, title: other.title, at: e.ts });
+          if (!prev || prev.at < e.ts) out.set(path, { sessionId: other.id, title: givenTitle(other), at: e.ts });
         }
       }
     }
@@ -355,7 +356,7 @@ export class StaleReadsService {
       const cp = this.newestCheckpoint(o.id);
       if (!cp) continue;
       const files = await this.checkpointChanges(o as WorktreeSession, cp).catch(() => [] as (FileStat & { blob: string | null })[]);
-      for (const f of files) if (wanted.has(key(f.path))) out.push({ ...f, sessionId: o.id, title: o.title });
+      for (const f of files) if (wanted.has(key(f.path))) out.push({ ...f, sessionId: o.id, title: givenTitle(o) });
     }
     return out;
   }

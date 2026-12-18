@@ -16,7 +16,7 @@ import {
   type Turn,
 } from '@ade/contracts';
 import type { changedFiles, restorePaths, snapshot } from '@ade/git';
-import { fenceFrom, fenceMessage, fencePath, fencesOverlap, isTerminal, nameList, outside, repoPath, suggestFence } from '@ade/session-core';
+import { givenTitle, fenceFrom, fenceMessage, fencePath, fencesOverlap, isTerminal, nameList, outside, repoPath, suggestFence } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
@@ -46,6 +46,8 @@ export interface FenceDeps {
   /** PL-04: the files a session had changed at its last checkpoint, when known. */
   touched(sessionId: string): readonly string[] | undefined;
   git: { changedFiles: typeof changedFiles; snapshot: typeof snapshot; restorePaths: typeof restorePaths };
+  /** RV-11: the checkpoint on the base the session has now, when it moved after `at`. */
+  onCurrentBase(session: Session, checkpoint: string, at: string): Promise<string>;
   audit(entry: { workspaceId: string; sessionId: string; actor: string; action: string; detail: Record<string, unknown> }): void;
   /** True on Windows: patterns ignore case there. */
   caseInsensitive: boolean;
@@ -138,7 +140,7 @@ export class FenceService {
     const crossed = new Set(fenceFrom(this.deps.fenceEvents(sessionId)).crossings.filter((c) => c.turnId === turnId).map((c) => c.path));
     const wanted = paths.map((p) => fencePath(p)).filter((p, i, all) => crossed.has(p) && all.indexOf(p) === i);
     if (!wanted.length) throw new RpcError('invalid', 'Those files did not cross the fence in that turn.');
-    const { restored, failed } = await this.deps.git.restorePaths(session.worktreePath, turn.startCheckpoint, wanted);
+    const { restored, failed } = await this.deps.git.restorePaths(session.worktreePath, await this.deps.onCurrentBase(session, turn.startCheckpoint, turn.startedAt), wanted);
     this.changeCache.delete(sessionId);
     if (restored.length) {
       this.deps.record(sessionId, { type: 'fence.restored', turnId, paths: restored }, turnId);
@@ -297,7 +299,7 @@ export class FenceService {
       if (other.id === session.id || isTerminal(other.state)) continue;
       const theirs = this.fence(other.id);
       const meet = fencesOverlap(globs, theirs, this.deps.touched(other.id) ?? [], this.deps.caseInsensitive, FENCE_LIMITS.overlapWith);
-      if (meet.length) out.push({ sessionId: other.id, title: other.title, with: meet });
+      if (meet.length) out.push({ sessionId: other.id, title: givenTitle(other), with: meet });
       if (out.length >= FENCE_LIMITS.overlaps) break;
     }
     return out;

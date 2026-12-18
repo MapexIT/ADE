@@ -40,7 +40,8 @@ export type TimelineItem =
   /** CO-16: this session's agent left a note for a peer; `outcome` is null while it waits for the user. */
   | { kind: 'crosstalk-note'; key: string; noteId: string; toSessionId: string; toName: string; text: string; outcome: NoteOutcome | null; deliveredText: string | null; edited: boolean }
   | { kind: 'agent-message'; key: string; messageId: string; text: string; streaming: boolean }
-  | { kind: 'agent-thought'; key: string; messageId: string; text: string; streaming: boolean }
+  /** WA-01: `elided` while its text is left out of an older item (opened.ts); the timeline fetches it when near. */
+  | { kind: 'agent-thought'; key: string; messageId: string; text: string; streaming: boolean; elided?: true }
   | {
       kind: 'tool-call';
       key: string;
@@ -50,6 +51,7 @@ export type TimelineItem =
       status: ToolStatus;
       content: ToolContent[];
       locations: string[];
+      elided?: true;
     }
   | {
       kind: 'permission';
@@ -152,6 +154,7 @@ export type TimelineItem =
       exitCode: number | null;
       signal: string | null;
       killed: boolean;
+      elided?: true;
     };
 
 /** PL-10: one file on a stale-reads card; `seen` once the user marked this version as seen. */
@@ -263,6 +266,13 @@ function replaceWhere(items: TimelineItem[], pred: (i: TimelineItem) => boolean,
   return null;
 }
 
+/** The item without its `elided` mark once an event brought the whole of what was left out. */
+function whole<T extends object>(item: T, complete: boolean): T {
+  if (!complete || !('elided' in item)) return item;
+  const { elided: _, ...rest } = item as T & { elided?: true };
+  return rest as T;
+}
+
 function upsertText(
   items: TimelineItem[],
   kind: 'agent-message' | 'agent-thought',
@@ -273,13 +283,13 @@ function upsertText(
   const last = items[items.length - 1];
   if (last && last.kind === kind && last.messageId === messageId) {
     const copy = items.slice();
-    copy[copy.length - 1] = { ...last, text: mode === 'append' ? last.text + text : text, streaming: mode === 'append' };
+    copy[copy.length - 1] = whole({ ...last, text: mode === 'append' ? last.text + text : text, streaming: mode === 'append' }, mode === 'final');
     return copy;
   }
   const updated = replaceWhere(
     items,
     (i) => i.kind === kind && i.messageId === messageId,
-    (i) => ({ ...(i as Extract<TimelineItem, { kind: typeof kind }>), text: mode === 'append' ? (i as { text: string }).text + text : text, streaming: mode === 'append' }),
+    (i) => whole({ ...(i as Extract<TimelineItem, { kind: typeof kind }>), text: mode === 'append' ? (i as { text: string }).text + text : text, streaming: mode === 'append' }, mode === 'final'),
   );
   if (updated) return updated;
   return [...items, { kind, key: textItemKey(kind, messageId), messageId, text, streaming: mode === 'append' }];
@@ -386,13 +396,16 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
         (i) => i.kind === 'tool-call' && i.toolCallId === event.toolCallId,
         (i) => {
           const t = i as Extract<TimelineItem, { kind: 'tool-call' }>;
-          return {
-            ...t,
-            title: event.title ?? t.title,
-            status: event.status ?? t.status,
-            content: event.content ?? t.content,
-            locations: event.locations ?? t.locations,
-          };
+          return whole(
+            {
+              ...t,
+              title: event.title ?? t.title,
+              status: event.status ?? t.status,
+              content: event.content ?? t.content,
+              locations: event.locations ?? t.locations,
+            },
+            !!event.content,
+          );
         },
       );
       if (updated) v.items = updated;
@@ -437,7 +450,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       const updated = replaceWhere(
         v.items,
         (i) => i.kind === 'command' && i.terminalId === event.terminalId,
-        (i) => ({
+        (i) => whole({
           ...(i as Extract<TimelineItem, { kind: 'command' }>),
           output: event.output,
           truncated: event.truncated,
@@ -445,7 +458,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
           exitCode: event.exitCode,
           signal: event.signal,
           killed: event.killed,
-        }),
+        }, true),
       );
       if (updated) v.items = updated;
       return v;

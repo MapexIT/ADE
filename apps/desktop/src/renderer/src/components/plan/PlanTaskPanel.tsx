@@ -1,3 +1,4 @@
+import { givenTitle } from '@ade/session-core';
 import { CheckCheck, ExternalLink, GitPullRequestArrow, Link2, Play, RotateCcw, Trash2, Unlink } from 'lucide-react';
 import { AGENT_LABELS, AgentId, PRODUCT_AGENTS, type PlanFile, type PlanTask, type PlanTaskView, type Session } from '@ade/contracts';
 import { Button, cx, SectionLabel } from '@ade/ui';
@@ -116,7 +117,7 @@ export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable
                   <option value="">Choose a session</option>
                   {linkable.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.title}
+                      {givenTitle(s)}
                     </option>
                   ))}
                 </select>

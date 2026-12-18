@@ -117,7 +117,7 @@ Layout rules (UI-L1), for every page:
 
 A Dockview workspace with a fixed top bar:
 
-- Top bar: ADE wordmark, workspace switcher, the core page tabs with icon and name (Sessions, Observe, Work items, Git, Plan),
+- Top bar: ADE wordmark, workspace switcher, the core page tabs with icon and name (Sessions, Sentinel, Observe, Work items, Git, Plan),
   the open page as one more tab when it is not a core page, and a labelled "More" menu with every other page (Work
   items, Workflows, Skills, Terminals, Observe, Integrate, Scorecard, Pull requests, Worktrees, Landings, Bench,
   Territory), each with its icon, name and shortcut and the open page ticked; then the Peek button, Needs-you button with a count, command
@@ -128,6 +128,11 @@ A Dockview workspace with a fixed top bar:
   no empty gap at any width. Tabs grow but never shrink below their content, so the fit below still measures their
   natural widths; the selected pill fills the selected tab and slides with it. `e2e/topbar.spec.ts` checks that no
   more than the 12 px gap is left after the tabs.
+- Pages of your own (PL-19, `components/own-pages/`): after the More menu, a vertical `--line-strong` divider, then up to three
+  tabs (the open one always) and a plus, which is a menu once there is a page. Icon: the first letter in an 18 px dashed
+  `--accent-soft` frame; name in italics, cut at 128 px. The names go at fit level 3, the tabs but the open one at level 4.
+  The page has a 48 px header: icon, name, a dashed Your page pill, its small animation, Rename and Delete. Empty, it offers
+  one button per kind of panel.
 - The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
   the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): the words on the right-hand
   buttons go first (their counts stay), then the page names (the More menu keeps its word longer), then space, and
@@ -163,6 +168,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | 14 | Landings | The page header, then the summary strip ("31 changed files in your checkout: 23 as landed, 3 changed since, 5 from no session." and "On `main`"; Keep patches for 7, 30 or 90 days; Which landing broke it?, off with the reason in words when there is no uncommitted landing or no check; Refresh); then two panes in `SplitPane`: the ledger on the left (virtualised, newest first, groups Not committed, Committed in a1b2c3d · subject, Taken back, On their own branches, Read only; each 56 px row a real button with a tick box for Try without, the session mark and name, title, agent, relative time, "6 files · +120 −14" and the state sentence; the selected row on `--accent-tint`; Up and Down move, Space ticks, Enter moves focus to the detail), the detail on the right (title, "Landed 14:02 from Kestrel (Codex) · Applied cleanly", the state sentence, the branch it landed on when it differs, the read-only reason; Take back or Land again (primary), Try without, Open diff, Open session and a menu with Copy patch and Copy summary; the Try without panel with "typecheck · With it: Fails (3) · Without it: Passes", each failure as Gone without it, Still there or New without it, Sandboxed or Not sandboxed, and the verdict in a polite live region; Carried; the file table with each file's state now). The Take back dialog lists every file as Clean (ticked), Changed since (unticked, with the three-way note) or Already taken back (disabled). A row's sentence cross-fades (160 ms); the panel and dialogs use the motion presets; nothing moves under reduced motion (RV-22) |
 | 15 | Bench | The page header (New bench, Run again, Stop while one runs, Copy as Markdown, Delete with a second press within 4 seconds); the runs on the left (title, "Running · 2 of 4 done · 3 Dec, 14:02", the selected run on `--accent-tint`); the chosen run in the middle: the summary in a polite live region ("1 task, 2 configurations, 2 attempts: 2 done. Few tasks."), a line with where and how the attempts ran and the agent versions, "Configurations are not ranked.", a Matrix and Table toggle; the matrix is tasks by configurations (grid pattern: one tab stop, arrows, Home and End), each cell a real button with its words ("Passes checks · held-out 4 of 4 · 2 of 3 runs") and a 4 px violet bar for the held-out share; the table has one row per attempt. The evidence panel on the right (380 px, slides in over 160 ms) shows how often each outcome happened, then each attempt: checks, held-out tests, closeness, size, steering, receipt items, sensitive findings, files outside the landed paths, time, tokens and cost ("Not reported"), "Looked at later history"; Open, Compare with landed (a wide dialog with both patches), Fork as a session (a prompt box); Land and Pull request shown off with the reason. The New bench dialog: landed sessions with tick boxes, PL-11 marks and the reason a row cannot be chosen; Replay my follow-ups too; configuration rows (agent, model, mode, lessons, runs) with "Not supported" in words; Worktree or Isolated copy with a sentence each; permission profile, Refuse what no rule answers, minutes, cost limit (reported cost only), checks, Keep worktrees; the plan sentence and "Start N attempts". Nothing moves under reduced motion (HI-16) |
 | 16 | Territory | The page header (Refresh); the summary strip ("5 tracked files · 1.2 MB · 3 live sessions" or "No agents at work", a polite live region), the layer toggles Changed, Read, Fences, Planned and Landed (real buttons with `aria-pressed`, on as accent outline on the accent tint; default Changed, Fences and Planned; kept in `localStorage` as `ade.territory.layers`) and a Map and Table toggle; a row with Up and the breadcrumb (`nav` "Folder path", the current folder with `aria-current="location"`); then the map: a squarified treemap of the current folder's subfolders by tracked bytes plus a "Files here" cell, each cell a row of an ARIA `treegrid` (one tab stop; Up and Down move, Right or Enter opens a folder, Left or Backspace goes up, Home and End), filled with one of five violet mixes into `--surface` by how busy it is (changed lines plus claimed files, relative to the busiest cell shown), with the folder name, files, "Contested: 2 sessions" on a dark label over a violet hatch, the PL-11 marks with "+12 −3", a dashed `--accent-soft` outline for a fence and "Fenced · Planned" in words; every cell's accessible name and tooltip say all of it, including the activity word. The Table shows the same cells in the same order with the same words (folder, size, sessions changing with marks, what happens here, state). The right panel (340 px): Forecast (a fence pattern box, the live result in a polite region: each session, plan task or landing with "Changing files there and fenced there: src/b", or "Free ground"; Start session here, primary), "No agents at work" when no session is live, then the selected cell: path, size, the contest label on the attention tint, and each owner as a card (mark and name, Session, Plan task or Landing and the agent, one line per thing it does, its paths in a fold, Peek and Open), and "Reads not reported" for agents that do not say what they read. Loading shows the waiting dots (WA-11). The map fades in when the folder changes; cells ease their fill and border in 160 ms; nothing moves under reduced motion (PL-15) |
+| 17 | Sentinel (CO-17) | The page header (Activity; its settings are in Settings > Sentinel); Activity opens in the same flyout on the right as Peek (`SideFlyout`: width, motion, Close, Esc), over the watched items; one of the two is open at a time, and a pinned Peek stays beside it; it has a toggle per type (`aria-pressed`) and entries with icon, type, time, message and links; the picker in the middle: a trail of the steps taken, each a way back, one question ("Where is it?", "Which one?") and either large choices or a filtered list, then a bar with the repository to work in and Put Sentinel on; on the right the watched items, 384 px, a card each with state badges, what waits for the user on the attention tint, what the session does and when it was checked, Open on GitHub or Shortcut (on an open pull request Merge on GitHub instead, primary once its Approved badge shows), Open session, Push to pull request (asks for the commit message and names the branch first) and Stop watching; while it stops, a Stopping or Stopped badge, Watch again and End session now (two presses). The radar is at the foot of that column |
 
 ## UI refresh
 
@@ -178,7 +184,7 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   tooltip: show them, or, for a badge that explains a state (the session header's sandbox, In your checkout, May be
   looping, to check), make the badge focusable with the words as its accessible description as well
   (`ExplainedBadge` in `SessionView.tsx`). Internal feature IDs never appear in tooltips.
-- **Navigation.** The top bar holds the core pages as tabs with their words (Sessions, Observe, Work items, Git, Plan).
+- **Navigation.** The top bar holds the core pages as tabs with their words (Sessions, Sentinel, Observe, Work items, Git, Plan).
   Every other page is in the **More** menu with its icon, shortcut and attention marks; while one of them is open
   it shows as an extra tab. Narrow windows hide words in a fixed order (right-hand words first, tab words next,
   the More word last); icons and accessible names stay.
@@ -251,7 +257,7 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   of the tab row, Git above the graph, Plan and Territory at the foot of their side column, Review after the turns,
   Workflows in the corner of the canvas, Skills beside the title, Terminals at the end of the header, Run after the
   command, Integrate at the foot of the page, Scorecard in the bottom right corner, Pull requests after the status,
-  Worktrees in the Left behind row, Landings after the branch, Bench before New bench. `PageEmblem` draws it at
+  Worktrees in the Left behind row, Landings after the branch, Bench before New bench, Sentinel at the foot of Watched. `PageEmblem` draws it at
   64 x 40 px (`large`: 112 x 70 px). `emblems.ts` has one pure function of time per page; a new page does not compile
   without one. Violet, loops of 3 to 7 s, 30 frames a second, hidden from screen readers. Nothing is ever said by it
   alone. Backgrounds never move.
@@ -284,6 +290,15 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   `aria-disabled` at 45% opacity (still focusable so its tooltip shows), named "Telegram alerts unavailable for this
   terminal" plus the reason, and the tooltip says "Set up Telegram in Settings to turn this on" or "Turn Telegram
   notifications on in Settings to turn this on". The state is always in words, never colour alone. No new shortcut.
+- Continue in terminal (SM-23, `components/session/ContinueInTerminal.tsx`): a terminal icon button among the session
+  actions in the header. Continue in Sessions (`components/terminal/ContinueInSessions.tsx`): a speech bubbles icon
+  button, first among the actions of the terminal header and the terminal strip. Both stay focusable and say why while
+  they cannot be used (`aria-disabled`); the second shows a spinner while the CLI closes and the session opens.
+- Command suggestions (SM-24, `components/terminal/CommandSuggestions.tsx`): a 420 px list on the raised surface under
+  the cursor, or above it near the bottom; 32 px rows with the name in mono (the typed part in soft violet) and its
+  meaning in muted text, at most seven in sight, and the keys in words below. The terminal keeps the focus. The help
+  panel (`CommandHelpPanel.tsx`) covers the command history on the surface colour and slides in over 12 px (not with
+  reduced motion): the command, its usage in a sunken box, What you typed, Commands, Options.
 - Context gauge (WA-13): a chip beside the fence chip says "Context 62%" with a thin violet bar, "Context 84% · nearly
   full" on the attention tint, or muted "Context not reported"; its popover lists the fill at each turn end with the
   growth in words. The compaction card uses the attention tokens; the fresh-start divider is a soft violet separator
@@ -449,8 +464,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   then agent and branch in muted ink when asked; size `md` in the session header, Peek header, Review and Observe
   detail headings, `sm` everywhere else. The composer's first line is "TO" (11 px uppercase muted) and the label; the
   "Sending to" step is an attention-tint row with an attention-line border above the box, rising 4 px over 160 ms
-  (still under reduced motion), with Cancel and Send; Enter sends and Escape cancels from the box. Rename (shapes
-  icon) in the session header opens a 24rem popover: the preview, Name, a Fill segmented radio group (Solid, Outline,
+  (still under reduced motion), with Cancel and Send; Enter sends and Escape cancels from the box. Rename (pencil
+  beside the name; on a card it shows on hover, on focus and while selected) turns the name into a field in place with
+  Save and Cancel icons (`RenameField.tsx`). Change mark (shapes icon) in the session header opens a 24rem popover: the
+  preview, a Fill segmented radio group (Solid, Outline,
   Half) and a four-column Shape radio grid whose cells say "In use" for a mark another live session holds. The window
   title is "<name> · ADE" on the Sessions and Review pages. No new shortcut.
 - Bulk start (CO-15): every work item card (Assigned to me and Board) starts with a real tick box labelled "Select
@@ -528,7 +545,7 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
   Row one: the `md` session label at 14 px, the state badge, any attention badges (May be looping, to check) and In your
   checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line (usage only when reported), four 36 px icon buttons
-  (`HeaderAction.tsx`: Rename, Background work and Asides with their count beside the icon, and the Session menu) and
+  (`HeaderAction.tsx`: Change mark, Background work and Asides with their count beside the icon, and the Session menu) and
   Auto answers at the same height. Each icon button keeps its full
   name as screen-reader text and shows it in a tooltip; a pressed one is accent-outlined on the accent tint. Row two: the
   facts (agent and version, branch, sandbox, fence, context, usage, stale reads, drift, quota, acceptance, permission
@@ -552,7 +569,8 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   "How to turn on the sandbox" folded under it when the sandbox is not available), the permission profile with the
   full access confirmation (CN-12) on the accent tint, and the checkboxes. No column ends with a large empty area.
 - Composer row (WA-04): the message box, Send (or the busy-turn buttons) and the fold button share one row, open or
-  folded; Attach file, Mode, Agent settings, Commands and Ask aside sit on the row under it, all 36 px high.
+  folded; Attach file, Mode, Agent settings, Commands and Ask aside sit on the row under it, all 36 px high. When the box is taller (wrapped
+  words in a narrow tab, or a long message), the buttons sit at its vertical middle; beside the board, at the bottom.
 - Slash commands (ST-04, `CommandPicker.tsx`), the same in the session composer and New session's first prompt:
   - Typing `/` opens a menu above the box: each row is `/name` in mono, the input it takes as `<hint>` in muted mono,
     and the agent's description under it. It matches the name first, then the description; recently used commands
@@ -576,6 +594,16 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`
   (`ade.session.fold`) and applies to every session.
 
+## Errors in ADE (HI-20)
+
+- Top bar: a warning icon with the number of new errors, violet like Needs you while there are new ones, plain once
+  looked at, gone when the list is cleared or has none. It never uses red: the palette has none.
+- A failed page or panel shows its error centred in its own place. A failed dialog or bar has no place, so it shows a card
+  in the bottom left corner (toasts are on the right), above any open dialog. Buttons: Try again (or Close it), Copy
+  details.
+- The dialog shows a row per error: message, where, when and how often, New, Copy, and Details with the same text Copy
+  takes. Footer: Clear, Copy all.
+
 ## Keyboard shortcuts
 
 Every shortcut lives in one registry, `apps/desktop/src/renderer/src/lib/shortcuts.ts`. Each entry names its action,
@@ -592,6 +620,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | --- | --- | --- | --- | --- |
 | Ctrl K | Open search and commands | Anywhere | Search button in the top bar | `components/TopBar.tsx` |
 | Ctrl N | New session | Anywhere | New session button in the Sessions list | `components/SessionsList.tsx` |
+| F2 | Rename the focused session card | Session | Pencil on the session card | `components/session/RenameField.tsx` |
 | Ctrl I | Open the Needs-you inbox | Anywhere | Needs you button in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift J | Catch up on sessions | Anywhere | Catch up button in the Sessions list | `components/CatchUp.tsx` |
 | Ctrl Shift Space | Peek at a session | Anywhere | Peek button in the top bar | `components/peek/PeekButton.tsx` |
@@ -615,6 +644,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl Shift H | Go to Landings | Anywhere | Landings in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift B | Go to Bench | Anywhere | Bench in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift T | Go to Territory | Anywhere | Territory in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl Shift W | Go to Sentinel | Anywhere | Sentinel tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |

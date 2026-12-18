@@ -180,6 +180,8 @@ describe('PL-08 plans with the fake agent and real Git', () => {
     let view = await waitView('checkout.yaml', (v) => !!v.tasks[1]!.onTop);
     const checkpoint = host.repos.turns.list(t1).at(-1)!.endCheckpoint!;
     expect(view.tasks[1]).toMatchObject({ state: 'blocked', onTop: { taskId: 'T1', sessionId: t1, checkpoint } });
+    // The dialog offers it on top, and says why it does not start without.
+    expect((await host.handlers['plans.startPreview']({ workspaceId, path: 'checkout.yaml', taskIds: ['T2'] }))[0]).toMatchObject({ startable: false, reason: 'T2 waits for T1 to land.', onTop: { taskId: 'T1' } });
     // Without "on top of" a blocked task does not start.
     await expect(host.handlers['plans.start']({ workspaceId, path: 'checkout.yaml', tasks: [{ taskId: 'T2', agentId: 'fake', profile: 'ask', prompt: 'x' }] })).rejects.toThrow(/waits for T1/);
 
@@ -191,6 +193,19 @@ describe('PL-08 plans with the fake agent and real Git', () => {
     view = await waitView('checkout.yaml', (v) => stateOf(v, 'T2') === 'to-review');
     expect(view.tasks[1]!.landAfter).toBe('T1');
     expect(view.tasks[1]!.attempts[0]!.onTopOf).toEqual({ taskId: 'T1', sessionId: t1 });
+  });
+
+  it('one task of a wave that cannot start is named, and the others run', async () => {
+    await savePlan([
+      { id: 'T1', title: 'One', brief: 'say one' },
+      { id: 'T2', title: 'Two', brief: 'say two' },
+      { id: 'T3', title: 'Three', brief: 'say three' },
+    ]);
+    const tasks = ['T1', 'T2', 'T3'].map((taskId) => ({ taskId, agentId: 'fake' as const, profile: 'ask' as const, prompt: 'say hi', ...(taskId === 'T2' ? { baseRef: 'no-such-ref' } : {}) }));
+    const res = await host.handlers['plans.start']({ workspaceId, path: 'checkout.yaml', tasks });
+    expect(res.started.map((s) => s.taskId)).toEqual(['T1', 'T3']);
+    expect(res.failed).toMatchObject([{ taskId: 'T2' }]);
+    for (const s of res.started) await waitFor(() => ready(s.sessionId));
   });
 
   it('the concurrency cap queues the third task of a wave', async () => {

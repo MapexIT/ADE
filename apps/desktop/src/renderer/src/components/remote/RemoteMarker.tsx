@@ -1,6 +1,6 @@
 import { Plug, RefreshCw, Server, SquareTerminal } from 'lucide-react';
 import { Button, cx, EmptyState } from '@ade/ui';
-import { REMOTE_UNSUPPORTED, type Workspace } from '@ade/contracts';
+import { REMOTE_UNSUPPORTED, type Session, type Workspace } from '@ade/contracts';
 import { host } from '../../lib/bridge.ts';
 import { openRemoteTerminal, useRemote } from '../../lib/remote.ts';
 import { connectionText, useCountdown } from './RemoteConnection.tsx';
@@ -15,6 +15,24 @@ export function RemoteMarker({ workspace, className }: { workspace: Pick<Workspa
       <span>on {workspace.remote.host}</span>
     </span>
   );
+}
+
+/**
+ * HI-17: a session of a remote workspace, and its machine's connection in words: `Remote · devbox · Connected`, or
+ * Reconnecting, Disconnected by you and so on. Null for a local session. The countdown is left to the top bar.
+ */
+export function useSessionRemote(session: Pick<Session, 'workspaceId'>): { host: string; connected: boolean; short: string; full: string } | null {
+  const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === session.workspaceId)?.remote?.host ?? null);
+  const status = useRemote((s) => (remoteHost ? s.statuses[remoteHost] : undefined));
+  if (!remoteHost) return null;
+  const words = connectionText(status, remoteHost, null);
+  const short = status?.kind === 'waiting' ? 'Reconnecting' : words.short.replace(/ · \d+ ms$/, '');
+  return {
+    host: remoteHost,
+    connected: status?.kind === 'connected',
+    short: `Remote · ${remoteHost} · ${short}`,
+    full: `This session runs on ${remoteHost}, the remote workspace's machine: its worktree, agent and commands are there. ${words.full}.`.replace(/\.\.$/, '.'),
+  };
 }
 
 /**

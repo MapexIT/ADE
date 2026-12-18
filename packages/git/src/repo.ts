@@ -562,9 +562,34 @@ export async function blobContent(cwd: string, sha: string): Promise<Buffer | nu
 
 export const looksBinary =(buf: Buffer | null) => !!buf && buf.subarray(0, 8000).includes(0);
 
+/** Windows takes about 32,000 characters on a command line, and some Git commands take paths only there. */
+const LINE = 20_000;
+function portions(files: readonly string[]): string[][] {
+  const out: string[][] = [[]];
+  let size = 0;
+  for (const f of files) {
+    if (size + f.length + 3 > LINE && out.at(-1)!.length) {
+      out.push([]);
+      size = 0;
+    }
+    out.at(-1)!.push(f);
+    size += f.length + 3;
+  }
+  return out;
+}
+
+/** Runs a Git command that reads its paths from stdin, taken literally, however many there are. */
+const onPaths = (args: string[], files: readonly string[], cwd: string) => git(['--literal-pathspecs', ...args, '--pathspec-from-file=-', '--pathspec-file-nul'], { cwd, input: files.join('\0') });
+
 /** `files` are exact paths: `--literal-pathspecs` stops Git reading `[ab].txt` or `*.md` as a pattern. */
 export async function diffPatch(cwd: string, from: string, to: string, files?: string[]): Promise<Buffer> {
-  return git(['--literal-pathspecs', 'diff', ...PATCH_FLAGS, '--binary', '-M', from, to, ...(files?.length ? ['--', ...files] : [])], { cwd, binary: true });
+  const run = (paths: string[], find: string) => git(['--literal-pathspecs', 'diff', ...PATCH_FLAGS, '--binary', find, from, to, ...(paths.length ? ['--', ...paths] : [])], { cwd, binary: true });
+  const parts = portions(files ?? []);
+  if (parts.length === 1) return run(parts[0]!, '-M');
+  // The two sides of a rename may be in different portions, so there it is a delete and an add.
+  const patches: Buffer[] = [];
+  for (const p of parts) patches.push(await run(p, '--no-renames'));
+  return Buffer.concat(patches);
 }
 
 /**
@@ -632,21 +657,25 @@ interface Entry {
 
 /** The files a patch changes, with their modes and blobs; a rename is a delete and an add. */
 async function rawEntries(cwd: string, from: string, to: string, files: string[]): Promise<Entry[]> {
-  const tokens = (await git(['--literal-pathspecs', 'diff', '--raw', '--no-renames', '--abbrev=64', '-z', from, to, ...(files.length ? ['--', ...files] : [])], { cwd })).split('\0');
   const blob = (sha: string) => (/^0+$/.test(sha) ? null : sha);
   const out: Entry[] = [];
-  for (let i = 0; i + 1 < tokens.length; i += 2) {
-    const [fromMode = '', toMode = '', a = '', b = ''] = tokens[i]!.slice(1).split(' ');
-    out.push({ path: tokens[i + 1]!, fromMode, toMode, from: blob(a), to: blob(b) });
+  for (const part of portions(files)) {
+    const tokens = (await git(['--literal-pathspecs', 'diff', '--raw', '--no-renames', '--abbrev=64', '-z', from, to, ...(part.length ? ['--', ...part] : [])], { cwd })).split('\0');
+    for (let i = 0; i + 1 < tokens.length; i += 2) {
+      const [fromMode = '', toMode = '', a = '', b = ''] = tokens[i]!.slice(1).split(' ');
+      out.push({ path: tokens[i + 1]!, fromMode, toMode, from: blob(a), to: blob(b) });
+    }
   }
   return out;
 }
 
 /** Whether the working files at `paths` are as the index has them (and tracked, or absent from both). */
 async function indexMatches(checkout: string, paths: string[]): Promise<boolean> {
-  const changed = await git(['--literal-pathspecs', 'diff', '--name-only', '-z', '--', ...paths], { cwd: checkout });
-  const untracked = await git(['--literal-pathspecs', 'ls-files', '--others', '-z', '--', ...paths], { cwd: checkout });
-  return !changed && !untracked;
+  for (const part of portions(paths)) {
+    if (await git(['--literal-pathspecs', 'diff', '--name-only', '-z', '--', ...part], { cwd: checkout })) return false;
+    if (await git(['--literal-pathspecs', 'ls-files', '--others', '-z', '--', ...part], { cwd: checkout })) return false;
+  }
+  return true;
 }
 
 /**
@@ -697,15 +726,16 @@ async function mergeIntoWorking(worktree: string, checkout: string, entries: Ent
 export async function commitFiles(worktree: string, files: string[], message: string, base?: string): Promise<string> {
   // The agent may have staged a move or a delete itself: the old path is then in neither the index nor the folder, and
   // `add` refuses it. Back in the index as HEAD has it, it is added like any other change.
-  await git(['--literal-pathspecs', 'reset', '-q', 'HEAD', '--', ...files], { cwd: worktree });
-  await git(['--literal-pathspecs', 'add', '-A', '--', ...files], { cwd: worktree });
-  const staged = await git(['--literal-pathspecs', 'diff', '--cached', '--name-only', 'HEAD', '--', ...files], { cwd: worktree });
-  if (!staged.trim() && base) {
+  await onPaths(['reset', '-q', 'HEAD'], files, worktree);
+  await onPaths(['add', '-A'], files, worktree);
+  const chosen = new Set(files);
+  const among = async (args: string[]) => (await git(['diff', '--name-only', '--no-renames', '-z', ...args], { cwd: worktree })).split('\0').some((p) => chosen.has(p));
+  if (base && !(await among(['--cached', 'HEAD']))) {
     // The agent committed these files already: its own commits are what lands.
     const head = (await git(['rev-parse', 'HEAD'], { cwd: worktree })).trim();
-    if (head !== base && (await git(['--literal-pathspecs', 'diff', '--name-only', base, head, '--', ...files], { cwd: worktree })).trim()) return head;
+    if (head !== base && (await among([base, head]))) return head;
   }
-  await git(['--literal-pathspecs', 'commit', '-m', message, '--', ...files], { cwd: worktree });
+  await onPaths(['commit', '-m', message], files, worktree);
   return (await git(['rev-parse', 'HEAD'], { cwd: worktree })).trim();
 }
 

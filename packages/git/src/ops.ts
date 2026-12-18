@@ -196,7 +196,7 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
 
     // ------------------------------------------------------------------------------------------------ branches
     case 'branch-create':
-      await r.git([...(op.checkout ? ['switch', '-c'] : ['branch']), op.name, ...(op.from ? [op.from] : [])]);
+      await r.git([...(op.checkout ? ['switch', ...(await ownBranch(r, op.name, op.from)), '-c'] : ['branch', ...(await ownBranch(r, op.name, op.from))]), op.name, ...(op.from ? [op.from] : [])]);
       return r.done(op.checkout ? `Created ${op.name} and switched to it.` : `Created ${op.name}.`);
     case 'switch':
       await r.git(['switch', op.branch]);
@@ -316,6 +316,9 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
     }
     case 'stash-apply': {
       const name = await stashName(cwd, op.sha);
+      // Git puts the tracked files back before it finds an untracked one in the way, and then stops half done.
+      const there = await untrackedInTheWay(r, name);
+      if (there.length) throw new GitRefused(`${there.length === 1 ? 'This file is' : 'These files are'} in the stash and in the folder too: ${there.slice(0, 5).join(', ')}${there.length > 5 ? ` and ${there.length - 5} more` : ''}. Move ${there.length === 1 ? 'it' : 'them'} away first. Nothing was changed.`);
       // With the index first, so what was staged is staged again; when that does not fit, Git changes nothing.
       const args = ['stash', 'apply', '--index', name];
       const first = await gitOutput(args, { cwd, env: NO_EDITOR });
@@ -341,7 +344,7 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
     case 'worktree-add': {
       if (op.newBranch && !op.branch) throw new GitRefused('Name the new branch.');
       const from = op.from ? [op.from] : [];
-      const args = op.newBranch ? ['-b', op.branch!, op.path, ...from] : op.branch ? [op.path, op.branch] : ['--detach', op.path, ...from];
+      const args = op.newBranch ? [...(await ownBranch(r, op.branch!, op.from)), '-b', op.branch!, op.path, ...from] : op.branch ? [op.path, op.branch] : ['--detach', op.path, ...from];
       await r.git(['worktree', 'add', ...args]);
       return r.done(`Added a worktree at ${op.path}.`);
     }
@@ -375,6 +378,7 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
       if (now.kind === 'bisect') throw new GitRefused('Use Good, Bad or Skip, or end the bisect.');
       const name = now.kind === 'apply' ? 'am' : now.kind;
       if (op.kind === 'skip' && name === 'merge') throw new GitRefused('A merge has nothing to skip. Continue or abort it.');
+      if (op.kind === 'skip' && name === 'rebase') await forgetMessage(r);
       await r.git([name, `--${op.kind}`]);
       const label = now.kind === 'apply' ? 'patch' : now.kind;
       const left = await currentOperation(cwd);
@@ -452,6 +456,36 @@ async function resolveFile(r: Run, path: string, side: 'ours' | 'theirs' | 'as-i
   if (!there) return void (await r.onPath(['rm', '-q', '-f'], path)); // that side deleted it
   await r.onPath(['checkout', `--${side}`], path);
   await r.onPath(['add'], path);
+}
+
+/**
+ * Git makes a new branch follow the remote branch it starts from, so "fix" made from origin/main would be pushed to the
+ * remote's main. It may only follow a remote branch of its own name.
+ */
+async function ownBranch(r: Run, name: string, from: string | null | undefined): Promise<string[]> {
+  const ref = from ? (await r.ask(['rev-parse', '--symbolic-full-name', from, '--'], [128]).catch(() => '')).split('\n')[0]!.trim() : '';
+  return ref.startsWith('refs/remotes/') && !ref.endsWith(`/${name}`) ? ['--no-track'] : [];
+}
+
+/** The untracked files a stash holds that the folder has too. */
+async function untrackedInTheWay(r: Run, stash: string): Promise<string[]> {
+  const files = (await r.ask(['ls-tree', '-r', '--name-only', '-z', '--full-tree', `${stash}^3`], [128]).catch(() => '')).split('\0').filter(Boolean);
+  if (!files.length) return [];
+  const top = outputPath(r.ctx.cwd, (await r.ask(['rev-parse', '--show-toplevel'])).trim());
+  const found = await Promise.all(files.map((f) => stat(join(top, f)).then(() => f, () => null)));
+  return found.filter((f): f is string => f !== null);
+}
+
+/** In an "Edit commits" rebase, the step after a skipped commit gives it its new message: without it the commit before would get that one. */
+async function forgetMessage(r: Run): Promise<void> {
+  const list = outputPath(r.ctx.cwd, (await r.ask(['rev-parse', '--git-path', 'rebase-merge/git-rebase-todo'])).trim());
+  const todo = await readFile(list).then((b) => b.toString('utf8'), () => null);
+  if (!todo) return;
+  const lines = todo.split('\n');
+  const next = lines.findIndex((l) => l.trim() && !l.startsWith('#'));
+  if (next === -1 || !lines[next]!.startsWith('exec ') || !lines[next]!.includes(`${REBASE_DIR}/`)) return;
+  lines.splice(next, 1);
+  await writeFile(list, lines.join('\n'));
 }
 
 async function stashName(cwd: string, sha: string): Promise<string> {

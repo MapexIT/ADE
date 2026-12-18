@@ -3,7 +3,7 @@ import { History, Plus, RotateCcw, SquareTerminal, X } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Badge, Button, cx, EmptyState, SectionLabel } from '@ade/ui';
 import type { AgentId, ShellKind, TerminalInfo } from '@ade/contracts';
-import { STATE_LABELS } from '@ade/session-core';
+import { maybeTitle, STATE_LABELS } from '@ade/session-core';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PanelApiContext, usePanelSession } from '../../lib/panel-session.ts';
 import { agentLabel, basename, liveWorktree } from '../../lib/format.ts';
@@ -13,9 +13,11 @@ import { latestProblems, useProblems } from '../../lib/problems.ts';
 import { SavedCommands } from './SavedCommands.tsx';
 import { AskBar, HistoryDialog, SuggestionsBar, useTerminalLayout } from './TerminalExtras.tsx';
 import { SmartBlocks } from './SmartBlocks.tsx';
+import { CommandHelpPanel } from './CommandHelpPanel.tsx';
 import { SplitPane } from '../SplitPane.tsx';
 import { TerminalView } from './TerminalView.tsx';
 import { WatchControl } from './WatchControl.tsx';
+import { ContinueInSessions } from './ContinueInSessions.tsx';
 import { TelegramAlertButton } from './TelegramAlertButton.tsx';
 
 import { AGENT_COMMANDS } from '../../lib/agent-ui.ts';
@@ -121,7 +123,12 @@ export function TerminalBody({ terminal }: { terminal: TerminalInfo & { exited: 
             storageKey="ade.terminal.blocksShare"
             label="Resize the terminal and its command blocks"
             start={<TerminalView id={terminal.id} autoFocus />}
-            end={<SmartBlocks terminalId={terminal.id} />}
+            end={
+              <div className="relative h-full min-h-0">
+                <SmartBlocks terminalId={terminal.id} />
+                <CommandHelpPanel terminalId={terminal.id} />
+              </div>
+            }
           />
         ) : (
           <div className="min-h-0 min-w-0 flex-1">
@@ -151,7 +158,7 @@ export function TerminalsScreen() {
   const groups = useMemo(() => {
     const map = new Map<string, (TerminalInfo & { exited: boolean })[]>();
     for (const t of Object.values(terminals)) {
-      const key = t.sessionId ? (sessions[t.sessionId]?.title ?? 'Session') : 'Your checkout';
+      const key = t.sessionId ? (maybeTitle(sessions[t.sessionId]) ?? 'Session') : 'Your checkout';
       map.set(key, [...(map.get(key) ?? []), t]);
     }
     return [...map.entries()];
@@ -229,6 +236,7 @@ export function TerminalsScreen() {
               <Badge>{current.smart ? 'Smart' : current.kind === 'agent-ui' ? 'Agent UI' : 'Plain · no blocks, no status bar'}</Badge>
               <span className="truncate font-mono text-[12px] text-ink-muted">{current.cwd}</span>
               <span className="ml-auto" />
+              <ContinueInSessions terminal={current} />
               <SubagentsButton terminal={current} />
               <IdleWatch terminal={current} />
               <TelegramAlertButton terminal={current} />
@@ -314,6 +322,7 @@ export function TerminalPanel() {
         <NewTerminalMenu cwd={cwd} sessionId={sessionId} compact />
         {current ? (
           <span className="ml-auto flex items-center gap-1">
+            <ContinueInSessions terminal={current} />
             <SubagentsButton terminal={current} />
             <IdleWatch terminal={current} />
             <TelegramAlertButton terminal={current} />

@@ -166,3 +166,16 @@ describe('single lines of a file that is not UTF-8', () => {
     expect((await git(['cat-file', 'blob', ':l.txt'], { cwd: repo, binary: true })).equals(latin('café\none\ntwo\nthree é\n'))).toBe(true);
   });
 });
+
+describe('many files at once', () => {
+  it('lands more paths than a Windows command line holds', async () => {
+    const dir = 'a-folder-with-a-rather-long-name/and-one-more-inside-it';
+    const files = Array.from({ length: 450 }, (_, i) => `${dir}/a-generated-file-with-a-long-name-${i}.txt`);
+    for (const f of files) write(wt, f, `${f}\n`);
+    const to = await snapshot(wt, null, 'now');
+    expect(await applyToCheckout(wt, repo, base, to, files)).toBe('clean');
+    expect(existsSync(join(repo, files[449]!))).toBe(true);
+    await commitFiles(wt, files, 'Land many', base);
+    expect((await git(['diff', '--name-only', base, 'HEAD'], { cwd: wt })).trim().split('\n')).toHaveLength(450);
+  }, 60_000);
+});

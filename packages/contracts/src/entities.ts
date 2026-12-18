@@ -58,12 +58,28 @@ export const AgentCapabilities = z.object({
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>;
 
 /** SR-10: a conversation the agent's own CLI keeps (ACP `session/list`). */
+/** AP-15: a notification ADE gave, kept for the notifications drawer for 30 days or until deleted. */
+export const Notice = z.object({
+  id: z.number().int(),
+  at: z.string(),
+  title: z.string(),
+  body: z.string(),
+  sessionId: z.string().nullable(),
+  reviewUrl: z.string().nullable(),
+  seen: z.boolean(),
+});
+export type Notice = z.infer<typeof Notice>;
+
 export const CliSession = z.object({
   agentId: AgentId,
   sessionId: z.string(),
   title: z.string().nullable(),
   updatedAt: z.string().nullable(),
   cwd: z.string(),
+  /** Where it ran: a subfolder or another worktree of the repository, or another folder (as that machine names it); absent at the root. */
+  where: z.string().optional(),
+  /** Started outside this repository: listed under All folders, like Ctrl A in `claude --resume`. */
+  outside: z.boolean().optional(),
 });
 export type CliSession = z.infer<typeof CliSession>;
 
@@ -159,6 +175,8 @@ export const Session = z.object({
   compareGroup: z.string().nullable(),
   /** HI-16: set on a bench attempt, the bench run it belongs to. Bench attempts never land and stay out of the Scorecard. */
   benchRunId: z.string().nullable(),
+  /** CO-17: `sentinel` when the Sentinel started it for a watched item; absent on sessions the user started. */
+  startedBy: z.enum(['sentinel']).nullish(),
   agentSessionId: z.string().nullable(),
   workItemRef: z.string().nullable(),
   createdAt: z.string(),
@@ -246,6 +264,10 @@ export const Run = z.object({
   endedAt: z.string().nullable(),
   exitCode: z.number().int().nullable(),
   output: z.string(),
+  /** CR-06: the command before it was narrowed to some tests, which the next re-run builds on. */
+  base: z.array(z.string()).optional(),
+  /** CR-11: the environment set it ran with. */
+  envSetId: z.string().optional(),
 });
 export type Run = z.infer<typeof Run>;
 

@@ -8,8 +8,8 @@ import { useLayoutEffect, type DependencyList, type RefObject } from 'react';
  * 0. Everything, the page names included.
  * 1. The right-hand controls are icons (plus their counts); the wordmark goes. The agent pulse always stays.
  * 2. Page tabs are icons only (the More menu keeps its word until level 4); the Search word goes.
- * 3. Tighter gaps.
- * 4. The workspace switcher is its icon only; the page tabs and the right-hand buttons are narrower.
+ * 3. Tighter gaps; the names of the user's own pages go (their icons are letters, PL-19).
+ * 4. The workspace switcher is its icon only; of the user's own pages only the open one is a tab; the page tabs and the right-hand buttons are narrower.
  * 5. The page tabs and the right-hand buttons are narrower still (HI-16 made 16 tabs, which level 4 fits only above
  *    about 990 px).
  *

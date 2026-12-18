@@ -1,12 +1,11 @@
 import type { AvailableCommand, Session } from '@ade/contracts';
-import { isLive, isTerminal } from '@ade/session-core';
+import { givenTitle, isLive, isTerminal } from '@ade/session-core';
 import {
   Activity,
   ArrowRightLeft,
   BookOpenText,
   Columns2,
   Copy,
-  ExternalLink,
   FileDown,
   GitCompareArrows,
   GitFork,
@@ -14,6 +13,7 @@ import {
   Layers,
   ListTodo,
   MessageCircleQuestion,
+  PencilLine,
   Pilcrow,
   Plug,
   RotateCcw,
@@ -21,19 +21,21 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  SquareTerminal,
   Undo2,
   type LucideIcon,
 } from 'lucide-react';
 import { create } from 'zustand';
-import { agentUiCommand, INSTRUCTION_FILES } from './agent-ui.ts';
+import { INSTRUCTION_FILES } from './agent-ui.ts';
 import { useAsideStore } from './aside.ts';
 import { host } from './bridge.ts';
 import { copyText } from './clipboard.ts';
 import { canFreshStart, openFreshStart } from './context.ts';
 import { agentLabel, joinPath } from './format.ts';
+import { continueInTerminal, terminalBlocked } from './handover.ts';
+import { renameSession, useRename } from './rename-session.ts';
 import { useReplyFormat } from './reply-format.ts';
 import { attempt, useStore } from './store.ts';
-import { useTerminals } from './terminals.ts';
 import { lastAnswer, transcriptMarkdown } from './transcript.ts';
 import { openUsage } from './usage.ts';
 
@@ -55,6 +57,8 @@ export interface SessionTool {
   /** Why it cannot be used now, in words. */
   blocked?: string;
   run(): void;
+  /** Set when words may follow the command (`/rename New name`): runs it with them. */
+  runWith?(words: string): void;
 }
 
 /** Opens the agent settings popover of a session from elsewhere (the menu, `/model`). */
@@ -64,26 +68,6 @@ export const useAgentSettingsUi = create<{ open: string | null; setOpen(sessionI
 }));
 
 const BUSY = 'Wait for the turn to finish';
-
-/** SR-08: continue the conversation in the agent's own terminal UI. ADE's connection stops first. */
-function openInAgentUi(session: Session) {
-  const s = useStore.getState();
-  const agent = s.agents.find((a) => a.id === session.agentId);
-  const ui = agentUiCommand(session.agentId, session.agentSessionId);
-  if (!ui || !agent) return;
-  s.ask({
-    title: `Open in ${agent.label}'s own UI?`,
-    body: `${ui.resumes ? `${agent.label} resumes this conversation` : `${agent.label} cannot resume this conversation from ADE, so its UI starts a new one`} in the session worktree. ADE stops its own connection first; sending a message here later reconnects.${session.containment !== 'none' ? " The agent's own UI runs outside ADE's sandbox." : ''}`,
-    confirmLabel: 'Open',
-    onConfirm: () =>
-      void attempt(async () => {
-        await host.call('sessions.detach', { sessionId: session.id });
-        await useTerminals.getState().create({ kind: 'agent-ui', cwd: session.worktreePath!, sessionId: session.id, command: ui.command, title: `${agent.label} UI`, agentId: session.agentId });
-        s.set({ tab: 'terminals' });
-        return true;
-      }),
-  });
-}
 
 /** Opens the agent's instruction file, or offers a message that asks for one when there is none. */
 async function openInstructions(session: Session) {
@@ -111,7 +95,6 @@ export function sessionTools(session: Session): SessionTool[] {
   const ended = isTerminal(session.state);
   const last = turns.at(-1);
   const answer = lastAnswer(items);
-  const ui = agentUiCommand(session.agentId, session.agentSessionId);
   const installed = s.agents.find((a) => a.id === session.agentId)?.path;
   const plan = view?.modes.find((m) => m.id === 'plan');
   const markdown = useReplyFormat.getState().format === 'markdown';
@@ -145,7 +128,7 @@ export function sessionTools(session: Session): SessionTool[] {
       ...block(turns.some((t) => t.endCheckpoint) ? undefined : 'Available after the first turn'),
       run: () => {
         const from = turns.findLast((t) => t.endCheckpoint);
-        if (from?.endCheckpoint) s.set({ newSession: { title: `Fork of ${session.title}`, baseRef: from.endCheckpoint } });
+        if (from?.endCheckpoint) s.set({ newSession: { title: `Fork of ${givenTitle(session)}`, baseRef: from.endCheckpoint } });
       },
     },
     { id: 'resume', command: 'resume', group: 'Conversation', icon: History, title: 'Continue from a CLI', description: 'Pick up what you started in a terminal', run: () => s.set({ cliSessionsOpen: true }) },
@@ -157,7 +140,12 @@ export function sessionTools(session: Session): SessionTool[] {
     {
       id: 'export', command: 'export', group: 'Conversation', icon: FileDown, title: 'Copy the conversation', description: 'Everything said here, as Markdown',
       ...block(items.length ? undefined : 'Nothing said yet'),
-      run: () => void copyText(transcriptMarkdown(session.title, agent, items), 'Conversation copied.'),
+      run: () => void copyText(transcriptMarkdown(givenTitle(session), agent, items), 'Conversation copied.'),
+    },
+    {
+      id: 'rename', command: 'rename', group: 'Conversation', icon: PencilLine, title: 'Rename', description: 'The name this session shows everywhere',
+      run: () => useRename.getState().start(session.id, 'header'),
+      runWith: (words) => void renameSession(session, words),
     },
     {
       id: 'model', command: 'model', group: 'Agent', icon: SlidersHorizontal, title: 'Model and settings', description: 'Model, effort and what else the agent offers',
@@ -181,13 +169,11 @@ export function sessionTools(session: Session): SessionTool[] {
       : null,
     { id: 'btw', command: 'btw', group: 'Agent', icon: MessageCircleQuestion, title: 'Ask aside', description: 'A side question that does not disturb the work', run: () => useAsideStore.getState().openBox(session.id) },
     { id: 'tasks', command: 'tasks', group: 'Agent', icon: Layers, title: 'Background work', description: 'Sub-agents and background tasks', run: () => s.set({ subagents: { sessionId: session.id, source: 'session', cwd: null, selected: null } }) },
-    ui && installed && session.worktreePath
-      ? {
-          id: 'terminal-ui', command: 'cli', group: 'Agent', icon: ExternalLink, title: `Open in ${agent}`, description: "This conversation in the agent's own terminal UI",
-          ...block(over ?? (session.containment === 'wsl' ? 'This session runs inside WSL; open the agent from a WSL shell' : live ? BUSY : undefined)),
-          run: () => openInAgentUi(session),
-        }
-      : null,
+    {
+      id: 'terminal-ui', command: 'cli', group: 'Agent', icon: SquareTerminal, title: 'Continue in terminal', description: `This conversation in ${agent}, on the Terminals page`,
+      ...block(terminalBlocked(session, !!installed)),
+      run: () => continueInTerminal(session),
+    },
     { id: 'diff', command: 'diff', group: 'Project', icon: GitCompareArrows, title: 'Review changes', description: 'Every change of this session, ready to land', run: () => s.setTab('review') },
     {
       id: 'memory', command: 'memory', group: 'Project', icon: BookOpenText, title: 'Project instructions', description: `${INSTRUCTION_FILES[session.agentId]}, which ${agent} reads first`,
@@ -217,4 +203,11 @@ export const isToolCommand = (c: AvailableCommand): c is ToolCommand => 'tool' i
 export function toolCommands(tools: readonly SessionTool[], offered: readonly AvailableCommand[]): ToolCommand[] {
   const taken = new Set(offered.map((c) => c.name));
   return tools.filter((t) => !t.blocked && !taken.has(t.command)).map((tool) => ({ name: tool.command, description: `${tool.title}. ${tool.description}.`, tool }));
+}
+
+/** What a message such as `/rename New name` runs in ADE, or null for an ordinary message. Pure. */
+export function toolWithWords(tools: readonly SessionTool[], offered: readonly AvailableCommand[], text: string): (() => void) | null {
+  const typed = /^\s*\/(\S+)\s+(\S.*?)\s*$/.exec(text);
+  const tool = typed && toolCommands(tools, offered).find((c) => c.name === typed[1])?.tool;
+  return tool?.runWith ? () => tool.runWith!(typed![2]!) : null;
 }

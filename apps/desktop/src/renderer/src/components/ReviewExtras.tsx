@@ -1,7 +1,7 @@
 import { Check, ExternalLink, GitMerge, GitPullRequestArrow, ListChecks, MessageSquareQuote, ReceiptText, RefreshCw, ScanSearch, SendHorizontal, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, cx, SectionLabel } from '@ade/ui';
 import type { AgentId, BaselineView, BaseStatus, CheckResult, CheckSettings, PullRequestStatus, ReviewAssessment, RunConfig, Session } from '@ade/contracts';
-import { isLive, type OpenItem } from '@ade/session-core';
+import { givenTitle, isLive, type OpenItem } from '@ade/session-core';
 import { askForProof } from '../lib/receipts.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { host, main } from '../lib/bridge.ts';
@@ -298,6 +298,8 @@ export function PullRequestPanel({ session, status, onRefresh }: { session: Sess
   const [working, setWorking] = useState<string | null>(null);
   const busy = isLive(session.state);
   const failing = status.checks.filter((c) => c.bucket === 'fail');
+  /** Merged or closed: a push would reach nobody, so new changes land from Review. */
+  const over = status.state === 'MERGED' || status.state === 'CLOSED';
   const pending = status.checks.filter((c) => c.bucket === 'pending');
   const act = async (label: string, work: () => Promise<unknown>) => {
     setWorking(label);
@@ -362,11 +364,11 @@ export function PullRequestPanel({ session, status, onRefresh }: { session: Sess
         <label htmlFor="push-msg" className="sr-only">
           Commit message for the update
         </label>
-        <input id="push-msg" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Commit message for the new changes" className={cx(inputClass, 'min-h-9 min-w-64 flex-1')} />
+        <input id="push-msg" value={message} onChange={(e) => setMessage(e.target.value)} placeholder={over ? `The pull request is ${status.state.toLowerCase()}; land new changes below` : 'Commit message for the new changes'} disabled={over} className={cx(inputClass, 'min-h-9 min-w-64 flex-1')} />
         <Button icon={<Upload className="size-4" aria-hidden="true" />}
           size="dense"
           variant="primary"
-          disabled={busy || !!working || !message.trim()}
+          disabled={busy || !!working || !message.trim() || over}
           onClick={() =>
             void act('push', async () => {
               if (await attempt(() => host.call('sessions.pushUpdate', { sessionId: session.id, message: message.trim() }))) {
@@ -393,7 +395,7 @@ export function PullRequestButton({ session, files, message, disabled, onOpened 
   const toast = useStore((s) => s.toast);
 
   const show = () => {
-    const [subject = session.title, ...rest] = (message.trim() || session.title).split(/\r?\n/);
+    const [subject = givenTitle(session), ...rest] = (message.trim() || givenTitle(session)).split(/\r?\n/);
     setTitle(subject);
     setBody(rest.join('\n').trim());
     setOpen(true);

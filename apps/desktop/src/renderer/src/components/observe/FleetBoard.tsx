@@ -11,6 +11,7 @@ import {
   touchWords,
   type ActivityPhase,
   type Lane,
+  givenTitle,
 } from '@ade/session-core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChartGantt, Plus } from 'lucide-react';
@@ -161,7 +162,7 @@ export function FleetBoard() {
   }, [shareTick, mine]);
 
   const summary = useThrottled(fleetSummary(board.lanes, span, board.now), 5000);
-  const titles = useMemo(() => new Map(mine.map((s) => [s.id, s.title])), [mine]);
+  const titles = useMemo(() => new Map(mine.map((s) => [s.id, givenTitle(s)])), [mine]);
 
   const actions = useMemo<LaneActions>(
     () => ({

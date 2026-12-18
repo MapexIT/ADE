@@ -20,6 +20,7 @@ import {
 } from '@ade/contracts';
 import { git, snapshot } from '@ade/git';
 import {
+  givenTitle,
   addToLedger,
   checkKey,
   checksPrompt,
@@ -453,7 +454,7 @@ export class PullRequestBoard {
       const { notChecked, ...row } = facts;
       rows.push({
         ...row,
-        sessionTitle: session.title,
+        sessionTitle: givenTitle(session),
         agentId: session.agentId,
         sessionState: session.state,
         next: nextStep({ ...row, base: row.base || 'the base', sessionState: session.state, agentWorking, ...(notChecked ? { notChecked } : {}) }, now),
@@ -887,6 +888,10 @@ export class PullRequestBoard {
     this.deps.repos.audit.append({ workspaceId: session.workspaceId, sessionId, actor: 'user', action: 'session.pull_request.marked_ready', detail: { url: record.url } });
     if (!isTerminal(session.state)) this.deps.sessions.record(sessionId, { type: 'notice', level: 'info', text: `Marked the pull request ready for review: ${record.url}` });
     this.deps.emit(session.workspaceId);
+  }
+
+  urlOf(sessionId: string): string | null {
+    return this.deps.records()[sessionId]?.url ?? null;
   }
 
   async mergePreview(sessionId: string): Promise<PrMergePreview> {

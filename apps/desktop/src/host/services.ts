@@ -253,6 +253,8 @@ export class FileService {
     const full = this.assertAllowed(path);
     const fs = fsOf(full);
     const current = await fs.stat(full).catch(() => null);
+    // Deleted or renamed since it was opened: writing would bring the old file back.
+    if (!current && expectedMtimeMs !== null) return { ok: false as const, conflict: true as const };
     if (current && expectedMtimeMs !== null && Math.abs(current.mtimeMs - expectedMtimeMs) > 1) return { ok: false as const, conflict: true as const };
     // The editor opens such a file read-only; this guards against any other caller writing text over it.
     if (current && !isUtf8Text(await fs.readFile(full))) throw new RpcError('not_text', 'This file is not UTF-8 text, so ADE does not save over it.');

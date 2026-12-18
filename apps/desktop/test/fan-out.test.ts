@@ -34,6 +34,14 @@ describe('planFanOut (SM-21)', () => {
     expect(plan[0]?.ranHere).toBe(true);
   });
 
+  it('runs in the same folder of each worktree', () => {
+    const plan = planFanOut([session('a'), session('b')], ws, { sessionId: 'a', cwd: '/wt/a/packages/api' });
+    expect(plan.map((t) => t.cwd)).toEqual(['/wt/a', '/wt/b/packages/api', '/repo/packages/api']);
+    expect(planFanOut([session('a'), session('b')], ws, { sessionId: 'a', cwd: '/elsewhere' }).at(-1)!.cwd).toBe('/repo');
+    const win = planFanOut([session('a', { worktreePath: 'C:\\wt\\a' }), session('b', { worktreePath: 'C:\\wt\\b' })], { id: 'w1', rootPath: 'C:\\repo' }, { sessionId: 'a', cwd: 'c:\\WT\\a\\web' });
+    expect(win[1]!.cwd).toBe('C:\\wt\\b\\web');
+  });
+
   it('ticks at most six', () => {
     const plan = planFanOut(Array.from({ length: 9 }, (_, i) => session(`s${i}`)), ws, { sessionId: null });
     expect(plan.filter((t) => t.defaultTicked)).toHaveLength(6);

@@ -1,19 +1,21 @@
 import { useSendGuardSetting } from '../lib/session-identity.ts';
 import { setNotificationsMuted, useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
-import { PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
+import { useCommandHelpSetting } from '../lib/command-help.ts'; // SM-24
+import { COMMAND_HELP_SETTING, maybeTitle, PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
 import { permissionItemKey } from '@ade/session-core';
-import { Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, DatabaseBackup, Download, ExternalLink, Eye, FileClock, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Radar, Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, DatabaseBackup, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
 import { layoutTransition, listItem } from '../lib/motion.ts';
-import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_START_TIMEOUT_SECONDS, MAX_START_TIMEOUT_SECONDS, MIN_START_TIMEOUT_SECONDS, readStartTimeout, START_TIMEOUT_SETTING, StartTimeoutSeconds, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type PendingNote, type ProtocolMessage } from '@ade/contracts';
+import { ANSWER_KINDS, ContextSettings, DEFAULT_CONCURRENCY_CAP, DEFAULT_START_TIMEOUT_SECONDS, MAX_START_TIMEOUT_SECONDS, MIN_START_TIMEOUT_SECONDS, readStartTimeout, START_TIMEOUT_SETTING, StartTimeoutSeconds, DEFAULT_LIMITS, DEFAULT_REASONING_AGENTS, MAX_CONCURRENCY_CAP, MAX_REASONING_AGENTS, readAgentLimit, REASONING_AGENTS_SETTING, MAX_TURN_MINUTES, MAX_TURNS, readLimits, type Limits, QuotaSettings, LessonAdviceSettings, LoopSettings, ReceiptSettings, RuleAdviceSettings, type ContainmentStatus, type NeedsYouItem, type PendingNote, type ProtocolMessage } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { UpdateSettings } from './Updates.tsx'; // PK-03
+import { copyText } from '../lib/clipboard.ts';
 import { useContextSettings } from '../lib/context.ts';
 import { inAgentOrder } from '../lib/format.ts';
 import { useQuota } from '../lib/quota.ts';
@@ -37,6 +39,14 @@ import { SharingSettings } from './Sharing.tsx';
 import { SensitiveSettingsSection } from './ReviewSensitive.tsx';
 import { PersonalMcpSettings, WorkItemSyncSettings } from './ConnectorSettings.tsx';
 import { ExportAuditButton, InstructionFiles } from './HistoryTools.tsx';
+import { ALWAYS_ON_SETTING, SENTINEL_SETTING } from '@ade/contracts'; // PL-18, CO-17
+import { DEFAULT_GITHUB_CHECK_MINUTES, GITHUB_CHECK_SETTING, readGitHubCheckMinutes } from '@ade/contracts'; // AP-16
+import { GitHubCheckSetting } from './GitHubCheckSetting.tsx'; // AP-16
+import { AlwaysOnSetting } from './AlwaysOnSetting.tsx'; // PL-18
+import { readSentinelSettings, SentinelSettingsSection } from './sentinel/SentinelSettings.tsx'; // CO-17
+import { WatchPullButton } from './sentinel/WatchPullButton.tsx'; // CO-17
+import { MergeOnGitHub } from './sentinel/MergeOnGitHub.tsx'; // CO-17
+import { useOnSentinel } from '../lib/sentinel.ts'; // CO-17
 import { defaultStayAwake, parseStayAwake, StayAwakeSettingsSection } from './awake/StayAwakeSettings.tsx'; // PL-16
 import { STAY_AWAKE_SETTING } from '@ade/contracts'; // PL-16
 import { readRemoteReconnect } from '@ade/contracts'; // HI-17
@@ -76,6 +86,7 @@ const PAGE_ICONS: Record<string, LucideIcon> = {
   landings: History,
   bench: FlaskConical,
   territory: LandPlot,
+  sentinel: Radar,
 };
 
 /** One icon per kind of command, by id or id prefix; anything else falls back to its group's icon. */
@@ -183,11 +194,19 @@ const KINDS: Record<string, { label: string; icon: LucideIcon }> = {
 
 const PR_KINDS = new Set(['review', 'reviewed']);
 
+/** AP-08: what people said about the user's pull request; a comment alone is not a review that decides anything. */
+export const REVIEW_OUTCOMES: Record<NonNullable<NeedsYouItem['outcome']>, { label: string; icon: LucideIcon }> = {
+  approved: { label: 'Approved', icon: GitMerge },
+  'changes-requested': { label: 'Changes requested', icon: FilePen },
+  commented: { label: 'Commented', icon: MessageSquareText },
+};
+
 /**
  * AP-08: Squash and merge for one of your reviewed pull requests. Two presses, like GitHub: the first arms the
  * button for a few seconds, the second merges. Dismiss hides the item until someone reviews it again.
  */
-export function ReviewedActions({ url }: { url: string }) {
+export function ReviewedActions({ url, title }: { url: string; title: string }) {
+  const onSentinel = useOnSentinel(url); // CO-17: merged on GitHub only
   const toast = useStore((s) => s.toast);
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -206,12 +225,19 @@ export function ReviewedActions({ url }: { url: string }) {
   };
   return (
     <div className="flex flex-wrap gap-2 pt-2 pl-7" onKeyDown={(e) => e.stopPropagation()}>
-      <Button size="dense" variant="primary" busy={busy} icon={<GitMerge className="size-4" aria-hidden="true" />} onClick={() => void merge()}>
-        {armed ? 'Confirm squash and merge' : 'Squash and merge'}
-      </Button>
-      <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
-        Open on GitHub
-      </Button>
+      {onSentinel ? (
+        <MergeOnGitHub url={url} label={title} />
+      ) : (
+        <Button size="dense" variant="primary" busy={busy} icon={<GitMerge className="size-4" aria-hidden="true" />} onClick={() => void merge()}>
+          {armed ? 'Confirm squash and merge' : 'Squash and merge'}
+        </Button>
+      )}
+      <WatchPullButton url={url} title={title} />
+      {onSentinel ? null : (
+        <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
+          Open on GitHub
+        </Button>
+      )}
       <Button size="dense" variant="ghost" onClick={() => void attempt(() => host.call('github.dismissReview', { url }))}>
         Dismiss
       </Button>
@@ -230,6 +256,7 @@ export function RequestActions({ url, title }: { url: string; title: string }) {
       <Button size="dense" variant="primary" icon={<ScanSearch className="size-4" aria-hidden="true" />} aria-label={`Review with a skill: ${title}`} onClick={() => set({ inboxOpen: false, reviewPullUrl: url })}>
         Review with a skill
       </Button>
+      <WatchPullButton url={url} title={title} />
       <Button size="dense" variant="ghost" icon={<ExternalLink className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => main('main.openExternal', { url }))}>
         Open on GitHub
       </Button>
@@ -261,14 +288,14 @@ export function InboxDialog() {
     const item = sessionId && requestId ? views[sessionId]?.items.find((i) => i.kind === 'permission' && i.requestId === requestId) : undefined;
     return item?.kind === 'permission' && isPlanItem(item);
   };
-  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string; retry?: boolean }[] = [
-    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
+  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; outcome?: NeedsYouItem['outcome']; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string; retry?: boolean }[] = [
+    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, outcome: i.outcome, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
       const t = terminals[id];
       if (!t) return [];
-      const where = t.sessionId ? (sessions[t.sessionId]?.title ?? 'a session') : 'your checkout';
+      const where = t.sessionId ? (maybeTitle(sessions[t.sessionId]) ?? 'a session') : 'your checkout';
       const what = a.reason === 'failed' ? 'failed' : a.reason === 'finished' ? 'finished' : a.reason === 'quiet' ? 'went quiet' : 'printed what you watched for';
       return [{ key: `watch-${id}`, sessionId: t.sessionId, title: `${a.command} ${what} in ${where}`, sub: a.text, kind: 'watch', runId: null, url: null, requestId: null, terminalId: id }];
     }),
@@ -360,6 +387,8 @@ export function InboxDialog() {
         className="flex flex-col gap-4 rounded-[var(--radius)] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
           const cur = items[selected];
+          // A key held down would answer the next request as soon as it moves up, before anyone has read it.
+          if (e.repeat && !e.key.startsWith('Arrow')) return e.preventDefault();
           if (e.key === 'ArrowDown') select(Math.min(items.length - 1, selected + 1));
           else if (e.key === 'ArrowUp') select(Math.max(0, selected - 1));
           else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId);
@@ -378,7 +407,7 @@ export function InboxDialog() {
         <AnimatePresence initial={false}>
         {list.map((it, j) => {
           const i = g === 0 ? j : blocking.length + j;
-          const kind = KINDS[it.kind] ?? { label: it.kind, icon: Info };
+          const kind = (it.outcome && REVIEW_OUTCOMES[it.outcome]) ?? KINDS[it.kind] ?? { label: it.kind, icon: Info };
           const Icon = kind.icon;
           return (
             <motion.div key={it.key} role="option" aria-selected={i === selected} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
@@ -405,7 +434,7 @@ export function InboxDialog() {
                   {it.kind === 'permission' && planOf(it.sessionId, it.requestId) ? 'Plan' : kind.label}
                 </Badge>
               </button>
-              {it.kind === 'reviewed' && it.url ? <ReviewedActions url={it.url} /> : null}
+              {it.kind === 'reviewed' && it.url ? <ReviewedActions url={it.url} title={it.title} /> : null}
               {it.kind === 'review' && it.url ? <RequestActions url={it.url} title={it.title} /> : null}
               {/* CO-16: a note waits for Deliver, Edit or Drop. */}
               {it.kind === 'note' && it.note ? <NoteActions note={it.note} /> : null}
@@ -513,6 +542,11 @@ export function SettingsDialog() {
   const [claudeNoConsoles, setClaudeNoConsoles] = useState(false);
   const [keepRunning, setKeepRunning] = useState(true);
   const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
+  const [sentinel, setSentinel] = useState(() => readSentinelSettings(null)); // CO-17
+  const [alwaysOn, setAlwaysOn] = useState(false); // PL-18
+  const [githubCheck, setGithubCheck] = useState(DEFAULT_GITHUB_CHECK_MINUTES); // AP-16
+  // AP-16: chosen before the stored value arrived: the choice stays.
+  const githubCheckChosen = useRef(false);
   const [remoteReconnect, setRemoteReconnect] = useState<RemoteReconnectDraft>({ maxBackoffSeconds: 300, autoReconnect: true }); // HI-17
   /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
@@ -530,6 +564,7 @@ export function SettingsDialog() {
   const [sendGuardOn, setSendGuardOn] = useState(true);
   // ST-11: ask agents for a suggested next prompt.
   const [suggestionsOn, setSuggestionsOn] = useState(true);
+  const [commandHelpOn, setCommandHelpOn] = useState(true);
   // Save waits for the values to load, so it never writes the defaults over what is stored.
   const [loaded, setLoaded] = useState(false);
   // Workspace rules have their own Save; unsaved rule changes are saved by the footer Save too, or closing warns.
@@ -551,6 +586,7 @@ export function SettingsDialog() {
     // Closed without saving: what was typed is dropped, so the next open shows the stored limits again.
     if (!open) {
       limitTyped.current = { cap: false, reasoning: false, startTimeout: false };
+      githubCheckChosen.current = false;
       return;
     }
     setLoaded(false);
@@ -564,6 +600,9 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => setClaudeNoConsoles(v.value === true));
     void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => setKeepRunning(v.value !== false));
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => setStayAwake(parseStayAwake(v.value))); // PL-16
+    void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => setSentinel(readSentinelSettings(v.value))); // CO-17
+    void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => setAlwaysOn(v.value === true)); // PL-18
+    void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => !githubCheckChosen.current && setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
     // HI-17: how ADE reconnects to remote workspaces.
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
       setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
@@ -602,6 +641,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: AUTO_WATCH_SETTING }).then((v) => setAutoWatchState(v.value !== false));
     void host.call('settings.get', { key: SEND_GUARD_SETTING }).then((v) => setSendGuardOn(v.value !== false));
     void host.call('settings.get', { key: PROMPT_SUGGESTIONS_SETTING }).then((v) => setSuggestionsOn(v.value !== false));
+    void host.call('settings.get', { key: COMMAND_HELP_SETTING }).then((v) => setCommandHelpOn(v.value !== false));
     void main('main.credentials.status', {}).then(setCreds);
     void host.call('settings.get', { key: 'connectors.shareWithAgents' }).then((v) => setShare(v.value === true));
     void host.call('settings.get', { key: 'workflows.autoTriggers' }).then((v) => setAutoTriggers(v.value === true));
@@ -663,6 +703,9 @@ export function SettingsDialog() {
     if (platform() === 'win32') await attempt(() => host.call('settings.set', { key: 'agents.claudeNoConsoleWindows', value: claudeNoConsoles }));
     await attempt(() => host.call('settings.set', { key: 'app.keepRunningInBackground', value: keepRunning }));
     await attempt(() => host.call('settings.set', { key: STAY_AWAKE_SETTING, value: stayAwake })); // PL-16
+    await attempt(() => host.call('settings.set', { key: SENTINEL_SETTING, value: sentinel })); // CO-17
+    await attempt(() => host.call('settings.set', { key: ALWAYS_ON_SETTING, value: alwaysOn })); // PL-18
+    await attempt(() => host.call('settings.set', { key: GITHUB_CHECK_SETTING, value: githubCheck })); // AP-16
     // HI-17: a typed maximum wait out of range is not saved, and says why.
     const remoteError = remoteSettingsError(remoteReconnect);
     if (remoteError) {
@@ -675,6 +718,7 @@ export function SettingsDialog() {
     if (await attempt(() => host.call('settings.set', { key: AUTO_WATCH_SETTING, value: autoWatch }))) setAutoWatch(autoWatch);
     if (await attempt(() => host.call('settings.set', { key: SEND_GUARD_SETTING, value: sendGuardOn }))) useSendGuardSetting.getState().put(sendGuardOn);
     if (await attempt(() => host.call('settings.set', { key: PROMPT_SUGGESTIONS_SETTING, value: suggestionsOn }))) useSuggestionSetting.getState().put(suggestionsOn);
+    if (await attempt(() => host.call('settings.set', { key: COMMAND_HELP_SETTING, value: commandHelpOn }))) useCommandHelpSetting.getState().put(commandHelpOn);
     if (workspaceId) useStore.getState().refreshRuleAdvice(workspaceId);
     if (workspaceId) useStore.getState().refreshLessonAdvice(workspaceId);
     if (failed) return toast(failed === 1 ? 'One setting was not saved. The others were.' : `${failed} settings were not saved. The others were.`, 'danger');
@@ -684,6 +728,7 @@ export function SettingsDialog() {
 
   const settingsSections: SettingsSection[] = [
     { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
+    { id: 'settings-sentinel', label: 'Sentinel', icon: Radar }, // CO-17
     { id: 'settings-updates', label: 'Updates', icon: Download }, // PK-03
     { id: 'settings-agent-limits', label: 'Agent limits', icon: Gauge }, // PL-02, GN-01
     { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
@@ -728,7 +773,18 @@ export function SettingsDialog() {
       <SettingsLayout sections={settingsSections}>
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
+          <AlwaysOnSetting value={alwaysOn} onChange={setAlwaysOn} />
+          <GitHubCheckSetting
+            value={githubCheck}
+            onChange={(m) => {
+              githubCheckChosen.current = true;
+              setGithubCheck(m);
+            }}
+          />
           <AnimationSettings />
+        </SettingsPart>
+        <SettingsPart id="settings-sentinel">
+          <SentinelSettingsSection value={sentinel} onChange={setSentinel} />
         </SettingsPart>
         <SettingsPart id="settings-updates">
           <UpdateSettings />
@@ -807,6 +863,13 @@ export function SettingsDialog() {
             <span>
               Show the agent&apos;s suggested next prompt
               <span className="block text-[12px] text-ink-muted">After a turn the chat box offers what to ask next; Tab takes it. Claude Code makes one extra request per turn for this, on your account. Applies to sessions started or reconnected after saving.</span>
+            </span>
+          </label>
+          <label className="flex min-h-11 items-start gap-2">
+            <input type="checkbox" checked={commandHelpOn} onChange={(e) => setCommandHelpOn(e.target.checked)} data-testid="set-command-help" className="mt-1 size-5 accent-[var(--accent)]" />
+            <span>
+              Help with commands in smart terminals
+              <span className="block text-[12px] text-ink-muted">Suggests commands and options while you type, and explains the command over the command history once its name is complete.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
@@ -941,8 +1004,9 @@ export function SettingsDialog() {
                 <Button icon={<Save className="size-4" aria-hidden="true" />}
                   disabled={!token[k].trim() || !creds?.available}
                   onClick={() =>
-                    void attempt(() => main('main.credentials.set', { key: k, secret: token[k] })).then(async () => {
-                      setToken({ ...token, [k]: '' });
+                    void attempt(() => main('main.credentials.set', { key: k, secret: token[k] }).then(() => true)).then(async (ok) => {
+                      if (!ok) return; // it stays in the box to try again
+                      setToken((t) => ({ ...t, [k]: '' }));
                       setCreds(await main('main.credentials.status', {}));
                     })
                   }
@@ -1242,6 +1306,14 @@ export function Toasts() {
               >
                 {t.action.label}
               </Button>
+            ) : null}
+            {/* HI-20: what failed can be copied as it is. */}
+            {t.tone === 'danger' ? (
+              <Tooltip label="Copy this message">
+                <Button size="icon" variant="ghost" className="-my-1.5 shrink-0" aria-label="Copy this message" onClick={() => void copyText(t.text)}>
+                  <Copy className="size-4" aria-hidden="true" />
+                </Button>
+              </Tooltip>
             ) : null}
           </motion.div>
         ))}

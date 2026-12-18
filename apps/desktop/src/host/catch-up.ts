@@ -1,3 +1,4 @@
+import { GIVEN_TITLE_SQL } from './session-names.ts';
 import { realpathSync } from 'node:fs';
 import { type CatchUpItem, type SessionEvent, SessionState } from '@ade/contracts';
 import { CATCH_UP_CONTEXT_EVENTS, CATCH_UP_EVENTS, catchUpDigest, catchUpRank, shownLines } from '@ade/session-core';
@@ -49,7 +50,7 @@ export class CatchUpService {
   /** Live sessions of the workspace with news, most pressing first, then newest. */
   list(workspaceId: string): CatchUpItem[] {
     const rows = this.db.all<Row>(
-      `SELECT s.id, s.title, s.agent_id, s.state, s.worktree_path, ss.seq AS seen_seq, ss.seen_at,
+      `SELECT s.id, ${GIVEN_TITLE_SQL.replaceAll('sessions.', 's.')} AS title, s.agent_id, s.state, s.worktree_path, ss.seq AS seen_seq, ss.seen_at,
          (SELECT MAX(e.seq) FROM events e WHERE e.session_id = s.id) AS last_seq
        FROM sessions s LEFT JOIN session_seen ss ON ss.session_id = s.id
        WHERE s.workspace_id = ? AND s.state NOT IN ('landed', 'discarded') AND s.bench_run_id IS NULL`, // HI-16: bench attempts stay out of Catch up

@@ -4,6 +4,7 @@ export * from './rpc.ts';
 export * from './ipc.ts';
 export * from './secrets.ts';
 export * from './updates.ts'; // PK-03
+export * from './app-errors.ts'; // HI-20
 export * from './lessons.ts';
 export * from './integrate.ts';
 export * from './sharing.ts';
@@ -54,3 +55,5 @@ export * from './trial.ts';
 export * from './git-ops.ts';
 // AP-14
 export * from './review-start.ts';
+// CO-17
+export * from './sentinel.ts';

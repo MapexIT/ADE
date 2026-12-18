@@ -262,8 +262,39 @@ const territory: Scene = (pen) => {
   }
 };
 
+/** Sentinel: a radar sweep; what it passes lights up and slowly fades. */
+const sentinel: Scene = (pen) => {
+  const r = 17;
+  const turn = loop(pen.t, 5);
+  const on = (k: number, d: number): Point => ({ x: MID.x + Math.cos(k * TAU) * d, y: MID.y + Math.sin(k * TAU) * d });
+  for (const ring of [r, r * 0.62]) pen.line(range(41).map((i) => on(i / 40, ring)), 0.3);
+  // The trail behind the hand, fainter the older it is.
+  for (const i of range(8)) pen.line([MID, on(turn - i * 0.014, r)], 0.95 * (1 - i / 8) ** 2);
+  for (const [k, d] of [[0.12, 0.7], [0.45, 0.45], [0.78, 0.82]] as const) {
+    const lit = (1 - ((turn - k + 1) % 1)) ** 2;
+    const p = on(k, r * d);
+    pen.glow(p.x, p.y, 7, lit * 0.9);
+    pen.dot(p.x, p.y, 1.5, 0.25 + lit * 0.75);
+  }
+  pen.dot(MID.x, MID.y, 1.3, 0.9);
+};
+
+/** A page of the user's: three panels come in one after the other, stay, and go again. */
+const ownPage: Scene = (pen) => {
+  const k = loop(pen.t, 7);
+  pen.box(6, 4, 52, 32, 0.3);
+  const panels = [[10, 8, 14, 24, 0.05], [28, 8, 26, 14, 0.2], [28, 26, 26, 6, 0.35]] as const;
+  for (const [x, y, w, h, at] of panels) {
+    const show = ease((k - at) / 0.12) * (1 - ease((k - 0.85) / 0.12));
+    const lit = Math.max(0, 1 - Math.abs(k - at - 0.12) / 0.12);
+    pen.box(x, y + (1 - show) * 3, w, h, show * (0.35 + lit * 0.4), true);
+    pen.box(x, y + (1 - show) * 3, w, h, 0.15 + show * 0.65);
+    pen.glow(x + w / 2, y + h / 2, 8, lit * show * 0.7);
+  }
+};
+
 /** Sessions has an animation that follows its agents instead (`minds.ts`). */
-export type EmblemTab = Exclude<Tab, 'sessions'>;
+export type EmblemTab = Exclude<Tab, 'sessions'> | 'own-page';
 
 /** One emblem for every other page. A page without one would not compile. */
 export const EMBLEMS: Record<EmblemTab, Scene> = {
@@ -283,4 +314,6 @@ export const EMBLEMS: Record<EmblemTab, Scene> = {
   landings,
   bench,
   territory,
+  sentinel,
+  'own-page': ownPage, // PL-19
 };

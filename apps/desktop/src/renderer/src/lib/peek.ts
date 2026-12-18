@@ -1,5 +1,5 @@
 import type { FileChange, NeedsYouItem, Session } from '@ade/contracts';
-import { groupOf, isLive, STATE_LABELS } from '@ade/session-core';
+import { givenTitle, groupOf, isLive, STATE_LABELS } from '@ade/session-core';
 import { create } from 'zustand';
 import type { Tab } from './store.ts';
 
@@ -162,7 +162,7 @@ export function peekOrder(sessions: readonly Pick<Session, 'id' | 'title' | 'sta
     const g = groupOf(s.state);
     if (g === 'done') continue;
     const at = asked.has(s.id) || g === 'needs-you' ? 0 : g === 'working' ? 1 : 2;
-    groups[at]!.sessions.push({ id: s.id, title: s.title, state: STATE_LABELS[s.state] });
+    groups[at]!.sessions.push({ id: s.id, title: givenTitle(s), state: STATE_LABELS[s.state] });
   }
   return groups.filter((g) => g.sessions.length);
 }

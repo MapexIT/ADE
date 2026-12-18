@@ -2,7 +2,7 @@ import { ArrowRightLeft, BellOff, Hourglass, Play, TimerReset } from 'lucide-rea
 import { useId, useState } from 'react';
 import { Button, cx } from '@ade/ui';
 import { QUOTA_LIMITS, type AgentId, type QuotaSessionView } from '@ade/contracts';
-import { canWait, clockText, quotaSentence, resumesText, type TimelineItem } from '@ade/session-core';
+import { maybeTitle, canWait, clockText, quotaSentence, resumesText, type TimelineItem } from '@ade/session-core';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel } from '../../lib/format.ts';
 import { fromLocalInput, openMarkQuota, openSwitchAgent, suggestedAt, toLocalInput, useAgentQuota, useNow } from '../../lib/quota.ts';
@@ -158,7 +158,7 @@ function ArmForm({ sessionId, suggested, onDone }: { sessionId: string; suggeste
 
 /** "Resume all 3 sessions of Claude Code at 15:02", after one confirmation that lists them. */
 function ArmAll({ agentId, label, sessions, at }: { agentId: AgentId; label: string; sessions: string[]; at: Date }) {
-  const titles = useStore((s) => sessions.map((id) => s.sessions[id]?.title ?? id).join(', '));
+  const titles = useStore((s) => sessions.map((id) => maybeTitle(s.sessions[id]) ?? id).join(', '));
   const confirm = useStore((s) => s.ask);
   return (
     <div>

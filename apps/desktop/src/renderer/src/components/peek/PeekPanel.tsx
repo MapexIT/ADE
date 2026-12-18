@@ -1,3 +1,4 @@
+import { showsSession } from '../../lib/session-tabs.ts';
 import type { FileChange, Session } from '@ade/contracts';
 import { contextChipText, isLive, STATE_LABELS, type TimelineItem } from '@ade/session-core';
 import { Button, cx, EmptyState, SectionLabel, Spinner } from '@ade/ui';
@@ -35,17 +36,20 @@ const STICK_PX = 80;
 /** PL-09: the panel's content. Everything comes from `Session`, `SessionView` and `Activity`; no path names an agent. */
 export function PeekPanel({ sessionId, pinned, canPin }: { sessionId: string | null; pinned: boolean; canPin: boolean }) {
   const session = useStore((s) => (sessionId ? s.sessions[sessionId] : undefined));
-  const onScreen = useStore((s) => s.tab === 'sessions' && !!sessionId && s.selectedSessionId === sessionId);
+  const onScreen = useStore((s) => showsSession(s) && !!sessionId && s.selectedSessionId === sessionId);
   const reduce = !!useReducedMotion();
 
+  // Switching repository, or a host that started again, drops what was loaded.
+  const missing = useStore((s) => !!sessionId && !!s.sessions[sessionId] && !s.views[sessionId]);
+
   useEffect(() => {
-    if (!sessionId || loadedThisRun.has(sessionId)) return;
+    if (!sessionId || (loadedThisRun.has(sessionId) && !missing)) return;
     loadedThisRun.add(sessionId);
     void useStore
       .getState()
       .loadSession(sessionId)
       .catch(() => loadedThisRun.delete(sessionId));
-  }, [sessionId]);
+  }, [sessionId, missing]);
 
   if (!session) return <NoSession />;
   return (

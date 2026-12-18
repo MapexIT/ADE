@@ -62,8 +62,11 @@ export class RpcError extends Error {
   }
 }
 
-/** Serves `api` on `port`. Unknown methods and invalid payloads are answered with an error, never thrown. */
-export function serveApi<A extends ApiDef>(api: A, handlers: Handlers<A>, port: PortLike): () => void {
+/**
+ * Serves `api` on `port`. Unknown methods and invalid payloads are answered with an error, never thrown. `onError` sees
+ * what a handler threw, with the stack the answer leaves out.
+ */
+export function serveApi<A extends ApiDef>(api: A, handlers: Handlers<A>, port: PortLike, onError?: (err: unknown, method: string) => void): () => void {
   return port.onMessage(async (raw) => {
     const parsed = RequestMessage.safeParse(raw);
     if (!parsed.success) return;
@@ -91,6 +94,7 @@ export function serveApi<A extends ApiDef>(api: A, handlers: Handlers<A>, port: 
     } catch (err) {
       const code = err instanceof RpcError ? err.code : 'handler_failed';
       const message = err instanceof Error ? err.message : String(err);
+      onError?.(err, name);
       reply({ kind: 'res', id, ok: false, error: { code, message } });
     }
   });

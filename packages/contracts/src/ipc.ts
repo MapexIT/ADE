@@ -15,6 +15,7 @@ import {
   WorkItem,
   WorkItemRole,
   CliSession,
+  Notice,
   QuestionAnswers,
   Workspace,
 } from './entities.ts';
@@ -24,6 +25,7 @@ import { defineApi, defineTopics, method } from './rpc.ts';
 import { sharingApi, sharingMainApi, SkillName, SkillOwner } from './sharing.ts';
 import { AwakeStatus, awakeMainApi } from './awake.ts'; // PL-16
 import { UpdateState, updatesMainApi } from './updates.ts'; // PK-03
+import { AppErrorList, appErrorsMainApi } from './app-errors.ts'; // HI-20
 import { IntegrateChanged, IntegrateInputs, IntegrateLandItem, IntegrateLandResult, IntegrateOverview, IntegrateTrial } from './integrate.ts';
 import { FenceGlobs, FenceInputs, FenceView } from './fence.ts';
 import { Scorecard, ScorecardInput } from './scorecard.ts';
@@ -62,6 +64,7 @@ import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from '.
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 import { SendPlanComments } from './plan-review.ts'; // AP-13
 import { CommitSha, ReviewPull } from './review-start.ts'; // AP-14
+import { SentinelActivityPage, SentinelActivityQuery, SentinelHomes, SentinelItem, SentinelListInput, SentinelProject, SentinelRepo, SentinelView, SentinelWatch } from './sentinel.ts'; // CO-17
 // RV-26
 import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitTrustItem, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
@@ -277,6 +280,8 @@ export const NeedsYouItem = z.object({
   kind: z.enum(['permission', 'question', 'setup-failed', 'interrupted', 'limit', 'gate', 'paused', 'loop', 'review', 'reviewed', 'quota', 'note']),
   /** AP-07: set for pull requests waiting on the user's review (`sessionId` is then empty). */
   url: z.string().url().optional(),
+  /** AP-08: for `reviewed` items, what people's reviews add up to (automatic reviews do not count). */
+  outcome: z.enum(['approved', 'changes-requested', 'commented']).optional(),
   /** AP-08: for `reviewed` items, the pull request and its latest review; a newer review brings a dismissed one back. */
   reviewKey: z.string().optional(),
   /** Set for workflow gates and paused runs. */
@@ -716,6 +721,14 @@ export const SessionDetail = z.object({
   queueHeld: z.enum(['cancelled', 'slot']).nullable(),
 });
 export type SessionDetail = z.infer<typeof SessionDetail>;
+/** A session's turns and queue, without its events (refreshed at every turn boundary). */
+export const SessionBrief = SessionDetail.omit({ events: true });
+export type SessionBrief = z.infer<typeof SessionBrief>;
+/**
+ * WA-01: a conversation to show, folded in the host (`OpenedSession` in session-core): `view` holds every timeline item,
+ * the older ones without their heavy part. Passed on as the host built it.
+ */
+export const OpenedDetail = SessionBrief.extend({ opened: z.custom<unknown>((v) => typeof v === 'object' && v !== null) });
 
 export const DiffText = z.object({ path: z.string(), oldText: z.string(), newText: z.string(), binary: z.boolean() });
 export type DiffText = z.infer<typeof DiffText>;
@@ -907,6 +920,10 @@ export const hostApi = defineApi({
 
   'sessions.list': method(z.object({ workspaceId: Id }), z.array(Session)),
   'sessions.get': method(z.object({ sessionId: Id }), SessionDetail),
+  'sessions.brief': method(z.object({ sessionId: Id }), SessionBrief),
+  /** WA-01: a conversation with its newest part whole; `sessions.items` brings older items whole when the timeline nears them. */
+  'sessions.open': method(z.object({ sessionId: Id }), OpenedDetail),
+  'sessions.items': method(z.object({ sessionId: Id, keys: z.array(z.string().max(300)).max(400) }), z.array(z.custom<unknown>((v) => typeof v === 'object' && v !== null))),
   /** WA-16: the newest stored lines of the workspace's activity stream (the backfill when the stream opens). */
   'observe.recent': method(z.object({ workspaceId: Id }), StreamRecent),
   'sessions.create': method(
@@ -1188,7 +1205,21 @@ export const hostApi = defineApi({
     z.object({ workspaceId: Id }),
     z.array(z.object({ sessionId: z.string(), otherSessionId: z.string(), files: z.array(z.string()) })),
   ),
-  'sessions.detach': method(z.object({ sessionId: Id }), z.object({ agentSessionId: z.string().nullable() })),
+  /** SM-23: ADE's agent stops so the CLI can go on in a terminal; `env` is what that terminal must run with. */
+  'sessions.detach': method(z.object({ sessionId: Id }), z.object({ agentSessionId: z.string().nullable(), env: z.record(z.string(), z.string()) })),
+  /** SM-23: the conversation of the agent CLI that runs, or ran, in a terminal goes on in a session. */
+  'sessions.fromTerminal': method(
+    z.object({
+      agentId: AgentId,
+      /** The command line that started the CLI, the folder it started in and when. */
+      command: z.string().max(10_000),
+      cwd: AbsPath,
+      startedAt: z.number().nullable(),
+      /** The session the terminal belongs to, if any. */
+      sessionId: Id.nullable(),
+    }),
+    z.object({ session: Session, created: z.boolean() }),
+  ),
 
   'inbox.list': method(z.object({}), z.array(NeedsYouItem)),
   /** AP-12: dismisses every Needs you item that does not wait for an answer; returns how many went. */
@@ -1204,6 +1235,27 @@ export const hostApi = defineApi({
     z.object({ url: z.string().url().max(500), workspaceId: Id, headSha: CommitSha, base: z.string().min(1).max(300) }),
     z.object({ baseRef: CommitSha }),
   ),
+  /** CO-17: the watched items, with their state, session and what waits for the user. */
+  'sentinel.view': method(z.object({}), SentinelView),
+  'sentinel.repos': method(z.object({}), z.array(SentinelRepo)),
+  'sentinel.projects': method(z.object({}), z.array(SentinelProject)),
+  'sentinel.items': method(SentinelListInput, z.array(SentinelItem)),
+  /** CO-17: a pull request or issue by its address, for the Watch button in Needs you. */
+  'sentinel.lookup': method(z.object({ url: z.string().url().max(500) }), SentinelItem),
+  'sentinel.homes': method(z.object({ repo: z.string().max(200).nullable() }), SentinelHomes),
+  'sentinel.watch': method(z.object({ item: SentinelItem, workspaceId: Id }), SentinelWatch),
+  /** CO-17: stops watching. The item's session finishes its task and ends; `now` ends it at once, its changes kept as a patch. */
+  'sentinel.unwatch': method(z.object({ id: Id, now: z.boolean().optional() }), z.object({ stopping: z.boolean() })),
+  'sentinel.poll': method(z.object({ id: Id.optional() }), SentinelView),
+  /** CO-17: hands the changes that waited for the user to the item's session, or drops them. */
+  'sentinel.held': method(z.object({ id: Id, action: z.enum(['handle', 'dismiss']) }), Ok),
+  /** CO-17: commits the session's work and pushes it to the pull request's branch, never forced; only from its button. */
+  'sentinel.push': method(z.object({ id: Id, message: z.string().trim().min(1).max(5000) }), z.object({ committed: z.boolean(), sha: z.string() })),
+  'sentinel.activity': method(SentinelActivityQuery, SentinelActivityPage),
+  // AP-15: the notifications drawer.
+  'notices.list': method(z.object({}), z.array(Notice)),
+  'notices.delete': method(z.object({ ids: z.union([z.array(z.number().int()).max(1000), z.literal('all')]) }), Ok),
+  'notices.seen': method(z.object({ ids: z.union([z.array(z.number().int()).max(1000), z.literal('all')]) }), Ok),
   /** AP-07: whether the GitHub CLI is ready and what the pull request check uses; `recheck` runs a round first. */
   'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),
 
@@ -1258,6 +1310,8 @@ export const hostApi = defineApi({
       description: z.string().min(1).max(1024),
       body: z.string().max(200_000),
       overwrite: z.boolean().default(false),
+      /** The skill being edited: it is written where it is, whatever its name says. */
+      id: z.string().max(300).optional(),
     }),
     Skill,
   ),
@@ -1468,6 +1522,7 @@ export const hostTopics = defineTopics({
   'session.usage': SessionUsage,
   'session.changed': SessionsChanged,
   'inbox.changed': z.array(NeedsYouItem),
+  'notices.changed': z.array(Notice), // AP-15
   'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
   /** `reviewUrl` (AP-14): the notification is about this review request; opening it offers a review session. */
@@ -1499,6 +1554,7 @@ export const hostTopics = defineTopics({
   // PL-15: a turn ended, a session changed state, a fence was set or something landed; an open Territory page reloads.
   'territory.changed': TerritoryChanged,
   'remote.status': RemoteStatus, // HI-17
+  'sentinel.changed': SentinelView, // CO-17
   // PL-12
   'drift.changed': DriftChanged,
   // SR-12: a running aside's answer, piece by piece (the whole answer is stored at the end).
@@ -1619,6 +1675,8 @@ export const ptyApi = defineApi({
   ),
   /** SM-19: watches the running command, or the next one; null stops watching. */
   'pty.watch': method(z.object({ id: Id, rule: WatchRule.nullable() }), Ok),
+  /** SM-23: closes the agent CLI that runs in a terminal (Ctrl C, as the user would); false when it stays open. */
+  'pty.endCli': method(z.object({ id: Id }), z.object({ ended: z.boolean() })),
   /** SM-22: turns Telegram alerts on or off for one terminal. */
   'pty.setTelegram': method(z.object({ id: Id, on: z.boolean() }), Ok),
   /** SM-21: types one command into a smart shell once its prompt is ready. */
@@ -1637,6 +1695,8 @@ export const ptyTopics = defineTopics({
   'pty.runFinished': z.object({ runId: z.string(), exitCode: z.number().int().nullable(), output: z.string() }),
   'pty.watchFired': WatchFired,
   'pty.agentFinished': AgentCliFinished,
+  /** SM-23: `ade continue` was run in this terminal. */
+  'pty.continueHere': z.object({ id: z.string() }),
 });
 export type PtyTopics = typeof ptyTopics;
 
@@ -1680,6 +1740,7 @@ export const mainApi = defineApi({
   ...sharingMainApi,
   ...awakeMainApi, // PL-16
   ...updatesMainApi, // PK-03
+  ...appErrorsMainApi, // HI-20
 });
 export type MainApi = typeof mainApi;
 
@@ -1694,5 +1755,7 @@ export const mainTopics = defineTopics({
   'updates.changed': UpdateState, // PK-03
   /** PL-05: a close or quit waits while the window has unsaved work; the renderer asks and answers `main.unsaved.leave`. */
   'unsaved.confirm': z.object({ action: UnsavedLeave }),
+  /** HI-20: an error was caught, or the list was looked at or cleared. */
+  'errors.changed': AppErrorList,
 });
 export type MainTopics = typeof mainTopics;

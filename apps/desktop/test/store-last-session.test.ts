@@ -1,3 +1,4 @@
+import { openedSession } from '@ade/session-core';
 import type { Session } from '@ade/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,7 +23,7 @@ describe('reopening the last session after a restart', () => {
         settings[input.key ?? ''] = input.value;
         return Promise.resolve({ ok: true });
       }
-      if (method === 'sessions.get') return Promise.resolve({ session: make(input.sessionId ?? ''), events: [], turns: [], queued: [] });
+      if (method === 'sessions.open') return Promise.resolve({ session: make(input.sessionId ?? ''), turns: [], queued: [], opened: openedSession([]) });
       return Promise.resolve([]);
     });
     useStore.setState({ workspaceId: null, sessions: {}, views: {}, selectedSessionId: null });
@@ -36,7 +37,7 @@ describe('reopening the last session after a restart', () => {
     useStore.setState({ workspaceId: null, sessions: {}, views: {}, selectedSessionId: null });
     await useStore.getState().selectWorkspace('w1');
     expect(useStore.getState().selectedSessionId).toBe('older');
-    expect(call).toHaveBeenCalledWith('sessions.get', { sessionId: 'older' });
+    expect(call).toHaveBeenCalledWith('sessions.open', { sessionId: 'older' });
   });
 
   it('falls back to the newest session when the remembered one is gone', async () => {

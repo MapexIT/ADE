@@ -89,6 +89,34 @@ describe('Shortcut MCP connection', () => {
     return c;
   };
 
+  it('opens a new connection when the server forgot the old one, and sends the request once more', async () => {
+    let opened = 0;
+    const sent: string[] = [];
+    const connect: McpConnect = async () => {
+      const n = ++opened;
+      return {
+        close: async () => undefined,
+        callTool: async ({ name }: { name: string }) => {
+          sent.push(`${n}:${name}`);
+          if (n === 1 && name === 'second') throw Object.assign(new Error('Session not found'), { code: 404 });
+          if (name === 'broken') throw Object.assign(new Error('gone'), { code: 404 });
+          if (name === 'refused') throw Object.assign(new Error('no'), { code: 500 });
+          return { content: [] };
+        },
+      } as never;
+    };
+    const conn = new McpHttpConnection('http://stand-in/mcp', () => 'token', connect);
+    const client = await conn.ensure();
+    await client.callTool({ name: 'first' });
+    await client.callTool({ name: 'second' });
+    expect(sent).toEqual(['1:first', '1:second', '2:second']);
+    // Once only, and never for another failure.
+    await expect((await conn.ensure()).callTool({ name: 'broken' })).rejects.toThrow('gone');
+    expect(opened).toBe(3);
+    await expect((await conn.ensure()).callTool({ name: 'refused' })).rejects.toThrow('no');
+    expect(opened).toBe(3);
+  });
+
   it('throws away a connection that was still opening when the token was removed, and opens one per burst of callers', async () => {
     let token: string | null = 'old-token';
     const opened: { token: string; client: ReturnType<typeof fakeClient> }[] = [];

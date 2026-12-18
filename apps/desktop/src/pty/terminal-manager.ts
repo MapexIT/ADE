@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { existsSync } from 'node:fs';
-import { extname, resolve } from 'node:path';
+import { delimiter, extname, resolve } from 'node:path';
 import { parseDestination, parseVirtual, sshArgs, terminalCommand } from '@ade/remote';
 import { batchCommand, findOnPath, killTree, toSpawnable } from '@ade/acp-client';
 import { REMOTE_UNSUPPORTED, RpcError, type AgentCliFinished, type AgentId, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
 import {
   alertEligible,
   alertStep,
+  detectAgentCli,
   BlockBuilder,
   detectShells,
   initialAlert,
@@ -27,6 +28,7 @@ import {
   type ShellProbe,
   type WatchEvent,
   type WatchState,
+  rejoinConptyWraps,
 } from '@ade/shell-integration';
 
 /** The parts of node-pty the manager uses. Injected so tests run without a real pty. */
@@ -140,6 +142,9 @@ export class TerminalManager {
    */
   remote: { base: string; ssh: () => string | null; local?: boolean } | null = null;
 
+  /** SM-23: where the `ade` command is, and the folder it leaves its requests in. */
+  handover: { bin: string; inbox: string } | null = null;
+
   constructor(
     private readonly spawnPty: PtyFactory,
     private readonly events: TerminalEvents,
@@ -247,7 +252,7 @@ export class TerminalManager {
       smart = launch.integrated;
     }
 
-    const env = mergeEnv(this.platform, process.env as Record<string, string>, extraEnv, opts.env ?? {}, { TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' });
+    const env = mergeEnv(this.platform, process.env as Record<string, string>, extraEnv, opts.env ?? {}, { TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' }, this.handover && !remote && !opts.runId ? { ADE_TERMINAL: id, ADE_INBOX: this.handover.inbox, PATH: `${this.handover.bin}${delimiter}${opts.env?.PATH ?? process.env.PATH ?? ''}` } : {});
     const pty = this.spawnPty(file, args, { cwd: remote && !this.remote!.local ? spawnCwd : remote ? remote.remotePath : opts.cwd, env, cols: opts.cols, rows: opts.rows, name: 'xterm-256color' });
     const info: TerminalInfo = {
       id,
@@ -442,6 +447,25 @@ export class TerminalManager {
     term.alert = initialAlert();
   }
 
+  /**
+   * SM-23: closes the agent CLI in a terminal the way a user does, with Ctrl C: the first may stop its turn or clear
+   * its input, and most CLIs want a second one to leave. Its conversation is kept by the CLI. True once it has ended.
+   */
+  async endCli(id: string): Promise<boolean> {
+    const running = () => {
+      const t = this.terminals.get(id);
+      if (!t) return false;
+      return t.info.kind === 'agent-ui' || !!(t.builder?.running && detectAgentCli(t.builder.running.command));
+    };
+    for (let press = 0; press < 6 && running(); press++) {
+      this.terminals.get(id)?.pty.write('\x03');
+      for (let waited = 0; waited < 700 && running(); waited += 50) await new Promise((r) => setTimeout(r, 50));
+    }
+    // A CLI that saves on its way out takes a moment.
+    for (let waited = 0; waited < 3000 && running(); waited += 50) await new Promise((r) => setTimeout(r, 50));
+    return !running();
+  }
+
   /** SM-22: turns Telegram alerts on or off for one terminal. Only where they are offered. */
   setTelegram(id: string, on: boolean): void {
     const t = this.terminals.get(id);
@@ -514,7 +538,7 @@ export class TerminalManager {
     this.settlePending(term, { started: false, reason: 'gone' });
     if (term.info.kind === 'agent-ui') this.update(term, { agentState: 'finished' });
     this.events.exit(term.info.id, exitCode);
-    if (term.runId) this.events.runFinished(term.runId, exitCode, stripAnsi(term.output));
+    if (term.runId) this.events.runFinished(term.runId, exitCode, stripAnsi(rejoinConptyWraps(term.output)));
     this.terminals.delete(term.info.id);
     for (const w of term.exitWaiters.splice(0)) w();
   }

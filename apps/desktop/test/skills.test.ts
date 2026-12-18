@@ -276,6 +276,19 @@ describe('skills (SK-01 to SK-05)', () => {
     );
   });
 
+  it('saving a repository skill leaves the synced copy of a personal one with the same name alone (SK-05)', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    await host.handlers['skills.save']({ workspaceId: ws.id, location: 'personal', name: 'twin', description: 'Mine.', body: 'Personal notes.', overwrite: false });
+    await host.handlers['skills.sync']({ workspaceId: ws.id, id: 'personal:twin', enabled: true });
+    const saved = await host.handlers['skills.save']({ workspaceId: ws.id, location: 'repository', name: 'twin', description: 'Ours.', body: 'Team notes.', overwrite: false });
+    expect(saved.syncedTo).toEqual([]);
+    const copy = join(home, '.claude', 'skills', 'twin', 'SKILL.md');
+    expect(readFileSync(copy, 'utf8')).toContain('Personal notes.');
+    await expect(host.handlers['skills.sync']({ workspaceId: ws.id, id: 'repo:twin', enabled: true })).rejects.toMatchObject({ code: 'exists' });
+    await host.handlers['skills.sync']({ workspaceId: ws.id, id: 'repo:twin', enabled: false });
+    expect(readFileSync(copy, 'utf8')).toContain('Personal notes.');
+  });
+
   it('syncs to no folder when one of them holds a hand-installed skill of the same name (SK-05)', async () => {
     await host.handlers['skills.save']({ workspaceId: null, location: 'personal', name: 'clash', description: 'Mine.', body: 'Notes.', overwrite: false });
     // Only the second folder (~/.agents/skills) holds a skill ADE did not install.
@@ -321,6 +334,18 @@ describe('skills written by hand', () => {
     const copy = join(home, '.claude', 'skills', 'linked');
     expect(lstatSync(copy).isSymbolicLink()).toBe(false);
     expect(existsSync(join(root, 'elsewhere', 'linked', '.ade-managed'))).toBe(false);
+  });
+
+  it('an edit writes to the folder of that skill, never over another one with its name', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const folder = (name: string) => join(repo, '.ade', 'skills', name);
+    skill(folder('copied'), 'name: deploy\ndescription: A copy.');
+    skill(folder('deploy'), 'name: deploy\ndescription: The first.');
+    const copied = (await host.handlers['skills.list']({ workspaceId: ws.id })).find((s) => s.id === 'repo:copied')!;
+    const saved = await host.handlers['skills.save']({ workspaceId: ws.id, location: 'repository', id: copied.id, name: 'deploy', description: 'Changed.', body: 'Steps.', overwrite: true });
+    expect(saved.id).toBe(copied.id);
+    expect(readFileSync(join(folder('copied'), 'SKILL.md'), 'utf8')).toContain('Changed.');
+    expect(readFileSync(join(folder('deploy'), 'SKILL.md'), 'utf8')).toContain('The first.');
   });
 
   it('keeps the rest of the frontmatter when a skill is edited', async () => {

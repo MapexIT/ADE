@@ -122,6 +122,11 @@ export const SkillExport = z.strictObject({
     .array(z.strictObject({ path: SkillFilePath, content: z.string().max(SKILL_FILE_LIMITS.bytes) }))
     .max(SKILL_FILE_LIMITS.files)
     .refine((fs) => new Set(fs.map((f) => f.path.toLowerCase())).size === fs.length, 'has the same file twice'),
+  /** The rest of its frontmatter, such as `allowed-tools`, `model` or `disable-model-invocation`. */
+  settings: z
+    .record(z.string().min(1).max(64), z.json())
+    .refine((s) => JSON.stringify(s).length <= 20_000, 'is too long')
+    .optional(),
 });
 
 export const ExportItem = z.discriminatedUnion('kind', [WorkflowExport, RunConfigExport, CommandExport, LessonExport, RuleExport, PromptBoxExport, SkillExport]);
@@ -211,6 +216,8 @@ export const ImportPreviewItem = z.object({
   renamed: z.string().nullable(),
   /** Skills: who made it. */
   owner: SkillOwner.optional(),
+  /** Skills: the settings it brings, as `name: value`, because some let an agent do more. */
+  settings: z.array(z.string()).optional(),
 });
 export type ImportPreviewItem = z.infer<typeof ImportPreviewItem>;
 

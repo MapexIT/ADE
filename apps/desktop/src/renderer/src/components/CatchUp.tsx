@@ -1,3 +1,4 @@
+import { showsSession } from '../lib/session-tabs.ts';
 import { SessionLabel } from './SessionMark.tsx';
 import type { AgentId, CatchUpItem } from '@ade/contracts';
 import { newsCountText, sinceText, STATE_LABELS } from '@ade/session-core';
@@ -59,7 +60,7 @@ function useSeenTracker() {
     let due = 0;
     const current = () => {
       const s = useStore.getState();
-      return s.tab === 'sessions' ? s.selectedSessionId : null;
+      return showsSession(s) ? s.selectedSessionId : null;
     };
     const looking = () => document.hasFocus() && document.visibilityState === 'visible';
     const clear = () => {
@@ -88,7 +89,7 @@ function useSeenTracker() {
       timer = setTimeout(fire, at - Date.now());
     };
     const offStore = useStore.subscribe((s, prev) => {
-      if (s.tab !== prev.tab || s.selectedSessionId !== prev.selectedSessionId) evaluate();
+      if (s.tab !== prev.tab || s.page !== prev.page || s.selectedSessionId !== prev.selectedSessionId) evaluate();
     });
     const offEvents = host.on('session.event', (e) => {
       if (e.sessionId === watched) evaluate();
@@ -127,7 +128,7 @@ function useCatchUpShortcut() {
  * "Catch up" in the Sessions list header, always shown so the feature is reachable without the shortcut; the count
  * of sessions with news follows the label when there is any.
  */
-export function CatchUpButton() {
+export function CatchUpButton({ onOpen }: { onOpen: () => void }) {
   const count = useCatchUp((s) => visibleItems(s).length);
   return (
     <Tooltip label="Catch up" description="What moved in each session since you last looked" shortcut={shortcut('catch-up.open').label}>
@@ -135,6 +136,7 @@ export function CatchUpButton() {
         variant="ghost"
         className="justify-start!"
         onClick={() => {
+          onOpen();
           void useCatchUp.getState().refresh();
           useCatchUp.getState().set({ open: true });
         }}

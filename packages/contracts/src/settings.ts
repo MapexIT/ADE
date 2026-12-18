@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ALWAYS_ON_SETTING, SENTINEL_SETTING, SentinelSettings } from './sentinel.ts';
 import { ContextSettings } from './context.ts';
 import { LoopSettings, ReceiptSettings, RuleAdviceSettings } from './ipc.ts';
 import { LessonAdviceSettings } from './lessons.ts';
@@ -70,6 +71,32 @@ export function readStartTimeout(raw: unknown): number {
 }
 
 /**
+ * AP-16: how often ADE checks GitHub for pull requests that need the user and for changes to the user's own ones
+ * (review requests, reviews, checks, merged or closed), in whole minutes. Settings, General.
+ */
+export const GITHUB_CHECK_SETTING = 'github.checkMinutes';
+export const GITHUB_CHECK_CHOICES = [1, 2, 3, 5, 10, 15, 30, 60] as const;
+export const DEFAULT_GITHUB_CHECK_MINUTES = 3;
+export const GitHubCheckMinutes = z.number({ message: 'Choose how many minutes.' }).int().min(1).max(60);
+
+/** The stored check period in minutes, or the default when what is stored does not fit. */
+export function readGitHubCheckMinutes(raw: unknown): number {
+  const parsed = GitHubCheckMinutes.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_GITHUB_CHECK_MINUTES;
+}
+
+/** PL-19: the user's own pages, in the order of the top bar. Their names differ, whatever the case or the spaces. */
+export const OWN_PAGES_SETTING = 'pages.own';
+export const OWN_PAGE_NAME_MAX = 40;
+export const ownPageKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+export const OwnPage = z.object({ id: z.string().regex(/^p[a-z0-9]{1,40}$/), name: z.string().trim().min(1).max(OWN_PAGE_NAME_MAX) });
+export type OwnPage = z.infer<typeof OwnPage>;
+export const OwnPages = z
+  .array(OwnPage)
+  .refine((pages) => new Set(pages.map((p) => ownPageKey(p.name))).size === pages.length, { message: 'Two pages cannot have the same name.' })
+  .refine((pages) => new Set(pages.map((p) => p.id)).size === pages.length, { message: 'Two pages cannot have the same id.' });
+
+/**
  * The settings the host reads and trusts, with the shape each must have. `settings.set` checks a value against its
  * key's schema; keys not listed here are free-form renderer state.
  */
@@ -92,6 +119,10 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   // HI-17: remote connections: the longest wait between reconnect attempts (seconds), and whether ADE retries at all.
   'remote.maxBackoffSeconds': RemoteMaxBackoffSeconds,
   'remote.autoReconnect': z.boolean(),
+  [SENTINEL_SETTING]: SentinelSettings, // CO-17
+  [ALWAYS_ON_SETTING]: z.boolean(), // PL-18
+  [OWN_PAGES_SETTING]: OwnPages, // PL-19
+  [GITHUB_CHECK_SETTING]: GitHubCheckMinutes, // AP-16
 };
 
 /**

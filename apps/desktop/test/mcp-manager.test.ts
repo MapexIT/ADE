@@ -5,6 +5,7 @@ import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
+import { toArgv } from '../src/host/workspace-config.ts';
 import { configFrom, draftFrom, statusOf } from '../src/renderer/src/lib/mcp.ts';
 import { removeTemp } from './cleanup.ts';
 
@@ -115,6 +116,13 @@ describe('CO-13 MCP form helpers', () => {
     const d = draftFrom({ name: 'fs', command: ['npx', '-y', 'server fs'], env: { KEY: '$K' } });
     expect(d).toMatchObject({ kind: 'stdio', command: "npx -y 'server fs'", pairs: [{ key: 'KEY', value: '$K' }] });
     expect(configFrom({ ...d, pairs: [...d.pairs, { key: '', value: '' }] })).toEqual({ ok: true, config: { name: 'fs', command: "npx -y 'server fs'", env: { KEY: '$K' } } });
+    // What the form shows splits into the same arguments again, quotes inside a word included.
+    for (const command of [['node', 's.js', '--root=C:\\Program Files\\x'], ['a', ''], ['a', "it's here", 'say "hi"', `both ' and "`]]) {
+      const shown = draftFrom({ name: 'fs', command, env: {} }).command;
+      expect(toArgv(shown), shown).toEqual(command);
+    }
+    expect(toArgv('node s.js --root="C:\\Program Files\\x"')).toEqual(['node', 's.js', '--root=C:\\Program Files\\x']);
+    expect(toArgv("echo it's fine")).toEqual(['echo', "it's", 'fine']);
     expect(configFrom({ ...d, name: 'bad name' })).toEqual({ ok: false, error: 'Use letters, digits, dashes and underscores in the name.' });
     expect(configFrom({ ...draftFrom(null), name: 'x', kind: 'http', url: 'ftp://x' })).toEqual({ ok: false, error: 'Enter an http or https URL.' });
     expect(configFrom({ ...d, pairs: [{ key: 'bad key', value: '1' }] })).toEqual({ ok: false, error: '"bad key" is not a valid variable name.' });

@@ -85,10 +85,10 @@ export function rerunCommand(framework: TestSummary['framework'], base: string[]
   }
 }
 
-/** CR-11: secret values replaced before output is stored or sent anywhere. */
+/** CR-11: secret values replaced before output is stored or sent anywhere, also where a terminal broke one over two lines. */
 export function maskSecrets(text: string, secrets: string[]): string {
   let out = text;
-  for (const s of secrets.filter((v) => v.length >= 4).sort((a, b) => b.length - a.length)) out = out.split(s).join('••••••');
+  for (const s of secrets.filter((v) => v.length >= 4).sort((a, b) => b.length - a.length)) out = out.replace(new RegExp([...s].map(escapeRegex).join('(?:\\r?\\n)?'), 'g'), '••••••');
   return out;
 }
 

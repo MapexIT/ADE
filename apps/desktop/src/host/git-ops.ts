@@ -47,7 +47,7 @@ import {
   worktreeAt,
   type OpDone,
 } from '@ade/git';
-import { isTerminal } from '@ade/session-core';
+import { givenTitle, isTerminal } from '@ade/session-core';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -103,6 +103,8 @@ export interface GitOpsDeps {
   changed(workspaceId: string): void;
 }
 
+const conflicted = async (cwd: string): Promise<string[]> => (await workingStatus(cwd).catch(() => null))?.files.filter((f) => f.conflict).map((f) => f.path) ?? [];
+
 /** HI-18: the Git page's actions, over the user's checkout or any worktree of the repository. */
 export class GitOpsService {
   /** One action at a time per repository: Git locks its refs and index anyway, and undo needs a clean before and after. */
@@ -151,7 +153,7 @@ export class GitOpsService {
 
   private blocked(workspaceId: string, folder: string): string | null {
     const s = this.sessionAt(workspaceId, folder);
-    if (s && this.busy(s)) return `An agent is working in this folder ("${s.title}"). Wait for its turn to end, or cancel it.`;
+    if (s && this.busy(s)) return `An agent is working in this folder ("${givenTitle(s)}"). Wait for its turn to end, or cancel it.`;
     return samePath(folder, this.root(workspaceId)) ? this.deps.trialReason(workspaceId) : null;
   }
 
@@ -166,16 +168,16 @@ export class GitOpsService {
     }
     const here = this.sessionAt(workspaceId, folder);
     if (here && !here.inPlace && (MOVES_SESSION.has(op.kind) || (op.kind === 'branch-create' && op.checkout) || (op.kind === 'pull' && op.mode === 'rebase')))
-      refuse(`This worktree belongs to the session "${here.title}", and its review is measured from the commit it started at. Do this in your checkout, or land or discard the session first.`);
+      refuse(`This worktree belongs to the session "${givenTitle(here)}", and its review is measured from the commit it started at. Do this in your checkout, or land or discard the session first.`);
     const owner = (branch: string) => this.liveSessions(workspaceId).find((s) => s.branch === branch && !s.inPlace);
     const names = op.kind === 'branch-delete' ? op.branches : op.kind === 'branch-rename' ? [op.from] : [];
     for (const b of names) {
       const s = owner(b);
-      if (s) refuse(`${b} belongs to the session "${s.title}". Land or discard the session instead.`);
+      if (s) refuse(`${b} belongs to the session "${givenTitle(s)}". Land or discard the session instead.`);
     }
     if (op.kind === 'worktree-remove' || op.kind === 'worktree-move') {
       const s = this.sessionAt(workspaceId, op.path);
-      if (s) refuse(`That worktree belongs to the session "${s.title}". Land or discard the session instead.`);
+      if (s) refuse(`That worktree belongs to the session "${givenTitle(s)}". Land or discard the session instead.`);
     }
   }
 
@@ -224,7 +226,7 @@ export class GitOpsService {
     return (await listWorktrees(cwd)).map((w, i) => {
       const path = outputPath(cwd, w.path);
       const s = this.sessionAt(workspaceId, path);
-      return { path, branch: w.branch, head: w.head, main: i === 0, locked: w.locked, missing: w.missing, session: s ? { id: s.id, title: s.title, state: s.state } : null };
+      return { path, branch: w.branch, head: w.head, main: i === 0, locked: w.locked, missing: w.missing, session: s ? { id: s.id, title: givenTitle(s), state: s.state } : null };
     });
   }
 
@@ -260,11 +262,12 @@ export class GitOpsService {
       const id = randomUUID();
       const own = here && !here.inPlace ? here : null;
       const operation = await currentOperation(cwd);
+      const clashing = new Set(await conflicted(cwd));
       const mark = operation && (await operationMark(cwd));
       // One that ended in another tool: what it did since is not ADE's to undo.
       for (const r of this.history(workspaceId)) if (r.mark && r.mark !== mark && samePath(r.worktree, cwd)) Object.assign(r, { mark: null, change: null });
       const started = mark ? this.history(workspaceId).find((r) => r.mark === mark && samePath(r.worktree, cwd)) : undefined;
-      if (own && (op.kind === 'undo-commit' || (op.kind === 'commit' && op.amend)) && own.baseCommit === (await headOf(cwd))) throw new RpcError('refused', `The last commit here is where the session "${own.title}" started, and its review is measured from it.`);
+      if (own && (op.kind === 'undo-commit' || (op.kind === 'commit' && op.amend)) && own.baseCommit === (await headOf(cwd))) throw new RpcError('refused', `The last commit here is where the session "${givenTitle(own)}" started, and its review is measured from it.`);
       await this.guardIgnored(cwd, op, signal);
       const kept = op.kind === 'worktree-remove' ? await this.keepRemoved(cwd, op.path, op.force, id) : '';
       const folder = !outside(op);
@@ -283,11 +286,12 @@ export class GitOpsService {
         done = { message: err.message, commands: err.commands, output: err.output };
         status = 'failed';
       }
-      const conflicts = (await workingStatus(cwd).catch(() => null))?.files.filter((f) => f.conflict).map((f) => f.path) ?? [];
+      const conflicts = await conflicted(cwd);
       const left = await currentOperation(cwd).catch(() => null);
       const step = op.kind === 'continue' || op.kind === 'skip';
       if (op.kind !== 'resolve' && op.kind !== 'stage' && folder) {
-        if (conflicts.length && (status === 'done' || !step || left)) status = 'conflicts';
+        // Conflicts that were there before are not this action's: discarding another file during a merge is just done.
+        if (step ? conflicts.length && (status === 'done' || left) : conflicts.some((p) => !clashing.has(p))) status = 'conflicts';
         else if (status === 'failed' && left && left.kind !== 'bisect' && !operation) status = 'conflicts';
       }
       const [have, them] = conflicts.length === 1 ? ['file has', 'it'] : ['files have', 'them'];
@@ -304,7 +308,7 @@ export class GitOpsService {
       if (own && (await movedSession(cwd, own))) {
         // A typed command can do what the buttons refuse. The session's review would no longer mean anything.
         const back = await this.putSessionBack(cwd, change, !!left && !operation);
-        message = `This worktree belongs to the session "${own.title}" and must stay on its branch and after the commit it started at. ${back ? 'ADE put it back.' : 'ADE could not put it back: use the reflog.'}`;
+        message = `This worktree belongs to the session "${givenTitle(own)}" and must stay on its branch and after the commit it started at. ${back ? 'ADE put it back.' : 'ADE could not put it back: use the reflog.'}`;
         status = 'failed';
         change = null;
       }
@@ -333,7 +337,7 @@ export class GitOpsService {
           if (canGoBack(change)) undoId = id;
         }
         if (op.kind === 'abort' && status === 'done') for (const r of this.history(workspaceId)) if (r.mark && samePath(r.worktree, cwd)) Object.assign(r, { status: 'undone', change: null, mark: null });
-        this.add(workspaceId, record(change && worth ? { change, mark: status === 'conflicts' && left ? await operationMark(cwd) : null } : {}));
+        this.add(workspaceId, record(change && worth ? { change, mark: status === 'conflicts' && left && (!operation || step) ? await operationMark(cwd) : null } : {}));
       }
       this.deps.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: `git.${op.kind}`, detail: { commands: done.commands, worktree: cwd, status } });
       return { status, message, commands: done.commands, output: done.output, conflicts, undoId };

@@ -48,6 +48,8 @@ test('CO-16: crosstalk shows peers to an agent, claims are cards, and a note rea
     );
     await expect(page.getByText('Turn 1 · finished')).toBeVisible();
     // Ordinary tool cards, a claim card and a note card in A's timeline.
+    // The agent's work is folded into a line (WA-01); unfolded, the tool calls show.
+    await page.getByTestId('work-line').first().click();
     await expect(page.getByText('ade-crosstalk: list_peers').first()).toBeVisible();
     const claim = page.getByRole('region', { name: 'Claim' });
     await expect(claim).toContainText('src/auth/**');

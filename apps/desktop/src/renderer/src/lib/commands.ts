@@ -2,6 +2,7 @@ import type { Workspace } from '@ade/contracts';
 import { useRemote } from './remote.ts';
 import { checkForUpdates } from './updates.ts';
 import { identitiesOf } from './session-identity.ts';
+import { useRename } from './rename-session.ts';
 import { isLive, isTerminal, openItems } from '@ade/session-core';
 import { redirectLoop } from './loops.ts';
 import { canFreshStart, openFreshStart } from './context.ts';
@@ -9,12 +10,14 @@ import { askForProof, receiptsOf } from './receipts.ts';
 import { host, main } from './bridge.ts';
 import { PAGES } from './pages.ts';
 import { shortcut as keysOf } from './shortcuts.ts';
+import { namePage, useOwnPages } from './own-pages.ts';
 import { addAnotherPanel, defaultLayout, PANELS, PINNABLE, showPanel, workspaceLayout } from './layout.ts';
 import { reviewActions } from './review.ts';
 import { attempt, useStore } from './store.ts';
 import { fixNewProblems, latestProblems, problemKey, useProblems } from './problems.ts';
 import { useTerminals } from './terminals.ts';
 import { openUsage } from './usage.ts';
+import { openAppErrors } from './app-errors.ts';
 import { useCatchUp } from './catch-up.ts';
 import { peek, usePeek } from './peek.ts';
 import { closePeek, contextNow, openPeek } from '../components/peek/controller.ts';
@@ -114,22 +117,25 @@ export function buildCommands(): Command[] {
       : []),
     ...(peekState.open ? [{ id: 'peek.close', title: 'Close the peek', group: 'Navigate' as const, run: closePeek }] : []),
     ...PAGES.map((t) => ({ id: `nav.${t.tab}`, title: `Go to ${t.title}`, group: 'Navigate' as const, shortcut: keysOf(`nav.${t.tab}`).label, run: () => s.setTab(t.tab) })),
+    // PL-19: the user's own pages.
+    ...useOwnPages.getState().pages.map((p) => ({ id: `page.${p.id}`, title: `Go to ${p.name} (your page)`, group: 'Navigate' as const, run: () => s.openPage(p.id) })),
+    { id: 'page.new', title: 'New page of your own', group: 'Navigate', run: () => void setTimeout(() => namePage(null), 50) },
     ...PANELS.map((p) => ({
       id: `panel.${p.id}`,
       title: `Show the ${p.title.toLowerCase()} panel`,
       group: 'Navigate' as const,
       run: () => {
-        s.setTab('sessions');
+        if (!s.page) s.setTab('sessions');
         if (workspaceLayout.api) showPanel(workspaceLayout.api, p.id);
       },
     })),
     // PL-14: another panel of a type, pinned to the selected session where that makes sense.
     ...PANELS.map((p) => ({
       id: `panel.add.${p.id}`,
-      title: PINNABLE.includes(p.id) ? `Add another ${p.title.toLowerCase()} panel for the selected session` : `Add another ${p.title.toLowerCase()} panel`,
+      title: PINNABLE.includes(p.id) ? `Add another ${p.title.toLowerCase()} panel for the selected session` : `Add another ${p.title.toLowerCase()} panel${p.id === 'session' ? ', with its own session' : ''}`,
       group: 'Navigate' as const,
       run: () => {
-        s.setTab('sessions');
+        if (!s.page) s.setTab('sessions');
         if (workspaceLayout.api) addAnotherPanel(workspaceLayout.api, p.id, PINNABLE.includes(p.id) ? s.selectedSessionId : null);
       },
     })),
@@ -138,7 +144,7 @@ export function buildCommands(): Command[] {
       title: 'Reset the panel layout',
       group: 'Navigate',
       run: () => {
-        s.setTab('sessions');
+        if (!s.page) s.setTab('sessions');
         if (workspaceLayout.api) defaultLayout(workspaceLayout.api);
       },
     },
@@ -152,6 +158,7 @@ export function buildCommands(): Command[] {
     { id: 'sessions.search', title: 'Search sessions', group: 'Session', run: () => s.set({ sessionSearchOpen: true }) },
     { id: 'app.setup', title: 'First-run setup', group: 'App', run: () => s.set({ firstRunOpen: true }) },
     { id: 'app.agents', title: 'Check agents again', group: 'App', run: () => s.refreshAgents(true) },
+    { id: 'app.errors', title: 'Show errors in ADE', group: 'App', run: openAppErrors }, // HI-20
     { id: 'app.usage', title: 'Show usage by CLI', group: 'App', run: openUsage },
     { id: 'app.restart-host', title: 'Restart the host process', group: 'App', run: () => void main('main.restartProcess', { which: 'host' }) },
     { id: 'app.restart-pty', title: 'Restart the terminal process', group: 'App', run: () => void main('main.restartProcess', { which: 'pty' }) },
@@ -214,6 +221,15 @@ export function buildCommands(): Command[] {
     // WA-13: a new conversation in the same worktree, given a brief the user checks first.
     if (canFreshStart(session)) cmds.push({ id: 'session.freshStart', title: 'Fresh start: new conversation with a brief', group: 'Session', run: () => openFreshStart(session.id) });
     cmds.push(
+      {
+        id: 'session.rename',
+        title: 'Rename session',
+        group: 'Session',
+        run: () => {
+          s.setTab('sessions');
+          useRename.getState().start(session.id, 'header');
+        },
+      },
       { id: 'session.review', title: 'Review changes', group: 'Session', run: () => s.setTab('review') },
       { id: 'session.protocol', title: 'Show protocol messages', group: 'Session', run: () => s.set({ protocolSessionId: session.id }) },
     );

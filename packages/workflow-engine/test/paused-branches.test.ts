@@ -119,3 +119,26 @@ edges:
     expect(retried.effects.filter((e) => e.type === 'run-node').map((e) => (e as { nodeId: string }).nodeId)).toEqual(['a']);
   });
 });
+
+it('a retry in one branch does not hide that the other one failed', () => {
+  const wf = parseWorkflow(`
+name: failed elsewhere
+nodes:
+  - { id: a, type: agent, agent: codex, prompt: one }
+  - { id: b, type: agent, agent: codex, prompt: two }
+  - { id: g, type: gate }
+edges:
+  - { from: b, to: g }
+`);
+  const before = run(wf, [
+    { type: 'start', at: 1 },
+    { type: 'node.finished', nodeId: 'a', outcome: 'fail', packet: {}, turns: 1, launch: 1, at: 2 },
+    { type: 'node.finished', nodeId: 'b', outcome: 'pass', packet: {}, turns: 1, launch: 1, at: 3 },
+    { type: 'retry-from', nodeId: 'b', at: 4 },
+  ]).state;
+  const end = run(wf, [
+    { type: 'node.finished', nodeId: 'b', outcome: 'pass', packet: {}, turns: 1, launch: before.nodes.b!.launch!, at: 5 },
+    { type: 'gate.decided', nodeId: 'g', approved: true, at: 6 },
+  ], before).state;
+  expect(end.status).toBe('failed');
+});

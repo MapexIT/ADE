@@ -1,5 +1,6 @@
 export * from './state-machine.ts';
 export * from './projection.ts';
+export * from './opened.ts'; // WA-01
 export * from './coalescer.ts';
 export * from './observe.ts';
 export * from './teams.ts';
@@ -53,3 +54,7 @@ export * from './awake.ts';
 export * from './plan-review.ts';
 // AP-14
 export * from './review-start.ts';
+// CO-17
+export * from './sentinel.ts';
+export * from './sentinel-guard.ts';
+export * from './handover.ts';

@@ -23,7 +23,14 @@ export function editorKeyAction(e: EditorKey, ctx: { visible: boolean; dialogOpe
 /** Whether an element is laid out (not inside a `hidden` page or a collapsed panel). */
 export const isShown = (el: HTMLElement | null): boolean => !!el && el.getClientRects().length > 0;
 
-/** What the editor reads back from Monaco: its line ends as they are and the file's byte order mark, if it had one. */
+const BOM = '\uFEFF';
+/**
+ * A file's text without its byte order mark, and the mark. Monaco keeps the mark out of the text it compares with, so
+ * a text given to it with one never matches and would be put in again on every key.
+ */
+export const splitBom = (text: string): { bom: string; text: string } => (text.startsWith(BOM) ? { bom: BOM, text: text.slice(1) } : { bom: '', text });
+
+/** What the editor reads back from Monaco: its line ends as they are. */
 export const editorText = (ed: { getValue(options?: { preserveBOM: boolean; lineEnding: string }): string }): string => ed.getValue({ preserveBOM: true, lineEnding: '' });
 
 /**

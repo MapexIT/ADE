@@ -1,3 +1,4 @@
+import { maybeTitle } from '@ade/session-core';
 import { ClearHistoryButton, DeleteEntryButton } from '../ClearHistoryButton.tsx';
 import { ClipboardPaste, Play, Sparkles, X } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
@@ -190,7 +191,7 @@ export function HistoryDialog({ open, onClose, terminalId }: { open: boolean; on
                 {r.command}
               </code></Tooltip>
               <span className="text-[12px] text-ink-muted">
-                {savedByShell(r) ? 'saved by the shell' : `${r.sessionId ? (sessions[r.sessionId]?.title ?? 'a session') : 'your checkout'} · ${new Date(r.at).toLocaleDateString('en-GB')}`}
+                {savedByShell(r) ? 'saved by the shell' : `${r.sessionId ? (maybeTitle(sessions[r.sessionId]) ?? 'a session') : 'your checkout'} · ${new Date(r.at).toLocaleDateString('en-GB')}`}
               </span>
               {r.exitCode !== null && r.exitCode !== 0 ? <Badge tone="danger">exit {r.exitCode}</Badge> : null}
               <Button icon={<ClipboardPaste className="size-4" aria-hidden="true" />}
@@ -222,9 +223,9 @@ export function useTerminalLayout() {
   const [saved, setSaved] = useState<TerminalLayout | null>(null);
   const restoring = useRef(false);
 
-  const mine = Object.values(terminals).filter(
-    (t) => !t.exited && t.kind !== 'agent-ui' && (t.sessionId ? !!sessions[t.sessionId] : !!workspaceRoot && isSameOrInside(t.cwd, workspaceRoot, platform())),
-  );
+  const own = (all: typeof terminals) =>
+    Object.values(all).filter((t) => !t.exited && t.kind !== 'agent-ui' && (t.sessionId ? !!sessions[t.sessionId] : !!workspaceRoot && isSameOrInside(t.cwd, workspaceRoot, platform())));
+  const mine = own(terminals);
 
   useEffect(() => {
     setSaved(null);
@@ -238,7 +239,8 @@ export function useTerminalLayout() {
   useEffect(() => {
     if (!workspaceId || restoring.current || !mine.length) return;
     const save = () => {
-      const layout = layoutOf(mine, active, scrollback, isRunTerminal);
+      // As they are now: a terminal may have moved to another folder since this effect ran.
+      const layout = layoutOf(own(useTerminals.getState().terminals), active, scrollback, isRunTerminal);
       void host.call('layout.save', { workspaceId, layout }).catch(() => undefined);
     };
     const first = setTimeout(save, 3000);

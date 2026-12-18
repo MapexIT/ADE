@@ -40,14 +40,14 @@ const MINDS: [string, Scene][] = [
 ];
 
 describe('page animations (PL-17, WA-20)', () => {
-  const pages = PAGES.flatMap((p): [string, Scene][] => (p.tab === 'sessions' ? [] : [[p.title, EMBLEMS[p.tab]]]));
+  const pages = PAGES.flatMap((p): [string, Scene][] => (p.tab === 'sessions' ? [] : [[p.title, EMBLEMS[p.tab]]])).concat([['A page of the user’s', EMBLEMS['own-page']]]);
   const all: [string, Scene][] = [...pages, ...MINDS, ['An agent works', working]];
   const isMinds = (scene: Scene) => MINDS.some(([, m]) => m === scene);
   const sizes = (scene: Scene): readonly (readonly [number, number])[] =>
     scene === working ? [[960, 520], [2560, 1300], [40, 30]] : isMinds(scene) ? [[300, 84], [520, 84], [200, 60]] : [[EMBLEM.w, EMBLEM.h]];
 
   it('gives every page an animation of its own', () => {
-    expect(new Set(pages.map(([, s]) => s)).size).toBe(PAGES.length - 1);
+    expect(new Set(pages.map(([, s]) => s)).size).toBe(PAGES.length); // All but Sessions, and the user's own pages (PL-19).
   });
 
   it.each(all)('%s: draws at every time, within limits', (_name, scene) => {

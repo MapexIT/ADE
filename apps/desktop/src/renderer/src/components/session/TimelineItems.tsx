@@ -3,7 +3,7 @@ import { QuestionCard } from './QuestionCard.tsx';
 import { Badge, Button, cx } from '@ade/ui';
 import type { PermissionOption, PromptBlock, ToolContent } from '@ade/contracts';
 import { backgroundStatusText, type TimelineItem } from '@ade/session-core';
-import { memo, useId, useState } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel, promptPreview, TOOL_STATUS_LABELS } from '../../lib/format.ts';
 import { confirmFullAccess } from '../../lib/full-access.ts';
@@ -95,6 +95,11 @@ export function ToolContentView({ content }: { content: ToolContent }) {
   return <pre className="m-0 max-h-60 overflow-auto rounded-[var(--radius-small)] bg-surface-sunken p-2 font-mono text-[12px] whitespace-pre-wrap text-ink">{content.text}</pre>;
 }
 
+/** WA-01: an older item's content, on its way. */
+export function Loading() {
+  return <div className="text-[12px] text-ink-muted">Loading…</div>;
+}
+
 /** WA-12: a tool call that started a sub-agent opens it in the sub-agent pane. */
 function SubagentLink({ sessionId, toolCallId }: { sessionId: string; toolCallId: string }) {
   const agent = useStore((s) => s.views[sessionId]?.subagents.byId[toolCallId]);
@@ -175,7 +180,7 @@ export function ApprovalCard({ item, sessionId }: { item: Extract<TimelineItem, 
         <span className="font-semibold">{isQuestion ? 'Question' : 'Approval'}</span>
         <span className="min-w-0 truncate">{item.title}</span>
         <span className="ml-auto text-ink-muted">
-          {chosen ? chosen.name : 'Cancelled'} · {item.decidedBy === 'user' ? 'by you' : item.decidedBy?.startsWith('profile:') ? `by the ${item.decidedBy.slice(8)} profile` : item.decidedBy?.startsWith('rule:') ? 'by a workspace rule' : 'automatically'}
+          {chosen ? chosen.name : 'Cancelled'} · {item.decidedBy === 'user' ? 'by you' : item.decidedBy?.startsWith('profile:') ? `by the ${item.decidedBy.slice(8)} profile` : item.decidedBy?.startsWith('rule:') ? 'by a workspace rule' : item.decidedBy?.startsWith('sentinel:') ? 'by ADE: the Sentinel never merges or pushes' : 'automatically'}
         </span>
         {item.note ? <span className="w-full text-ink-muted">Note: {item.note}</span> : null}
         {hint && workspaceId ? <RuleHint workspaceId={workspaceId} suggestion={hint} /> : null}
@@ -284,12 +289,12 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
       );
     case 'agent-message':
       if (final) return <FinalAnswer mark={final} />;
-      return <ReplyText text={item.text} className="max-w-[85%]" />;
+      return <ReplyText text={item.text} className="max-w-[min(85%,75ch)]" />;
     case 'agent-thought':
       return (
         <details className="max-w-[85%] text-ink-muted">
           <summary className="cursor-pointer">Thinking{item.streaming ? '…' : ''}</summary>
-          <div className="mt-1 whitespace-pre-wrap">{item.text}</div>
+          <div className="mt-1 whitespace-pre-wrap">{item.elided ? <Loading /> : item.text}</div>
         </details>
       );
     case 'tool-call':
@@ -305,6 +310,7 @@ export const TimelineRow = memo(function TimelineRow({ item, sessionId, final }:
             <Badge tone={statusTone(item.status)}>{TOOL_STATUS_LABELS[item.status]}</Badge>
           </div>
           {item.locations.length === 0 || item.title !== `${TOOL_KIND_LABELS[item.toolKind]} ${item.locations[0]}` ? <div className="text-ink-muted">{item.title}</div> : null}
+          {item.elided ? <Loading /> : null}
           {item.content.map((c, i) => (
             <ToolContentView key={i} content={c} />
           ))}
@@ -374,6 +380,17 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
   const words = !resting ? 'Queued · sent when the turn ends' : held === 'slot' ? 'Queued · sent when an agent slot is free' : held === 'cancelled' ? 'Held · you cancelled the turn' : 'Held · not sent yet';
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const before = useRef('');
+  const [saving, setSaving] = useState(false);
+  // The turn ended while the message was being edited: it went as it was, and what was typed goes to the message box.
+  const gone = editing !== null && !queued.some((q) => q.id === editing);
+  useEffect(() => {
+    if (!gone || saving) return;
+    setEditing(null);
+    if (!draft.trim() || draft === before.current) return;
+    useStore.getState().set({ composerDraft: { sessionId, text: draft } });
+    useStore.getState().toast('The message was sent before you saved your change. Your text is in the message box.');
+  }, [gone, saving, draft, sessionId]);
   if (!queued.length) return null;
   return (
     <div className="flex flex-col gap-2" aria-label="Queued messages">
@@ -390,10 +407,15 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
                 <Button icon={<Save className="size-4" aria-hidden="true" />}
                   size="dense"
                   variant="primary"
-                  disabled={!draft.trim()}
+                  disabled={!draft.trim() || saving}
                   onClick={() => {
                     const content = editedQueuedContent(q.content, draft);
-                    if (content) void attempt(() => host.call('sessions.editQueued', { sessionId, id: q.id, content })).then(() => setEditing(null));
+                    if (!content) return;
+                    setSaving(true);
+                    void attempt(() => host.call('sessions.editQueued', { sessionId, id: q.id, content }).then(() => true)).then((ok) => {
+                      setSaving(false);
+                      if (ok) setEditing(null); // otherwise it was sent already: the effect above keeps the text
+                    });
                   }}
                 >
                   Save
@@ -411,7 +433,8 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
                   size="dense"
                   variant="ghost"
                   onClick={() => {
-                    setDraft(q.content.find((b) => b.type === 'text')?.text ?? '');
+                    before.current = q.content.find((b) => b.type === 'text')?.text ?? '';
+                    setDraft(before.current);
                     setEditing(q.id);
                   }}
                 >

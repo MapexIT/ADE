@@ -19,6 +19,7 @@ import {
   type SwitchPreview,
 } from '@ade/contracts';
 import {
+  givenTitle,
   agentQuota,
   applyQuotaEvent,
   briefInputFrom,
@@ -28,6 +29,7 @@ import {
   detectQuota,
   emptyQuota,
   foldQuota,
+  isLive,
   isTerminal,
   maskQuote,
   QUOTA_EVENTS,
@@ -140,11 +142,12 @@ export class QuotaWatch {
     for (const [sessionId, v] of this.views) {
       if (!v.reached || !quotaNeedsYou(v)) continue;
       const s = this.deps.session(sessionId);
-      if (!s || isTerminal(s.state)) continue;
+      // Working again, resumed or with a new message: only the end of that turn tells whether the limit still holds.
+      if (!s || isTerminal(s.state) || isLive(s.state)) continue;
       items.push({
         id: `quota:${sessionId}`,
         sessionId,
-        sessionTitle: s.title,
+        sessionTitle: givenTitle(s),
         kind: 'quota',
         title: v.missed ? 'The resume time passed while ADE was closed' : quotaTitle(AGENT_LABELS[v.reached.agentId], v.reached.kind),
         createdAt: v.reached.ts,

@@ -141,7 +141,7 @@ export class AcpRuntime implements AgentRuntime {
     if (!this.d.binary) return null;
     const path = findOnPath(this.d.binary);
     if (!path) return null;
-    const cmd = toSpawnable(path, this.locator.nodeCommand().command);
+    const cmd = spawnableWith(path, this.locator);
     const version = cmd ? await runForOutput(cmd, this.d.versionArgs, 10_000, { ...process.env, ...this.locator.nodeEnv() }) : null;
     return { id: this.d.id, path, version: version?.split(/\r?\n/)[0]?.trim() ?? null };
   }
@@ -169,17 +169,22 @@ export class AcpRuntime implements AgentRuntime {
     if (opts.wrapper?.foreign) {
       const cmd = this.foreignCommand(opts.wrapper);
       if (!cmd) throw new Error(`${this.label} cannot run inside ${opts.wrapper.kind.toUpperCase()}.`);
-      return this.connect(cmd, { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env }, withMeta);
+      return this.connect(cmd, { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env, ...opts.extraEnv }, withMeta);
     }
     const install = await this.detect();
     const launch = this.d.launch(install, this.locator);
     if (!launch) throw new Error(`${this.label} cannot be started: it is not installed or its adapter is missing.`);
-    const env = { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env };
+    const env = { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env, ...opts.extraEnv };
     return this.connect(launch.cmd, env, withMeta);
   }
 
   /** SR-10: the conversations this agent's CLI keeps for `cwd`, or null when the agent cannot list them. */
-  async listSessions(cwd: string, baseEnv: NodeJS.ProcessEnv = process.env): Promise<ListedSession[] | null> {
+  async listSessions(cwd: string, baseEnv: NodeJS.ProcessEnv = process.env, wrapper?: LaunchWrapper): Promise<ListedSession[] | null> {
+    // HI-17: on a remote machine, the agent installed there.
+    if (wrapper?.foreign) {
+      const cmd = this.foreignCommand(wrapper);
+      return cmd ? listAgentSessions(cmd, buildAgentEnv(baseEnv, this.d.envPolicy), cwd, { wrapper }) : null;
+    }
     const install = await this.detect();
     const launch = this.d.launch(install, this.locator);
     if (!launch) return null;
@@ -226,6 +231,13 @@ export function olderThan(version: string, min: string): boolean {
   return false;
 }
 
+/** A found CLI as a command. A script that runs with ADE's own node (none on PATH) gets that node's arguments too. */
+function spawnableWith(path: string, locator: AdapterLocator): Command | null {
+  const node = locator.nodeCommand();
+  const cmd = toSpawnable(path, node.command);
+  return cmd && cmd.command === node.command && cmd.args.length ? { command: cmd.command, args: [...node.args, ...cmd.args] } : cmd;
+}
+
 const nodeLaunch = (locator: AdapterLocator, entry: string | null, args: string[] = []) =>
   entry ? { cmd: { command: locator.nodeCommand().command, args: [...locator.nodeCommand().args, entry, ...args] }, env: locator.nodeEnv() } : null;
 
@@ -239,7 +251,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       envPolicy: { prefixes: ['OPENCODE_'], names: ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
       launch: (install) => {
         if (!install) return null;
-        const cmd = toSpawnable(install.path, locator.nodeCommand().command);
+        const cmd = spawnableWith(install.path, locator);
         return cmd ? { cmd: { command: cmd.command, args: [...cmd.args, 'acp'] }, env: locator.nodeEnv() } : null;
       },
       foreignLaunch: () => ({ command: 'opencode', args: ['acp'] }),
@@ -256,7 +268,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       envPolicy: { prefixes: ['GEMINI_', 'GOOGLE_'], names: ['CLOUDSDK_CONFIG', 'NO_BROWSER'] },
       launch: (install) => {
         if (!install) return null;
-        const cmd = toSpawnable(install.path, locator.nodeCommand().command);
+        const cmd = spawnableWith(install.path, locator);
         return cmd ? { cmd: { command: cmd.command, args: [...cmd.args, '--acp'] }, env: locator.nodeEnv() } : null;
       },
       foreignLaunch: () => ({ command: 'gemini', args: ['--acp'] }),
@@ -305,7 +317,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
     const entry = opts.fakeAgentEntry;
     for (const [i, d] of descriptors.entries()) {
       if (d.id === 'fake' || !opts.fakeStandIns.includes(d.id)) continue;
-      descriptors[i] = { id: d.id, binary: null, requiresBinary: false, versionArgs: [], envPolicy: { prefixes: ['ADE_FAKE_'] }, launch: () => nodeLaunch(locator, entry) };
+      descriptors[i] = { id: d.id, binary: d.binary, requiresBinary: false, versionArgs: d.versionArgs, envPolicy: { prefixes: ['ADE_FAKE_'] }, launch: () => nodeLaunch(locator, entry) };
     }
   }
   return new Map(descriptors.map((d) => [d.id, new AcpRuntime(d, locator)]));

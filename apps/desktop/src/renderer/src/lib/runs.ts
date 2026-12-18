@@ -15,6 +15,8 @@ export interface ActiveRun {
   configId: string | null;
   label: string;
   previewUrl: string | null;
+  base?: string[];
+  envSetId?: string;
   /** Set when the run has ended: its exit code (null when unknown, as after Stop). */
   ended?: { exitCode: number | null };
 }
@@ -47,11 +49,12 @@ async function resolveEnv(workspaceId: string | null, envSetId: string | null): 
   if (!workspaceId || !envSetId) return { env: {}, secrets: [] };
   const sets: EnvSet[] = await host.call('envSets.list', { workspaceId });
   const set = sets.find((s) => s.id === envSetId);
-  if (!set) return { env: {}, secrets: [] };
+  if (!set) throw new Error('The environment set no longer exists. Choose another one, or None.');
   const keys = set.vars.filter((v) => v.secret).map((v) => secretKey(set.id, v.name));
   const secret = keys.length ? await main('main.envSecret.get', { keys }) : {};
   const env: Record<string, string> = {};
   const secrets: string[] = [];
+  const without: string[] = [];
   for (const v of set.vars) {
     if (!v.secret) env[v.name] = v.value;
     else {
@@ -59,9 +62,10 @@ async function resolveEnv(workspaceId: string | null, envSetId: string | null): 
       if (value !== undefined) {
         env[v.name] = value;
         secrets.push(value);
-      }
+      } else without.push(v.name);
     }
   }
+  if (without.length) throw new Error(`The environment set ${set.name} has no value for ${without.join(', ')}. Set it under Environment sets.`);
   return { env, secrets };
 }
 
@@ -82,10 +86,16 @@ export function beginStarting(label: string): () => void {
  * CR-02, CR-05 to CR-07: starts a program as a run (a pty terminal), shows it in the Run tab and records it in
  * the history when it ends. Used by the run bar, the editor and the scratchpad.
  */
-export async function startRun(o: { command: string[]; cwd: string; sessionId: string | null; configId?: string | null; label: string; envSetId?: string | null; env?: Record<string, string> }) {
+export async function startRun(o: { command: string[]; cwd: string; sessionId: string | null; configId?: string | null; label: string; envSetId?: string | null; env?: Record<string, string>; /** CR-06: the command before it was narrowed to some tests. */ base?: string[] }) {
   const workspaceId = useStore.getState().workspaceId;
   const done = useStore.getState().startingRun?.label === o.label ? endWait(useStore.getState().startingRun!.token) : beginStarting(o.label);
-  const { env, secrets } = await resolveEnv(workspaceId, o.envSetId ?? null).catch(() => ({ env: {}, secrets: [] as string[] }));
+  // Without its variables a program may well run, but against something else: so it does not start.
+  const resolved = await attempt(() => resolveEnv(workspaceId, o.envSetId ?? null));
+  if (!resolved) {
+    done();
+    return null;
+  }
+  const { env, secrets } = resolved;
   const runId = crypto.randomUUID();
   const res = await attempt(() => pty.call('pty.run', { command: o.command, cwd: o.cwd, sessionId: o.sessionId, runId, env: { ...(o.env ?? {}), ...env } }));
   if (!res) {
@@ -97,7 +107,7 @@ export async function startRun(o: { command: string[]; cwd: string; sessionId: s
     first();
     done();
   });
-  const run: ActiveRun = { runId, terminalId: res.terminalId, startedAt: new Date().toISOString(), command: o.command, cwd: o.cwd, sessionId: o.sessionId, configId: o.configId ?? null, label: o.label, previewUrl: null };
+  const run: ActiveRun = { runId, terminalId: res.terminalId, startedAt: new Date().toISOString(), command: o.command, cwd: o.cwd, sessionId: o.sessionId, configId: o.configId ?? null, label: o.label, previewUrl: null, ...(o.base ? { base: o.base } : {}), ...(o.envSetId ? { envSetId: o.envSetId } : {}) };
   pending.set(runId, { run, secrets, workspaceId });
   // The run's terminal joins the terminal list, so it shows (and can be stopped) wherever the user is.
   useTerminals.setState((s) => (s.terminals[res.terminalId] ? {} : { terminals: { ...s.terminals, [res.terminalId]: { ...res.terminal, exited: false, exitCode: null } } }));
@@ -142,6 +152,8 @@ export function wireRuns() {
         sessionId: p.run.sessionId,
         worktreePath: p.run.cwd,
         command: p.run.command,
+        ...(p.run.base ? { base: p.run.base } : {}),
+        ...(p.run.envSetId ? { envSetId: p.run.envSetId } : {}),
         startedAt: p.run.startedAt,
         endedAt: new Date().toISOString(),
         exitCode: r.exitCode,

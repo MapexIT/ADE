@@ -324,6 +324,44 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE workspaces ADD COLUMN remote_json TEXT;
   `,
+  // CO-17: the Sentinel's watched items (what is known about each is JSON, so a restart misses nothing), the log of what
+  // it did (30 days), and the mark on sessions it started.
+  `
+  ALTER TABLE sessions ADD COLUMN started_by TEXT;
+  CREATE TABLE IF NOT EXISTS sentinel_watches (
+    id TEXT PRIMARY KEY,
+    url TEXT NOT NULL UNIQUE,
+    workspace_id TEXT NOT NULL,
+    session_id TEXT,
+    item_json TEXT NOT NULL,
+    state_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS sentinel_activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    type TEXT NOT NULL,
+    entry_json TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS sentinel_activity_type ON sentinel_activity(type, id);
+  `,
+  // CR-06, CR-11: what a re-run of some tests starts from ({ base, envSetId }); null for a run like any other.
+  `
+  ALTER TABLE runs ADD COLUMN again_json TEXT;
+  `,
+  // AP-15: the notifications drawer: every notification, kept 30 days or until deleted.
+  `
+  CREATE TABLE IF NOT EXISTS notices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    session_id TEXT,
+    review_url TEXT,
+    seen INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS notices_at ON notices(at);
+  `,
   // HI-19: a workspace taken off the list keeps its sessions; opening its folder again brings both back.
   `
   ALTER TABLE workspaces ADD COLUMN removed_at TEXT;

@@ -14,10 +14,10 @@ import { Modal } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 
 /** The worktrees a block could run in (empty when there is nowhere else). */
-export function useFanOutTargets(sessionId: string | null) {
+export function useFanOutTargets(sessionId: string | null, cwd: string | null = null) {
   const sessions = useStore((s) => s.sessions);
   const workspace = useStore(currentWorkspace);
-  return useMemo(() => (workspace ? planFanOut(Object.values(sessions), workspace, { sessionId }) : []), [sessions, workspace, sessionId]);
+  return useMemo(() => (workspace ? planFanOut(Object.values(sessions), workspace, { sessionId, cwd }) : []), [sessions, workspace, sessionId, cwd]);
 }
 
 /** SM-21: "Run in other worktrees". One dialog for the app; a block's button or Ctrl+Shift+E opens it. */
@@ -30,7 +30,7 @@ export function FanOutDialog() {
 }
 
 function FanOutForm({ terminal, block }: { terminal: TerminalInfo & { exited: boolean }; block: CommandBlock }) {
-  const targets = useFanOutTargets(terminal.sessionId);
+  const targets = useFanOutTargets(terminal.sessionId, block.cwd ?? terminal.cwd);
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(targets.filter((t) => t.defaultTicked).map((t) => t.key)));
   const [sequential, setSequential] = useState(true);
   const refusal = fanOutRefusal(block.command);

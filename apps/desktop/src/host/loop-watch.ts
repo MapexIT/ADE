@@ -1,5 +1,5 @@
 import { TRANSIENT_EVENTS, type DistributiveOmit, type LoopSettings, type NeedsYouItem, type NewSessionEvent, type Session, type SessionEvent } from '@ade/contracts';
-import { applyLoop, emptyLoopState, isTerminal, loopTitle, type LoopFinding, type LoopState } from '@ade/session-core';
+import { givenTitle, applyLoop, emptyLoopState, isTerminal, loopTitle, type LoopFinding, type LoopState } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
@@ -47,7 +47,7 @@ export class LoopWatch {
     for (const [sessionId, a] of this.active) {
       const session = this.deps.session(sessionId);
       if (!session) continue;
-      items.push({ id: `loop:${sessionId}`, sessionId, sessionTitle: session.title, kind: 'loop', title: loopTitle(a.finding), createdAt: a.since });
+      items.push({ id: `loop:${sessionId}`, sessionId, sessionTitle: givenTitle(session), kind: 'loop', title: loopTitle(a.finding), createdAt: a.since });
     }
     return items;
   }

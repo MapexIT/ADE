@@ -181,6 +181,30 @@ describe('HI-16 bench', () => {
     expect(landed.text).not.toContain('not landed');
   }, 60_000);
 
+  it('stopping while an attempt is still being made leaves no agent running', async () => {
+    const taskId = await landedTask();
+    const create = host.sessions.create.bind(host.sessions);
+    let stopped: Promise<unknown> | null = null;
+    host.sessions.create = async (...args) => {
+      const run = (await host.handlers['bench.list']({ workspaceId })).find((r) => r.status === 'running')!;
+      stopped = host.bench.stop(run.id);
+      await stopped;
+      return create(...args);
+    };
+    const started = await host.handlers['bench.start']({
+      workspaceId,
+      taskIds: [taskId],
+      configs: [{ key: 'c1', agentId: 'fake', modelId: null, modeId: null, lessons: false, repeats: 1 }],
+      options: options({ keepWorktrees: true }),
+    });
+    const run = await waitFor(() => {
+      const r = host.bench.get(started.id);
+      return r?.status === 'stopped' && r.attempts[0]!.sessionId ? r : null;
+    });
+    expect(run.attempts[0]!.status).toBe('cancelled');
+    await waitFor(() => !host.sessions.hasActiveTurn(run.attempts[0]!.sessionId!) && !host.sessions['live'].has(run.attempts[0]!.sessionId!));
+  }, 120_000);
+
   it('runs an attempt in an isolated copy with one commit, outside the repository', async () => {
     const taskId = await landedTask();
     const started = await host.handlers['bench.start']({

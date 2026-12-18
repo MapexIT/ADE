@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi } from '@ade/contracts';
+import { GITHUB_CHECK_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
@@ -71,6 +71,7 @@ import { StaleReadsService } from './stale-reads.ts';
 import { localOwner, SharingService } from './sharing.ts';
 import { loadWorkflowSource } from './workflows.ts';
 import { FENCE_EVENTS, FenceService } from './fences.ts';
+import { onCurrentBase } from './moved-base.ts';
 import { restorePaths, snapshot, revParse, treeSizes } from '@ade/git';
 import { ScorecardService } from './scorecard.ts';
 import { CatchUpService } from './catch-up.ts';
@@ -83,7 +84,7 @@ import { UsageService } from './usage.ts';
 // PL-12
 import { DriftService } from './drift.ts';
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
-import { deriveBackground, DRIFT_WORDS } from '@ade/session-core';
+import { givenTitle, isTerminal, maybeTitle, deriveBackground, DRIFT_WORDS } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 import { WorktreesService } from './worktrees.ts';
 import { BulkStartService } from './bulk-start.ts';
@@ -99,6 +100,13 @@ import { recentStream } from './observe-stream.ts';
 import { AcceptanceService } from './acceptance.ts'; // RV-24
 import { CoverageService } from './coverage.ts'; // RV-25
 import { RemoteService } from './remote.ts'; // HI-17
+import { GitHubGraph } from './github-graph.ts'; // CO-17
+import { SentinelService } from './sentinel/service.ts'; // CO-17
+import { continueFromTerminal } from './terminal-handover.ts'; // SM-23
+import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
+import { Conversations } from './conversations.ts'; // WA-01
+import { NoticeStore } from './notices.ts'; // AP-15
+import { placeIn, realPath, worktreePaths } from './cli-list.ts'; // SR-10
 import { remoteFor, type TransportFactory } from '@ade/remote';
 import { REMOTE_UNSUPPORTED } from '@ade/contracts';
 
@@ -107,6 +115,8 @@ export interface HostConfig {
   /** Node command for running JS adapters (Electron binary with ELECTRON_RUN_AS_NODE in the app). */
   node: Command;
   nodeEnv: Record<string, string>;
+  /** Windows: `resources/hide-windows.cjs`, loaded in front of every adapter `node` runs, so no console window opens. */
+  hideWindowsEntry?: string;
   /** Path of the fake agent entry; when set, the `fake` agent is offered (tests and development only). */
   fakeAgentEntry?: string;
   /** Resolves adapter entry points; defaults to Node resolution from this file. */
@@ -125,7 +135,9 @@ export interface HostConfig {
   /** CR-08: the runner MCP server's entry; when set, sessions get the `ade-runner` tools. */
   runnerMcpEntry?: string;
   /** CO-05, CO-08, CO-09: replaces the Shortcut MCP actions (tests only). */
-  shortcut?: ShortcutActions;
+  shortcut?: ShortcutActions & Partial<ShortcutReader>;
+  /** CO-17: watch the Sentinel's items once a minute from start-up. The app turns it on; tests poll by hand. */
+  sentinel?: boolean;
   /** CN-07: overrides the platform and process runner the sandbox probe uses (tests only). */
   sandbox?: { platform?: NodeJS.Platform; exec?: Exec };
   /** SR-11: the clock and timers armed resumes use (tests only). */
@@ -176,7 +188,7 @@ export function createHost(config: HostConfig) {
   const runtimes = createRuntimes(
     {
       adapterEntry: config.adapterEntry ?? defaultAdapterEntry,
-      nodeCommand: () => config.node,
+      nodeCommand: () => (config.hideWindowsEntry ? { ...config.node, args: [...config.node.args, '--require', config.hideWindowsEntry] } : config.node),
       nodeEnv: () => config.nodeEnv,
     },
     config.fakeAgentEntry ? { fakeAgentEntry: config.fakeAgentEntry, ...(config.fakeStandIns ? { fakeStandIns: config.fakeStandIns } : {}) } : {},
@@ -184,6 +196,7 @@ export function createHost(config: HostConfig) {
   // CN-13: before any Git call, so the first look at a repository comes before any agent works in it.
   const gitTrust = new GitTrust(repos, bus, config.userData, isIsolatedCopy);
   const sessions = new SessionService(repos, bus, runtimes, paths);
+  const conversations = new Conversations(repos.events); // WA-01
   // HI-17: remote workspaces over SSH; every remote host is registered before any Git call on its paths.
   const remote = new RemoteService({
     userData: config.userData,
@@ -315,6 +328,7 @@ export function createHost(config: HostConfig) {
     prompt: (sessionId, content, origin) => sessions.prompt(sessionId, content, origin),
     touched: (sessionId) => sessions.touchedFiles(sessionId),
     git: { changedFiles, snapshot, restorePaths },
+    onCurrentBase: (s, checkpoint, at) => onCurrentBase(repos, s as Session & { worktreePath: string; baseCommit: string }, checkpoint, at),
     audit: (entry) => repos.audit.append(entry),
     caseInsensitive: process.platform === 'win32',
   });
@@ -475,6 +489,28 @@ export function createHost(config: HostConfig) {
     settings: repos.settings,
   });
   if (config.reviewRequests) reviewRequests.start();
+  // CO-17: the Sentinel, with the same GitHub login and Shortcut connection as everything else.
+  // AP-15: every notification is kept for the drawer, 30 days or until deleted.
+  const notices = new NoticeStore(db);
+  const noticesChanged = () => bus.emit('notices.changed', notices.list());
+  notices.prune();
+  const noticePrune = setInterval(() => notices.prune() && noticesChanged(), 60 * 60 * 1000);
+  noticePrune.unref?.();
+  bus.on('notify', (n) => {
+    notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null });
+    noticesChanged();
+  });
+  const sentinel = new SentinelService({
+    db,
+    repos,
+    sessions,
+    bus,
+    graph: new GitHubGraph({ creds: credentials, run: ghRun, gh, fetch: (url, init) => fetch(url, init), ...(process.env.ADE_GITHUB_API ? { apiBase: process.env.ADE_GITHUB_API } : {}) }),
+    shortcut: () => (config.shortcut || credentials.get('shortcut') ? (shortcutActions as McpShortcutActions) : null),
+    pulls: reviewStart,
+    endSession: (id) => endSession(id),
+  });
+  if (config.sentinel) sentinel.start();
   // CO-05: a merged pull request lands its session. Checked every five minutes and whenever its status is shown.
   const mergeTimer = setInterval(() => void pullRequests.pollMerges().catch(() => undefined), 5 * 60_000);
   mergeTimer.unref();
@@ -522,6 +558,10 @@ export function createHost(config: HostConfig) {
   const assistant = new ReviewAssistant(repos, runtimes, join(config.userData, 'review-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   const reasoning = new ReasoningService(repos, sessions, runtimes, join(config.userData, 'reasoning-tmp'), () => sessions.sandbox, () => ({ ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState }));
   void reasoning.recover();
+  // GN-01: a session that has ended needs no answer any more, and its helper agents hold slots others wait for.
+  bus.on('session.changed', ({ session }) => {
+    if (isTerminal(session.state)) reasoning.cancel(session.id);
+  });
   // GN-01: a raised limit on background agents for reasoning methods applies to steps already waiting.
   bus.on('settings.changed', ({ key }) => {
     if (key === REASONING_AGENTS_SETTING) reasoning.limitChanged();
@@ -687,7 +727,7 @@ export function createHost(config: HostConfig) {
     decisions: (workspaceId) => repos.events.forWorkspace(workspaceId, ['permission.requested', 'permission.decided'], RULE_HISTORY_EVENTS),
     sessionMeta: (sessionId) => {
       const s = repos.sessions.get(sessionId);
-      return s ? { title: s.title, agentId: s.agentId } : null;
+      return s ? { title: givenTitle(s), agentId: s.agentId } : null;
     },
     rules: (workspaceId) => sessions.rules(workspaceId),
     saveRules: (workspaceId, rules) => repos.settings.set(rulesKey(workspaceId), rules),
@@ -867,6 +907,7 @@ export function createHost(config: HostConfig) {
     if (s.state === 'landed' || s.state === 'discarded') throw new RpcError('invalid_state', 'The session has already ended.');
     // RV-26: refused before anything stops, so a tried session keeps its agent and queued messages.
     trial.guardSession(sessionId);
+    reasoning.cancel(sessionId);
     if (await sessions.stopForClose(sessionId)) return { patchPath: null };
     return { patchPath: await review.discard(sessionId) };
   };
@@ -917,6 +958,7 @@ export function createHost(config: HostConfig) {
       bus.emit('settings.changed', { key });
       if (key.startsWith('sandbox.')) void containment.status(true);
       if (key.startsWith('remote.')) remote.settingsChanged(); // HI-17: a shorter maximum wait applies now
+      if (key === GITHUB_CHECK_SETTING) reviewRequests.settingsChanged(); // AP-16: the new check period applies now
       return { ok: true };
     },
     'agents.status': ({ refresh }) => agents.status(refresh),
@@ -989,6 +1031,15 @@ export function createHost(config: HostConfig) {
       queued: sessions.queued(sessionId),
       queueHeld: sessions.queueHeld(sessionId),
     }),
+    'sessions.brief': ({ sessionId }) => ({ session: repos.sessions.require(sessionId), turns: repos.turns.list(sessionId), queued: sessions.queued(sessionId), queueHeld: sessions.queueHeld(sessionId) }),
+    'sessions.open': ({ sessionId }) => ({
+      session: repos.sessions.require(sessionId),
+      turns: repos.turns.list(sessionId),
+      queued: sessions.queued(sessionId),
+      queueHeld: sessions.queueHeld(sessionId),
+      opened: conversations.open(sessionId),
+    }),
+    'sessions.items': ({ sessionId, keys }) => (repos.sessions.require(sessionId), conversations.items(sessionId, keys)),
     'observe.recent': ({ workspaceId }) => recentStream(repos.events, workspaceId),
     'sessions.deleteEnded': async ({ workspaceId, sessionIds }) => {
       const workspace = repos.workspaces.get(workspaceId);
@@ -1008,13 +1059,26 @@ export function createHost(config: HostConfig) {
       // SR-10: conversations started in each agent's own CLI in this repository. Ones ADE already continued are left out.
       const known = new Set(repos.sessions.list(workspaceId).flatMap((s) => (s.agentSessionId ? [s.agentSessionId] : [])));
       const baseEnv = { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState };
+      // HI-17: in a remote workspace the agents are asked on that machine, through its connection.
+      const wrapper = workspace.remote ? (await remote.ready(workspace), remote.wrapper(workspace)) : undefined;
+      const real = wrapper ? (p: string) => p : realPath;
+      // A conversation in a subfolder or another worktree of the repository belongs to it too (ADE's own are known).
+      const worktrees = worktreePaths(await git(['worktree', 'list', '--porcelain'], { cwd: workspace.rootPath }).catch(() => ''))
+        .map((p) => (wrapper ? wrapper.toHostPath(p) : p))
+        .map(real);
       const results = await Promise.all(
         [...runtimes.values()].map(async (rt) => {
           try {
-            const listed = await rt.listSessions(workspace.rootPath, baseEnv);
+            if (wrapper && rt.id !== 'fake') await remote.checkAgent(workspace, rt);
+            const listed = await rt.listSessions(workspace.rootPath, baseEnv, wrapper);
             // Rule 6: an installed agent that does not advertise `session/list` (Gemini CLI) is named as not supported.
             if (listed === null && (await rt.launchable()).ok) return { sessions: [], problem: { agentId: rt.id, message: 'Not supported: it does not list its conversations over ACP.' } };
-            return { sessions: (listed ?? []).filter((x) => !known.has(x.sessionId)).map((x) => ({ agentId: rt.id, ...x })), problem: null };
+            const sessions = (listed ?? []).flatMap((x) => {
+              if (known.has(x.sessionId)) return [];
+              const where = placeIn(real(x.cwd), real(workspace.rootPath), worktrees);
+              return [{ agentId: rt.id, ...x, ...(where ? { where } : {}), ...(where === undefined ? { outside: true, where: wrapper ? wrapper.toAgentPath(x.cwd) : x.cwd } : {}) }];
+            });
+            return { sessions, problem: null };
           } catch (err) {
             return { sessions: [], problem: { agentId: rt.id, message: (err as Error).message.slice(0, 300) } };
           }
@@ -1140,6 +1204,17 @@ export function createHost(config: HostConfig) {
       return handed;
     },
     'sessions.detach': ({ sessionId }) => sessions.detach(sessionId),
+    // SM-23
+    'sessions.fromTerminal': (from) =>
+      continueFromTerminal(from, {
+        repos,
+        sessions,
+        list: async (agentId, cwd) => {
+          const runtime = runtimes.get(agentId);
+          if (!runtime) throw new RpcError('agent_unavailable', `${AGENT_LABELS[agentId]} is not available.`);
+          return runtime.listSessions(cwd, { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState });
+        },
+      }),
     'sessions.retryStart': ({ sessionId }) => sessions.retryStart(sessionId),
     'sessions.slots': () => sessions.slots(),
     'sessions.overlaps': ({ workspaceId }) => sessions.overlaps(workspaceId),
@@ -1169,6 +1244,7 @@ export function createHost(config: HostConfig) {
     },
     'pullRequests.mergePreview': ({ sessionId }) => pullRequestBoard.mergePreview(sessionId),
     'pullRequests.merge': async ({ sessionId, method, head }) => {
+      sentinel.refuseMerge(pullRequestBoard.urlOf(sessionId), sessionId); // CO-17
       await pullRequestBoard.merge(sessionId, method, head);
       return { ok: true };
     },
@@ -1376,7 +1452,7 @@ export function createHost(config: HostConfig) {
       const session = a.sessionId ? repos.sessions.get(a.sessionId) : null;
       const workspaceId = a.workspaceId ?? session?.workspaceId ?? null;
       const ws = workspaceId ? repos.workspaces.get(workspaceId) : null;
-      const { title, body } = terminalAlertText({ cliLabel: AGENT_LABELS[a.cli], outcome: a.outcome, exitCode: a.exitCode, durationMs: a.durationMs, terminalTitle: a.terminalTitle, workspace: ws?.name ?? null, session: session?.title ?? null });
+      const { title, body } = terminalAlertText({ cliLabel: AGENT_LABELS[a.cli], outcome: a.outcome, exitCode: a.exitCode, durationMs: a.durationMs, terminalTitle: a.terminalTitle, workspace: ws?.name ?? null, session: maybeTitle(session) ?? null });
       return { sent: await telegram.notify(title, body) };
     },
     'promptBoard.get': ({ workspaceId }) => {
@@ -1423,6 +1499,7 @@ export function createHost(config: HostConfig) {
     'inbox.list': () => sessions.inbox(),
     'inbox.dismissAll': () => ({ dismissed: sessions.dismissInbox() }),
     'github.squashMerge': async ({ url }) => {
+      sentinel.refuseMerge(url); // CO-17
       await reviewRequests.squashMerge(url);
       return { ok: true };
     },
@@ -1433,6 +1510,40 @@ export function createHost(config: HostConfig) {
     'github.dismissReview': ({ url }) => {
       reviewRequests.dismiss(url);
       return { ok: true };
+    },
+    // CO-17
+    'sentinel.view': () => sentinel.view(),
+    'sentinel.repos': () => sentinel.repos(),
+    'sentinel.projects': () => sentinel.projects(),
+    'sentinel.items': (from) => sentinel.items(from),
+    'sentinel.lookup': ({ url }) => sentinel.lookup(url),
+    'sentinel.homes': ({ repo }) => sentinel.homes(repo),
+    'sentinel.watch': ({ item, workspaceId }) => sentinel.watch(item, workspaceId),
+    'sentinel.unwatch': async ({ id, now }) => {
+      const stopping = await sentinel.unwatch(id, now);
+      return { stopping };
+    },
+    'sentinel.poll': async ({ id }) => {
+      await sentinel.poll(id);
+      return sentinel.view();
+    },
+    'sentinel.held': async ({ id, action }) => {
+      await sentinel.held(id, action);
+      return { ok: true };
+    },
+    'sentinel.push': ({ id, message }) => sentinel.push(id, message),
+    'sentinel.activity': (query) => sentinel.activity(query),
+    // AP-15
+    'notices.list': () => notices.list(),
+    'notices.delete': ({ ids }) => {
+      notices.remove(ids);
+      noticesChanged();
+      return { ok: true as const };
+    },
+    'notices.seen': ({ ids }) => {
+      notices.seen(ids);
+      noticesChanged();
+      return { ok: true as const };
     },
     'github.reviewPull': ({ url }) => reviewStart.pull(url),
     'github.prepareReview': ({ url, workspaceId, headSha, base }) => reviewStart.prepare(url, workspaceId, headSha, base),
@@ -1851,6 +1962,7 @@ export function createHost(config: HostConfig) {
     asides, // SR-12
     fences,
     crosstalk, // CO-16
+    sentinel, // CO-17
     catchUp,
     plans,
     paths,
@@ -1861,6 +1973,7 @@ export function createHost(config: HostConfig) {
       telegram.configure();
       // AP-07, AP-08: a round under way may have used the old GitHub token; check again with the new one.
       reviewRequests.credentialsChanged();
+      sentinel.credentialsChanged(); // CO-17
     },
     /** HI-08: main hands over the preview driver once its window code is ready. */
     setPreviewDriver(driver: PreviewDriver | null) {
@@ -1872,9 +1985,17 @@ export function createHost(config: HostConfig) {
     },
     async dispose() {
       disposed = true;
+      // The agents first: when ADE is ended before all of this is done, none of them may stay behind. Workflows and
+      // reasoning are told before, so a stopped agent does not read as a failed step.
+      const ending = [workflows.dispose(), reasoning.dispose()]; // GN-01
+      await sessions.shutdown();
+      await Promise.all(ending);
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
+      conversations.dispose(); // WA-01
+      clearInterval(noticePrune); // AP-15
       reviewRequests.dispose();
+      await sentinel.dispose(); // CO-17
       await installer.dispose();
       loops.dispose();
       context.dispose();
@@ -1895,7 +2016,6 @@ export function createHost(config: HostConfig) {
       await lsp.dispose();
       await preview.dispose();
       await crosstalk.dispose(); // CO-16
-      await workflows.dispose();
       await integrate.dispose();
       await baseline.dispose();
       await coverage.dispose(); // RV-25
@@ -1905,7 +2025,6 @@ export function createHost(config: HostConfig) {
       await turnSearch.dispose();
       await landings.dispose(); // RV-22
       await bench.dispose(); // HI-16
-      await sessions.shutdown();
       await remote.dispose(); // HI-17: after the sessions, so their remote processes end first
       gitTrust.dispose();
       db.close();
@@ -1933,7 +2052,6 @@ export const REMOTE_GATES: [RegExp, string][] = [
   [/^aside\.ask$/, 'Ask aside'],
   [/^trial\.(preflight|start|update)$/, 'Try in checkout'], // RV-26
   [/^sessions\.(pullRequest|pullRequestStatus|pushUpdate|sendReviewComments|sendFailedChecks)$/, 'Pull requests'],
-  [/^sessions\.cliList$/, 'Continuing a conversation from an agent’s CLI'],
   [/^sessions\.(draftCommitMessage|reviewAssist|reviewAssessment)$/, 'The review assistant'],
   [/^lessons\.writeFiles$/, 'Writing instruction files'],
   [/^instructions\.status$/, 'Instruction files'],

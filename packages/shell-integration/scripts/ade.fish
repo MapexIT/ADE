@@ -17,4 +17,13 @@ function __ade_postexec --on-event fish_postexec
     printf '\e]133;D;%s\a' $status
 end
 
+# SM-24: the end of the prompt, so ADE knows where the typed command starts.
+if functions -q fish_prompt; and not functions -q __ade_user_prompt
+    functions -c fish_prompt __ade_user_prompt
+    function fish_prompt
+        __ade_user_prompt
+        printf '\e]133;B\a'
+    end
+end
+
 set -gx ADE_SHELL_INTEGRATION 1

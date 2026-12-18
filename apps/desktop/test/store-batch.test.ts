@@ -162,7 +162,7 @@ describe('store batching (OB-T00)', () => {
     useStore.getState().onEvent(e);
     expect(call).not.toHaveBeenCalled();
     flushEvents();
-    expect(call).toHaveBeenCalledWith('sessions.get', { sessionId: 's1' });
+    expect(call).toHaveBeenCalledWith('sessions.brief', { sessionId: 's1' });
     expect(useStore.getState().activity.s1?.outcome?.stopReason).toBe('end_turn');
   });
 

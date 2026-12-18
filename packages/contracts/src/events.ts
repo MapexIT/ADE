@@ -166,9 +166,10 @@ export const ReasoningStepStatus = z.enum(['running', 'done', 'failed']);
  * `fence` is a message about the session's fence (CN-10), sent from the fence chip or a crossing card.
  * `fresh-start` is the brief that opens a new agent conversation after a fresh start (WA-13).
  * `quota-resume` is the message an armed resume sends after a usage limit (SR-11); it is not a correction.
+ * `cli` was said to the agent in its own CLI, and shows here because the conversation came from there (SR-10, SM-23).
  * `crosstalk` is a note another session's agent left that the user delivered (CO-16); it is not a correction.
  */
-export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start', 'quota-resume', 'crosstalk']);
+export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start', 'quota-resume', 'crosstalk', 'sentinel', 'cli']);
 export type MessageOrigin = z.infer<typeof MessageOrigin>;
 
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative(), ts: z.string() };

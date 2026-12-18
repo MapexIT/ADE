@@ -4,6 +4,7 @@
  */
 import type { MessagePortMain } from 'electron';
 import { AgentId, NOTIFICATIONS_MUTED_SETTING, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHost, defaultAdapterEntry, TERMINAL_KILL_TIMEOUT_MS, type Host } from './app.ts';
 import { localNodeTransport } from '@ade/remote';
@@ -13,11 +14,21 @@ import { DatabaseError } from './db.ts';
 import { FileProbe } from './system-probe.ts';
 import { TransientBatcher } from './transient-batcher.ts';
 import { UsageThrottle } from './usage-throttle.ts';
+import { ALWAYS_ON_SETTING } from '@ade/contracts'; // PL-18
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
+import { ErrorRelay, isUnexpected, toErrorReport } from '@ade/contracts'; // HI-20
+import { guardProcess } from '../main/process-guard.ts'; // HI-20
 import { AwakeAuditMessage, PowerEventMessage, STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { SLEEP_RECORD_STATES } from '@ade/session-core'; // PL-16
 
 const parent = process.parentPort;
+
+// HI-20: first of all, so an error while starting is reported too. Started, the host goes on; before that it ends, and
+// main starts it again.
+let started = false;
+const errors = new ErrorRelay((report) => parent.postMessage({ type: 'app-error', report }));
+guardProcess({ source: 'host', report: (r) => errors.push(r), starting: () => void (started || setTimeout(() => process.exit(1), 100)) });
+
 const userData = process.env.ADE_USER_DATA;
 if (!userData) throw new Error('ADE_USER_DATA is not set');
 
@@ -36,8 +47,7 @@ function startHost(config: Parameters<typeof createHost>[0]): Host {
   } catch (err) {
     console.error('[host] could not start', err);
     parent.postMessage({ type: 'start-failed', reason: String((err as Error)?.message ?? err).slice(0, 1000), damaged: err instanceof DatabaseError && err.damaged });
-    // The throw stops the rest of this module; the process ends a moment later, once the message has left.
-    process.once('uncaughtException', () => setTimeout(() => process.exit(1), 100));
+    // The throw stops the rest of this module; the guard above ends the process once the message has left.
     throw err;
   }
 }
@@ -46,6 +56,7 @@ const host = startHost({
   userData,
   node: { command: process.execPath, args: [] },
   nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
+  ...(process.platform === 'win32' && existsSync(process.env.ADE_HIDE_WINDOWS_ENTRY ?? '') ? { hideWindowsEntry: process.env.ADE_HIDE_WINDOWS_ENTRY! } : {}),
   ...(process.env.ADE_FAKE_AGENT_ENTRY ? { fakeAgentEntry: process.env.ADE_FAKE_AGENT_ENTRY } : {}),
   // SR-11 end-to-end: the fake agent stands in for real agents named here (only when the fake agent is enabled).
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_STAND_INS ? { fakeStandIns: fakeStandIns(process.env.ADE_FAKE_STAND_INS) } : {}),
@@ -53,6 +64,7 @@ const host = startHost({
   // AP-07: end-to-end runs must not reach the user's real GitHub account. They set ADE_ENABLE_FAKE_AGENT=1; an unpacked
   // build (`pnpm dev`) also offers the fake agent, but is the user's own app and checks pull requests from start-up.
   reviewRequests: process.env.ADE_ENABLE_FAKE_AGENT !== '1',
+  sentinel: true, // CO-17: only asks for what is watched, and end-to-end runs watch things on the scripted `gh`
   ...(fakeGh ? { github: { gh: process.execPath, run: fakeGhRun } } : {}),
   // CN-11: end-to-end runs describe processes and ports in a file (only with the fake agent, as the fake `gh`).
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_PROBE ? { systemProbe: new FileProbe(process.env.ADE_FAKE_PROBE) } : {}),
@@ -88,7 +100,7 @@ host.bus.on('session.changed', (e) => {
 });
 // PL-05: switching "Keep sessions running when the window is closed" takes effect at once, not at the next change.
 host.bus.on('settings.changed', ({ key }) => {
-  if (key === KEEP_RUNNING_SETTING) reportBackground();
+  if (key === KEEP_RUNNING_SETTING || key === ALWAYS_ON_SETTING || key === NOTIFICATIONS_MUTED_SETTING) reportBackground();
 });
 
 /** PL-05: main keeps the app running in the background while sessions are live. */
@@ -98,10 +110,11 @@ function reportBackground() {
   const states = host.repos.sessions.inStates([...SLEEP_RECORD_STATES]).map((s) => s.state);
   const saved = StayAwakeSettings.safeParse(host.repos.settings.raw(STAY_AWAKE_SETTING) ?? {});
   const settings = saved.success ? saved.data : StayAwakeSettings.parse({});
-  parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true), awake: { states, settings } });
+  parent.postMessage({ type: 'background', live, keepRunning: host.repos.settings.get<boolean>(KEEP_RUNNING_SETTING, true), alwaysOn: host.repos.settings.get<boolean>(ALWAYS_ON_SETTING, false) === true, muted: host.repos.settings.get<boolean>(NOTIFICATIONS_MUTED_SETTING, false) === true, awake: { states, settings } });
 }
 host.bus.on('awake.setting', () => reportBackground());
 host.bus.on('inbox.changed', (e) => broadcast('inbox.changed', e));
+host.bus.on('notices.changed', (e) => broadcast('notices.changed', e)); // AP-15
 host.bus.on('github.watchStatus', (e) => broadcast('github.watchStatus', e));
 host.bus.on('workflow.run', (e) => broadcast('workflow.run', e));
 host.bus.on('telegram.status', (e) => broadcast('telegram.status', e));
@@ -124,6 +137,7 @@ host.bus.on('trial.changed', (e) => broadcast('trial.changed', e)); // RV-26
 host.bus.on('bench.changed', (e) => broadcast('bench.changed', e)); // HI-16
 host.bus.on('territory.changed', (e) => broadcast('territory.changed', e)); // PL-15
 // PL-12
+host.bus.on('sentinel.changed', (e) => broadcast('sentinel.changed', e)); // CO-17
 host.bus.on('drift.changed', (e) => broadcast('drift.changed', e));
 host.bus.on('aside.chunk', (e) => broadcast('aside.chunk', e)); // SR-12
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));
@@ -198,7 +212,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   if (msg?.type === 'renderer-port' && event.ports[0]) {
     const raw = event.ports[0];
     const port = emitterPort(raw);
-    const stop = serveApi(hostApi, host.handlers, port);
+    // The answer has only the message: a mistake in ADE keeps its stack here. The window shows the message itself.
+    const stop = serveApi(hostApi, host.handlers, port, (err, method) => {
+      if (isUnexpected(err)) errors.push(toErrorReport(err, { source: 'host', where: `Answering ${method}`, quiet: true }));
+    });
     const publish = createPublisher(hostTopics, port);
     publishers.add(publish);
     raw.on('close', () => {
@@ -230,7 +247,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   }
 });
 
+started = true;
 parent.postMessage({ type: 'ready', pid: process.pid });
+// HI-20: end-to-end runs check that an error nothing caught does not end this process (fake agent only).
+if (process.env.ADE_ENABLE_FAKE_AGENT === '1' && process.env.ADE_TEST_THROW?.includes('host')) setTimeout(() => { throw new TypeError('Test error in the host'); }, 500);
 
 function fakeStandIns(list: string): AgentId[] {
   return list.split(',').flatMap((id) => {

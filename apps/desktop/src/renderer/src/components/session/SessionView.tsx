@@ -1,4 +1,4 @@
-import { ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
+import { Radar, Server, ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
 import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { Badge, Button, cx, EmptyState } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
@@ -7,14 +7,14 @@ import { WorkingLight } from '../ambient/WorkingLight.tsx';
 import { ActivityWave } from '../observe/Teams.tsx';
 import { useTick } from '../../lib/teams.ts';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { PendingApprovals } from './PendingApprovals.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 import { agentLabel, attachmentText, elapsed, fileUri, joinPath, profileLabel, SANDBOX_LABELS, textPrompt } from '../../lib/format.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
-import { isToolCommand, sessionTools, toolCommands, type ToolCommand } from '../../lib/session-tools.ts';
+import { isToolCommand, sessionTools, toolCommands, toolWithWords, type ToolCommand } from '../../lib/session-tools.ts';
 import { QUIET_WORDS, useQuietFacts, useQuietOnes, type QuietFact } from '../../lib/session-facts.ts';
 import { fileAttachment, withMention } from '../../lib/file-mention.ts';
 import { recall, sentPrompts } from '../../lib/prompt-history.ts';
@@ -28,10 +28,15 @@ import { PromptBoard } from './PromptBoard.tsx';
 import { PlanPanel } from './PlanPanel.tsx';
 import { AgentSettings } from './AgentSettings.tsx';
 import { SessionMenu } from './SessionMenu.tsx';
+import { useSessionRemote } from '../remote/RemoteMarker.tsx';
+import { calmRows, foldOf } from '../../lib/calm-timeline.ts';
+import { WorkLine } from './WorkLine.tsx';
+import { useOpenSteps } from '../../lib/open-steps.ts';
 import { FileMenu, useFileMenu } from './FileMenu.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
 import { tailGrowth } from '../../lib/timeline-follow.ts';
+import { useHeldTimeline } from '../../lib/held-timeline.ts'; // WA-01
 import { FenceChip } from './FenceChip.tsx';
 import { ContextChip } from './ContextChip.tsx';
 import { UsageReadout } from '../UsagePanel.tsx';
@@ -47,6 +52,8 @@ import { NowStrip } from './NowStrip.tsx';
 import { SessionSidePanes } from './StepsPane.tsx';
 import { useStepsUi } from '../../lib/steps.ts';
 import { IdentityPicker } from './IdentityPicker.tsx';
+import { RenameButton, RenameField } from './RenameField.tsx';
+import { useRename } from '../../lib/rename-session.ts';
 import { ComposerTarget, SendConfirm, useSendGuard } from './ComposerGuard.tsx';
 import { SessionLabel } from '../SessionMark.tsx';
 import { useSessionIdentity } from '../../lib/session-identity.ts';
@@ -58,9 +65,11 @@ import { FoldToggle, HeaderIndicators } from './SessionFold.tsx';
 import { useSessionFold } from '../../lib/session-fold.ts';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
-import { usePanelSession } from '../../lib/panel-session.ts';
+import { useIsCurrentTab, usePanelSession, useTabSuffix } from '../../lib/panel-session.ts';
+import { useSessionTabs } from '../../lib/session-tabs.ts';
 import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
 import { inputHintText, slashQuery, useAgentCommands, withCommand, useKnownCommands } from '../../lib/agent-commands.ts';
+import { ContinueInTerminal } from './ContinueInTerminal.tsx';
 import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './CommandPicker.tsx';
 
 function stateTone(s: Session['state']) {
@@ -84,9 +93,13 @@ export function SessionHeader({ session }: { session: Session }) {
   // and cost. ACP usage reports carry no input or output token counts, so for ACP agents it is the cost alone.
   const usageText = usageLine(view?.usage ?? null);
   const open = useSessionFold((s) => s.open.header);
+  const currentTab = useIsCurrentTab();
+  const factsId = `session-header-facts-${session.id}${useTabSuffix()}`;
+  const renaming = useRename((r) => r.at?.place === 'header' && r.at.sessionId === session.id) && currentTab;
   const quiet = useQuietOnes(session);
   const allFacts = useQuietFacts((q) => q.shown);
   const show = (fact: QuietFact) => allFacts || !quiet.has(fact);
+  const remoteSide = useSessionRemote(session); // HI-17
   return (
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
     // Two tight rows: who and what state with the actions (icons with tooltips), then the facts as small chips.
@@ -94,12 +107,25 @@ export function SessionHeader({ session }: { session: Session }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
-        <h1 className="m-0 flex min-w-0 text-[13px] font-semibold" data-testid="session-header-name">
-          <SessionLabel session={session} size="md" />
-        </h1>
+        {renaming ? (
+          <RenameField session={session} className="w-60 max-w-full" />
+        ) : (
+          <div className="flex min-w-0 items-center gap-0.5">
+            <h1 className="m-0 flex min-w-0 text-[13px] font-semibold" data-testid="session-header-name" onDoubleClick={() => useRename.getState().start(session.id, 'header')}>
+              <SessionLabel session={session} size="md" />
+            </h1>
+            <RenameButton sessionId={session.id} place="header" />
+          </div>
+        )}
         <Badge tone={stateTone(session.state)} className="font-semibold">
           {STATE_LABELS[session.state]}
         </Badge>
+        {remoteSide ? (
+          <ExplainedBadge tone={remoteSide.connected ? 'accent' : 'attention'} explanation={remoteSide.full} data-testid="session-remote">
+            <Server className="size-3.5" aria-hidden="true" />
+            {remoteSide.short}
+          </ExplainedBadge>
+        ) : null}
         {loop ? (
           <ExplainedBadge tone="attention" explanation={loopTitle(loop)}>
             <Repeat2 className="size-3.5" aria-hidden="true" />
@@ -129,6 +155,7 @@ export function SessionHeader({ session }: { session: Session }) {
           <IdentityPicker session={session} />
           <SubagentsToggle session={session} />
           <AsidesToggle session={session} />
+          <ContinueInTerminal session={session} />
           <SessionMenu session={session} />
         </div>
         <AutoAnswersToggle sessionId={session.id} disabled={ended} />
@@ -142,7 +169,7 @@ export function SessionHeader({ session }: { session: Session }) {
       </div>
       {/* The facts: small chips that wrap. Chip buttons look as tall as the badges (24 px) but keep a 32 px hit area
           (a transparent ::before 4 px above and below, UI-R4); rows are 8 px apart so the areas never overlap. */}
-      <div id={`session-header-facts-${session.id}`} hidden={!open} className="flex flex-wrap items-center gap-x-1 gap-y-2 [&_button]:relative [&_button]:min-h-6 [&_button]:py-0 [&_button]:before:absolute [&_button]:before:inset-x-0 [&_button]:before:-inset-y-1 [&_button]:before:content-['']">
+      <div id={factsId} hidden={!open} className="flex flex-wrap items-center gap-x-1 gap-y-2 [&_button]:relative [&_button]:min-h-6 [&_button]:py-0 [&_button]:before:absolute [&_button]:before:inset-x-0 [&_button]:before:-inset-y-1 [&_button]:before:content-['']">
         <Badge>
           {agentLabel(session.agentId)}
           {agent?.version ? ` ${agent.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}
@@ -181,12 +208,20 @@ export function SessionHeader({ session }: { session: Session }) {
         ) : (
           <Badge>{profileLabel(session.permissionProfile, session.sandboxState)}</Badge>
         )}
+        {session.startedBy === 'sentinel' ? (
+          <Tooltip label="Started by the Sentinel for an item you watch">
+            <Badge tone="accent" tabIndex={0}>
+              <Radar className="size-3.5" aria-hidden="true" />
+              Sentinel
+            </Badge>
+          </Tooltip>
+        ) : null}
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
         {quiet.size ? <QuietToggle quiet={quiet} /> : null}
       </div>
       </div>
       {/* WA-04: always in the top right corner, open or folded. */}
-      <FoldToggle area="header" controls={`session-header-facts-${session.id}`} />
+      <FoldToggle area="header" controls={factsId} />
     </div>
   );
 }
@@ -256,13 +291,34 @@ function Timeline({ sessionId }: { sessionId: string }) {
   const finals = useMemo(() => finalAnswers(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  /** Where the user last left the scroll position, so content growing under it is not taken for scrolling up. */
+  const lastTop = useRef(0);
+  // The agent's work folds into quiet lines, so what was asked and answered stands out; unfolded ones are kept here.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
+  // A tool call that started a sub-agent or a background task stays in view: it is where that work opens from.
+  const subagentIds = useStore((s) => s.views[sessionId]?.subagents.byId);
+  const taskIds = useStore((s) => s.views[sessionId]?.background.byId);
+  const held = useOpenSteps((o) => o.keys);
+  const keep = useMemo(() => new Set([...Object.keys(subagentIds ?? {}), ...Object.keys(taskIds ?? {}), ...held]), [subagentIds, taskIds, held]);
+  const rows = useMemo(() => calmRows(items, finals, unfolded, keep), [items, finals, unfolded, keep]);
+  const toggle = (key: string) =>
+    setUnfolded((u) => {
+      const next = new Set(u);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const virtualizer = useVirtualizer({
-    count: items.length,
+    count: rows.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 64,
     overscan: 8,
-    getItemKey: (i) => items[i]?.key ?? i,
+    getItemKey: (i) => rows[i]?.key ?? i,
   });
+  // WA-01: older items come whole as the timeline nears them, and go back to an outline when it closes. Only rows
+  // that show an item count: a folded line needs nothing filled.
+  const shown = virtualizer.getVirtualItems();
+  const shownItems = shown.flatMap((v) => (rows[v.index]?.kind === 'item' ? [(rows[v.index] as { index: number }).index] : []));
+  useHeldTimeline(sessionId, items, shownItems.length ? Math.min(...shownItems) : -1, shownItems.length ? Math.max(...shownItems) : -1);
   // Entries that arrive while the timeline is open fade in once. What is already there when it opens (or switches
   // session) does not, a row the virtualiser re-mounts on scroll does not replay, and streaming text never animates.
   const seen = useRef<{ sessionId: string; keys: Set<string> } | null>(null);
@@ -273,32 +329,51 @@ function Timeline({ sessionId }: { sessionId: string }) {
   }, [items, seenKeys]);
   // A reply, thought, command output or tool call growing in place keeps the end in view too, not only a new item.
   const growth = tailGrowth(items.at(-1));
-  useEffect(() => {
-    if (stick.current && items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
-  }, [items.length, growth, virtualizer]);
+  // A conversation always opens at its end, and stays there while it grows and its rows are measured.
+  const total = virtualizer.getTotalSize();
+  useLayoutEffect(() => {
+    const el = parentRef.current;
+    if (!stick.current || !el || !items.length) return;
+    el.scrollTop = el.scrollHeight;
+    lastTop.current = el.scrollTop;
+  }, [items.length, growth, total]);
   // RV-17: Open in timeline scrolls to a tool call and marks it for a moment.
+  const currentTab = useIsCurrentTab();
   const focus = useStore((s) => s.timelineFocus);
   const [marked, setMarked] = useState<string | null>(null);
   useEffect(() => {
-    if (!focus || focus.sessionId !== sessionId) return;
-    const index = items.findIndex((i) => i.key === focus.key);
+    if (!marked) return;
+    const timer = setTimeout(() => setMarked(null), 2400);
+    return () => clearTimeout(timer);
+  }, [marked]);
+  const wanted = !!focus && focus.sessionId === sessionId && currentTab;
+  useEffect(() => {
+    if (!focus || !wanted) return;
+    // Asked for long ago, and the item never came: the user is somewhere else by now.
+    if (Date.now() - focus.seq > 15_000) return useStore.getState().set({ timelineFocus: null });
+    if (!items.some((i) => i.key === focus.key)) return;
+    // A step folded away is unfolded first; the next render finds its row.
+    const fold = foldOf(rows, items, focus.key);
+    if (fold) return toggle(fold);
+    const index = rows.findIndex((r) => r.key === focus.key);
     if (index < 0) return;
+    // Done once: coming back to this session later must not jump here again.
+    useStore.getState().set({ timelineFocus: null });
     stick.current = false;
     useStepsUi.getState().setFollowing(sessionId, false);
     virtualizer.scrollToIndex(index, { align: 'center' });
     setMarked(focus.key);
-    const timer = setTimeout(() => setMarked(null), 2400);
-    return () => clearTimeout(timer);
-    // Only a new request scrolls; items arriving later do not.
+    // A session that still loads has the item a moment later; without a request, items arriving do nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus?.seq, sessionId]);
+  }, [focus?.seq, wanted, sessionId, wanted ? rows.length : 0]);
   // WA-14: Follow in the Now strip scrolls to the newest item and sticks there again.
   const followRequest = useStepsUi((u) => (u.followRequest?.sessionId === sessionId ? u.followRequest.seq : null));
   useEffect(() => {
-    if (followRequest === null) return;
+    if (followRequest === null || !currentTab) return;
+    useStepsUi.setState({ followRequest: null });
     stick.current = true;
     setMarked(null);
-    if (items.length) virtualizer.scrollToIndex(items.length - 1, { align: 'end' });
+    if (rows.length) virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [followRequest]);
 
@@ -325,25 +400,39 @@ function Timeline({ sessionId }: { sessionId: string }) {
       className="min-h-40 flex-1 overflow-auto pl-4 pr-1.5 [scrollbar-gutter:stable]"
       onScroll={(e) => {
         const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-        useStepsUi.getState().setFollowing(sessionId, stick.current);
+        // Only the user's own scrolling up lets go of the end; rows growing or being measured do not.
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stick.current = true;
+        else if (el.scrollTop < lastTop.current - 2) stick.current = false;
+        lastTop.current = el.scrollTop;
+        if (currentTab) useStepsUi.getState().setFollowing(sessionId, stick.current);
       }}
     >
       <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-        {virtualizer.getVirtualItems().map((v) => (
-          <div
-            key={v.key}
-            data-index={v.index}
-            ref={virtualizer.measureElement}
-            data-marked={marked === items[v.index]?.key || undefined}
-            className={cx('absolute left-0 w-full py-1.5', marked === items[v.index]?.key && 'ade-timeline-mark')}
-            style={{ transform: `translateY(${v.start}px)` }}
-          >
-            <TimelineEntry fresh={!seenKeys.has(String(v.key))}>
-              <TimelineRow item={items[v.index]!} sessionId={sessionId} final={finals.get(items[v.index]!.key)} />
-            </TimelineEntry>
-          </div>
-        ))}
+        {shown.map((v) => {
+          const row = rows[v.index]!;
+          const item = row.kind === 'item' ? items[row.index]! : null;
+          return (
+            <div
+              key={v.key}
+              data-index={v.index}
+              ref={virtualizer.measureElement}
+              data-marked={marked === row.key || undefined}
+              className={cx('absolute left-0 w-full', row.kind === 'work' ? 'py-0.5' : 'py-1.5', marked === row.key && 'ade-timeline-mark')}
+              style={{ transform: `translateY(${v.start}px)` }}
+            >
+              {row.kind === 'work' ? (
+                <WorkLine summary={row.summary} open={row.open} live={row.live} onToggle={() => toggle(row.key)} />
+              ) : (
+                // An unfolded step sits under its line, set in, so it reads as part of the work and not as an answer.
+                <div className={row.inGroup ? 'ml-3 border-l border-line pl-3 text-[12px]' : undefined}>
+                  <TimelineEntry fresh={!seenKeys.has(String(v.key))}>
+                    <TimelineRow item={item!} sessionId={sessionId} final={finals.get(item!.key)} />
+                  </TimelineEntry>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
       <div className="pb-3">
         <QueuedMessages sessionId={sessionId} />
@@ -363,6 +452,9 @@ export function Composer({ session }: { session: Session }) {
   const composer = stored ?? defaultComposer();
   const loadComposer = useComposer((c) => c.load);
   const updateComposer = useComposer((c) => c.update);
+  const currentTab = useIsCurrentTab();
+  const suffix = useTabSuffix();
+  const boxId = `composer-${session.id}${suffix}`;
   const [text, setText] = useState('');
   const [picker, setPicker] = useState(false);
   const busy = isLive(session.state) || session.state === 'queued';
@@ -383,7 +475,7 @@ export function Composer({ session }: { session: Session }) {
   }, [view?.commands, session.agentId, remember]);
   const focusBox = () =>
     requestAnimationFrame(() => {
-      const box = document.getElementById(`composer-${session.id}`);
+      const box = document.getElementById(boxId);
       if (box instanceof HTMLTextAreaElement) {
         box.focus();
         box.setSelectionRange(box.value.length, box.value.length);
@@ -402,8 +494,15 @@ export function Composer({ session }: { session: Session }) {
     () => (board ? [] : typingCommand ? [...offered.commands, ...toolCommands(sessionTools(session), offered.commands)] : offered.commands),
     [board, typingCommand, offered.commands, session],
   );
+  // What was in the box when a command was sent from the browser; it comes back once the command is on its way.
+  const parked = useRef('');
+  const takeParked = () => {
+    const back = parked.current;
+    parked.current = '';
+    return back;
+  };
   const runTool = (command: ToolCommand) => {
-    setText('');
+    setText(takeParked());
     guard.noteDraft(text, '');
     command.tool.run();
   };
@@ -420,7 +519,7 @@ export function Composer({ session }: { session: Session }) {
       setText(next.text);
       setCaret(next.caret);
       requestAnimationFrame(() => {
-        const box = document.getElementById(`composer-${session.id}`);
+        const box = document.getElementById(boxId);
         if (box instanceof HTMLTextAreaElement) box.setSelectionRange(next.caret, next.caret);
       });
       void attachFile(path);
@@ -444,13 +543,6 @@ export function Composer({ session }: { session: Session }) {
   const shell = board ? null : shellCommand(text);
   // "Send" in the Commands browser puts the command in the box and sends it through the usual path (guards included).
   const [sendQueued, setSendQueued] = useState(false);
-  // What was in the box when a command was sent from the browser; it comes back once the command is on its way.
-  const parked = useRef('');
-  const takeParked = () => {
-    const back = parked.current;
-    parked.current = '';
-    return back;
-  };
   // ST-11: the agent's suggested next prompt, offered while the chat box is empty.
   const suggestionsOn = useSuggestionsEnabled();
   const suggestion = board || !suggestionsOn ? null : offeredSuggestion(view?.promptSuggestions, text);
@@ -458,7 +550,7 @@ export function Composer({ session }: { session: Session }) {
     guard.noteDraft(text, value);
     setText(value);
     requestAnimationFrame(() => {
-      const box = document.getElementById(`composer-${session.id}`);
+      const box = document.getElementById(boxId);
       if (box instanceof HTMLTextAreaElement) {
         box.focus();
         box.setSelectionRange(value.length, value.length);
@@ -483,35 +575,53 @@ export function Composer({ session }: { session: Session }) {
   const composerDraft = useStore((s) => s.composerDraft);
   useEffect(() => {
     const pending = useStore.getState().composerDraft;
-    if (!pending || pending.sessionId !== session.id) return;
+    if (!pending || pending.sessionId !== session.id || !currentTab) return;
     useStore.getState().set({ composerDraft: null });
     // What was already typed stays, under the new draft.
     setText((typed) => (typed.trim() ? `${pending.text}\n\n${typed}` : pending.text));
     noteDraft('', pending.text);
     if (useComposer.getState().states[session.id]?.mode === 'board') updateComposer(session.id, (s) => ({ ...s, mode: 'chat' }));
     requestAnimationFrame(() => {
-      const box = document.getElementById(`composer-${session.id}`);
+      const box = document.getElementById(boxId);
       if (box instanceof HTMLTextAreaElement) {
         box.focus();
         box.setSelectionRange(box.value.length, box.value.length);
       }
     });
-  }, [composerDraft, session.id, updateComposer, noteDraft]);
+  }, [composerDraft, session.id, currentTab, boxId, updateComposer, noteDraft]);
 
+  const onItsWay = useRef(new Set<string>());
+  /** The "Sending to" step was answered with no: what a browser command had put aside comes back. */
+  const cancelSend = () => {
+    guard.cancel();
+    const back = takeParked();
+    if (back) setText(back);
+  };
   const send = async (mode: 'send' | 'interrupt', confirmed = false) => {
     if (shell) {
-      setText('');
+      setText(takeParked());
       noteDraft(text, '');
       await runInSession(session, shell);
       return;
     }
     const tool = board ? undefined : toolCommands(sessionTools(session), offered.commands).find((c) => text.trim() === `/${c.name}`);
     if (tool) return runTool(tool);
+    const worded = board ? null : toolWithWords(sessionTools(session), offered.commands, text);
+    if (worded) {
+      setText(takeParked());
+      noteDraft(text, '');
+      worded();
+      return;
+    }
     const content: PromptBlock[] = textPrompt(draft, attachments);
     if (!content.length) return;
     if (!confirmed && !guard.check(mode)) return;
     const all = content.map((b) => ('text' in b ? b.text : '')).join('\n');
     sendChecked(all, async () => {
+      // A second Enter before the host answered is the same message, not another one.
+      const same = JSON.stringify([session.id, content]);
+      if (onItsWay.current.has(same)) return;
+      onItsWay.current.add(same);
       // Interrupting sends the words as written: reasoning first would leave the agent idle meanwhile.
       const ok = await attempt<unknown>(() =>
         mode === 'interrupt'
@@ -519,7 +629,7 @@ export function Composer({ session }: { session: Session }) {
           : method === 'io'
             ? host.call('sessions.prompt', { sessionId: session.id, content })
             : host.call('sessions.promptReasoned', { sessionId: session.id, content, settings: composer.reasoning }),
-      );
+      ).finally(() => onItsWay.current.delete(same));
       if (ok) {
         // The board stays as it is so it can be reused; the chat box is cleared, unless something new was typed in
         // it while the message was on its way. Only the attachments that went with it are removed.
@@ -555,7 +665,7 @@ export function Composer({ session }: { session: Session }) {
     }
     if (guard.pending && e.key === 'Escape') {
       e.preventDefault();
-      guard.cancel();
+      cancelSend();
       return;
     }
     // ST-04: while the command menu is open, arrows, Enter, Tab and Escape are its keys.
@@ -602,7 +712,7 @@ export function Composer({ session }: { session: Session }) {
       ) : (
       <div className="relative">
         <textarea
-          id={`composer-${session.id}`}
+          id={boxId}
           rows={1}
           value={text}
           aria-label={`${label} in ${targetName}`}
@@ -632,7 +742,7 @@ export function Composer({ session }: { session: Session }) {
           }}
           {...menu.inputProps}
           {...fileMenu.inputProps}
-          aria-describedby={[suggestion ? `suggestion-${session.id}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}` : ''].filter(Boolean).join(' ') || undefined}
+          aria-describedby={[suggestion ? `suggestion-${session.id}${suffix}` : '', inputHintText(text, offered.commands) ? `command-hint-${session.id}${suffix}` : ''].filter(Boolean).join(' ') || undefined}
           placeholder={suggestion ?? (busy ? 'Type a follow-up. It is queued until the turn ends.' : 'Ask for a change. / for commands, @ for files, ! to run a command.')}
           className={cx('block max-h-48 min-h-9 w-full resize-none rounded-[var(--radius)] border border-line-control bg-bg px-2.5 py-1.5 leading-5 text-ink [field-sizing:content] placeholder:text-ink-muted focus:border-accent focus:outline-none', shell && 'border-accent font-mono')}
         />
@@ -720,7 +830,7 @@ export function Composer({ session }: { session: Session }) {
   return (
     <div className="flex flex-col gap-1.5 border-t border-accent/25 px-4 py-2 first:border-t-0" data-testid="composer" data-folded={open ? undefined : 'true'}>
       <div className="flex flex-wrap items-center gap-2" hidden={!open}>
-        <ComposerTarget session={session} htmlFor={board ? undefined : `composer-${session.id}`} />
+        <ComposerTarget session={session} htmlFor={board ? undefined : boxId} />
         <div role="radiogroup" aria-label="Prompt style" className="ml-auto flex gap-0.5 rounded-[var(--radius)] border border-line bg-surface-sunken p-0.5">
           {(
             [
@@ -759,11 +869,12 @@ export function Composer({ session }: { session: Session }) {
         </div>
       ) : null}
       {guard.pending ? (
-        <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={guard.cancel} />
+        <SendConfirm session={session} name={targetName} mode={guard.pending.mode} reason={guard.pending.reason} focus={board} onConfirm={confirmSend} onCancel={cancelSend} />
       ) : null}
       {/* WA-04: the message box, Send and the fold button share one row, open or folded. The box is one line high, like
-          the buttons, and grows with what is typed (up to 12 rows), so it never starts a row above them. */}
-      <div className="flex items-end gap-2" data-testid="composer-row">
+          the buttons, and grows with what is typed (up to 12 rows), so it never starts a row above them. A taller box (a narrow tab wraps its words) keeps them at its middle;
+          beside the board, which can fill the panel, they stay at the bottom. */}
+      <div className={cx('flex gap-2', board ? 'items-end' : 'items-center')} data-testid="composer-row">
         {/* Never narrower than this, whatever sits beside it. */}
         <div className="min-w-48 flex-1">{input}</div>
         <div className="flex shrink-0 items-center gap-2">
@@ -772,14 +883,14 @@ export function Composer({ session }: { session: Session }) {
         </div>
       </div>
       {/* The agent's suggestion sits under the row, not inside it, so it never pushes Send and the fold button down. */}
-      {!board && suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
+      {!board && suggestion ? <PromptSuggestionHint id={`suggestion-${session.id}${suffix}`} suggestion={suggestion} onUse={() => takeSuggestion(suggestion)} /> : null}
       {shell ? (
         <p className="m-0 flex items-center gap-1.5 text-[12px] text-ink-muted" role="status">
           <SquareTerminal className="size-3.5 text-accent" aria-hidden="true" />
           Runs in this session&apos;s terminal. The agent does not see it.
         </p>
       ) : null}
-      {board ? null : <CommandInputHint id={`command-hint-${session.id}`} text={text} commands={offered.commands} />}
+      {board ? null : <CommandInputHint id={`command-hint-${session.id}${suffix}`} text={text} commands={offered.commands} />}
       {/* Hidden, not removed: the Ask aside key works while the area is folded. */}
       <div className="flex flex-wrap items-center gap-2" hidden={!open}>
         <Button size="dense" onClick={() => setPicker(true)} disabled={!session.worktreePath} icon={<Paperclip className="size-4" aria-hidden="true" />}>
@@ -787,11 +898,11 @@ export function Composer({ session }: { session: Session }) {
         </Button>
         {view?.modes.length ? (
           <>
-            <label htmlFor={`mode-${session.id}`} className="sr-only">
+            <label htmlFor={`mode-${session.id}${suffix}`} className="sr-only">
               Mode
             </label>
             <select
-              id={`mode-${session.id}`}
+              id={`mode-${session.id}${suffix}`}
               value={view.modeId ?? ''}
               onChange={(e) => void attempt(() => host.call('sessions.setMode', { sessionId: session.id, modeId: e.target.value }))}
               className="min-h-9 rounded-[var(--radius)] border border-line bg-surface px-3 text-ink"
@@ -860,13 +971,15 @@ export function SessionView() {
   const session = usePanelSession();
   const set = useStore((s) => s.set);
   const hasWorkspace = useStore((s) => !!s.workspaceId);
+  const severalTabs = useSessionTabs((t) => t.ids.length > 1);
+  const currentTab = useIsCurrentTab();
   const memoSession = useMemo(() => session, [session]);
   const footerOpen = useSessionFold((s) => s.open.footer);
   if (!memoSession) {
     return (
       <EmptyState icon={<MessagesSquare className="size-5" />}
-        title={hasWorkspace ? 'No session selected' : 'Open a repository to begin'}
-        body={hasWorkspace ? 'A session is one conversation with one agent in its own Git worktree.' : 'ADE works on Git repositories. Each session gets its own worktree, so your checkout is never touched.'}
+        title={hasWorkspace ? (severalTabs ? 'No session in this tab' : 'No session selected') : 'Open a repository to begin'}
+        body={hasWorkspace && severalTabs ? (currentTab ? 'Choose one in the Sessions list, or start a new one.' : 'Make this tab current, then choose one in the Sessions list.') : hasWorkspace ? 'A session is one conversation with one agent in its own Git worktree.' : 'ADE works on Git repositories. Each session gets its own worktree, so your checkout is never touched.'}
         action={hasWorkspace ? <Button icon={<Plus className="size-4" aria-hidden="true" />} variant="primary" onClick={() => set({ newSession: {} })}>New session</Button> : <OpenRepositoryButton />}
       />
     );
@@ -891,7 +1004,7 @@ export function SessionView() {
               </>
             ) : null}
             {/* Opened with its key too, so folding never hides a question being written. */}
-            <AsideBox session={memoSession} />
+            {currentTab ? <AsideBox session={memoSession} /> : null}
             <Composer session={memoSession} />
           </div>
         </div>

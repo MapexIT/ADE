@@ -1,5 +1,5 @@
 import type { AgentId, AgentStatus, NeedsYouItem, PermissionProfile, PromptBlock, RuleAdvice, RuleSuggestion, Session, SessionEvent, SessionUsage, Turn, WorkItem, Workspace } from '@ade/contracts';
-import { activityFrom, applyActivityAll, applyEvent, applyStepAll, emptyActivity, emptySteps, projectSession, stepsFrom, type Activity, type SessionView, type StepFold } from '@ade/session-core';
+import { applyActivityAll, applyEvent, applyStepAll, emptyActivity, emptySteps, fillItems, outlineItems, storedKey, type Activity, type OpenedSession, type SessionView, type StepFold, type TimelineItem } from '@ade/session-core';
 import { create, type StateCreator } from 'zustand';
 import { host } from './bridge.ts';
 import { canSaveAll, leavesPlan, listUnsaved, saveAll, setUnsaved, unsavedSummary } from './unsaved.ts';
@@ -8,7 +8,7 @@ import type { ActiveRun } from './runs.ts';
 import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
 import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
 
-export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory';
+export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory' | 'sentinel';
 
 /** SM-09, SM-10: a command proposed by an agent, waiting for the user to run or dismiss it. */
 export interface Suggestion {
@@ -82,6 +82,8 @@ interface State {
   workspaceId: string | null;
   agents: AgentStatus[];
   tab: Tab;
+  /** PL-19: the user's own page in front. It is drawn like Sessions, so `tab` is 'sessions' meanwhile. */
+  page: string | null;
   /** The workflow run the Workflows screen should show (set from Needs you). */
   focusRunId: string | null;
   selectedSessionId: string | null;
@@ -132,8 +134,8 @@ interface State {
   newSession: NewSessionPrefill | null;
   /** CO-15: the bulk start dialog. */
   bulkStart: BulkStartRequest | null;
-  /** CO-15: the sessions list shows only this bulk run's sessions. */
-  bulkFilter: string | null;
+  /** CO-15: the bulk run whose sessions alone a Sessions list shows, by the list's panel id. */
+  bulkFilter: Record<string, string>;
   paletteOpen: boolean;
   helpOpen: boolean;
   inboxOpen: boolean;
@@ -178,6 +180,10 @@ interface Actions {
   refreshAgents(refresh?: boolean): Promise<void>;
   selectSession(id: string | null): void;
   loadSession(id: string): Promise<void>;
+  /** WA-01: brings these older timeline items whole (they were left out when the session opened). */
+  fillItems(sessionId: string, keys: readonly string[]): Promise<void>;
+  /** WA-01: leaves the heavy parts of older items out again, when no timeline shows the session. */
+  outlineSession(sessionId: string): void;
   onEvent(e: SessionEvent): void;
   /** WA-14: a live usage report. */
   onUsage(u: SessionUsage): void;
@@ -185,6 +191,7 @@ interface Actions {
   /** HI-13: drops deleted sessions from the list and their views. */
   removeSessions(ids: string[]): void;
   setTab(tab: Tab): void;
+  openPage(id: string): void;
   attach(sessionId: string, block: PromptBlock): void;
   detach(sessionId: string, index: number): void;
   /** Removes the attachments that were sent (`sent`, by identity), or all of them; one added meanwhile stays. */
@@ -201,6 +208,8 @@ interface Actions {
 }
 
 let toastId = 1;
+/** WA-01: older timeline items being fetched whole, as `sessionId key`. */
+const filling = new Set<string>();
 /** Session loads in flight, with the live events that arrived meanwhile. */
 const loads = new Map<string, { promise: Promise<void>; buffer: SessionEvent[] }>();
 const adviceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -258,7 +267,7 @@ function afterEvent(e: SessionEvent) {
   }
   // Turn boundaries change the turn list and the queue; refresh them from the host.
   if (e.type === 'turn.started' || e.type === 'turn.ended' || e.type === 'user.message') {
-    void host.call('sessions.get', { sessionId: e.sessionId }).then((d) =>
+    void host.call('sessions.brief', { sessionId: e.sessionId }).then((d) =>
       set((s) => ({ turns: { ...s.turns, [e.sessionId]: d.turns }, queued: { ...s.queued, [e.sessionId]: d.queued }, queueHeld: { ...s.queueHeld, [e.sessionId]: d.queueHeld } })),
     );
   }
@@ -328,7 +337,8 @@ export const lastSessionKey = (workspaceId: string) => `lastSessionId:${workspac
 function withLeaveGuard<T extends { tab: string; workspaceId: string | null }>(creator: StateCreator<T>): StateCreator<T> {
   return (set, get, api) => {
     type Next = T | Partial<T>;
-    const apply = set as (next: Next, replace?: boolean) => void;
+    // PL-19: opening one of ADE's pages, by whatever way, leaves the user's own page.
+    const apply = (next: Next, replace?: boolean) => (set as (next: Next, replace?: boolean) => void)('tab' in next && !('page' in next) ? { ...next, page: null } : next, replace);
     const guarded = ((partial: Next | ((state: T) => Next), replace?: boolean) => {
       const next = typeof partial === 'function' ? partial(get()) : partial;
       const reason = leavesPlan(get(), next);
@@ -387,6 +397,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   workspaceId: null,
   agents: [],
   tab: 'sessions',
+  page: null,
   focusRunId: null,
   selectedSessionId: null,
   sessions: {},
@@ -416,7 +427,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   runsVersion: 0,
   newSession: null,
   bulkStart: null,
-  bulkFilter: null,
+  bulkFilter: {},
   paletteOpen: false,
   helpOpen: false,
   inboxOpen: false,
@@ -495,7 +506,8 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   selectSession(id) {
     set({ selectedSessionId: id });
     const workspaceId = get().workspaceId;
-    if (id && workspaceId) void Promise.resolve(host.call('settings.set', { key: lastSessionKey(workspaceId), value: id })).catch(() => undefined);
+    // What Sessions opens with after a restart; a page of the user's keeps its own sessions (PL-19).
+    if (id && workspaceId && !get().page) void Promise.resolve(host.call('settings.set', { key: lastSessionKey(workspaceId), value: id })).catch(() => undefined);
     if (id && !get().views[id]) void get().loadSession(id);
   },
 
@@ -507,19 +519,21 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     const entry: { promise: Promise<void>; buffer: SessionEvent[] } = { promise: Promise.resolve(), buffer: [] };
     entry.promise = (async () => {
       try {
-        const detail = await host.call('sessions.get', { sessionId: id });
-        const lastSeq = detail.events.reduce((max, ev) => Math.max(max, ev.seq), -1);
+        // WA-01: folded in the host, with the newest part whole; the timeline brings older items whole as it nears them.
+        const detail = await host.call('sessions.open', { sessionId: id });
+        const opened = detail.opened as OpenedSession;
+        const lastSeq = opened.view.lastSeq;
         // A chunk of a message the host stored whole before it answered is already in the load; folding it again
         // would repeat the text.
-        const whole = new Set(detail.events.flatMap((ev) => (ev.type === 'agent.message' || ev.type === 'agent.thought' ? [`${ev.type}.chunk\u0000${ev.messageId}`] : [])));
+        const whole = new Set(opened.stored);
         const later = entry.buffer.filter((ev) =>
-          ev.type === 'agent.message.chunk' || ev.type === 'agent.thought.chunk' ? !whole.has(`${ev.type}\u0000${ev.messageId}`) : TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq,
+          ev.type === 'agent.message.chunk' || ev.type === 'agent.thought.chunk' ? !whole.has(storedKey(ev.type === 'agent.message.chunk' ? 'agent.message' : 'agent.thought', ev.messageId)) : TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq,
         );
         set((s) => ({
           sessions: { ...s.sessions, [id]: detail.session },
-          views: { ...s.views, [id]: later.reduce(applyEvent, projectSession(detail.events)) },
-          activity: { ...s.activity, [id]: applyActivityAll(activityFrom(detail.events), later) },
-          steps: { ...s.steps, [id]: applyStepAll(stepsFrom(detail.events), later) },
+          views: { ...s.views, [id]: later.reduce(applyEvent, opened.view) },
+          activity: { ...s.activity, [id]: applyActivityAll(opened.activity, later) },
+          steps: { ...s.steps, [id]: applyStepAll(opened.steps, later) },
           turns: { ...s.turns, [id]: detail.turns },
           queued: { ...s.queued, [id]: detail.queued },
           queueHeld: { ...s.queueHeld, [id]: detail.queueHeld },
@@ -533,6 +547,34 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     // reload before batching too): the load replaces the view, so they are not folded onto it again.
     for (const q of queue) if (q.e.sessionId === id) q.fold = false;
     return entry.promise;
+  },
+
+  async fillItems(sessionId, keys) {
+    const wanted = keys.filter((k) => !filling.has(`${sessionId}\u0000${k}`));
+    if (!wanted.length) return;
+    for (const k of wanted) filling.add(`${sessionId}\u0000${k}`);
+    try {
+      const items = (await host.call('sessions.items', { sessionId, keys: wanted.slice(0, 400) })) as TimelineItem[];
+      set((s) => {
+        const view = s.views[sessionId];
+        if (!view) return {};
+        const filled = fillItems(view.items, items);
+        return filled === view.items ? {} : { views: { ...s.views, [sessionId]: { ...view, items: filled } } };
+      });
+    } catch {
+      // Asked for again when the timeline moves.
+    } finally {
+      for (const k of wanted) filling.delete(`${sessionId}\u0000${k}`);
+    }
+  },
+
+  outlineSession(sessionId) {
+    set((s) => {
+      const view = s.views[sessionId];
+      if (!view) return {};
+      const items = outlineItems(view.items);
+      return items === view.items ? {} : { views: { ...s.views, [sessionId]: { ...view, items } } };
+    });
   },
 
   onEvent(e) {
@@ -561,7 +603,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   upsertSession(session) {
     if (session.workspaceId !== get().workspaceId) return;
     set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
-    void host.call('sessions.get', { sessionId: session.id }).then((d) => set((s) => ({ queued: { ...s.queued, [session.id]: d.queued }, queueHeld: { ...s.queueHeld, [session.id]: d.queueHeld } })));
+    void host.call('sessions.brief', { sessionId: session.id }).then((d) => set((s) => ({ queued: { ...s.queued, [session.id]: d.queued }, queueHeld: { ...s.queueHeld, [session.id]: d.queueHeld } })));
   },
 
   removeSessions(ids) {
@@ -577,6 +619,10 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
 
   setTab(tab) {
     set({ tab });
+  },
+
+  openPage(id) {
+    set({ tab: 'sessions', page: id });
   },
 
   attach(sessionId, block) {
@@ -595,9 +641,10 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   },
 
   openEditor(path, sessionId, line) {
-    // The same file keeps its revision: a new one means "read it again", which would drop unsaved text.
-    const rev = get().editor?.path === path ? get().editor?.rev : undefined;
-    const go = () => set({ editor: { path, sessionId, ...(rev === undefined ? {} : { rev }), ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions' });
+    // A new revision means "read it again": the agent may have changed the file since. Unsaved text keeps the old one.
+    const open = get().editor;
+    const rev = open?.path !== path ? undefined : get().editorDirty ? open.rev : (open.rev ?? 0) + 1;
+    const go = () => set({ editor: { path, sessionId, ...(rev === undefined ? {} : { rev }), ...(line && line > 0 ? { line, lineSeq: ++lineSeq } : {}) }, tab: 'sessions', page: get().page });
     const { editor, editorDirty } = get();
     // Opening another file replaces the editor's text: unsaved changes are never dropped without asking.
     if (editorDirty && editor && editor.path !== path) {

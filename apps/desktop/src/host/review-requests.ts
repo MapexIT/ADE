@@ -1,8 +1,12 @@
-import { RpcError, type AuditEntry, type GitHubWatchStatus, type NeedsYouItem, type Workspace } from '@ade/contracts';
+import { GITHUB_CHECK_SETTING, readGitHubCheckMinutes, RpcError, type AuditEntry, type GitHubWatchStatus, type NeedsYouItem, type Workspace } from '@ade/contracts';
 import type { CredentialCache, Runner } from './connectors.ts';
+import { fromPulseQuery, PULSE_QUERY, pulseChanges, type PulseMemory } from './pull-pulse.ts';
 
-/** How often ADE asks GitHub for pull requests that need the user. */
+/** How often ADE asks GitHub for pull requests that need the user, unless Settings says otherwise (AP-16). */
 export const REVIEW_POLL_MS = 3 * 60_000;
+
+/** AP-16: what the last check saw of the user's own pull requests (state and checks), to notice what changed. */
+const PULSE_KEY = 'github.pullPulse';
 
 /** Settings keys: what was already notified, and reviews the user dismissed. */
 const NOTIFIED_KEY = 'github.notified';
@@ -10,6 +14,8 @@ const DISMISSED_KEY = 'github.dismissedReviews';
 
 export interface GhReview {
   author?: { login?: string };
+  /** Who wrote it, when GitHub said: `gh pr list` gives a login only, so there it stays unknown. */
+  by?: 'person' | 'bot';
   state?: string;
   submittedAt?: string;
 }
@@ -24,6 +30,8 @@ export interface GhPullRequest {
   headRefOid?: string;
   reviewDecision?: string | null;
   latestReviews?: GhReview[];
+  /** People whose review is asked for now, also again after an earlier one. */
+  reviewRequests?: { login?: string }[];
 }
 
 export interface Found {
@@ -43,13 +51,29 @@ export type GitHubFetch = (
 export const TOKEN_OWN_LIMIT = 30;
 
 interface RestReview {
-  user?: { login?: string } | null;
+  user?: { login?: string; type?: string } | null;
   state?: string;
   submitted_at?: string | null;
 }
 
+/** Person or bot, from GitHub's account type (`User`, `Bot`, `Mannequin`, ...); nothing when it did not say. Pure. */
+const writtenBy = (type: string | undefined): Pick<GhReview, 'by'> => (type ? { by: type === 'Bot' ? 'bot' : 'person' } : {});
+
+const isOpinion = (state: string | undefined) => state === 'APPROVED' || state === 'CHANGES_REQUESTED';
+
+/** One review per person: the opinion stands when they only comment after it. Pure. */
+function standing(reviews: GhReview[]): GhReview[] {
+  const of = new Map<string, GhReview>();
+  for (const r of reviews) {
+    const login = r.author?.login ?? '';
+    const seen = of.get(login);
+    if (!seen || (isOpinion(r.state) && !isOpinion(seen.state))) of.set(login, r);
+  }
+  return [...of.values()];
+}
+
 /**
- * The newest submitted review of each reviewer, from a REST `GET /pulls/{n}/reviews` answer, in the shape of gh's
+ * The newest submitted review of each reviewer, where a comment does not replace an approval or a request for changes, from a REST `GET /pulls/{n}/reviews` answer, in the shape of gh's
  * `latestReviews`. Pending reviews do not count. Pure.
  */
 export function latestReviewsFrom(body: unknown): GhReview[] {
@@ -58,7 +82,8 @@ export function latestReviewsFrom(body: unknown): GhReview[] {
     const login = r.user?.login;
     if (!login || !r.state || r.state === 'PENDING' || !r.submitted_at) continue;
     const seen = latest.get(login);
-    if (!seen || (seen.submittedAt ?? '') <= r.submitted_at) latest.set(login, { author: { login }, state: r.state, submittedAt: r.submitted_at });
+    if (seen && r.state === 'COMMENTED' && isOpinion(seen.state)) continue;
+    if (!seen || (seen.submittedAt ?? '') <= r.submitted_at || (isOpinion(r.state) && seen.state === 'COMMENTED')) latest.set(login, { author: { login }, ...writtenBy(r.user?.type), state: r.state, submittedAt: r.submitted_at });
   }
   return [...latest.values()];
 }
@@ -78,12 +103,16 @@ const REQUEST_DISMISSED = 'requested:';
 /**
  * Both lists in one GitHub GraphQL query: the user's newest open pull requests in any repository with their head,
  * review decision and latest reviews, and every open pull request asking the user (or the user's team) for a review.
- * Schema: GitHub's GraphQL API (`viewer.pullRequests`, `search(type: ISSUE)`, `PullRequest.latestReviews`).
+ * Schema: GitHub's GraphQL API (`viewer.pullRequests`, `search(type: ISSUE)`, `PullRequest.latestReviews`,
+ * `PullRequest.latestOpinionatedReviews` (approvals and requests for changes that a later comment does not hide),
+ * `PullRequest.reviewRequests`, `Actor.__typename`).
  */
 export const PULLS_QUERY = `query {
   viewer { login pullRequests(states: OPEN, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes {
     number title url createdAt isDraft headRefOid reviewDecision author { login }
-    latestReviews(first: 20) { nodes { author { login } state submittedAt } } } } }
+    reviewRequests(first: 50) { nodes { requestedReviewer { ... on User { login } } } }
+    latestOpinionatedReviews(first: 50) { nodes { author { __typename login } state submittedAt } }
+    latestReviews(first: 50) { nodes { author { __typename login } state submittedAt } } } } }
   search(query: "is:pr is:open archived:false review-requested:@me", type: ISSUE, first: 100) { nodes {
     ... on PullRequest { number title url createdAt isDraft author { login } } } }
 }`;
@@ -97,8 +126,13 @@ interface GqlPull {
   headRefOid?: string;
   reviewDecision?: string | null;
   author?: { login?: string } | null;
-  latestReviews?: { nodes?: ({ author?: { login?: string } | null; state?: string; submittedAt?: string | null } | null)[] } | null;
+  reviewRequests?: { nodes?: ({ requestedReviewer?: { login?: string } | null } | null)[] } | null;
+  latestOpinionatedReviews?: GqlPull['latestReviews'];
+  latestReviews?: { nodes?: ({ author?: { __typename?: string; login?: string } | null; state?: string; submittedAt?: string | null } | null)[] } | null;
 }
+
+/** The people among the requested reviewers (a team has no login). Pure. */
+const askedLogins = (list: ({ login?: string } | null | undefined)[]): { login: string }[] => list.flatMap((r) => (r?.login ? [{ login: r.login }] : []));
 
 /** Both lists from a `PULLS_QUERY` answer, in the shape `gh` gives; null when the answer has errors or no data. Pure. */
 export function fromPullsQuery(body: unknown): { requested: GhPullRequest[]; mine: GhPullRequest[] } | null {
@@ -113,8 +147,8 @@ export function fromPullsQuery(body: unknown): { requested: GhPullRequest[]; min
   const mine = (b.data.viewer.pullRequests?.nodes ?? []).flatMap((n) => {
     const p = pull(n);
     if (!p || !n) return [];
-    const latestReviews = (n.latestReviews?.nodes ?? []).flatMap((r) => (r?.state ? [{ author: { login: r.author?.login ?? '' }, state: r.state, ...(r.submittedAt ? { submittedAt: r.submittedAt } : {}) }] : []));
-    return [{ ...p, ...(login ? { author: { login } } : {}), headRefOid: n.headRefOid ?? '', reviewDecision: n.reviewDecision ?? null, latestReviews }];
+    const latestReviews = standing([...(n.latestOpinionatedReviews?.nodes ?? []), ...(n.latestReviews?.nodes ?? [])].flatMap((r) => (r?.state ? [{ author: { login: r.author?.login ?? '' }, ...writtenBy(r.author?.__typename), state: r.state, ...(r.submittedAt ? { submittedAt: r.submittedAt } : {}) }] : [])));
+    return [{ ...p, ...(login ? { author: { login } } : {}), headRefOid: n.headRefOid ?? '', reviewDecision: n.reviewDecision ?? null, latestReviews, reviewRequests: askedLogins((n.reviewRequests?.nodes ?? []).map((r) => r?.requestedReviewer)) }];
   });
   return { requested, mine };
 }
@@ -182,33 +216,52 @@ export interface ReviewRequestDeps {
 /** "owner/repo" from a pull request URL, or null. Pure. */
 export const repoOf = (url: string): string | null => /github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url)?.[1] ?? null;
 
-const STATE_WORDS: Record<string, string> = {
-  APPROVED: 'Approved',
-  CHANGES_REQUESTED: 'Changes requested',
-  COMMENTED: 'Commented',
-  DISMISSED: 'Review dismissed',
+type ReviewOutcome = NonNullable<NeedsYouItem['outcome']>;
+
+const OUTCOMES: Record<ReviewOutcome, { state: string; words: string; notice: string }> = {
+  'changes-requested': { state: 'CHANGES_REQUESTED', words: 'Changes requested', notice: 'Changes were requested on your pull request' },
+  approved: { state: 'APPROVED', words: 'Approved', notice: 'Your pull request was approved' },
+  commented: { state: 'COMMENTED', words: 'Commented', notice: 'Someone commented on your pull request' },
 };
 
-/** Reviews by people other than the author, newest first. Pending (unsubmitted) reviews do not count. Pure. */
+/**
+ * The reviews that stand, newest first: an approval, a request for changes or a comment by a person other than the
+ * author. Left out: bots (automatic reviews), reviews GitHub dismissed or that were never submitted, and people whose
+ * review is asked for again. A comment counts only when GitHub said a person wrote it. Pure.
+ */
 export function othersReviews(pr: GhPullRequest): GhReview[] {
   const me = pr.author?.login;
+  const askedAgain = new Set((pr.reviewRequests ?? []).map((r) => r.login));
   return (pr.latestReviews ?? [])
-    .filter((r) => r.state && r.state !== 'PENDING' && r.author?.login !== me)
+    .filter((r) => {
+      const login = r.author?.login;
+      if (r.by === 'bot' || login?.endsWith('[bot]') || login === me || (login && askedAgain.has(login))) return false;
+      return r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED' || (r.state === 'COMMENTED' && r.by === 'person');
+    })
     .sort((a, b) => (b.submittedAt ?? '').localeCompare(a.submittedAt ?? ''));
 }
 
-/** A line saying how the pull request was reviewed: "Approved by alice, bob". Pure. */
+/** What the standing reviews add up to: changes requested before approved before commented; null with none. Pure. */
+export function reviewOutcome(pr: GhPullRequest): ReviewOutcome | null {
+  const states = new Set(othersReviews(pr).map((r) => r.state));
+  return (Object.keys(OUTCOMES) as ReviewOutcome[]).find((o) => states.has(OUTCOMES[o].state)) ?? null;
+}
+
+/** A line saying how the pull request was reviewed, naming only who did that: "Approved by alice". Pure. */
 export function reviewSummary(pr: GhPullRequest): string {
-  const reviews = othersReviews(pr);
-  const state = (pr.reviewDecision && STATE_WORDS[pr.reviewDecision]) || STATE_WORDS[reviews[0]?.state ?? ''] || 'Reviewed';
-  const who = [...new Set(reviews.map((r) => r.author?.login).filter(Boolean))].join(', ');
-  return who ? `${state} by ${who}` : state;
+  const outcome = reviewOutcome(pr);
+  if (!outcome) return 'Not reviewed';
+  const { state, words } = OUTCOMES[outcome];
+  const who = [...new Set(othersReviews(pr).flatMap((r) => (r.state === state && r.author?.login ? [r.author.login] : [])))].join(', ');
+  // GitHub still wants a review: too few approvals, or not from a code owner.
+  const more = pr.reviewDecision === 'REVIEW_REQUIRED' && outcome !== 'changes-requested' ? (outcome === 'approved' ? ', more approvals needed' : ', not approved yet') : '';
+  return `${words}${who ? ` by ${who}` : ''}${more}`;
 }
 
 /**
  * The inbox items for one round, one per pull request across workspaces. `review`: someone asks the user for a
- * review. `reviewed`: the user's own pull request has a review from someone else, keyed by its latest review so
- * a dismissed one comes back when a new review arrives. Pure.
+ * review. `reviewed`: the user's own pull request has a standing review from another person (`othersReviews`), keyed by
+ * the latest one so a dismissed item comes back when a new review arrives. Pure.
  */
 export function toInboxItems(found: Found[], dismissed: ReadonlySet<string> = new Set()): NeedsYouItem[] {
   const seen = new Map<string, NeedsYouItem>();
@@ -231,9 +284,10 @@ export function toInboxItems(found: Found[], dismissed: ReadonlySet<string> = ne
     for (const pr of mine) {
       const id = `reviewed:${pr.url}`;
       const latest = othersReviews(pr)[0];
-      if (!pr.url || !latest || seen.has(id)) continue;
+      const outcome = reviewOutcome(pr);
+      if (!pr.url || !latest || !outcome || seen.has(id)) continue;
       const reviewKey = `${pr.url}@${latest.submittedAt ?? ''}`;
-      if (dismissed.has(reviewKey)) continue;
+      if (coveredBy(dismissed, reviewKey)) continue;
       seen.set(id, {
         id,
         sessionId: '',
@@ -242,11 +296,25 @@ export function toInboxItems(found: Found[], dismissed: ReadonlySet<string> = ne
         title: `#${pr.number} ${pr.title}${pr.isDraft ? ' (draft)' : ''}`,
         url: pr.url,
         reviewKey,
+        outcome,
         createdAt: latest.submittedAt ?? new Date().toISOString(),
       });
     }
   }
   return [...seen.values()];
+}
+
+/**
+ * True when `known` holds this "url@time" key or one of the same pull request with a later time: the latest review that
+ * counts can go back in time (a later one was dismissed, or came from a bot), which is not news. Pure.
+ */
+function coveredBy(known: ReadonlySet<string>, key: string): boolean {
+  if (known.has(key)) return true;
+  const at = key.lastIndexOf('@');
+  if (at < 0) return false;
+  const url = key.slice(0, at + 1);
+  for (const k of known) if (k.startsWith(url) && k > key) return true;
+  return false;
 }
 
 /** What a notification is keyed by: a review request once, a reviewed pull request once per new review. Pure. */
@@ -265,7 +333,8 @@ export class ReviewRequestWatch {
   private items: NeedsYouItem[] = [];
   /** Where each pull request was found, so `gh` runs in a folder of that repository. */
   private folders = new Map<string, Workspace>();
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private started = false;
   private running: Promise<void> | null = null;
   private disposed = false;
 
@@ -299,16 +368,40 @@ export class ReviewRequestWatch {
   }
 
   start(): void {
-    if (!this.usable || this.timer) return;
+    if (!this.usable || this.started) return;
+    this.started = true;
     void this.poll();
-    this.timer = setInterval(() => void this.poll(), REVIEW_POLL_MS);
+    this.schedule();
+  }
+
+  /** AP-16: the time between checks, from Settings (General), in milliseconds. */
+  every(): number {
+    return readGitHubCheckMinutes(this.deps.settings.get(GITHUB_CHECK_SETTING, null)) * 60_000;
+  }
+
+  /** The next check, one period from now; a new period applies at once. */
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.disposed || !this.started) return;
+    this.timer = setTimeout(() => {
+      void this.poll();
+      this.schedule();
+    }, this.every());
     this.timer.unref?.();
+  }
+
+  /** AP-16: the check period was changed in Settings: the next check is one new period from now. */
+  settingsChanged(): void {
+    this.schedule();
   }
 
   /** One round over every workspace. A failing workspace (no GitHub remote) is skipped. */
   poll(): Promise<void> {
     if (!this.usable || this.disposed) return Promise.resolve();
-    this.running ??= this.round().finally(() => (this.running = null));
+    this.running ??= this.round()
+      .then(() => this.pulse(this.generation))
+      .finally(() => (this.running = null));
     return this.running;
   }
 
@@ -404,7 +497,11 @@ export class ReviewRequestWatch {
         if (!at) continue;
         const path = `/repos/${at.owner}/${at.repo}/pulls/${at.number}`;
         const withReviews: GhPullRequest = { ...pr, author: { login }, latestReviews: latestReviewsFrom(await get(`${path}/reviews?per_page=100`)) };
-        if (othersReviews(withReviews).length) withReviews.headRefOid = ((await get(path)) as { head?: { sha?: string } } | null)?.head?.sha ?? '';
+        if (othersReviews(withReviews).length) {
+          const now = (await get(path)) as { head?: { sha?: string }; requested_reviewers?: { login?: string }[] } | null;
+          withReviews.headRefOid = now?.head?.sha ?? '';
+          withReviews.reviewRequests = askedLogins(now?.requested_reviewers ?? []);
+        }
         mine.push(withReviews);
       }
       return { requested, mine };
@@ -462,7 +559,7 @@ export class ReviewRequestWatch {
       this.deps.workspaces().map(async (workspace): Promise<Found | null> => {
         const requested = anywhere ? [] : await this.list(workspace.rootPath, 'review-requested:@me', 'number,title,url,createdAt,isDraft,author').catch(() => null);
         if (!requested) return null;
-        const mine = await this.list(workspace.rootPath, 'author:@me', 'number,title,url,createdAt,isDraft,author,headRefOid,reviewDecision,latestReviews').catch(() => null);
+        const mine = await this.list(workspace.rootPath, 'author:@me', 'number,title,url,createdAt,isDraft,author,headRefOid,reviewDecision,latestReviews,reviewRequests').catch(() => null);
         if (!mine && !anywhere) return null;
         return { workspace, requested, mine: mine ?? [] };
       }),
@@ -471,7 +568,7 @@ export class ReviewRequestWatch {
     // When nothing could be reached (offline, GitHub down), keep what was shown rather than flashing it away.
     if (this.disposed || generation !== this.generation) return;
     if (found.length === 0) return this.report({ cli, via, ok: false });
-    this.show(found, !!anywhere);
+    this.show(found, !!anywhere, false);
     this.report({ cli, via, ok: true });
   }
 
@@ -479,7 +576,7 @@ export class ReviewRequestWatch {
    * Shows a round's lists. `complete`: the review requests came from an account-wide source, so a dismissed request
    * that is no longer asked (withdrawn, merged, closed) is forgotten, and a later request shows again.
    */
-  private show(found: Found[], complete: boolean): void {
+  private show(found: Found[], complete: boolean, everywhere = true): void {
     if (complete) {
       const asked = new Set(found.flatMap((f) => f.requested.map((pr) => `${REQUEST_DISMISSED}${pr.url}`)));
       const kept = this.deps.settings.get<string[]>(DISMISSED_KEY, []);
@@ -488,29 +585,58 @@ export class ReviewRequestWatch {
     }
     this.folders = new Map(found.flatMap((f) => (f.workspace ? [...f.requested, ...f.mine].map((pr) => [pr.url, f.workspace!] as const) : [])));
     this.heads = new Map(found.flatMap((f) => f.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const)));
-    this.replace(toInboxItems(found, new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true);
+    this.replace(toInboxItems(found, new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true, everywhere);
   }
 
   private heads = new Map<string, string>();
 
+  /**
+   * AP-16: after a round that reached GitHub, what changed on the user's own pull requests since the last check
+   * (merged, closed, checks failed or passed again), as notifications. Its own query, so a failure here changes nothing
+   * else; the first check only remembers.
+   */
+  private async pulse(generation: number): Promise<void> {
+    if (this.disposed || !this.state.ok) return;
+    let body: unknown = null;
+    if (this.deps.gh) {
+      // `gh api` exits non-zero when GitHub leaves a field out, yet still prints what it could read.
+      const res = await this.gh(['api', 'graphql', '-f', `query=${PULSE_QUERY}`]);
+      try {
+        body = JSON.parse(res.stdout || 'null');
+      } catch {
+        body = null;
+      }
+    } else {
+      const token = this.deps.creds.get('github');
+      if (!token || !this.deps.fetch) return;
+      body = await this.api(token)('/graphql', { method: 'POST', body: { query: PULSE_QUERY } }).catch(() => null);
+    }
+    const now = fromPulseQuery(body);
+    if (!now || this.disposed || generation !== this.generation) return;
+    const { notices, memory } = pulseChanges(this.deps.settings.get<PulseMemory | null>(PULSE_KEY, null), now);
+    this.deps.settings.set(PULSE_KEY, memory);
+    for (const n of notices) this.deps.notify(n.title, n.body);
+  }
+
   /** Notifies what is new since the last round. The very first round only remembers, so a start-up is quiet. */
-  private announce(next: NeedsYouItem[]): void {
+  private announce(next: NeedsYouItem[], everywhere: boolean): void {
     const stored = this.deps.settings.get<string[] | null>(NOTIFIED_KEY, null);
-    const keys = next.map(notifyKey);
+    // A round that could not look everywhere says nothing about what it did not see: that was announced already.
+    const keys = [...new Set([...(everywhere ? [] : (stored ?? []).slice(-500)), ...next.map(notifyKey)])];
     if (stored) {
       const known = new Set(stored);
-      for (const item of next.filter((i) => !known.has(notifyKey(i)))) {
+      for (const item of next.filter((i) => !coveredBy(known, notifyKey(i)))) {
         if (item.kind === 'review') this.deps.notify('A pull request needs your review', `${item.title} (${item.sessionTitle})`, item.url);
-        else this.deps.notify('Your pull request was reviewed', `${item.title} (${item.sessionTitle})`);
+        else this.deps.notify(OUTCOMES[item.outcome ?? 'commented'].notice, `${item.title} (${item.sessionTitle})`);
       }
     }
     this.deps.settings.set(NOTIFIED_KEY, keys);
   }
 
-  private replace(next: NeedsYouItem[], fresh: boolean): void {
+  private replace(next: NeedsYouItem[], fresh: boolean, everywhere = true): void {
     if (this.disposed) return;
-    if (fresh) this.announce(next);
-    const same = next.length === this.items.length && next.every((n, i) => n.id === this.items[i]?.id && n.title === this.items[i]?.title && n.sessionTitle === this.items[i]?.sessionTitle);
+    if (fresh) this.announce(next, everywhere);
+    const same = next.length === this.items.length && next.every((n, i) => n.id === this.items[i]?.id && n.outcome === this.items[i]?.outcome && n.title === this.items[i]?.title && n.sessionTitle === this.items[i]?.sessionTitle);
     this.items = next;
     if (!same) this.deps.refreshInbox();
   }
@@ -603,14 +729,14 @@ export class ReviewRequestWatch {
   credentialsChanged(): void {
     this.generation++;
     // Only a started watch checks again: with the watch off (tests, or no GitHub at all) nothing may call gh.
-    if (!this.usable || this.disposed || !this.timer) return;
+    if (!this.usable || this.disposed || !this.started) return;
     const after = this.running ?? Promise.resolve();
     void after.catch(() => undefined).then(() => this.poll()).catch(() => undefined);
   }
 
   dispose(): void {
     this.disposed = true;
-    if (this.timer) clearInterval(this.timer);
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
 }

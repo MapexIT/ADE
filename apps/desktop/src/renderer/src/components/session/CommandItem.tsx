@@ -2,6 +2,7 @@ import { CircleStop, Maximize2 } from 'lucide-react';
 import { Badge, Button } from '@ade/ui';
 import type { TimelineItem } from '@ade/session-core';
 import { useEffect, useRef, useState } from 'react';
+import { useOpenSteps } from '../../lib/open-steps.ts';
 import { host } from '../../lib/bridge.ts';
 import { attempt } from '../../lib/store.ts';
 import { Modal } from '../Modal.tsx';
@@ -39,6 +40,12 @@ function Output({ text, className }: { text: string; className: string }) {
 /** TM-04: a command the agent runs through ADE, live in the timeline; it can be opened and stopped. */
 export function CommandItem({ item, sessionId }: { item: Command; sessionId: string }) {
   const [open, setOpen] = useState(false);
+  // WA-01: open, the card stays in view even when its turn ends and the work folds, so the dialog is not closed under you.
+  useEffect(() => {
+    if (!open) return;
+    useOpenSteps.getState().hold(item.key, true);
+    return () => useOpenSteps.getState().hold(item.key, false);
+  }, [open, item.key]);
   const status = commandStatus(item);
   const text = plainOutput(item.output);
   const lines = text.replace(/\n$/, '').split('\n');
@@ -63,7 +70,7 @@ export function CommandItem({ item, sessionId }: { item: Command; sessionId: str
           </Button>
         ) : null}
       </div>
-      {text ? <Output text={preview} className={`${outputClass} max-h-60`} /> : <div className="text-[12px] text-ink-muted">{item.running ? 'Waiting for output…' : 'No output.'}</div>}
+      {item.elided ? <div className="text-[12px] text-ink-muted">Loading the output…</div> : text ? <Output text={preview} className={`${outputClass} max-h-60`} /> : <div className="text-[12px] text-ink-muted">{item.running ? 'Waiting for output…' : 'No output.'}</div>}
       {lines.length > PREVIEW_LINES ? <div className="text-[12px] text-ink-muted">Showing the last {PREVIEW_LINES} of {lines.length} lines.</div> : null}
       <Modal
         open={open}

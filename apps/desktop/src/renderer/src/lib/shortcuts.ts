@@ -33,6 +33,7 @@ const page = PAGES.map<Shortcut>((p) => ({
 export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'palette', keys: ['Ctrl K'], action: 'Open search and commands', scope: 'Anywhere', control: 'Search button in the top bar', file: 'components/TopBar.tsx' },
   { id: 'session.new', keys: ['Ctrl N'], action: 'New session', scope: 'Anywhere', control: 'New session button in the Sessions list', file: 'components/SessionsList.tsx' },
+  { id: 'session.rename', keys: ['F2'], action: 'Rename the focused session card', scope: 'Session', control: 'Pencil on the session card', file: 'components/session/RenameField.tsx' },
   { id: 'inbox.open', keys: ['Ctrl I'], action: 'Open the Needs-you inbox', scope: 'Anywhere', control: 'Needs you button in the top bar', file: 'components/TopBar.tsx' },
   { id: 'peek.toggle', keys: ['Ctrl Shift Space'], action: 'Peek at a session', scope: 'Anywhere', control: 'Peek button in the top bar', file: 'components/peek/PeekButton.tsx' },
   { id: 'catch-up.open', keys: ['Ctrl Shift J'], action: 'Catch up on sessions', scope: 'Anywhere', control: 'Catch up button in the Sessions list', file: 'components/CatchUp.tsx' },

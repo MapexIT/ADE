@@ -1,5 +1,5 @@
 import { cp, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
-import path, { dirname, join, resolve, sep } from 'node:path';
+import path, { dirname, join, relative, resolve, sep } from 'node:path';
 import { RpcError, SKILL_FILE_LIMITS, SkillFilePath, type AgentId, type Skill, type SkillOwner } from '@ade/contracts';
 import { git } from '@ade/git';
 import { parse, stringify } from 'yaml';
@@ -98,6 +98,10 @@ export function parseSkillMd(raw: string, folderName: string): ParsedSkill {
   };
 }
 
+/** The frontmatter that is neither the name, the description nor ADE's metadata: what a shared skill may carry along. Pure. */
+export const skillSettings = (other: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(other).filter(([key]) => !['name', 'description', 'metadata'].includes(key)));
+
 export function renderSkillMd(
   name: string,
   description: string,
@@ -182,7 +186,7 @@ export class SkillService {
     if (repoRoot)
       own.push(...(await this.scan(join(repoRoot, '.ade', 'skills'), 'repository', 'repo:', null)));
     own.push(...(await this.scan(this.personalDir, 'personal', 'personal:', null)));
-    for (const s of own) s.syncedTo = await this.syncedTo(s.name);
+    for (const s of own) s.syncedTo = await this.syncedTo(s.name, s.path);
 
     // SK-02: every folder each agent CLI reads, in the repository and for the user, and Claude Code's plugins.
     const installed: Skill[] = [];
@@ -215,6 +219,8 @@ export class SkillService {
       description: string;
       body: string;
       overwrite: boolean;
+      /** The skill being edited. Its folder may have another name than the skill. */
+      id?: string;
     },
   ): Promise<Skill> {
     const base =
@@ -224,15 +230,17 @@ export class SkillService {
           : null
         : this.personalDir;
     if (!base) throw new RpcError('no_workspace', 'Open a repository to save a repository skill.');
-    const dir = join(base, input.name);
-    if (!input.overwrite && (await exists(join(dir, 'SKILL.md'))))
+    const edited = input.id ? (await this.list(repoRoot)).find((s) => s.id === input.id && s.location === input.location) : undefined;
+    if (input.id && !edited) throw new RpcError('not_found', 'That skill is no longer there.');
+    const dir = edited ? edited.path : join(base, input.name);
+    if (!edited && !input.overwrite && (await exists(join(dir, 'SKILL.md'))))
       throw new RpcError('exists', `A skill called ${input.name} already exists there.`);
     // Editing keeps the rest of the frontmatter: the metadata (the owner of an imported skill among it), `allowed-tools`.
     const before = await readFile(join(dir, 'SKILL.md'), 'utf8').catch(() => null);
     const kept = before === null ? null : parseSkillMd(before, input.name);
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, 'SKILL.md'), renderSkillMd(input.name, input.description, input.body, kept?.metadata, kept?.other), 'utf8');
-    const id = `${input.location === 'repository' ? 'repo' : 'personal'}:${input.name}`;
+    const id = edited?.id ?? `${input.location === 'repository' ? 'repo' : 'personal'}:${input.name}`;
     const skill = (await this.list(repoRoot)).find((s) => s.id === id);
     if (!skill) throw new RpcError('not_found', 'The skill was not saved.');
     // Keep synced copies current.
@@ -268,7 +276,7 @@ export class SkillService {
    */
   async writeImported(
     repoRoot: string | null,
-    input: { location: 'repository' | 'personal'; name: string; description: string; body: string; owner: SkillOwner; files: SkillFile[]; replace: string | null },
+    input: { location: 'repository' | 'personal'; name: string; description: string; body: string; owner: SkillOwner; files: SkillFile[]; replace: string | null; settings?: Record<string, unknown> },
   ): Promise<void> {
     const old = input.replace ? (await this.list(repoRoot)).find((s) => s.id === input.replace && s.location !== 'installed') : undefined;
     const location = old ? (old.location as 'repository' | 'personal') : input.location;
@@ -279,7 +287,7 @@ export class SkillService {
     if (old) await rm(dir, { recursive: true, force: true });
     await mkdir(dir, { recursive: true });
     const name = old ? old.name : input.name;
-    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(name, input.description, input.body, { [OWNER_KEY]: input.owner.user, [OWNER_MACHINE_KEY]: input.owner.machine }), 'utf8');
+    await writeFile(join(dir, 'SKILL.md'), renderSkillMd(name, input.description, input.body, { [OWNER_KEY]: input.owner.user, [OWNER_MACHINE_KEY]: input.owner.machine }, skillSettings(input.settings ?? {})), 'utf8');
     for (const file of input.files) {
       if (!SkillFilePath.safeParse(file.path).success) continue;
       const target = resolve(dir, ...file.path.split('/'));
@@ -336,11 +344,24 @@ export class SkillService {
     return exists(join(path, `.${MARK}`));
   }
 
-  private async syncedTo(name: string): Promise<SyncAgent[]> {
+  /** The library skill a synced copy was made from, as its mark says; null when it does not say, or that skill is gone. */
+  private async sourceOf(target: string): Promise<string | null> {
+    const from = /^Synced by ADE from (.+?)\r?$/m.exec(await readFile(join(target, `.${MARK}`), 'utf8').catch(() => ''))?.[1] ?? null;
+    return from && (await exists(join(from, 'SKILL.md'))) ? from : null;
+  }
+
+  /** Whether the copy at `target` is (or may become) this skill's: a repository and a personal skill can share a name. */
+  private async isCopyOf(target: string, path: string): Promise<boolean> {
+    if (!(await this.isManaged(target))) return false;
+    const from = await this.sourceOf(target);
+    return !from || relative(from, path) === '';
+  }
+
+  private async syncedTo(name: string, path: string): Promise<SyncAgent[]> {
     const dirs = userSkillDirs(this.home);
     const out: SyncAgent[] = [];
     if (!isFolderName(name)) return out;
-    for (const a of SYNC_AGENTS) if (await this.isManaged(join(dirs[a], name))) out.push(a);
+    for (const a of SYNC_AGENTS) if (await this.isCopyOf(join(dirs[a], name), path)) out.push(a);
     return out;
   }
 
@@ -360,10 +381,12 @@ export class SkillService {
         const target = skillFolder(dir, skill.name);
         if (await handInstalled(target))
           throw new RpcError('exists', `${target} already holds a skill ADE did not install. Remove it first.`);
+        if ((await this.isManaged(target)) && !(await this.isCopyOf(target, skill.path)))
+          throw new RpcError('exists', `Another skill called ${skill.name} is synced to the agents already, from ${await this.sourceOf(target)}. Stop syncing that one first.`);
       }
     for (const dir of dirs) {
       const target = skillFolder(dir, skill.name);
-      if (await handInstalled(target)) continue;
+      if ((await handInstalled(target)) || ((await exists(target)) && !(await this.isCopyOf(target, skill.path)))) continue;
       await rm(target, { recursive: true, force: true });
       if (enabled) {
         await mkdir(dir, { recursive: true });

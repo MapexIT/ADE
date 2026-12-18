@@ -101,6 +101,8 @@ export interface StartOptions {
   forkSessionId?: string;
   /** Source environment to filter through the allow-list. Defaults to `process.env`. */
   baseEnv?: NodeJS.ProcessEnv;
+  /** Set on top of the filtered environment, for the agent and every command it runs (CO-17). */
+  extraEnv?: Record<string, string>;
   /** Raw protocol messages, for the protocol inspector (WA-05). Credentials are redacted before this is called. */
   onProtocolMessage?: (direction: 'in' | 'out', body: string) => void;
   /** CN-07: runs the agent, and the commands it asks ADE to run, inside a sandbox or WSL. */

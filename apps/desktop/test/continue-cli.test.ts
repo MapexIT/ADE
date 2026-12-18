@@ -61,7 +61,9 @@ describe('SR-10 continue a conversation from the agent CLI', () => {
     cliConversation('elsewhere', join(root, 'other'), 'Not this repository');
 
     const { sessions: listed } = await host.handlers['sessions.cliList']({ workspaceId: ws.id });
-    expect(listed.filter((s) => s.agentId === 'fake').map((s) => [s.sessionId, s.title])).toEqual([['cli-1', 'Fix the parser']]);
+    expect(listed.filter((s) => s.agentId === 'fake' && !s.outside).map((s) => [s.sessionId, s.title])).toEqual([['cli-1', 'Fix the parser']]);
+    // Another folder's conversation is there for All folders.
+    expect(listed.find((s) => s.sessionId === 'elsewhere')).toMatchObject({ outside: true });
 
     const session = await host.handlers['sessions.create']({
       workspaceId: ws.id,
@@ -103,7 +105,9 @@ describe('SR-10 continue a conversation from the agent CLI', () => {
     expect(host.repos.queue.list(session.id)).toHaveLength(0);
     const events = host.repos.events.list(session.id);
     expect(events.some((e) => e.type === 'agent.message' && e.text === 'Earlier answer from the CLI')).toBe(true);
-    expect(events.some((e) => e.type === 'user.message')).toBe(false);
+    // Only what was said in the CLI shows, marked as such; nothing was sent.
+    expect(events.flatMap((e) => (e.type === 'user.message' ? [e.origin] : []))).toEqual(['cli']);
+    expect(events.some((e) => e.type === 'turn.started')).toBe(false);
   });
 
   it('needs a first message unless it continues a conversation', () => {
@@ -111,5 +115,32 @@ describe('SR-10 continue a conversation from the agent CLI', () => {
     const schema = hostApi['sessions.create'].input;
     expect(schema.safeParse({ ...base, prompt: [] }).success).toBe(false);
     expect(schema.safeParse({ ...base, prompt: [], continueFrom: 'cli-1' }).success).toBe(true);
+  });
+});
+
+describe('SR-10 which CLI conversations belong to the repository', () => {
+  it('takes the root, subfolders and other worktrees, however the path is spelt, and nothing beside them', async () => {
+    const { placeIn } = await import('../src/host/cli-list.ts');
+    expect(placeIn('C:\\Work\\Repo', 'c:/work/repo', [], 'win32')).toBeNull();
+    expect(placeIn('c:\\work\\repo\\', 'C:\\Work\\Repo', [], 'win32')).toBeNull();
+    expect(placeIn('\\\\?\\C:\\Work\\Repo\\packages\\api', 'C:\\Work\\Repo', [], 'win32')).toBe('packages/api');
+    expect(placeIn('C:/Work/Repo-wt/x', 'C:\\Work\\Repo', ['C:/Work/Repo', 'C:/Work/Repo-wt'], 'win32')).toBe('worktree Repo-wt, x');
+    expect(placeIn('C:\\Work\\Repository', 'C:\\Work\\Repo', [], 'win32')).toBeUndefined();
+    // Linux paths keep their case.
+    expect(placeIn('/home/a/Repo', '/home/a/repo', [], 'linux')).toBeUndefined();
+    expect(placeIn('/home/a/repo/src', '/home/a/repo', [], 'linux')).toBe('src');
+  });
+
+  it('lists a conversation from a subfolder and from another worktree', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const other = join(root, 'repo-feature');
+    await git(['worktree', 'add', '-q', '-b', 'feature', other], { cwd: repo });
+    cliConversation('sub', join(ws.rootPath, 'src'), 'In a subfolder');
+    cliConversation('wt', other, 'In another worktree');
+    cliConversation('beside', `${ws.rootPath}-not`, 'Beside it');
+    const { sessions: listed } = await host.handlers['sessions.cliList']({ workspaceId: ws.id });
+    const fake = listed.filter((s) => s.agentId === 'fake');
+    expect(fake.filter((s) => !s.outside).map((s) => [s.sessionId, s.where]).sort()).toEqual([['sub', 'src'], ['wt', 'worktree repo-feature']]);
+    expect(fake.find((s) => s.sessionId === 'beside')).toMatchObject({ outside: true });
   });
 });

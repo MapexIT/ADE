@@ -1,3 +1,4 @@
+import { useOwnPages } from './own-pages.ts';
 import type { Session } from '@ade/contracts';
 import { resolveIdentities, SEND_GUARD_SETTING, type ResolvedIdentity } from '@ade/session-core';
 import { useEffect } from 'react';
@@ -28,11 +29,13 @@ export function useSendGuardEnabled(): boolean {
 export function useWindowTitle(): void {
   const session = useStore(selectedSession);
   const tab = useStore((s) => s.tab);
+  const open = useStore((s) => s.page);
+  const page = useOwnPages((o) => o.pages.find((p) => p.id === open)?.name ?? null);
   const sessions = useStore((s) => s.sessions);
   const name = session ? identitiesOf(sessions).get(session.id)?.name : null;
   useEffect(() => {
-    document.title = name && (tab === 'sessions' || tab === 'review') ? `${name} · ADE` : 'ADE';
-  }, [name, tab]);
+    document.title = page ? `${page} · ADE` : name && (tab === 'sessions' || tab === 'review') ? `${name} · ADE` : 'ADE';
+  }, [name, tab, page]);
 }
 
 /**

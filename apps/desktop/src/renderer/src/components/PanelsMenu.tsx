@@ -1,3 +1,4 @@
+import { givenTitle } from '@ade/session-core';
 import { Check, ChevronDown, PanelsTopLeft, Plus, RotateCcw } from 'lucide-react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button } from '@ade/ui';
@@ -15,9 +16,10 @@ export function PanelsMenu() {
   // Re-render on every layout change so the ticks follow panels closed from their tabs.
   useSyncExternalStore(
     workspaceLayout.subscribe,
-    () => workspaceLayout.api?.panels.map((p) => p.id).join(',') ?? '',
+    () => workspaceLayout.api?.panels.map((p) => p.id).join(',') ?? null,
   );
   const api = workspaceLayout.api;
+  const own = useStore((s) => !!s.page);
   const selected = useStore(selectedSession);
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
@@ -52,7 +54,7 @@ export function PanelsMenu() {
             );
           })}
           <Menu.Separator className="my-1 h-px bg-line" />
-          {/* PL-14: another panel of the same type; session, inspector and terminal ones pin to the selected session. */}
+          {/* PL-14: another panel of the same type; inspector and terminal ones pin to the selected session, a session one or a Sessions list is independent. */}
           <Menu.Label className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Add another</Menu.Label>
           {PANELS.map((p) => {
             const pins = PINNABLE.includes(p.id) && !!selected;
@@ -60,7 +62,7 @@ export function PanelsMenu() {
               <Menu.Item key={`add-${p.id}`} onSelect={() => api && addAnotherPanel(api, p.id, pins ? selected!.id : null)} className={itemClass}>
                 <Plus className="size-4 text-ink-muted" aria-hidden="true" />
                 <span className="min-w-0 truncate">
-                  {p.title} panel{pins ? <span className="text-ink-muted"> · pinned to {selected!.title.length > 28 ? `${selected!.title.slice(0, 27)}…` : selected!.title}</span> : null}
+                  {p.title} panel{pins ? <span className="text-ink-muted"> · pinned to {givenTitle(selected!).length > 28 ? `${givenTitle(selected!).slice(0, 27)}…` : givenTitle(selected!)}</span> : p.id === 'session' ? <span className="text-ink-muted"> · keeps its own session</span> : p.id === 'sessions' ? <span className="text-ink-muted"> · keeps its own choice</span> : null}
                 </span>
               </Menu.Item>
             );
@@ -68,7 +70,7 @@ export function PanelsMenu() {
           <Menu.Separator className="my-1 h-px bg-line" />
           <Menu.Item onSelect={() => api && defaultLayout(api)} className={itemClass}>
             <RotateCcw className="size-4 text-ink-muted" aria-hidden="true" />
-            Reset layout
+            {own ? 'Remove all panels' : 'Reset layout'}
           </Menu.Item>
         </Menu.Content>
       </Menu.Portal>
