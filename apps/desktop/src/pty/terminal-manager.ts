@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { existsSync } from 'node:fs';
 import { delimiter, extname, resolve } from 'node:path';
@@ -222,6 +222,7 @@ export class TerminalManager {
     const remote = this.remote ? parseVirtual(this.remote.base, opts.cwd) : null;
     let note: string | null = null;
     let shOnly = false;
+    let nonce: string | null = null;
 
     if (remote && !this.remote!.local) {
       // A run without the variables it was given would only look like it worked. They are secrets, so not in ssh's arguments.
@@ -248,11 +249,13 @@ export class TerminalManager {
       const launch = opts.kind === 'smart' && !chosen.plainOnly ? smartLaunch(chosen.id, chosen.path, this.scriptsDir) : plainLaunch(chosen.path);
       file = launch.file;
       args = launch.args;
-      extraEnv = launch.env;
       smart = launch.integrated;
+      // Hunt 7: the shell appends this to its integration sequences, so a program's output cannot forge them.
+      if (smart) nonce = randomBytes(16).toString('hex');
+      extraEnv = launch.env;
     }
 
-    const env = mergeEnv(this.platform, process.env as Record<string, string>, extraEnv, opts.env ?? {}, { TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' }, this.handover && !remote && !opts.runId ? { ADE_TERMINAL: id, ADE_INBOX: this.handover.inbox, PATH: `${this.handover.bin}${delimiter}${opts.env?.PATH ?? process.env.PATH ?? ''}` } : {});
+    const env = mergeEnv(this.platform, process.env as Record<string, string>, extraEnv, opts.env ?? {}, { TERM_PROGRAM: 'ADE', COLORTERM: 'truecolor' }, this.handover && !remote && !opts.runId ? { ADE_TERMINAL: id, ADE_INBOX: this.handover.inbox, PATH: `${this.handover.bin}${delimiter}${opts.env?.PATH ?? process.env.PATH ?? ''}` } : {}, nonce ? { ADE_SHELL_NONCE: nonce } : {});
     const pty = this.spawnPty(file, args, { cwd: remote && !this.remote!.local ? spawnCwd : remote ? remote.remotePath : opts.cwd, env, cols: opts.cols, rows: opts.rows, name: 'xterm-256color' });
     const info: TerminalInfo = {
       id,
@@ -278,7 +281,7 @@ export class TerminalManager {
     const term: Terminal = {
       info,
       pty,
-      parser: smart || opts.kind === 'agent-ui' ? new ShellIntegrationParser() : null,
+      parser: smart || opts.kind === 'agent-ui' ? new ShellIntegrationParser(nonce) : null,
       builder: smart ? new BlockBuilder((b) => this.events.block(id, b), Date.now, `${id.slice(0, 4)}-`) : null,
       idleTimer: null,
       fallbackTimer: null,

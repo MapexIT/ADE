@@ -1,4 +1,8 @@
 # ADE shell integration for bash (4.4 or later). Loaded with --init-file, so it sources ~/.bashrc first.
+# The terminal's nonce goes into a shell variable and leaves the environment before anything else runs, so programs
+# cannot read it and forge ADE's sequences; every sequence below ends with it.
+__ade_n="${ADE_SHELL_NONCE:+;n=$ADE_SHELL_NONCE}"
+unset ADE_SHELL_NONCE
 if [ -f "$HOME/.bashrc" ]; then
   . "$HOME/.bashrc"
 fi
@@ -61,7 +65,7 @@ __ade_debug() {
       elif [[ -n "$BASH_COMMAND" && "$rest" != "$__ade_htext" && $rest =~ $re ]]; then
         cmd="$__ade_htext"
       fi
-      printf '\e]633;E;%s\a\e]133;C\a' "$(__ade_escape "$cmd")"
+      printf '\e]633;E;%s%s\a\e]133;C%s\a' "$(__ade_escape "$cmd")" "$__ade_n" "$__ade_n"
     fi
   fi
   if [[ -n "${__ade_user_debug:-}" ]]; then eval "$__ade_user_debug"; fi
@@ -74,8 +78,8 @@ __ade_prompt_command() {
   # SM-11: each command goes to the history file as it finishes (as PSReadLine does), so up arrow in another
   # terminal and Command history in ADE see it without waiting for this shell to exit.
   builtin history -a 2>/dev/null
-  printf '\e]133;D;%s\a' "$ec"
-  printf '\e]7;file://%s%s\a' "${HOSTNAME:-localhost}" "$(__ade_urlencode "$PWD")"
+  printf '\e]133;D;%s%s\a' "$ec" "$__ade_n"
+  printf '\e]7;file://%s%s%s\a' "${HOSTNAME:-localhost}" "$(__ade_urlencode "$PWD")" "$__ade_n"
   __ade_last_history
   __ade_prompt_hnum="$__ade_hnum"
   return $ec
@@ -101,5 +105,5 @@ eval "set -- $(trap -p DEBUG)"
 __ade_user_debug="${3:-}"
 set --
 trap '__ade_debug "$_"' DEBUG
-PS1='\[\e]133;A\a\]'"$PS1"'\[\e]133;B\a\]'
+PS1='\[\e]133;A'"$__ade_n"'\a\]'"$PS1"'\[\e]133;B'"$__ade_n"'\a\]'
 export ADE_SHELL_INTEGRATION=1

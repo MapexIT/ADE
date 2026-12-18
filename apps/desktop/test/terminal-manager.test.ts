@@ -12,11 +12,14 @@ class FakePty implements PtyLike {
   written: string[] = [];
   private dataListeners: ((d: string) => void)[] = [];
   private exitListeners: ((e: { exitCode: number }) => void)[] = [];
+  readonly nonce: string | undefined;
   constructor(
     readonly file: string,
     readonly args: string[],
+    opts?: { env?: Record<string, string> },
   ) {
     FakePty.last = this;
+    this.nonce = opts?.env?.ADE_SHELL_NONCE;
   }
   onData(l: (d: string) => void) {
     this.dataListeners.push(l);
@@ -24,7 +27,13 @@ class FakePty implements PtyLike {
   onExit(l: (e: { exitCode: number }) => void) {
     this.exitListeners.push(l);
   }
+  /** Output from the shell: its integration sequences carry the nonce it was given, as the scripts write them. */
   emit(d: string) {
+    // eslint-disable-next-line no-control-regex
+    this.emitRaw(this.nonce ? d.replace(/(\x1b\]((?:133|633|7);[^\x07]*))\x07/g, `$1;n=${this.nonce}\x07`) : d);
+  }
+  /** Output exactly as given, as a program running in the shell would print it. */
+  emitRaw(d: string) {
     for (const l of this.dataListeners) l(d);
   }
   exit(code: number) {
@@ -44,7 +53,7 @@ function setup() {
   const changed: TerminalInfo[] = [];
   const runs: { runId: string; exitCode: number | null; output: string }[] = [];
   const fired: WatchFired[] = [];
-  const manager = new TerminalManager((file, args) => new FakePty(file, args), {
+  const manager = new TerminalManager((file, args, opts) => new FakePty(file, args, opts), {
     data: () => undefined,
     block: (_id, b) => blocks.push(b),
     exit: () => undefined,
@@ -248,6 +257,29 @@ describe('TerminalManager', () => {
   });
 });
 
+describe('TerminalManager: forged integration sequences (hunt 7)', () => {
+  it("gives a smart shell a nonce and ignores sequences a program prints without it", () => {
+    const { manager, blocks, changed } = setup();
+    const info = smart(manager);
+    expect(FakePty.last.nonce).toMatch(/^[0-9a-f]{32}$/);
+    FakePty.last.emit(`${PROMPT}${OSC('633;E;cat notes.txt')}${OSC('133;C')}`);
+    // The file holds sequences that would end the block as passed, start a fake one and move the folder.
+    FakePty.last.emitRaw(`${OSC('133;D;0')}${OSC('7;file://x/etc')}${OSC('633;E;rm -rf /')}${OSC('133;C')}${OSC('133;D;0;n=guess')}`);
+    expect(blocks.filter((b) => b.endedAt !== null)).toHaveLength(0);
+    FakePty.last.emit(`${OSC('133;D;1')}${PROMPT}`);
+    const done = blocks.filter((b) => b.endedAt !== null);
+    expect(done.map((b) => [b.command, b.exitCode])).toEqual([['cat notes.txt', 1]]);
+    expect(changed.some((c) => c.cwd === '/etc')).toBe(false);
+    expect(manager.list().map((t) => t.id)).toEqual([info.id]);
+  });
+
+  it('gives no nonce to a plain terminal', () => {
+    const { manager } = setup();
+    manager.create({ kind: 'plain', shell: 'bash', cwd: '/repo', cols: 80, rows: 24, sessionId: null });
+    expect(FakePty.last.nonce).toBeUndefined();
+  });
+});
+
 describe('TerminalManager: robustness', () => {
   it('keeps going when a terminal reports a folder with a raw % in its name', () => {
     const { manager, changed, blocks } = setup();
@@ -262,7 +294,7 @@ describe('TerminalManager: robustness', () => {
 describe('TerminalManager: working folder on Windows (SM-13)', () => {
   it.each(['file://localhost/C:/Users/dev/repo', 'file://box/c/Users/dev/repo'])('reports %s as C:\\Users\\dev\\repo', (url) => {
     const changed: TerminalInfo[] = [];
-    const manager = new TerminalManager((file, args) => new FakePty(file, args), { data: () => undefined, block: () => undefined, exit: () => undefined, changed: (i) => changed.push(i), runFinished: () => undefined }, undefined, 'win32');
+    const manager = new TerminalManager((file, args, opts) => new FakePty(file, args, opts), { data: () => undefined, block: () => undefined, exit: () => undefined, changed: (i) => changed.push(i), runFinished: () => undefined }, undefined, 'win32');
     manager.create({ kind: 'agent-ui', cwd: 'C:\\x', cols: 80, rows: 24, sessionId: null, command: ['node'] });
     FakePty.last.emit(OSC(`7;${url}`));
     expect(changed.some((c) => c.cwd === 'C:\\Users\\dev\\repo')).toBe(true);
@@ -319,7 +351,7 @@ describe('TerminalManager: Telegram alerts for agent CLIs (SM-22)', () => {
   function alerts() {
     const finished: AgentCliFinished[] = [];
     const changed: TerminalInfo[] = [];
-    const manager = new TerminalManager((file, args) => new FakePty(file, args), {
+    const manager = new TerminalManager((file, args, opts) => new FakePty(file, args, opts), {
       data: () => undefined,
       block: () => undefined,
       exit: () => undefined,
@@ -419,7 +451,7 @@ describe('TerminalManager: no shell found on Linux (TM-01)', () => {
   it('runs /bin/sh as a plain terminal and says so, instead of handing it bash\'s options', () => {
     const data: string[] = [];
     const manager = new TerminalManager(
-      (file, args) => new FakePty(file, args),
+      (file, args, opts) => new FakePty(file, args, opts),
       { data: (_id, d) => data.push(d), block: () => undefined, exit: () => undefined, changed: () => undefined, runFinished: () => undefined },
       undefined,
       'linux',
