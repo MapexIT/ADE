@@ -36,6 +36,7 @@ import {
   quotaNeedsYou,
   quotaTitle,
   suggestedResume,
+  cutShort,
   type BriefFile,
   type SessionQuota,
 } from '@ade/session-core';
@@ -313,7 +314,7 @@ export class QuotaWatch {
   }
 
   private onTurnEnded(sessionId: string, e: Extract<SessionEvent, { type: 'turn.ended' }>) {
-    if (this.disposed || e.stopReason === 'cancelled') return;
+    if (this.disposed || cutShort(e.stopReason)) return;
     const session = this.deps.session(sessionId);
     if (!session || isTerminal(session.state)) return;
     const turn = this.turnEvents(sessionId, e.turnId);

@@ -85,6 +85,16 @@ export function readGitHubCheckMinutes(raw: unknown): number {
   return parsed.success ? parsed.data : DEFAULT_GITHUB_CHECK_MINUTES;
 }
 
+/** ST-09: how often the CLIs page refreshes usage while it is open and ADE has focus, in seconds. Settings, General. */
+export const CLI_STATUS_REFRESH_SETTING = 'cliStatus.refreshSeconds';
+export const CLI_STATUS_REFRESH_CHOICES = [10, 15, 30, 60, 120] as const;
+export const DEFAULT_CLI_STATUS_REFRESH_SECONDS = 30;
+export const CliStatusRefreshSeconds = z.number({ message: 'Choose how many seconds.' }).int().min(10).max(120);
+export const readCliStatusRefresh = (raw: unknown): number => {
+  const parsed = CliStatusRefreshSeconds.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_CLI_STATUS_REFRESH_SECONDS;
+};
+
 /**
  * PL-20: the page ADE opens at start-up: one of ADE's pages by its tab name, or one of the user's own pages by its id.
  * Unset, or naming a page that is gone, it is Sessions.
@@ -131,6 +141,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   [OWN_PAGES_SETTING]: OwnPages, // PL-19
   [GITHUB_CHECK_SETTING]: GitHubCheckMinutes, // AP-16
   [HOME_PAGE_SETTING]: HomePage, // PL-20
+  [CLI_STATUS_REFRESH_SETTING]: CliStatusRefreshSeconds, // ST-09
 };
 
 /**

@@ -29,18 +29,30 @@ async function save(pages: OwnPage[]): Promise<boolean> {
   return !!done;
 }
 
+let saving: Promise<unknown> = Promise.resolve();
+
+/**
+ * Saves one change at a time, each made to the list as the change before it left it, so two quick changes (a new page
+ * and a rename, say) never save over each other.
+ */
+function change(next: (pages: OwnPage[]) => OwnPage[]): Promise<boolean> {
+  const done = saving.then(() => save(next(useOwnPages.getState().pages)));
+  saving = done.catch(() => undefined);
+  return done;
+}
+
 export const namePage = (id: string | null) => {
   if (useOwnPages.getState().loaded) useOwnPages.setState({ dialog: { id } });
 };
 
 export async function createPage(name: string): Promise<boolean> {
   const page = { id: `p${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`, name: name.trim() };
-  if (!(await save([...useOwnPages.getState().pages, page]))) return false;
+  if (!(await change((pages) => [...pages, page]))) return false;
   useStore.getState().openPage(page.id);
   return true;
 }
 
-export const renamePage = (id: string, name: string) => save(useOwnPages.getState().pages.map((p) => (p.id === id ? { ...p, name: name.trim() } : p)));
+export const renamePage = (id: string, name: string) => change((pages) => pages.map((p) => (p.id === id ? { ...p, name: name.trim() } : p)));
 
 /** Asks, then removes a page and what was saved of its panels. The sessions in them are not touched. */
 export function askDeletePage(page: OwnPage): void {
@@ -54,7 +66,7 @@ export function askDeletePage(page: OwnPage): void {
 }
 
 async function deletePage(id: string): Promise<void> {
-  if (!(await save(useOwnPages.getState().pages.filter((p) => p.id !== id)))) return;
+  if (!(await change((pages) => pages.filter((p) => p.id !== id)))) return;
   // From here on the page's panels save nothing any more.
   dockById(id).removed = true;
   unwireSessionTabs(id);

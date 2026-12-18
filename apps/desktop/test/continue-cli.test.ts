@@ -110,6 +110,19 @@ describe('SR-10 continue a conversation from the agent CLI', () => {
     expect(events.some((e) => e.type === 'turn.started')).toBe(false);
   });
 
+  it('does not offer a conversation the session left for a fresh start', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    cliConversation('cli-3', ws.rootPath, 'Rename the parser');
+    const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: [], permissionProfile: 'ask', bringChanges: false, continueFrom: 'cli-3' });
+    await waitFor(() => host.repos.sessions.require(session.id).state === 'ready');
+    await host.sessions.freshStart(session.id, 'say fresh', { sections: [], usedBefore: null, sizeBefore: null });
+    await waitFor(() => host.repos.sessions.require(session.id).state === 'ready' && host.repos.turns.list(session.id).some((t) => t.endedAt));
+    expect(host.repos.sessions.require(session.id).agentSessionId).not.toBe('cli-3');
+    expect(host.sessions.agentSessions(session.id)).toContain('cli-3');
+    const { sessions: listed } = await host.handlers['sessions.cliList']({ workspaceId: ws.id });
+    expect(listed.some((x) => x.sessionId === 'cli-3')).toBe(false);
+  });
+
   it('needs a first message unless it continues a conversation', () => {
     const base = { workspaceId: '00000000-0000-4000-8000-000000000000', agentId: 'fake', permissionProfile: 'ask', bringChanges: false } as const;
     const schema = hostApi['sessions.create'].input;
@@ -126,6 +139,9 @@ describe('SR-10 which CLI conversations belong to the repository', () => {
     expect(placeIn('\\\\?\\C:\\Work\\Repo\\packages\\api', 'C:\\Work\\Repo', [], 'win32')).toBe('packages/api');
     expect(placeIn('C:/Work/Repo-wt/x', 'C:\\Work\\Repo', ['C:/Work/Repo', 'C:/Work/Repo-wt'], 'win32')).toBe('worktree Repo-wt, x');
     expect(placeIn('C:\\Work\\Repository', 'C:\\Work\\Repo', [], 'win32')).toBeUndefined();
+    // A repository at the filesystem root holds every folder.
+    expect(placeIn('/', '/', [], 'linux')).toBeNull();
+    expect(placeIn('/srv/app', '/', [], 'linux')).toBe('srv/app');
     // Linux paths keep their case.
     expect(placeIn('/home/a/Repo', '/home/a/repo', [], 'linux')).toBeUndefined();
     expect(placeIn('/home/a/repo/src', '/home/a/repo', [], 'linux')).toBe('src');

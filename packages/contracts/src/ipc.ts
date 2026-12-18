@@ -37,6 +37,7 @@ import { BriefPreview, ContextFill, ContextInputs, ContextView } from './context
 import { PrBoard, PrBringInResult, PrChanged, PrChecksPreview, PrCommentsPreview, PrInputs, PrMergePreview, PrRemoteCommits, PrSendResult } from './pull-requests.ts';
 import { AgentQuota, ArmedResume, QuotaChanged, QuotaInputs, QuotaSessionView, QuotaSettings, SwitchPreview } from './quota.ts';
 import { UsageInputs, UsageView } from './usage.ts';
+import { CliLimits, CliLimitsInputs } from './cli-limits.ts';
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 // CN-11
 import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
@@ -823,7 +824,7 @@ export const WorkflowRunView = z.object({
       type: z.string(),
       title: z.string(),
       detail: z.string(),
-      status: z.enum(['pending', 'running', 'passed', 'failed', 'waiting', 'skipped']),
+      status: z.enum(['pending', 'running', 'passed', 'failed', 'waiting', 'skipped', 'stopped']),
       attempts: z.number(),
       sessionId: z.string().nullable(),
       startedAt: z.number().nullable(),
@@ -1397,6 +1398,8 @@ export const hostApi = defineApi({
   'quota.settings.set': method(QuotaInputs.settingsSet, QuotaSettings),
   /** ST-08: usage per CLI (today, limit window, live sessions, 7 days), from stored events and live reports. */
   'usage.get': method(UsageInputs.get, UsageView),
+  /** ST-09: each CLI's plan limits, as the CLI itself reports them when asked (Codex `/status`, Claude Code `/usage`). */
+  'clis.limits': method(CliLimitsInputs.get, z.array(CliLimits).max(20)),
   /** RV-20: checks at the session's base commit, the new-failures prompt and the per-workspace auto setting. */
   'baseline.get': method(BaselineInputs.get, BaselineView),
   'baseline.run': method(BaselineInputs.run, BaselineView),
@@ -1526,7 +1529,8 @@ export const hostTopics = defineTopics({
   'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
   /** `reviewUrl` (AP-14): the notification is about this review request; opening it offers a review session. */
-  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional(), reviewUrl: z.string().optional() }),
+  /** `openUrl` (AP-16): a GitHub page the notification is about; clicking it opens that page in the browser. */
+  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional(), reviewUrl: z.string().optional(), openUrl: z.string().optional() }),
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,

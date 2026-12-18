@@ -88,6 +88,24 @@ describe('SR-02: Cancel turn holds the queue', () => {
   });
 });
 
+describe('SR-02: the hold ends with its queue', () => {
+  it('removing the held message lets a later question and fresh start go out', async () => {
+    const s = await start('hang');
+    await waitFor(() => state(s.id) === 'working' && turns(s.id).length === 1);
+    const { id } = await host.handlers['sessions.queue']({ sessionId: s.id, content: text('say first') });
+    await host.handlers['sessions.cancel']({ sessionId: s.id });
+    await ready(s.id);
+    expect(await held(s.id)).toBe('cancelled');
+    await host.handlers['sessions.unqueue']({ sessionId: s.id, id });
+    expect(await held(s.id)).toBeNull();
+    // Nothing waits, so the question goes out at once and is answered.
+    expect(await host.sessions.ask(s.id, 'say answered', 20_000)).toBe('answered');
+    await host.sessions.freshStart(s.id, 'say brief', { sections: [], usedBefore: null, sizeBefore: null });
+    await waitFor(() => sent(s.id).includes('say brief') && state(s.id) === 'ready' && turns(s.id).every((t) => t.endedAt));
+    expect(sent(s.id)).toEqual(['hang', 'say answered', 'say brief']);
+  });
+});
+
 describe('PL-02: a follow-up respects the cap', () => {
   it('waits for a free slot and is sent when one is', async () => {
     const a = await start('say hi');
@@ -105,6 +123,22 @@ describe('PL-02: a follow-up respects the cap', () => {
     await ready(a.id, 2);
     expect(sent(a.id)).toEqual(['say hi', 'say again']);
     expect(await held(a.id)).toBeNull();
+  });
+
+  it('still sends a follow-up that waited for a slot when ADE closed, once one is free', async () => {
+    const a = await start('say hi');
+    await ready(a.id);
+    await host.handlers['settings.set']({ key: 'concurrencyCap', value: 1 });
+    const b = await start('hang');
+    await waitFor(() => state(b.id) === 'working');
+    await host.handlers['sessions.prompt']({ sessionId: a.id, content: text('say again') });
+    expect(await held(a.id)).toBe('slot');
+    await host.dispose();
+    host = makeHost();
+    // The busy session is interrupted by the restart, so the slot is free and the follow-up goes out.
+    await ready(a.id, 2);
+    expect(sent(a.id)).toEqual(['say hi', 'say again']);
+    expect(state(b.id)).toBe('interrupted');
   });
 
   it('never runs more than the cap when a session goes on to its next queued message', async () => {

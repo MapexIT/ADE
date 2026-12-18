@@ -246,6 +246,36 @@ edges:
     );
   }, 30_000);
 
+  it('retrying from a run paused at its cost limit is refused and leaves the run paused (WF-07)', async () => {
+    writeWorkflow(
+      'over',
+      `name: Over\nbudgets: { costUsd: 0.1 }\nnodes:\n  - { id: a, type: agent, agent: fake, profile: auto-edit, prompt: "cost 0.4\\nedit one.txt first" }\n  - { id: ok, type: gate }\nedges:\n  - { from: a, to: ok }\n`,
+    );
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:over.yaml' });
+    const paused = await until(started.id, 'paused');
+    expect(paused.pauseReason).toMatch(/cost limit/);
+    const head = host.repos.workflowRuns.get(started.id)!.context;
+    expect(() => host.handlers['workflows.retryFrom']({ runId: started.id, nodeId: 'a' })).toThrow(/Raise the limit/);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(run(started.id).status).toBe('paused');
+    expect(host.repos.workflowRuns.get(started.id)!.context).toEqual(head);
+  }, 60_000);
+
+  it('cancelling a run counts what its running agent had cost (WF-07)', async () => {
+    writeWorkflow('spend', `name: Spend\nnodes:\n  - { id: work, type: agent, agent: fake, prompt: "cost 0.4\\nhang" }\n`);
+    const costs: { sessionId: string; costUsd: number | null }[] = [];
+    host.bus.on('context.usage', (u) => costs.push(u));
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:spend.yaml' });
+    const sessionId = await waitFor(() => node(run(started.id), 'work').sessionId);
+    await waitFor(() => costs.some((u) => u.sessionId === sessionId && u.costUsd === 0.4));
+    await host.handlers['workflows.cancel']({ runId: started.id });
+    expect(run(started.id).status).toBe('cancelled');
+    expect(run(started.id).used.costUsd).toBeCloseTo(0.4);
+    expect(node(run(started.id), 'work').status).toBe('stopped');
+  }, 30_000);
+
   it('cancelling a run never starts a parallel agent step that waited its turn (WF-16)', async () => {
     writeWorkflow(
       'pair',

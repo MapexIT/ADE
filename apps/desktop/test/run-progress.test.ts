@@ -105,6 +105,7 @@ describe('WF-19 run progress', () => {
     expect(stepWord('pending', 'agent', 'cancelled')).toBe('Not reached');
     expect(stepWord('failed', 'gate', 'running')).toBe('Rejected');
     expect(stepWord('skipped', 'agent', 'running')).toBe('Skipped');
+    expect(stepWord('stopped', 'agent', 'cancelled')).toBe('Stopped');
     expect(liveDuration(12_400)).toBe('12 s');
     expect(liveDuration(72_000)).toBe('1 m 12 s');
     expect(liveDuration(3_840_000)).toBe('1 h 4 m');

@@ -5,10 +5,11 @@ import { host } from './bridge.ts';
 import { canSaveAll, leavesPlan, listUnsaved, saveAll, setUnsaved, unsavedSummary } from './unsaved.ts';
 import { extractShellCommands } from './terminal-intel.ts';
 import type { ActiveRun } from './runs.ts';
+import { keepsLoad } from './load-guard.ts';
 import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
 import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
 
-export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory' | 'sentinel';
+export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory' | 'sentinel' | 'clis';
 
 /** SM-09, SM-10: a command proposed by an agent, waiting for the user to run or dismiss it. */
 export interface Suggestion {
@@ -517,6 +518,8 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     const running = loads.get(id);
     if (running) return running.promise;
     const entry: { promise: Promise<void>; buffer: SessionEvent[] } = { promise: Promise.resolve(), buffer: [] };
+    // A load that answers after the user switched repository or removed the session is dropped (see keepsLoad).
+    const listedAtStart = id in get().sessions;
     entry.promise = (async () => {
       try {
         // WA-01: folded in the host, with the newest part whole; the timeline brings older items whole as it nears them.
@@ -529,15 +532,19 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
         const later = entry.buffer.filter((ev) =>
           ev.type === 'agent.message.chunk' || ev.type === 'agent.thought.chunk' ? !whole.has(storedKey(ev.type === 'agent.message.chunk' ? 'agent.message' : 'agent.thought', ev.messageId)) : TRANSIENT_EVENTS.has(ev.type) || ev.seq > lastSeq,
         );
-        set((s) => ({
-          sessions: { ...s.sessions, [id]: detail.session },
-          views: { ...s.views, [id]: later.reduce(applyEvent, opened.view) },
-          activity: { ...s.activity, [id]: applyActivityAll(opened.activity, later) },
-          steps: { ...s.steps, [id]: applyStepAll(opened.steps, later) },
-          turns: { ...s.turns, [id]: detail.turns },
-          queued: { ...s.queued, [id]: detail.queued },
-          queueHeld: { ...s.queueHeld, [id]: detail.queueHeld },
-        }));
+        set((s) =>
+          keepsLoad(s, detail.session, listedAtStart)
+            ? {
+                sessions: { ...s.sessions, [id]: detail.session },
+                views: { ...s.views, [id]: later.reduce(applyEvent, opened.view) },
+                activity: { ...s.activity, [id]: applyActivityAll(opened.activity, later) },
+                steps: { ...s.steps, [id]: applyStepAll(opened.steps, later) },
+                turns: { ...s.turns, [id]: detail.turns },
+                queued: { ...s.queued, [id]: detail.queued },
+                queueHeld: { ...s.queueHeld, [id]: detail.queueHeld },
+              }
+            : {},
+        );
       } finally {
         loads.delete(id);
       }

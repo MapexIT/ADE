@@ -19,6 +19,7 @@ import {
   type NoteFrom,
   type NeedsYouItem,
   type NewSessionEvent,
+  type SessionEvent,
   type PermissionDecision,
   type PermissionProfile,
   type SandboxState,
@@ -48,6 +49,7 @@ import { commandResolver } from './executors.ts';
 import { runArgv, type ResolveCommand } from './run-command.ts';
 import { sentinelRefuses } from '@ade/session-core'; // CO-17
 import { sinceLastKnown } from '@ade/session-core'; // SM-23
+import { CRASHED_STOP, INTERRUPTED_STOP } from '@ade/session-core';
 import { neverMergeEnv, SENTINEL_REFUSED } from './sentinel/never-merge.ts'; // CO-17
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
 
@@ -456,8 +458,14 @@ export class SessionService {
 
   /** Called once when the host starts: sessions that were live when ADE closed become Interrupted. */
   recover(): void {
+    // PL-02: a follow-up that waited for a free slot when ADE closed still waits for one, and goes out when one is free.
+    for (const id of this.repos.settings.get<string[]>(WAITING_FOR_SLOT_KEY, [])) {
+      const s = this.repos.sessions.get(id);
+      if (s && !isTerminal(s.state) && !isLive(s.state) && this.repos.queue.list(id).length) this.waitingForSlot.add(id);
+    }
+    this.repos.settings.set(WAITING_FOR_SLOT_KEY, [...this.waitingForSlot]);
     for (const s of this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user'])) {
-      this.repos.turns.closeDangling(s.id, 'interrupted');
+      this.endOpenTurns(s.id, INTERRUPTED_STOP);
       this.cancelDanglingRequests(s.id);
       this.repos.permissions.cancelDangling(s.id);
       // CN-11: a workspace setup that ADE closed in the middle of runs again before the next message.
@@ -1064,6 +1072,7 @@ export class SessionService {
     }
     const live: LiveSession = { agent, coalescer: new ChunkCoalescer(), turn: null, pending: new Map(), protocol, closing: false, turnTimer: null };
     this.live.set(sessionId, live);
+    this.rememberAgentSession(sessionId, agent.agentSessionId);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
     this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false, images: agent.capabilities.promptImage });
     // HI-02: the audit log records which agent and which version of it ran, each time it starts (a version can change
@@ -1140,6 +1149,30 @@ export class SessionService {
     return live;
   }
 
+  /**
+   * WA-01: the text streaming now and not stored yet, as chunks that say where they start. Opening a session mid-stream
+   * folds them in, so the reply shows whole and not only what streams after the opening.
+   */
+  streaming(sessionId: string): SessionEvent[] {
+    const live = this.live.get(sessionId);
+    if (!live) return [];
+    const seq = this.repos.events.lastSeq(sessionId);
+    const ts = new Date().toISOString();
+    return live.coalescer.peek().map(
+      (m) =>
+        ({
+          sessionId,
+          seq,
+          ts,
+          type: m.kind === 'message' ? 'agent.message.chunk' : 'agent.thought.chunk',
+          messageId: m.messageId,
+          text: m.text,
+          offset: m.offset,
+          ...(m.parentToolCallId ? { parentToolCallId: m.parentToolCallId } : {}),
+        }) as SessionEvent,
+    );
+  }
+
   /** Stores buffered text: every stream's, or (WA-12) only the main agent's or one sub-agent's. */
   private flush(sessionId: string, live: LiveSession, stream?: string | null) {
     for (const m of stream === undefined ? live.coalescer.flush() : live.coalescer.flushStream(stream)) {
@@ -1158,8 +1191,8 @@ export class SessionService {
 
   private onAgentEvent(sessionId: string, live: LiveSession, e: AgentEvent) {
     if (e.type === 'agent.message.chunk' || e.type === 'agent.thought.chunk') {
-      live.coalescer.push(e.type === 'agent.message.chunk' ? 'message' : 'thought', e.messageId, e.text, e.parentToolCallId ?? null, new Date().toISOString());
-      this.emitTransient(sessionId, e);
+      const offset = live.coalescer.push(e.type === 'agent.message.chunk' ? 'message' : 'thought', e.messageId, e.text, e.parentToolCallId ?? null, new Date().toISOString());
+      this.emitTransient(sessionId, { ...e, offset });
       return;
     }
     if (e.type === 'command.output') {
@@ -1292,9 +1325,25 @@ export class SessionService {
     for (const [requestId] of live.pending) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
     live.pending.clear();
     this.questions.dropSession(sessionId);
-    this.repos.turns.closeDangling(sessionId, 'crashed');
+    this.endOpenTurns(sessionId, CRASHED_STOP, live);
     this.append(sessionId, { type: 'notice', level: 'error', text: `The agent stopped unexpectedly: ${error.slice(0, 1000)}` });
     if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'Session failed', sessionName(this.repos, this.repos.sessions.require(sessionId)));
+  }
+
+  /**
+   * Ends the turns left open when a turn was cut short outside runTurn (a crash, ADE closing, a stop to discard): the
+   * turn row is closed and a `turn.ended` with `reason` is appended, so the timeline and every fold stop saying it runs.
+   * Buffered text is stored first so it lands inside the turn. While ADE shuts down nothing is written: the next start
+   * finds the turn open and ends it as interrupted.
+   */
+  private endOpenTurns(sessionId: string, reason: string, live?: LiveSession): void {
+    if (this.disposed) return;
+    const open = this.repos.turns.list(sessionId).filter((t) => !t.endedAt);
+    if (live) this.flush(sessionId, live);
+    if (!open.length) return;
+    this.repos.turns.closeDangling(sessionId, reason);
+    for (const t of open) this.append(sessionId, { type: 'turn.ended', turnId: t.id, stopReason: reason, usage: live?.agent.usage ?? null, tokens: null }, t.id);
+    if (live) live.turn = null;
   }
 
   // ---------------------------------------------------------------- turns
@@ -1304,8 +1353,15 @@ export class SessionService {
 
   /** SR-02: sessions whose turn the user cancelled while messages were queued: nothing more goes out by itself. */
   private readonly held = new Set<string>();
-  /** PL-02: sessions with a follow-up that waits for a free slot, in the order they asked. */
-  private readonly waitingForSlot = new Set<string>();
+  /** PL-02: sessions with a follow-up that waits for a free slot, in the order they asked. Kept across a restart. */
+  private readonly waitingForSlot = new SavedOrder((ids) => {
+    if (!this.disposed) this.repos.settings.set(WAITING_FOR_SLOT_KEY, ids);
+  });
+
+  /** SR-02: drops the hold of a session whose queue is empty, so it cannot stop a later message. */
+  private releaseEmptyHold(sessionId: string): void {
+    if (this.held.has(sessionId) && !this.repos.queue.list(sessionId).length) this.held.delete(sessionId);
+  }
 
   /** Why the queue of a session is not sent by itself, or null. */
   queueHeld(sessionId: string): 'cancelled' | 'slot' | null {
@@ -1339,15 +1395,22 @@ export class SessionService {
   private async holding<T>(sessionId: string, swap: () => Promise<T>): Promise<T> {
     if (this.sending.has(sessionId) || this.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish or cancel it first.');
     this.sending.add(sessionId);
+    // SR-02: the user acts on the session again, so a queue that Cancel turn held goes out after the swap.
+    this.held.delete(sessionId);
     try {
       return await swap();
     } finally {
       this.sending.delete(sessionId);
+      // What the swap put in the queue (a brief, a hand-off) shows at once, before it is sent.
+      const session = this.repos.sessions.get(sessionId);
+      if (session) this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
       if (this.live.has(sessionId)) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
     }
   }
 
   private async sendNext(sessionId: string): Promise<void> {
+    // SR-02: the hold is on the queue it was set for; once that is empty it holds nothing more.
+    this.releaseEmptyHold(sessionId);
     if (this.held.has(sessionId)) return;
     const live = this.live.get(sessionId);
     if (live?.turn || this.sending.has(sessionId)) return;
@@ -1512,6 +1575,7 @@ export class SessionService {
   unqueue(sessionId: string, id: string) {
     if (!this.repos.queue.remove(sessionId, id)) throw new RpcError('not_found', 'That message was already sent.');
     this.noteFroms.delete(id);
+    this.releaseEmptyHold(sessionId);
     const session = this.repos.sessions.require(sessionId);
     this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
   }
@@ -1752,6 +1816,7 @@ export class SessionService {
     return this.holding(sessionId, async () => {
       const from = session.agentId;
       await this.stopAgent(sessionId);
+      this.rememberAgentSession(sessionId, null);
       const updated = this.repos.sessions.update(sessionId, { agentId, agentSessionId: null, sandboxState, permissionProfile });
       if (permissionProfile !== session.permissionProfile) {
         this.append(sessionId, { type: 'notice', level: 'warning', text: `${AGENT_LABELS[agentId]} has no sandbox here and is not offered full access, so this session asks before each action now.` });
@@ -1800,6 +1865,7 @@ export class SessionService {
     return this.holding(sessionId, async () => {
       const from = session.agentSessionId;
       await this.stopAgent(sessionId);
+      this.rememberAgentSession(sessionId, null);
       this.repos.sessions.update(sessionId, { agentSessionId: null });
       let started: LiveSession;
       try {
@@ -1848,6 +1914,8 @@ export class SessionService {
     }
     const { maxTurns } = this.limits();
     if (maxTurns !== null && this.repos.turns.list(sessionId).length >= maxTurns) throw new RpcError('turn_limit', `This session reached its limit of ${maxTurns} turns. Raise it in Settings, Agent limits.`);
+    // The queue is empty, so a hold left from a cancelled turn holds nothing; it must not keep this question back.
+    this.held.delete(sessionId);
     const from = this.repos.events.lastSeq(sessionId);
     let asked: string | null = null;
     let quiet = () => undefined as void;
@@ -1864,7 +1932,7 @@ export class SessionService {
       };
       const off = this.bus.on('session.event', (e) => {
         if (e.sessionId !== sessionId || e.seq <= from) return;
-        const crashed = e.type === 'session.state_changed' && (e.to === 'interrupted' || isTerminal(e.to));
+        const crashed = (e.type === 'session.state_changed' && (e.to === 'interrupted' || isTerminal(e.to))) || (e.type === 'turn.ended' && (e.stopReason === CRASHED_STOP || e.stopReason === INTERRUPTED_STOP));
         if (e.type === 'turn.ended' || crashed) {
           clearTimeout(timer);
           off();
@@ -1911,13 +1979,36 @@ export class SessionService {
     return fresh ? fresh.length : null;
   }
 
+  /**
+   * SR-10: keeps the agent conversation a session leaves (a hand-off, a fresh start, a reload that started afresh, one
+   * that went on under another id in a terminal), so Continue from a CLI does not offer it as somebody else's.
+   */
+  private rememberAgentSession(sessionId: string, next: string | null): void {
+    const previous = this.repos.sessions.get(sessionId)?.agentSessionId;
+    if (!previous || previous === next) return;
+    const key = earlierAgentSessionsKey(sessionId);
+    const earlier = this.repos.settings.get<string[]>(key, []);
+    if (!earlier.includes(previous)) this.repos.settings.set(key, [...earlier, previous]);
+  }
+
+  /** SR-10: every agent conversation the session had, the current one first. */
+  agentSessions(sessionId: string): string[] {
+    const current = this.repos.sessions.get(sessionId)?.agentSessionId;
+    // Fresh starts recorded before the session kept its earlier conversations say which one they left.
+    const left = this.repos.events.listOfTypes(sessionId, ['context.fresh_start']).flatMap((e) => (e.type === 'context.fresh_start' && e.fromAgentSessionId ? [e.fromAgentSessionId] : []));
+    return [...new Set([...(current ? [current] : []), ...this.repos.settings.get<string[]>(earlierAgentSessionsKey(sessionId), []), ...left])];
+  }
+
   /** SM-23: the conversation comes back from a terminal, where it may have gone on under another id. */
   async takeBack(sessionId: string, conversationId: string): Promise<void> {
     const session = this.repos.sessions.require(sessionId);
     if (this.hasActiveTurn(sessionId) || this.sending.has(sessionId) || ['queued', 'starting', 'working', 'waiting-on-user'].includes(session.state)) return;
     await this.holding(sessionId, async () => {
       await this.stopAgent(sessionId);
-      if (session.agentSessionId !== conversationId) this.repos.sessions.update(sessionId, { agentSessionId: conversationId });
+      if (session.agentSessionId !== conversationId) {
+        this.rememberAgentSession(sessionId, conversationId);
+        this.repos.sessions.update(sessionId, { agentSessionId: conversationId });
+      }
       await this.startAgent(sessionId, 'terminal');
       if (this.repos.sessions.require(sessionId).state === 'interrupted') this.fire(sessionId, 'reopen', 'Back from the terminal');
     });
@@ -1962,6 +2053,8 @@ export class SessionService {
       p.resolve(cancelled);
     }
     live.pending.clear();
+    // A turn still running is cut short here: runTurn sees the agent gone and writes no end of its own.
+    this.endOpenTurns(sessionId, 'cancelled', live);
     this.live.delete(sessionId);
     this.questions.dropSession(sessionId);
     await live.agent.close();
@@ -2013,7 +2106,7 @@ export class SessionService {
       live.pending.clear();
     }
     await this.stopAgent(sessionId);
-    if (this.repos.turns.list(sessionId).some((t) => !t.endedAt)) this.repos.turns.closeDangling(sessionId, 'cancelled');
+    this.endOpenTurns(sessionId, 'cancelled');
     if (isLive(this.repos.sessions.require(sessionId).state)) this.fire(sessionId, 'crashed', 'Stopped to close the session');
     return false;
   }
@@ -2044,6 +2137,32 @@ export class SessionService {
     await this.untilStarted((m) => m.size === 0);
     await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
     await Promise.all([...this.pending]);
+  }
+}
+
+/** SR-10: the settings key of the agent conversations a session had before its current one. */
+const earlierAgentSessionsKey = (sessionId: string) => `agentSessions.earlier:${sessionId}`;
+
+/** PL-02: the settings key of the sessions whose follow-up waits for a free slot, in order. */
+const WAITING_FOR_SLOT_KEY = 'waitingForSlot';
+
+/** An ordered set of session ids that saves itself on every change. */
+class SavedOrder extends Set<string> {
+  constructor(private readonly save: (ids: string[]) => void) {
+    super();
+  }
+
+  override add(id: string): this {
+    const had = this.has(id);
+    super.add(id);
+    if (!had && this.save) this.save([...this]);
+    return this;
+  }
+
+  override delete(id: string): boolean {
+    const had = super.delete(id);
+    if (had) this.save([...this]);
+    return had;
   }
 }
 

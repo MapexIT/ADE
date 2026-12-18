@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
-import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { GITHUB_CHECK_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
+import { ADE_CLIENT_INFO, createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
+import { GITHUB_CHECK_SETTING, gitHubOpenUrl, NOTIFICATIONS_MUTED_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
@@ -81,6 +81,7 @@ import { BackgroundWatcher } from './background-watch.ts';
 import { ContextWatch } from './context-watch.ts';
 import { AGENT_LABELS, ContextSettings, QuotaSettings, type AgentId } from '@ade/contracts';
 import { UsageService } from './usage.ts';
+import { CliLimitsService, RealCliLimitsReader, type CliLimitsReader } from './cli-limits.ts';
 // PL-12
 import { DriftService } from './drift.ts';
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
@@ -149,6 +150,8 @@ export interface HostConfig {
   fakeStandIns?: AgentId[];
   /** CN-11: what the system says about processes and ports; tests and end-to-end runs pass a fake. */
   systemProbe?: SystemProbe;
+  /** ST-09: how each CLI is asked for its plan limits; end-to-end runs pass answers from a file, never the real CLIs. */
+  cliLimits?: CliLimitsReader;
   /**
    * HI-17 tests only: how a remote host is reached instead of `ssh` (ADE's helper run directly with a local Node, so
    * this machine stands in for the remote one).
@@ -479,7 +482,10 @@ export function createHost(config: HostConfig) {
     ...(process.env.ADE_GITHUB_API ? { apiBase: process.env.ADE_GITHUB_API } : {}),
     refreshInbox: () => sessions.refreshInbox(),
     onStatus: (status) => bus.emit('github.watchStatus', status),
-    notify: (title, body, reviewUrl) => bus.emit('notify', { sessionId: '', title, body, target: 'inbox', ...(reviewUrl ? { reviewUrl } : {}) }),
+    notify: (title, body, reviewUrl, openUrl) => {
+      const link = gitHubOpenUrl(openUrl); // AP-16: only a GitHub page, never a review request
+      bus.emit('notify', { sessionId: '', title, body, target: 'inbox', ...(reviewUrl ? { reviewUrl } : {}), ...(link ? { openUrl: link } : {}) });
+    },
     settings: repos.settings,
     audit: (entry) => repos.audit.append(entry),
   });
@@ -499,8 +505,13 @@ export function createHost(config: HostConfig) {
   notices.prune();
   const noticePrune = setInterval(() => notices.prune() && noticesChanged(), 60 * 60 * 1000);
   noticePrune.unref?.();
+  // Set once the host shuts down: a watch can still report after the database is closed.
+  let disposed = false;
   bus.on('notify', (n) => {
-    notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null });
+    if (disposed) return;
+    // AP-12: unmuted, the host sends it to the desktop (host/index.ts reads the same setting), so it is seen already.
+    const seen = repos.settings.get<boolean>(NOTIFICATIONS_MUTED_SETTING, false) !== true;
+    notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null, openUrl: n.openUrl ?? null, seen });
     noticesChanged();
   });
   const sentinel = new SentinelService({
@@ -710,7 +721,6 @@ export function createHost(config: HostConfig) {
     setEnabled: (on) => repos.settings.set('telegram.enabled', on),
     onStatus: (status) => bus.emit('telegram.status', status),
   });
-  let disposed = false;
   bus.on('notify', ({ sessionId, title, body }) => {
     // A watch can still report while the host shuts down, after the database is closed.
     if (disposed) return;
@@ -818,6 +828,16 @@ export function createHost(config: HostConfig) {
     ...(config.quotaClock ? { clock: config.quotaClock } : {}),
   });
   sessions.inboxSources.push(() => quota.inbox());
+  // ST-09: each CLI's plan limits, asked of the CLI itself (Codex `/status`, Claude Code `/usage`).
+  const cliLimits = new CliLimitsService(
+    config.cliLimits ??
+      new RealCliLimitsReader({
+        adapterEntry: config.adapterEntry ?? defaultAdapterEntry,
+        nodeCommand: () => (config.hideWindowsEntry ? { ...config.node, args: [...config.node.args, '--require', config.hideWindowsEntry] } : config.node),
+        environment: (agent) => runtimes.get(agent)?.environment() ?? {},
+        version: ADE_CLIENT_INFO.version,
+      }),
+  );
   // ST-08: usage per CLI from stored events and live reports, pushed at most twice a second.
   const usage = new UsageService({
     bus,
@@ -1041,7 +1061,7 @@ export function createHost(config: HostConfig) {
       turns: repos.turns.list(sessionId),
       queued: sessions.queued(sessionId),
       queueHeld: sessions.queueHeld(sessionId),
-      opened: conversations.open(sessionId),
+      opened: conversations.open(sessionId, sessions.streaming(sessionId)),
     }),
     'sessions.items': ({ sessionId, keys }) => (repos.sessions.require(sessionId), conversations.items(sessionId, keys)),
     'observe.recent': ({ workspaceId }) => recentStream(repos.events, workspaceId),
@@ -1061,12 +1081,14 @@ export function createHost(config: HostConfig) {
       const workspace = repos.workspaces.get(workspaceId);
       if (!workspace) throw new RpcError('not_found', 'Unknown workspace');
       // SR-10: conversations started in each agent's own CLI in this repository. Ones ADE already continued are left out.
-      const known = new Set(repos.sessions.list(workspaceId).flatMap((s) => (s.agentSessionId ? [s.agentSessionId] : [])));
+      const known = new Set(repos.sessions.list(workspaceId).flatMap((s) => sessions.agentSessions(s.id)));
       const baseEnv = { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState };
       // HI-17: in a remote workspace the agents are asked on that machine, through its connection.
       const wrapper = workspace.remote ? (await remote.ready(workspace), remote.wrapper(workspace)) : undefined;
       const real = wrapper ? (p: string) => p : realPath;
       // A conversation in a subfolder or another worktree of the repository belongs to it too (ADE's own are known).
+      // Paths are compared as the workspace's machine compares them: a remote one is not Windows (HI-17).
+      const platform = wrapper ? remote.platform(workspace) : process.platform;
       const worktrees = worktreePaths(await git(['worktree', 'list', '--porcelain'], { cwd: workspace.rootPath }).catch(() => ''))
         .map((p) => (wrapper ? wrapper.toHostPath(p) : p))
         .map(real);
@@ -1079,7 +1101,7 @@ export function createHost(config: HostConfig) {
             if (listed === null && (await rt.launchable()).ok) return { sessions: [], problem: { agentId: rt.id, message: 'Not supported: it does not list its conversations over ACP.' } };
             const sessions = (listed ?? []).flatMap((x) => {
               if (known.has(x.sessionId)) return [];
-              const where = placeIn(real(x.cwd), real(workspace.rootPath), worktrees);
+              const where = placeIn(real(x.cwd), real(workspace.rootPath), worktrees, platform);
               return [{ agentId: rt.id, ...x, ...(where ? { where } : {}), ...(where === undefined ? { outside: true, where: wrapper ? wrapper.toAgentPath(x.cwd) : x.cwd } : {}) }];
             });
             return { sessions, problem: null };
@@ -1811,6 +1833,7 @@ export function createHost(config: HostConfig) {
     'quota.get': ({ sessionId }) => quota.get(sessionId),
     'quota.agents': () => quota.agents(),
     'usage.get': () => usage.get(),
+    'clis.limits': ({ maxAgeSeconds }) => cliLimits.get([...runtimes.keys()], maxAgeSeconds),
     'quota.armed': () => quota.armed(),
     'quota.arm': ({ sessionId, at, message, retries }) => {
       quota.arm(sessionId, at, message, retries);
@@ -1916,6 +1939,9 @@ export function createHost(config: HostConfig) {
     if (previewDriver && repos.settings.get<boolean>('preview.forAgents', true)) servers.push(await preview.specFor(sessionId));
     // CO-16: crosstalk, when switched on for this workspace (agents without HTTP MCP do not get it).
     if (crosstalk.enabled(workspaceId)) servers.push(await crosstalk.mcp.specFor(sessionId));
+    // CO-17: a Sentinel session gets neither the user's personal servers nor the connectors, so no tool of theirs (a
+    // GitHub MCP server, say) can merge or push around ADE's guard.
+    if (session?.startedBy === 'sentinel') return servers;
     // CO-10: the user's personal servers, for every workspace.
     const personal = chosen.personal;
     servers.push(...personal.servers);

@@ -24,6 +24,7 @@ export * from './session-identity.ts';
 export * from './observe.ts';
 export * from './bulk.ts';
 export * from './usage.ts';
+export * from './cli-limits.ts';
 // RV-22
 export * from './landings.ts';
 export * from './repeats.ts'; // RV-23

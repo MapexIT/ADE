@@ -22,6 +22,7 @@ import {
   receiptFromEvent,
   receiptOpenItems,
   receiptsFrom,
+  cutShort,
   type ChangeSeen,
   type EvidenceState,
   type OpenItem,
@@ -108,7 +109,7 @@ export class ReceiptService {
     const state = applyEvidence(prev, e);
     if (state !== prev) this.states.set(sessionId, state);
     if (e.type === 'turn.ended') {
-      if (e.stopReason === 'cancelled' || e.stopReason === 'error' || state.turnId !== e.turnId) return;
+      if (cutShort(e.stopReason) || e.stopReason === 'error' || state.turnId !== e.turnId) return;
       if (!this.settings().enabled) return;
       this.queue(sessionId, () => this.issue(sessionId, state));
     } else if (e.type === 'session.state_changed' && isTerminal(e.to)) {
