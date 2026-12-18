@@ -90,14 +90,14 @@ describe('AP-16: changes to your own pull requests', () => {
       expect(pulses).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(pulses).toHaveLength(2);
-      expect(notify).toHaveBeenCalledWith('Checks failed on your pull request', '#1 Change 1 (acme/web)');
+      expect(notify).toHaveBeenCalledWith('Checks failed on your pull request', '#1 Change 1 (acme/web)', undefined, 'https://github.com/acme/web/pull/1');
       // One minute now: the next check comes a minute after the change.
       settings.set(GITHUB_CHECK_SETTING, 1);
       w.settingsChanged();
       state = answer([], [{ n: 1, state: 'MERGED' }]);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(pulses).toHaveLength(3);
-      expect(notify).toHaveBeenLastCalledWith('Your pull request was merged', '#1 Change 1 (acme/web)');
+      expect(notify).toHaveBeenLastCalledWith('Your pull request was merged', '#1 Change 1 (acme/web)', undefined, 'https://github.com/acme/web/pull/1');
       w.dispose();
       await vi.advanceTimersByTimeAsync(10 * 60_000);
       expect(pulses).toHaveLength(3);

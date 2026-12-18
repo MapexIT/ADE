@@ -7,7 +7,7 @@ import { backgroundMessage, hideOnClose, type BackgroundState } from './backgrou
 import { safeToOpen } from './open-file.ts';
 import { isLocalPreviewUrl } from './preview.ts';
 import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
-import { EXPORT_MAX_BYTES, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
+import { EXPORT_MAX_BYTES, gitHubOpenUrl, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
 import { CredentialStore } from './credentials.ts';
 import { setDatabaseAside } from './database-recovery.ts';
 import { Updates, type Updater } from './updates.ts'; // PK-03
@@ -128,7 +128,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
       if ((msg as { type?: string } | null)?.type === 'app-error') return errors.add((msg as { report?: unknown }).report);
       const checks = smokeChecks(msg);
       if (checks) return smoke?.add('host', checks);
-      const m = msg as { type?: string; sessionId?: string; target?: string; reviewUrl?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; alwaysOn?: boolean; muted?: boolean; id?: number; action?: string; args?: Record<string, string> };
+      const m = msg as { type?: string; sessionId?: string; target?: string; reviewUrl?: string; openUrl?: string; title?: string; body?: string; live?: number; keepRunning?: boolean; alwaysOn?: boolean; muted?: boolean; id?: number; action?: string; args?: Record<string, string> };
       if (m.type === 'preview-request' && m.id !== undefined) {
         void drivePreview(m.action ?? '', m.args ?? {}).then(
           (result) => supervisors.host.post({ type: 'preview-response', id: m.id, ok: true, result }),
@@ -141,7 +141,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
         else supervisors.pty.post(msg);
       }
       if (m.type === 'notify' && m.sessionId) notify(m.title ?? 'ADE', m.body ?? '', m.sessionId);
-      else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true, m.reviewUrl);
+      else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true, m.reviewUrl, m.openUrl);
       if (m.type === 'background') {
         background = { live: m.live ?? 0, keepRunning: m.keepRunning !== false, alwaysOn: m.alwaysOn === true, muted: m.muted === true };
         const awakeInput = AwakeInput.safeParse((msg as { awake?: unknown }).awake);
@@ -227,13 +227,18 @@ function updateTray() {
   );
 }
 
-/** AP-05: a desktop notification; clicking it focuses that session. Skipped while the window has focus. */
-function notify(title: string, body: string, sessionId?: string, inbox = false, reviewUrl?: string) {
+/**
+ * AP-05: a desktop notification; clicking it focuses that session, or opens the inbox. With `openUrl` (AP-16) it opens
+ * that page in the browser instead, and only a GitHub page.
+ */
+function notify(title: string, body: string, sessionId?: string, inbox = false, reviewUrl?: string, openUrl?: string) {
   // AP-12: muted, nothing reaches the desktop, whichever process says it (the window's notifications drawer shows it).
   // AP-15: unmuted, the desktop shows it even while ADE has focus: that is where the user looks for notifications.
   if (quiet || background.muted || !Notification.isSupported()) return;
   const n = new Notification({ title, body, silent: false, icon: appIcon() });
+  const link = gitHubOpenUrl(openUrl);
   n.on('click', () => {
+    if (link) return void shell.openExternal(link).catch(caught('Opening a link'));
     showWindow();
     if (sessionId) publish('focus.session', { sessionId });
     else if (inbox) publish('focus.inbox', reviewUrl ? { reviewUrl } : {});

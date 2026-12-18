@@ -235,8 +235,11 @@ export interface ReviewRequestDeps {
   refreshInbox: () => void;
   /** After each round: the GitHub CLI state and what was used, for the Coding CLIs popover. */
   onStatus?: (status: GitHubWatchStatus) => void;
-  /** A desktop (and Telegram) notification; clicking it opens the Needs-you inbox, or the review request `reviewUrl` (AP-14). */
-  notify: (title: string, body: string, reviewUrl?: string) => void;
+  /**
+   * A desktop (and Telegram) notification; clicking it opens the Needs-you inbox, or the review request `reviewUrl`
+   * (AP-14), or with `openUrl` that GitHub page in the browser (AP-16).
+   */
+  notify: (title: string, body: string, reviewUrl?: string, openUrl?: string) => void;
   settings: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
   audit: (entry: Omit<AuditEntry, 'id' | 'ts'>) => void;
 }
@@ -654,7 +657,7 @@ export class ReviewRequestWatch {
     if (!now || this.disposed || generation !== this.generation) return;
     const { notices, memory } = pulseChanges(this.deps.settings.get<PulseMemory | null>(PULSE_KEY, null), now);
     this.deps.settings.set(PULSE_KEY, memory);
-    for (const n of notices) this.deps.notify(n.title, n.body);
+    for (const n of notices) this.deps.notify(n.title, n.body, undefined, n.url);
   }
 
   /** Notifies what is new since the last round. The very first round only remembers, so a start-up is quiet. */

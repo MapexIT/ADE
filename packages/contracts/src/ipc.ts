@@ -1526,7 +1526,8 @@ export const hostTopics = defineTopics({
   'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
   /** `reviewUrl` (AP-14): the notification is about this review request; opening it offers a review session. */
-  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional(), reviewUrl: z.string().optional() }),
+  /** `openUrl` (AP-16): a GitHub page the notification is about; clicking it opens that page in the browser. */
+  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional(), reviewUrl: z.string().optional(), openUrl: z.string().optional() }),
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,

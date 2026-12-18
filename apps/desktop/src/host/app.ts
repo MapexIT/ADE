@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { GITHUB_CHECK_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
+import { GITHUB_CHECK_SETTING, gitHubOpenUrl, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
@@ -476,7 +476,10 @@ export function createHost(config: HostConfig) {
     ...(process.env.ADE_GITHUB_API ? { apiBase: process.env.ADE_GITHUB_API } : {}),
     refreshInbox: () => sessions.refreshInbox(),
     onStatus: (status) => bus.emit('github.watchStatus', status),
-    notify: (title, body, reviewUrl) => bus.emit('notify', { sessionId: '', title, body, target: 'inbox', ...(reviewUrl ? { reviewUrl } : {}) }),
+    notify: (title, body, reviewUrl, openUrl) => {
+      const link = gitHubOpenUrl(openUrl); // AP-16: only a GitHub page, never a review request
+      bus.emit('notify', { sessionId: '', title, body, target: 'inbox', ...(reviewUrl ? { reviewUrl } : {}), ...(link ? { openUrl: link } : {}) });
+    },
     settings: repos.settings,
     audit: (entry) => repos.audit.append(entry),
   });
@@ -497,7 +500,7 @@ export function createHost(config: HostConfig) {
   const noticePrune = setInterval(() => notices.prune() && noticesChanged(), 60 * 60 * 1000);
   noticePrune.unref?.();
   bus.on('notify', (n) => {
-    notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null });
+    notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null, openUrl: n.openUrl ?? null });
     noticesChanged();
   });
   const sentinel = new SentinelService({

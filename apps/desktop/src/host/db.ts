@@ -366,6 +366,10 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE workspaces ADD COLUMN removed_at TEXT;
   `,
+  // AP-16: the GitHub page a notification is about (a pull request that changed), opened in the browser.
+  `
+  ALTER TABLE notices ADD COLUMN open_url TEXT;
+  `,
 ];
 
 export function migrate(db: Database): number {

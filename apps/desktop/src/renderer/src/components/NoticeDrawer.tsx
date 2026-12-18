@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { Notice } from '@ade/contracts';
 import { Button, cx, EmptyState } from '@ade/ui';
-import { host } from '../lib/bridge.ts';
+import { host, main } from '../lib/bridge.ts';
 import { ago, NOTICE_SHOW_MS, useNotices } from '../lib/notices.ts';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { openSession } from '../lib/open-session.ts';
@@ -149,6 +149,11 @@ function NoticeCard({ notice: n, isNew, onOpened }: { notice: Notice; isNew: boo
             icon={<ExternalLink className="size-4" aria-hidden="true" />}
           >
             {n.reviewUrl ? 'Review' : 'Open session'}
+          </Button>
+        ) : null}
+        {n.openUrl ? (
+          <Button size="dense" variant={openIt ? 'ghost' : 'primary'} onClick={() => void attempt(() => main('main.openExternal', { url: n.openUrl! }))} icon={<ExternalLink className="size-4" aria-hidden="true" />}>
+            Open on GitHub
           </Button>
         ) : null}
         <Tooltip label="Delete this notification">
