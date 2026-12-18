@@ -500,6 +500,12 @@ export class WorkflowService {
     if (!run.wf.nodes.some((n) => n.id === nodeId)) throw new RpcError('not_found', 'Unknown step');
     if (run.runner.current.status === 'running')
       throw new RpcError('busy', 'Wait for the running step to finish, or cancel the run.');
+    // WF-07: what the run has cost always counts, so a run over its cost limit needs a higher one before a retry. Checked
+    // here, before the work is put back, so the refusal changes nothing.
+    const limit = costLimit(run.wf, run.runner.current);
+    const spent = run.runner.current.used.costUsd;
+    if (limit !== undefined && spent >= limit)
+      throw new RpcError('cost_limit', `The run has cost $${spent.toFixed(2)}, which reaches its cost limit. Raise the limit and resume first, then retry.`);
     // WF-08: the step starts from where the work was before it, not from what its failed try left.
     rewind(run.ctx, nodeId, new Set(downstream(run.wf, nodeId)));
     return this.act(runId, (r) => r.runner.retryFrom(nodeId));
