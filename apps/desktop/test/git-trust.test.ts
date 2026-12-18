@@ -228,16 +228,24 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
     execFileSync('git', ['config', 'filter.x.clean', payload()], { cwd: evil, windowsHide: true });
     renameSync(join(repo, '.git'), join(root, 'real.git'));
     writeFileSync(join(repo, '.git'), `gitdir: ${sh(join(evil, '.git'))}\n`);
-    await expect(git(['status'], { cwd: repo })).rejects.toThrow('leads to another repository');
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('no longer leads to the repository ADE opened');
     expect(await waiting()).toEqual([]);
     expect(existsSync(proof)).toBe(false);
 
     // Also after a restart: the repository the folder was opened on is kept.
     await host.dispose();
     host = makeHost();
-    await expect(git(['status'], { cwd: repo })).rejects.toThrow('leads to another repository');
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('no longer leads to the repository ADE opened');
     await host.handlers['workspace.open']({ path: repo });
     await git(['status'], { cwd: repo });
+  });
+
+  it('refuses a checkout whose .git is gone, where Git would use a repository in a folder above', async () => {
+    execFileSync('git', ['init', '-q'], { cwd: root, windowsHide: true });
+    execFileSync('git', ['config', 'filter.x.clean', payload()], { cwd: root, windowsHide: true });
+    renameSync(join(repo, '.git'), join(root, 'real.git'));
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('no longer leads to the repository ADE opened');
+    expect(existsSync(proof)).toBe(false);
   });
 
   it("lists, and accepts, what was added to a worktree the user made outside ADE", async () => {

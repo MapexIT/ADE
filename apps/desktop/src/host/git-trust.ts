@@ -67,13 +67,16 @@ export class GitTrust implements GitGuard {
 
   /**
    * A workspace's folder must still hold the repository the user opened. An agent working in the checkout could
-   * point its `.git` at another repository, whose settings ADE would otherwise meet as new and accept.
+   * point its `.git` at another repository, or delete it so that Git finds one in a folder above, whose settings ADE
+   * would otherwise meet as new and accept.
    */
-  private refuseOtherRepository(place: GitPlace): void {
+  private refuseOtherRepository(place: GitPlace, cwd?: string): void {
     const was = this.repos.settings.get<string | null>(rootKey(place.top), null);
-    if (typeof was === 'string' && same(was) !== same(place.commonDir)) {
+    const at = cwd === undefined ? place.top : realFolder(cwd);
+    const above = same(at) !== same(place.top) && this.repos.settings.get<string | null>(rootKey(at), null) !== null;
+    if (above || (typeof was === 'string' && same(was) !== same(place.commonDir))) {
       throw new GitNotTrustedError(
-        'The .git of this folder now leads to another repository than the one ADE opened here, so ADE does not run Git in it: an agent may have changed it. Put it back, or, if you changed it yourself, open the folder again to work with the repository that is there now.',
+        "This folder's .git no longer leads to the repository ADE opened here, so ADE does not run Git in it: an agent may have changed or removed it. Put it back, or, if you changed it yourself, open the folder again to work with the repository that is there now.",
       );
     }
   }
@@ -132,7 +135,7 @@ export class GitTrust implements GitGuard {
     if (!place) return;
     await this.ready;
     this.refuseSwapped(place);
-    this.refuseOtherRepository(place);
+    this.refuseOtherRepository(place, cwd);
     const found = await this.untrusted(place, hooks);
     this.note(place.commonDir, found, hooks);
     if (!found.length) return;
