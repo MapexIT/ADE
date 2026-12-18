@@ -183,10 +183,17 @@ export async function runGitOp(op: GitOp, ctx: OpContext): Promise<OpDone> {
       else await r.git(['commit', ...flags, '--no-edit']);
       return r.done(op.amend ? 'Changed the last commit.' : `Committed as ${(await r.ask(['rev-parse', '--short', 'HEAD'])).trim()}.`);
     }
-    case 'undo-commit':
-      if (await r.exists('HEAD~1')) await r.git(['reset', '--soft', 'HEAD~1']);
-      else await r.git(['update-ref', '-d', 'HEAD']);
+    case 'undo-commit': {
+      if (await r.exists('HEAD~1')) {
+        await r.git(['reset', '--soft', 'HEAD~1']);
+        return r.done('Took the last commit back. Its changes are staged.');
+      }
+      // The first commit: only a branch can go back to having none. Deleting a detached HEAD would break the repository.
+      const branch = (await r.ask(['symbolic-ref', '-q', 'HEAD'], [1])).trim();
+      if (!branch) throw new GitRefused('This commit has no parent and HEAD is not on a branch, so there is nothing to take it back to.');
+      await r.git(['update-ref', '-d', branch]);
       return r.done('Took the last commit back. Its changes are staged.');
+    }
     case 'restore-file':
       await r.onPath(['restore', `--source=${op.rev}`, '--worktree'], op.path);
       return r.done(`${op.path} is as it was in ${short(op.rev)}.`);
