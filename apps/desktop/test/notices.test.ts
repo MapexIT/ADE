@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { NoticeStore, NOTICE_LIMIT } from '../src/host/notices.ts';
 import { ago, arrivals } from '../src/renderer/src/lib/notice-words.ts';
-import { unseenCount } from '../src/renderer/src/lib/inbox-seen.ts';
+import { seenKey, unseenCount } from '../src/renderer/src/lib/inbox-seen.ts';
 import { removeTemp } from './cleanup.ts';
 
 let root: string;
@@ -73,6 +73,12 @@ describe('AP-15 notifications drawer', () => {
     // A deletion is not an arrival.
     expect(arrivals([n(1), n(2)], [n(1)])).toEqual([]);
     expect(unseenCount(['a', 'b', 'c'], new Set(['b']))).toBe(2);
+    // A newer review on a pull request already seen is new again; the same review is not.
+    const reviewed = { id: 'reviewed:https://github.com/o/r/pull/1', title: '#1 Fix', reviewKey: 'https://github.com/o/r/pull/1@t1' };
+    const seen = new Set([seenKey(reviewed)]);
+    expect(unseenCount([seenKey(reviewed)], seen)).toBe(0);
+    expect(unseenCount([seenKey({ ...reviewed, reviewKey: 'https://github.com/o/r/pull/1@t2' })], seen)).toBe(1);
+    expect(seenKey({ id: 'p1', title: 'Allow npm test?' })).not.toBe(seenKey({ id: 'p1', title: 'Allow git push?' }));
     const now = Date.parse('2026-12-18T12:00:00Z');
     expect(ago('2026-12-18T11:59:30Z', now)).toBe('just now');
     expect(ago('2026-12-18T11:45:00Z', now)).toBe('15 min ago');
