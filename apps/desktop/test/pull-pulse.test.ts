@@ -144,4 +144,30 @@ describe('AP-16: changes to your own pull requests', () => {
     await w.poll();
     expect(notify).toHaveBeenCalledWith('Your pull request was merged', '#1 Change 1 (acme/web)', undefined, url(1));
   });
+
+  it('saving Settings with the same check period does not push the next check back', async () => {
+    vi.useFakeTimers();
+    try {
+      let rounds = 0;
+      const run: Runner = async (_f, args) => {
+        if (args[0] === 'auth') rounds++;
+        return { code: 1, stdout: '', stderr: 'offline' };
+      };
+      const settings = memory();
+      settings.set(GITHUB_CHECK_SETTING, 5);
+      const w = new ReviewRequestWatch({ workspaces: () => [], creds: new CredentialCache(), run, gh: 'gh', refreshInbox: () => undefined, notify: () => undefined, settings, audit: () => undefined });
+      w.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(rounds).toBe(1);
+      for (let i = 0; i < 4; i++) {
+        await vi.advanceTimersByTimeAsync(60_000);
+        w.settingsChanged();
+      }
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(rounds).toBe(2);
+      w.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

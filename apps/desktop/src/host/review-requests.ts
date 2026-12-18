@@ -415,20 +415,27 @@ export class ReviewRequestWatch {
     return readGitHubCheckMinutes(this.deps.settings.get(GITHUB_CHECK_SETTING, null)) * 60_000;
   }
 
+  /** The period the running timer was set with, so saving other settings does not push the next check back. */
+  private period: number | null = null;
+
   /** The next check, one period from now; a new period applies at once. */
   private schedule(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.period = null;
     if (this.disposed || !this.started) return;
+    const period = this.every();
+    this.period = period;
     this.timer = setTimeout(() => {
       void this.poll();
       this.schedule();
-    }, this.every());
+    }, period);
     this.timer.unref?.();
   }
 
-  /** AP-16: the check period was changed in Settings: the next check is one new period from now. */
+  /** AP-16: a setting was saved: only a new check period makes the next check one new period from now. */
   settingsChanged(): void {
+    if (this.timer && this.period === this.every()) return;
     this.schedule();
   }
 
