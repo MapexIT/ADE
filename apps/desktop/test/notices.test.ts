@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitHubOpenUrl, type Notice } from '@ade/contracts';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { NoticeStore, NOTICE_LIMIT } from '../src/host/notices.ts';
 import { ago, arrivals } from '../src/renderer/src/lib/notice-words.ts';
@@ -52,6 +52,18 @@ describe('AP-15 notifications drawer', () => {
     ]);
     expect(gitHubOpenUrl(url)).toBe(url);
     for (const bad of ['http://github.com/o/r', 'https://github.com.evil.example/o', 'https://user@github.com/o/r', 'javascript:alert(1)', 'https://github.com/', 42]) expect(gitHubOpenUrl(bad)).toBeNull();
+  });
+
+  it('keeps nothing from a notification that comes after the host shut down', async () => {
+    const late = createHost({ userData: join(root, 'late'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+    await late.dispose();
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      late.bus.emit('notify', { sessionId: '', title: 'Late', body: '', target: 'inbox' });
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      failed.mockRestore();
+    }
   });
 
   it('deletes notifications older than 30 days, and keeps at most the newest 500', () => {

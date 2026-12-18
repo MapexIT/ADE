@@ -499,7 +499,10 @@ export function createHost(config: HostConfig) {
   notices.prune();
   const noticePrune = setInterval(() => notices.prune() && noticesChanged(), 60 * 60 * 1000);
   noticePrune.unref?.();
+  // Set once the host shuts down: a watch can still report after the database is closed.
+  let disposed = false;
   bus.on('notify', (n) => {
+    if (disposed) return;
     notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null, openUrl: n.openUrl ?? null });
     noticesChanged();
   });
@@ -710,7 +713,6 @@ export function createHost(config: HostConfig) {
     setEnabled: (on) => repos.settings.set('telegram.enabled', on),
     onStatus: (status) => bus.emit('telegram.status', status),
   });
-  let disposed = false;
   bus.on('notify', ({ sessionId, title, body }) => {
     // A watch can still report while the host shuts down, after the database is closed.
     if (disposed) return;
