@@ -158,6 +158,12 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
     const offState = this.deps.bus.on('session.changed', ({ session }) => {
       if (session.id === sessionId) onState?.(session.state);
     });
+    // WF-07: the session's latest reported cost, so a step that is stopped before its turn ends still counts it.
+    let lastCost: number | null = null;
+    const offUsage = this.deps.bus.on('context.usage', (u) => {
+      if (u.sessionId === sessionId && u.costUsd !== null) lastCost = u.costUsd;
+    });
+    const costSoFar = () => (lastCost !== null ? { costUsd: lastCost } : {});
 
     try {
       const session = await this.deps.sessions.create({
@@ -206,7 +212,7 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
       );
 
       if ('failed' in ended)
-        return { outcome: 'fail', sessionId: session.id, packet: { summary: ended.failed } };
+        return { outcome: 'fail', sessionId: session.id, ...costSoFar(), packet: { summary: ended.failed } };
 
       const current = this.deps.repos.sessions.require(session.id);
       const turn = this.deps.repos.turns.list(session.id).at(-1);
@@ -222,18 +228,20 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
         outcome: ended.stopReason === 'end_turn' ? 'pass' : 'fail',
         sessionId: session.id,
         turns: 1,
-        ...(ended.costUsd !== null ? { costUsd: ended.costUsd } : {}),
+        ...(ended.costUsd !== null ? { costUsd: ended.costUsd } : costSoFar()),
         packet: { summary, diff: handed },
       };
     } catch (err) {
       return {
         outcome: 'fail',
         ...(sessionId ? { sessionId } : {}),
+        ...costSoFar(),
         packet: { summary: (err as Error).message },
       };
     } finally {
       offEvent();
       offState();
+      offUsage();
     }
   }
 }

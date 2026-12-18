@@ -138,7 +138,11 @@ export class WorkflowRunner {
           result = { outcome: 'fail', packet: { summary: (err as Error).message } };
         }
       }
-      if (this.abort.signal.aborted) return;
+      if (this.abort.signal.aborted) {
+        // The run no longer takes the result (cancelled, failed or ADE closing), but what the step cost counts (WF-07).
+        if (result.costUsd) await this.post({ type: 'node.cost', nodeId: node.id, costUsd: result.costUsd });
+        return;
+      }
       await this.post({ type: 'node.finished', nodeId: node.id, outcome: result.outcome, packet: result.packet, ...(result.turns !== undefined ? { turns: result.turns } : {}), ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}), launch, at: Date.now() });
     };
     const task = (async () => {

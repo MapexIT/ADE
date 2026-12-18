@@ -246,6 +246,20 @@ edges:
     );
   }, 30_000);
 
+  it('cancelling a run counts what its running agent had cost (WF-07)', async () => {
+    writeWorkflow('spend', `name: Spend\nnodes:\n  - { id: work, type: agent, agent: fake, prompt: "cost 0.4\\nhang" }\n`);
+    const costs: { sessionId: string; costUsd: number | null }[] = [];
+    host.bus.on('context.usage', (u) => costs.push(u));
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const started = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:spend.yaml' });
+    const sessionId = await waitFor(() => node(run(started.id), 'work').sessionId);
+    await waitFor(() => costs.some((u) => u.sessionId === sessionId && u.costUsd === 0.4));
+    await host.handlers['workflows.cancel']({ runId: started.id });
+    expect(run(started.id).status).toBe('cancelled');
+    expect(run(started.id).used.costUsd).toBeCloseTo(0.4);
+    expect(node(run(started.id), 'work').status).toBe('stopped');
+  }, 30_000);
+
   it('cancelling a run never starts a parallel agent step that waited its turn (WF-16)', async () => {
     writeWorkflow(
       'pair',

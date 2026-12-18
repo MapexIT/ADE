@@ -68,6 +68,11 @@ export type RunEvent =
   | { type: 'node.started'; nodeId: string; sessionId?: string; at: number }
   | { type: 'node.session'; nodeId: string; sessionId: string; launch?: number }
   | { type: 'node.finished'; nodeId: string; outcome: 'pass' | 'fail'; packet: Partial<HandOff>; turns?: number; costUsd?: number; launch?: number; at: number }
+  /**
+   * WF-07: what a step cost when its result is not taken (the run was cancelled, failed or closed, or the step was
+   * retried while it worked). Money spent always counts, whatever the run's state.
+   */
+  | { type: 'node.cost'; nodeId: string; costUsd: number }
   /** `packet`: what changed in the work while the gate waited. */
   | { type: 'gate.decided'; nodeId: string; approved: boolean; packet?: Partial<HandOff>; at: number }
   | { type: 'tick'; minutes: number }
@@ -150,6 +155,9 @@ const ended = (s: RunState) => s.status === 'cancelled' || s.status === 'succeed
 const stale = (nr: NodeRun, launch: number | undefined) => launch !== undefined && launch !== (nr.launch ?? 0);
 
 const withActive = (s: RunState, active: string[]): RunState => ({ ...s, active, current: active[0] ?? null });
+
+/** Adds money spent (WF-07): it counts even when the result that reported it does not. */
+const spent = (s: RunState, usd: number | undefined): RunState => (usd ? { ...s, used: { ...s.used, costUsd: s.used.costUsd + usd } } : s);
 
 /**
  * The run ends as `status` with steps still at work or waiting at a gate: they stop where they are, nothing held back
@@ -374,16 +382,19 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
     }
     case 'node.finished': {
       // A branch still running when the run was cancelled or another branch failed it: nothing to do.
-      if (ended(s)) return { state: s, effects: [] };
+      // What it cost still counts.
+      if (ended(s)) return { state: spent(s, e.costUsd), effects: [] };
       // An executor the run stopped waiting for (the step was retried or interrupted since): its result is dropped.
       const nr = s.nodes[e.nodeId];
-      if (nr && stale(nr, e.launch)) return { state: s, effects: [] };
+      if (nr && stale(nr, e.launch)) return { state: spent(s, e.costUsd), effects: [] };
       if (!s.active.includes(e.nodeId) || s.nodes[e.nodeId]?.status !== 'running') throw new RunError(`${e.nodeId} is not running.`);
       const base = s.nodes[e.nodeId]!.input ?? s.packet;
       const packet: HandOff = { ...base, ...e.packet, workItem: s.packet.workItem };
       const used = { ...s.used, turns: s.used.turns + (e.turns ?? 0), costUsd: s.used.costUsd + (e.costUsd ?? 0) };
       return settle(finish(wf, { ...s, used }, e.nodeId, e.outcome, packet, e.at));
     }
+    case 'node.cost':
+      return { state: spent(s, e.costUsd), effects: [] };
     case 'gate.decided': {
       if (!s.active.includes(e.nodeId) || s.nodes[e.nodeId]?.status !== 'waiting') throw new RunError(`${e.nodeId} is not waiting for a decision.`);
       const packet = { ...(s.nodes[e.nodeId]!.input ?? s.packet), ...e.packet };
