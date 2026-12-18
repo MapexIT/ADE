@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
-import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
+import { ADE_CLIENT_INFO, createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
 import { GITHUB_CHECK_SETTING, gitHubOpenUrl, NOTIFICATIONS_MUTED_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
@@ -81,6 +81,7 @@ import { BackgroundWatcher } from './background-watch.ts';
 import { ContextWatch } from './context-watch.ts';
 import { AGENT_LABELS, ContextSettings, QuotaSettings, type AgentId } from '@ade/contracts';
 import { UsageService } from './usage.ts';
+import { CliLimitsService, RealCliLimitsReader, type CliLimitsReader } from './cli-limits.ts';
 // PL-12
 import { DriftService } from './drift.ts';
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
@@ -149,6 +150,8 @@ export interface HostConfig {
   fakeStandIns?: AgentId[];
   /** CN-11: what the system says about processes and ports; tests and end-to-end runs pass a fake. */
   systemProbe?: SystemProbe;
+  /** ST-09: how each CLI is asked for its plan limits; end-to-end runs pass answers from a file, never the real CLIs. */
+  cliLimits?: CliLimitsReader;
   /**
    * HI-17 tests only: how a remote host is reached instead of `ssh` (ADE's helper run directly with a local Node, so
    * this machine stands in for the remote one).
@@ -822,6 +825,16 @@ export function createHost(config: HostConfig) {
     ...(config.quotaClock ? { clock: config.quotaClock } : {}),
   });
   sessions.inboxSources.push(() => quota.inbox());
+  // ST-09: each CLI's plan limits, asked of the CLI itself (Codex `/status`, Claude Code `/usage`).
+  const cliLimits = new CliLimitsService(
+    config.cliLimits ??
+      new RealCliLimitsReader({
+        adapterEntry: config.adapterEntry ?? defaultAdapterEntry,
+        nodeCommand: () => (config.hideWindowsEntry ? { ...config.node, args: [...config.node.args, '--require', config.hideWindowsEntry] } : config.node),
+        environment: (agent) => runtimes.get(agent)?.environment() ?? {},
+        version: ADE_CLIENT_INFO.version,
+      }),
+  );
   // ST-08: usage per CLI from stored events and live reports, pushed at most twice a second.
   const usage = new UsageService({
     bus,
@@ -1811,6 +1824,7 @@ export function createHost(config: HostConfig) {
     'quota.get': ({ sessionId }) => quota.get(sessionId),
     'quota.agents': () => quota.agents(),
     'usage.get': () => usage.get(),
+    'clis.limits': ({ maxAgeSeconds }) => cliLimits.get([...runtimes.keys()], maxAgeSeconds),
     'quota.armed': () => quota.armed(),
     'quota.arm': ({ sessionId, at, message, retries }) => {
       quota.arm(sessionId, at, message, retries);
