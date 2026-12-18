@@ -91,13 +91,15 @@ export class GitTrust implements GitGuard {
     this.repos.settings.set(settingKey(commonDir), [...new Set([...(this.known(commonDir) ?? []), ...ids])]);
   }
 
-  /** HI-19: a repository that moved keeps what was accepted for it, so nothing added since is taken as known. */
+  /**
+   * HI-19: a repository that moved keeps what was accepted for it, so nothing added since is taken as known. Called
+   * before ADE runs Git in the new folder, whose first look would otherwise accept everything there; the folder becomes
+   * the workspace's (`opened`) only once it is known to be the same repository.
+   */
   async moved(from: string, to: string): Promise<void> {
     const known = this.known(realFolder(join(from, '.git')));
     const place = await gitPlace(to);
-    if (!place) return;
-    if (known && this.known(place.commonDir) === null) this.accept(place.commonDir, known);
-    this.repos.settings.set(rootKey(place.top), place.commonDir);
+    if (known && place && this.known(place.commonDir) === null) this.accept(place.commonDir, known);
   }
 
   /**

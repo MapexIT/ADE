@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -88,6 +89,18 @@ describe('HI-19: a workspace whose folder moved', () => {
     const second = await open(join(root, 'moved'));
     await start(second.id, 'say hi');
     await expect(host.handlers['workspace.relocate']({ workspaceId: ws.id, path: join(root, 'moved') })).rejects.toMatchObject({ code: 'already_open' });
+  });
+
+  it('refuses another copy of the same repository, which does not have the sessions\' worktrees', async () => {
+    const ws = await open(await makeRepo('app'));
+    const s = await start(ws.id, 'edit a.txt one');
+    const copy = join(root, 'copy');
+    execFileSync('git', ['clone', '-q', ws.rootPath, copy], { windowsHide: true });
+    await move(ws.rootPath, join(root, 'moved'));
+    await expect(host.handlers['workspace.relocate']({ workspaceId: ws.id, path: copy })).rejects.toThrow('another copy of the repository');
+    expect(host.repos.workspaces.get(ws.id)!.rootPath).toBe(ws.rootPath);
+    await host.handlers['workspace.relocate']({ workspaceId: ws.id, path: join(root, 'moved') });
+    expect(await git(['status', '--porcelain'], { cwd: s.worktreePath! })).toContain('a.txt');
   });
 
   it('takes the place of an empty workspace that was opened from the new folder first', async () => {

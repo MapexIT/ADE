@@ -5,7 +5,7 @@ import { remoteFor } from '@ade/remote';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { AcpRuntime } from '@ade/acp-client';
 import { AGENT_LABELS, RpcError, type AgentId, type AgentStatus, type FileContent, type FileEntry, type RunConfig, type Workspace } from '@ade/contracts';
-import { git, isGitRepo, repoRoot } from '@ade/git';
+import { git, gitPlace, isGitRepo, repoRoot } from '@ade/git';
 import { isLive, isTerminal } from '@ade/session-core';
 import type { Repositories } from './repositories.ts';
 import type { SessionService } from './session-service.ts';
@@ -40,6 +40,7 @@ export class WorkspaceService {
     if (existsSync(ws.rootPath)) throw new RpcError('not_missing', 'The folder of this workspace is still there.');
     if (!isAbsolute(path) || !existsSync(path)) throw new RpcError('not_found', 'That folder does not exist.');
     const sessions = this.repos.sessions.list(workspaceId);
+    // Before any Git runs there: only what was accepted for the repository counts as known in the new folder.
     await this.trust.moved(ws.rootPath, path);
     if (!(await isGitRepo(path))) throw await notARepository(path);
     const root = await repoRoot(path);
@@ -51,7 +52,19 @@ export class WorkspaceService {
     const known = await Promise.all(bases.map((b) => git(['cat-file', '-e', `${b}^{commit}`], { cwd: root }).then(() => true, () => false)));
     if (bases.length && !known.includes(true)) throw new RpcError('other_repository', `That folder is another repository: it has none of the commits the sessions of "${ws.name}" started from.`);
     const worktrees = sessions.filter((s) => !isTerminal(s.state) && !s.inPlace && s.worktreePath && existsSync(s.worktreePath)).map((s) => s.worktreePath!);
-    if (worktrees.length) await git(['worktree', 'repair', ...worktrees], { cwd: root });
+    if (worktrees.length) {
+      // The repository that moved still has the records of the sessions' worktrees; a copy or a fresh clone does not.
+      const place = await gitPlace(root);
+      const names = await Promise.all(worktrees.map(async (w) => /^gitdir:\s*(.+?)\s*$/m.exec(await readFile(join(w, '.git'), 'utf8').catch(() => ''))?.[1]));
+      if (!place || names.some((n) => !n || !existsSync(join(place.commonDir, 'worktrees', basename(n))))) {
+        throw new RpcError('other_repository', 'That folder is another copy of the repository, not the one that moved.');
+      }
+      await git(['worktree', 'repair', ...worktrees], { cwd: root }).catch((err: { stderr?: unknown }) => {
+        const why = typeof err.stderr === 'string' ? err.stderr.trim().split(/\r?\n/)[0] : '';
+        throw new RpcError('repair_failed', `Git could not point the sessions' worktrees at the moved repository${why ? `: ${why}` : ''}. The workspace still has its old folder.`);
+      });
+    }
+    await this.trust.opened(root);
     const updated = this.repos.workspaces.relocate(ws.id, root, workspaceName(root));
     for (const s of sessions) if (s.inPlace && s.worktreePath === ws.rootPath) this.repos.sessions.update(s.id, { worktreePath: root });
     this.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: 'workspace.relocated', detail: { from: ws.rootPath, to: root } });
