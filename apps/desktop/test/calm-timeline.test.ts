@@ -66,6 +66,24 @@ describe('WA-01 calm timeline rows', () => {
     expect(summarise([tool('a', 'read'), tool('b', 'edit')]).now).toBeNull();
   });
 
+  it('keeps an unfolded stretch unfolded when a command in it is opened', () => {
+    const items = [turn(0, 'end_turn'), user('u'), tool('a', 'read'), cmd('c', 0), tool('b', 'read'), tool('d', 'edit'), msg('fin')];
+    const finals = new Map([['fin', {}]]);
+    const rows = calmRows(items, finals, new Set(['work:a']), new Set(['c']));
+    expect(rows.map((r) => [r.key, r.kind === 'item' ? r.inGroup : r.open])).toEqual([
+      ['t0', null],
+      ['u', null],
+      ['work:a', true],
+      ['a', 'work:a'],
+      ['c', 'work:a'],
+      ['b', 'work:a'],
+      ['d', 'work:a'],
+      ['fin', null],
+    ]);
+    // Folded, it stays folded on both sides.
+    expect(calmRows(items, finals, new Set(), new Set(['c'])).map((r) => (r.kind === 'work' ? `${r.key}:${r.open}` : r.key))).toEqual(['t0', 'u', 'work:a:false', 'c', 'work:b:false', 'fin']);
+  });
+
   it('counts terminal commands and run tools as one', () => {
     expect(summarise([tool('a', 'execute'), cmd('b', 0)]).parts).toEqual(['ran 2 commands']);
   });

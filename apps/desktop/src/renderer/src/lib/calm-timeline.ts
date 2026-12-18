@@ -123,7 +123,10 @@ export function calmRows(items: readonly Item[], finals: ReadonlyMap<string, unk
     if (i.kind === 'turn') turnLive = i.stopReason === null;
     else if (i.kind === 'user' && i.replayed) turnLive = false;
     const stays = (i.kind === 'tool-call' && keep.has(i.toolCallId)) || (i.kind === 'command' && (turnLive || keep.has(i.key)));
-    if ((STEP.has(i.kind) && !stays) || foldMessage.has(n)) run.push(n);
+    // A step held in view only because something is open on it (a command's dialog) stays in its work line while that
+    // line is unfolded, where it shows anyway: split out, it would cut the line in two and fold the steps after it.
+    const heldInOpenRun = stays && keep.has(i.key) && !(i.kind === 'command' && turnLive) && open.has(`work:${items[run[0] ?? n]!.key}`);
+    if ((STEP.has(i.kind) && (!stays || heldInOpenRun)) || foldMessage.has(n)) run.push(n);
     else {
       flush();
       rows.push({ kind: 'item', key: i.key, index: n, inGroup: null });
