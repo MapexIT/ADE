@@ -34,6 +34,9 @@ export async function openHomeAtStart(): Promise<void> {
   const [saved] = await Promise.all([attempt(() => host.call('settings.get', { key: HOME_PAGE_SETTING })), loadOwnPages()]);
   const stored = typeof saved?.value === 'string' ? saved.value : null;
   useHomePage.setState({ stored });
+  // The user went somewhere while the settings loaded: they stay there.
+  const now = useStore.getState();
+  if (now.tab !== 'sessions' || now.page !== null) return;
   const target = homeTarget(stored, TABS, useOwnPages.getState().pages.map((p) => p.id));
   if ('page' in target) useStore.getState().openPage(target.page);
   else if (target.tab !== 'sessions') useStore.getState().setTab(target.tab);
