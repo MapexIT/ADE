@@ -1,8 +1,12 @@
-import { RpcError, type AuditEntry, type GitHubWatchStatus, type NeedsYouItem, type Workspace } from '@ade/contracts';
+import { GITHUB_CHECK_SETTING, readGitHubCheckMinutes, RpcError, type AuditEntry, type GitHubWatchStatus, type NeedsYouItem, type Workspace } from '@ade/contracts';
 import type { CredentialCache, Runner } from './connectors.ts';
+import { fromPulseQuery, PULSE_QUERY, pulseChanges, type PulseMemory } from './pull-pulse.ts';
 
-/** How often ADE asks GitHub for pull requests that need the user. */
+/** How often ADE asks GitHub for pull requests that need the user, unless Settings says otherwise (AP-16). */
 export const REVIEW_POLL_MS = 3 * 60_000;
+
+/** AP-16: what the last check saw of the user's own pull requests (state and checks), to notice what changed. */
+const PULSE_KEY = 'github.pullPulse';
 
 /** Settings keys: what was already notified, and reviews the user dismissed. */
 const NOTIFIED_KEY = 'github.notified';
@@ -329,7 +333,8 @@ export class ReviewRequestWatch {
   private items: NeedsYouItem[] = [];
   /** Where each pull request was found, so `gh` runs in a folder of that repository. */
   private folders = new Map<string, Workspace>();
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private started = false;
   private running: Promise<void> | null = null;
   private disposed = false;
 
@@ -363,16 +368,40 @@ export class ReviewRequestWatch {
   }
 
   start(): void {
-    if (!this.usable || this.timer) return;
+    if (!this.usable || this.started) return;
+    this.started = true;
     void this.poll();
-    this.timer = setInterval(() => void this.poll(), REVIEW_POLL_MS);
+    this.schedule();
+  }
+
+  /** AP-16: the time between checks, from Settings (General), in milliseconds. */
+  every(): number {
+    return readGitHubCheckMinutes(this.deps.settings.get(GITHUB_CHECK_SETTING, null)) * 60_000;
+  }
+
+  /** The next check, one period from now; a new period applies at once. */
+  private schedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.disposed || !this.started) return;
+    this.timer = setTimeout(() => {
+      void this.poll();
+      this.schedule();
+    }, this.every());
     this.timer.unref?.();
+  }
+
+  /** AP-16: the check period was changed in Settings: the next check is one new period from now. */
+  settingsChanged(): void {
+    this.schedule();
   }
 
   /** One round over every workspace. A failing workspace (no GitHub remote) is skipped. */
   poll(): Promise<void> {
     if (!this.usable || this.disposed) return Promise.resolve();
-    this.running ??= this.round().finally(() => (this.running = null));
+    this.running ??= this.round()
+      .then(() => this.pulse(this.generation))
+      .finally(() => (this.running = null));
     return this.running;
   }
 
@@ -561,6 +590,34 @@ export class ReviewRequestWatch {
 
   private heads = new Map<string, string>();
 
+  /**
+   * AP-16: after a round that reached GitHub, what changed on the user's own pull requests since the last check
+   * (merged, closed, checks failed or passed again), as notifications. Its own query, so a failure here changes nothing
+   * else; the first check only remembers.
+   */
+  private async pulse(generation: number): Promise<void> {
+    if (this.disposed || !this.state.ok) return;
+    let body: unknown = null;
+    if (this.deps.gh) {
+      // `gh api` exits non-zero when GitHub leaves a field out, yet still prints what it could read.
+      const res = await this.gh(['api', 'graphql', '-f', `query=${PULSE_QUERY}`]);
+      try {
+        body = JSON.parse(res.stdout || 'null');
+      } catch {
+        body = null;
+      }
+    } else {
+      const token = this.deps.creds.get('github');
+      if (!token || !this.deps.fetch) return;
+      body = await this.api(token)('/graphql', { method: 'POST', body: { query: PULSE_QUERY } }).catch(() => null);
+    }
+    const now = fromPulseQuery(body);
+    if (!now || this.disposed || generation !== this.generation) return;
+    const { notices, memory } = pulseChanges(this.deps.settings.get<PulseMemory | null>(PULSE_KEY, null), now);
+    this.deps.settings.set(PULSE_KEY, memory);
+    for (const n of notices) this.deps.notify(n.title, n.body);
+  }
+
   /** Notifies what is new since the last round. The very first round only remembers, so a start-up is quiet. */
   private announce(next: NeedsYouItem[], everywhere: boolean): void {
     const stored = this.deps.settings.get<string[] | null>(NOTIFIED_KEY, null);
@@ -672,14 +729,14 @@ export class ReviewRequestWatch {
   credentialsChanged(): void {
     this.generation++;
     // Only a started watch checks again: with the watch off (tests, or no GitHub at all) nothing may call gh.
-    if (!this.usable || this.disposed || !this.timer) return;
+    if (!this.usable || this.disposed || !this.started) return;
     const after = this.running ?? Promise.resolve();
     void after.catch(() => undefined).then(() => this.poll()).catch(() => undefined);
   }
 
   dispose(): void {
     this.disposed = true;
-    if (this.timer) clearInterval(this.timer);
+    if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }
 }

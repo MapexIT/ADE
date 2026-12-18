@@ -497,7 +497,8 @@ describe('AP-07, AP-08: one GraphQL query, time limits and remembered dismissals
     const { run, calls } = graphGh(state);
     const w = new ReviewRequestWatch({ workspaces: () => [ws('a'), ws('b')], creds: new CredentialCache(), run, gh: 'gh', refreshInbox: vi.fn(), notify: vi.fn(), settings: memory(), audit: vi.fn() });
     await w.poll();
-    expect(calls.map((c) => c.slice(0, 2).join(' '))).toEqual(['auth status', 'api graphql']);
+    // The second GraphQL call is AP-16's check of the user's own pull requests.
+    expect(calls.map((c) => c.slice(0, 2).join(' '))).toEqual(['auth status', 'api graphql', 'api graphql']);
     expect(calls[1]).toEqual(['api', 'graphql', '-f', `query=${PULLS_QUERY}`]);
     expect(w.inbox().map((i) => [i.kind, i.title])).toEqual([
       ['review', '#1 Change 1'],

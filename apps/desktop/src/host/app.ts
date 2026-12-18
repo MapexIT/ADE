@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
+import { GITHUB_CHECK_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
@@ -947,6 +947,7 @@ export function createHost(config: HostConfig) {
       bus.emit('settings.changed', { key });
       if (key.startsWith('sandbox.')) void containment.status(true);
       if (key.startsWith('remote.')) remote.settingsChanged(); // HI-17: a shorter maximum wait applies now
+      if (key === GITHUB_CHECK_SETTING) reviewRequests.settingsChanged(); // AP-16: the new check period applies now
       return { ok: true };
     },
     'agents.status': ({ refresh }) => agents.status(refresh),

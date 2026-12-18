@@ -82,6 +82,10 @@ if (cmd === 'auth' && sub === 'status') {
   const pr = find(args[2]);
   if (pr) Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString() });
   save(state);
+} else if (cmd === 'api' && sub === 'graphql' && args.some((a) => a.includes('done: pullRequests('))) {
+  // AP-16: the user's own pull requests with their checks (`state.pulse.open`) and the merged or closed ones (`state.pulse.done`).
+  const node = (p) => ({ number: p.number, title: p.title, url: p.url, state: p.state ?? 'OPEN', commits: { nodes: [{ commit: { statusCheckRollup: p.checks ? { state: p.checks } : null } }] } });
+  out({ data: { viewer: { open: { nodes: (state.pulse?.open ?? []).map(node) }, done: { nodes: (state.pulse?.done ?? []).map(node) } } } });
 } else if (cmd === 'api' && sub === 'graphql' && state.sentinel && !args.some((a) => a.includes('review-requested:@me'))) {
   // CO-17: the Sentinel's lists, looks and comments. `state.sentinel.items` has each item's content by address.
   const query = flag(args, '-f')?.replace(/^query=/, '') ?? '';
