@@ -15,7 +15,10 @@ export class GitNotTrustedError extends RpcError {
   }
 }
 
-const settingKey = (commonDir: string) => `gitTrust.${createHash('sha256').update(process.platform === 'win32' ? commonDir.toLowerCase() : commonDir).digest('hex').slice(0, 24)}`;
+const same = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
+const settingKey = (commonDir: string) => `gitTrust.${createHash('sha256').update(same(commonDir)).digest('hex').slice(0, 24)}`;
+/** The repository a workspace's folder had when the user opened it, by the folder's real path. */
+const rootKey = (top: string) => `gitTrust.root.${createHash('sha256').update(same(top)).digest('hex').slice(0, 24)}`;
 
 /**
  * CN-13: decides whether ADE may run Git in a folder. The programs a repository's settings and hooks named when ADE
@@ -26,6 +29,8 @@ export class GitTrust implements GitGuard {
   private readonly release: () => void;
   /** Repositories where something waits for the user, by their common folder. */
   private readonly waiting = new Map<string, Set<string>>();
+  /** Workspaces opened before ADE kept their repository are looked at once, before the first check. */
+  private readonly ready: Promise<void>;
 
   constructor(
     private readonly repos: Repositories,
@@ -34,6 +39,43 @@ export class GitTrust implements GitGuard {
     private readonly isIsolated: (session: Session) => boolean,
   ) {
     this.release = setGitGuard(this);
+    this.ready = this.rememberRoots().catch(() => undefined);
+  }
+
+  /** The repository Git finds now in each workspace opened before ADE kept it, when ADE already knows that repository. */
+  private async rememberRoots(): Promise<void> {
+    for (const w of this.repos.workspaces.shown()) {
+      if (w.remote) continue;
+      const place = await gitPlace(w.rootPath);
+      if (place && this.repos.settings.get<string | null>(rootKey(place.top), null) === null && this.known(place.commonDir) !== null) this.repos.settings.set(rootKey(place.top), place.commonDir);
+    }
+  }
+
+  /**
+   * The user opened a workspace at `path` (or created one there): the repository Git finds there is the one ADE works
+   * with from now on, and what it has when ADE first meets it is accepted.
+   */
+  async opened(path: string): Promise<void> {
+    if (remoteFor(path)) return;
+    const place = await gitPlace(path);
+    if (!place) return;
+    this.repos.settings.set(rootKey(place.top), place.commonDir);
+    if (this.known(place.commonDir) !== null) return;
+    const { settings, hooks } = await gitPrograms(place, true);
+    this.accept(place.commonDir, [...settings, ...hooks].map((i) => i.id));
+  }
+
+  /**
+   * A workspace's folder must still hold the repository the user opened. An agent working in the checkout could
+   * point its `.git` at another repository, whose settings ADE would otherwise meet as new and accept.
+   */
+  private refuseOtherRepository(place: GitPlace): void {
+    const was = this.repos.settings.get<string | null>(rootKey(place.top), null);
+    if (typeof was === 'string' && same(was) !== same(place.commonDir)) {
+      throw new GitNotTrustedError(
+        'The .git of this folder now leads to another repository than the one ADE opened here, so ADE does not run Git in it: an agent may have changed it. Put it back, or, if you changed it yourself, open the folder again to work with the repository that is there now.',
+      );
+    }
   }
 
   dispose(): void {
@@ -53,7 +95,9 @@ export class GitTrust implements GitGuard {
   async moved(from: string, to: string): Promise<void> {
     const known = this.known(realFolder(join(from, '.git')));
     const place = await gitPlace(to);
-    if (known && place && this.known(place.commonDir) === null) this.accept(place.commonDir, known);
+    if (!place) return;
+    if (known && this.known(place.commonDir) === null) this.accept(place.commonDir, known);
+    this.repos.settings.set(rootKey(place.top), place.commonDir);
   }
 
   /**
@@ -84,7 +128,9 @@ export class GitTrust implements GitGuard {
     if (remoteFor(cwd)) return;
     const place = await gitPlace(cwd);
     if (!place) return;
+    await this.ready;
     this.refuseSwapped(place);
+    this.refuseOtherRepository(place);
     const found = await this.untrusted(place, hooks);
     this.note(place.commonDir, found, hooks);
     if (!found.length) return;
@@ -120,6 +166,7 @@ export class GitTrust implements GitGuard {
       if (!p) return [];
       try {
         this.refuseSwapped(p);
+        this.refuseOtherRepository(p);
         return [p];
       } catch {
         return []; // said by the command that meets it; accepting its settings would not help

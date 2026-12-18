@@ -14,8 +14,11 @@ import type { SessionService } from './session-service.ts';
 export class WorkspaceService {
   constructor(
     private readonly repos: Repositories,
-    /** CN-13: what the user accepted for the repository goes with it when it moves. */
-    private readonly moved: (from: string, to: string) => Promise<void> = () => Promise.resolve(),
+    /**
+     * CN-13: the repository a workspace was opened on is the one ADE works with there, and what the user accepted for
+     * it goes with it when it moves.
+     */
+    private readonly trust: { opened(path: string): Promise<void>; moved(from: string, to: string): Promise<void> } = { opened: () => Promise.resolve(), moved: () => Promise.resolve() },
   ) {}
 
   async list(): Promise<Workspace[]> {
@@ -37,7 +40,7 @@ export class WorkspaceService {
     if (existsSync(ws.rootPath)) throw new RpcError('not_missing', 'The folder of this workspace is still there.');
     if (!isAbsolute(path) || !existsSync(path)) throw new RpcError('not_found', 'That folder does not exist.');
     const sessions = this.repos.sessions.list(workspaceId);
-    await this.moved(ws.rootPath, path);
+    await this.trust.moved(ws.rootPath, path);
     if (!(await isGitRepo(path))) throw await notARepository(path);
     const root = await repoRoot(path);
     const other = this.repos.workspaces.byRoot(root);
@@ -67,6 +70,7 @@ export class WorkspaceService {
 
   async open(path: string): Promise<Workspace> {
     if (!isAbsolute(path) || !existsSync(path)) throw new RpcError('not_found', 'That folder does not exist.');
+    await this.trust.opened(path);
     if (!(await isGitRepo(path))) throw await notARepository(path);
     const root = await repoRoot(path);
     const ws = this.repos.workspaces.upsert(root, workspaceName(root));

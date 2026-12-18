@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
@@ -219,6 +219,25 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
     expect(await answer([item!.id], 'turn-off')).toEqual([]);
     await git(['status'], { cwd: repo });
     expect(existsSync(proof)).toBe(false);
+  });
+
+  it("refuses a checkout whose .git now leads to another repository until the user opens the folder again", async () => {
+    const evil = join(root, 'evil');
+    mkdirSync(evil);
+    execFileSync('git', ['init', '-q'], { cwd: evil, windowsHide: true });
+    execFileSync('git', ['config', 'filter.x.clean', payload()], { cwd: evil, windowsHide: true });
+    renameSync(join(repo, '.git'), join(root, 'real.git'));
+    writeFileSync(join(repo, '.git'), `gitdir: ${sh(join(evil, '.git'))}\n`);
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('leads to another repository');
+    expect(await waiting()).toEqual([]);
+    expect(existsSync(proof)).toBe(false);
+
+    // Also after a restart: the repository the folder was opened on is kept.
+    await host.dispose();
+    host = makeHost();
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('leads to another repository');
+    await host.handlers['workspace.open']({ path: repo });
+    await git(['status'], { cwd: repo });
   });
 
   it('accepts what the user sets themselves on the Git page', async () => {
