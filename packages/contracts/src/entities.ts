@@ -58,6 +58,18 @@ export const AgentCapabilities = z.object({
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>;
 
 /** SR-10: a conversation the agent's own CLI keeps (ACP `session/list`). */
+/** AP-15: a notification ADE gave, kept for the notifications drawer for 30 days or until deleted. */
+export const Notice = z.object({
+  id: z.number().int(),
+  at: z.string(),
+  title: z.string(),
+  body: z.string(),
+  sessionId: z.string().nullable(),
+  reviewUrl: z.string().nullable(),
+  seen: z.boolean(),
+});
+export type Notice = z.infer<typeof Notice>;
+
 export const CliSession = z.object({
   agentId: AgentId,
   sessionId: z.string(),

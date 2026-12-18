@@ -104,6 +104,7 @@ import { SentinelService } from './sentinel/service.ts'; // CO-17
 import { continueFromTerminal } from './terminal-handover.ts'; // SM-23
 import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
 import { Conversations } from './conversations.ts'; // WA-01
+import { NoticeStore } from './notices.ts'; // AP-15
 import { placeIn, realPath, worktreePaths } from './cli-list.ts'; // SR-10
 import { remoteFor, type TransportFactory } from '@ade/remote';
 import { REMOTE_UNSUPPORTED } from '@ade/contracts';
@@ -486,6 +487,16 @@ export function createHost(config: HostConfig) {
   });
   if (config.reviewRequests) reviewRequests.start();
   // CO-17: the Sentinel, with the same GitHub login and Shortcut connection as everything else.
+  // AP-15: every notification is kept for the drawer, 30 days or until deleted.
+  const notices = new NoticeStore(db);
+  const noticesChanged = () => bus.emit('notices.changed', notices.list());
+  notices.prune();
+  const noticePrune = setInterval(() => notices.prune() && noticesChanged(), 60 * 60 * 1000);
+  noticePrune.unref?.();
+  bus.on('notify', (n) => {
+    notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null });
+    noticesChanged();
+  });
   const sentinel = new SentinelService({
     db,
     repos,
@@ -1504,6 +1515,18 @@ export function createHost(config: HostConfig) {
     },
     'sentinel.push': ({ id, message }) => sentinel.push(id, message),
     'sentinel.activity': (query) => sentinel.activity(query),
+    // AP-15
+    'notices.list': () => notices.list(),
+    'notices.delete': ({ ids }) => {
+      notices.remove(ids);
+      noticesChanged();
+      return { ok: true as const };
+    },
+    'notices.seen': ({ ids }) => {
+      notices.seen(ids);
+      noticesChanged();
+      return { ok: true as const };
+    },
     'github.reviewPull': ({ url }) => reviewStart.pull(url),
     'github.prepareReview': ({ url, workspaceId, headSha, base }) => reviewStart.prepare(url, workspaceId, headSha, base),
     'files.list': ({ root }) => files.list(root),
@@ -1952,6 +1975,7 @@ export function createHost(config: HostConfig) {
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
       conversations.dispose(); // WA-01
+      clearInterval(noticePrune); // AP-15
       reviewRequests.dispose();
       await sentinel.dispose(); // CO-17
       await installer.dispose();

@@ -75,7 +75,9 @@ test('TM-04: a command the agent runs shows live in the timeline and can be open
   await dialog.getByRole('button', { name: 'Stop the command' }).click();
   await expect(dialog).toContainText('Stopped', { timeout: 15_000 });
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await expect(card.getByText('Stopped', { exact: true })).toBeVisible();
   await expect(page.getByText('Turn 1 · finished')).toBeVisible({ timeout: 15_000 });
+  // The ended turn's work folds into a line (WA-01); unfolded, the card says the command was stopped.
+  await page.getByTestId('work-line').last().click();
+  await expect(card.getByText('Stopped', { exact: true })).toBeVisible();
   await app.close();
 });

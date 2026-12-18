@@ -113,6 +113,7 @@ function reportBackground() {
 }
 host.bus.on('awake.setting', () => reportBackground());
 host.bus.on('inbox.changed', (e) => broadcast('inbox.changed', e));
+host.bus.on('notices.changed', (e) => broadcast('notices.changed', e)); // AP-15
 host.bus.on('github.watchStatus', (e) => broadcast('github.watchStatus', e));
 host.bus.on('workflow.run', (e) => broadcast('workflow.run', e));
 host.bus.on('telegram.status', (e) => broadcast('telegram.status', e));

@@ -77,7 +77,7 @@ export function summarise(items: readonly Item[]): WorkSummary {
 }
 
 /** The rows for the timeline: `open` holds the keys of the work lines the user unfolded. */
-/** `keep` holds tool calls that stay in view: ones that started a sub-agent or a background task, which open from there. */
+/** `keep` holds what stays in view: tool calls that started a sub-agent or a background task (by tool call id), which open from there, and items with something open on them (by key). */
 export function calmRows(items: readonly Item[], finals: ReadonlyMap<string, unknown>, open: ReadonlySet<string>, keep: ReadonlySet<string> = new Set()): CalmRow[] {
   // Which agent messages fold in: the in-between ones of an ended turn that has a final answer.
   const foldMessage = new Set<number>();
@@ -114,8 +114,12 @@ export function calmRows(items: readonly Item[], finals: ReadonlyMap<string, unk
     if (isOpen) for (const n of run) rows.push({ kind: 'item', key: items[n]!.key, index: n, inGroup: key });
     run = [];
   };
+  // A terminal command stays in view until its turn ends: it can be opened and stopped, and its end is news.
+  let turnLive = false;
   items.forEach((i, n) => {
-    if ((STEP.has(i.kind) && !(i.kind === 'tool-call' && keep.has(i.toolCallId))) || foldMessage.has(n)) run.push(n);
+    if (i.kind === 'turn') turnLive = i.stopReason === null;
+    const stays = (i.kind === 'tool-call' && keep.has(i.toolCallId)) || (i.kind === 'command' && (turnLive || keep.has(i.key)));
+    if ((STEP.has(i.kind) && !stays) || foldMessage.has(n)) run.push(n);
     else {
       flush();
       rows.push({ kind: 'item', key: i.key, index: n, inGroup: null });

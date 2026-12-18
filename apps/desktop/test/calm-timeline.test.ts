@@ -30,9 +30,14 @@ describe('WA-01 calm timeline rows', () => {
   it('while a turn runs, the agent’s sentences stay and the newest step is said in words', () => {
     const items = [turn(0, null), user('u'), tool('a', 'search'), msg('m1', 'Found it'), cmd('c', null, true)];
     const rows = calmRows(items, new Map(), new Set());
-    expect(rows.map((r) => (r.kind === 'work' ? `work:${r.live}` : r.key))).toEqual(['t0', 'u', 'work:false', 'm1', 'work:true']);
-    const live = rows.at(-1)!;
-    expect(live.kind === 'work' && live.summary.now).toBe('Running npm test');
+    // A terminal command stays in view while its turn runs: it can be opened and stopped there.
+    expect(rows.map((r) => (r.kind === 'work' ? `work:${r.live}` : r.key))).toEqual(['t0', 'u', 'work:false', 'm1', 'c']);
+    const live = calmRows([turn(0, null), tool('a', 'read', 'in_progress')], new Map(), new Set()).at(-1)!;
+    expect(live.kind === 'work' && live.summary.now).toBe('read a');
+    // Once the turn ended, it folds with the rest.
+    expect(calmRows([turn(0, 'end_turn'), cmd('c', 0)], new Map(), new Set()).map((r) => r.key)).toEqual(['t0', 'work:c']);
+    // Unless its dialog is open.
+    expect(calmRows([turn(0, 'end_turn'), cmd('c', 0)], new Map(), new Set(), new Set(['c'])).map((r) => r.key)).toEqual(['t0', 'c']);
   });
 
   it('never folds what needs the user or a lone sentence', () => {

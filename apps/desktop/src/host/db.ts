@@ -349,6 +349,19 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE runs ADD COLUMN again_json TEXT;
   `,
+  // AP-15: the notifications drawer: every notification, kept 30 days or until deleted.
+  `
+  CREATE TABLE IF NOT EXISTS notices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    session_id TEXT,
+    review_url TEXT,
+    seen INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS notices_at ON notices(at);
+  `,
 ];
 
 export function migrate(db: Database): number {

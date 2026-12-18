@@ -1,4 +1,5 @@
-import { Radar, Activity, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import './needs-you.css'; // AP-15
+import { Radar, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Button, cx, Kbd, Logo } from '@ade/ui';
@@ -6,6 +7,9 @@ import { pickAndOpenWorkspace } from '../lib/commands.ts';
 import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
 import { RemoteMarker } from './remote/RemoteMarker.tsx';
+import { useShallow } from 'zustand/react/shallow';
+import { unseenCount, useInboxSeen } from '../lib/inbox-seen.ts';
+import { useNotices } from '../lib/notices.ts';
 import { RemoteConnectionControl } from './remote/RemoteConnection.tsx'; // HI-17
 import { useRemote, workspaceLocation } from '../lib/remote.ts';
 import { Tooltip } from './Tooltip.tsx';
@@ -61,6 +65,16 @@ export function TopBar() {
   const workspaces = useStore((s) => s.workspaces);
   const selectWorkspace = useStore((s) => s.selectWorkspace);
   const inboxCount = useStore((s) => s.inbox.length);
+  // AP-15: items not seen yet make Needs you ask for attention; opening it marks them seen.
+  const inboxIds = useStore(useShallow((s) => s.inbox.map((i) => i.id)));
+  const inboxOpen = useStore((s) => s.inboxOpen);
+  const seen = useInboxSeen((s) => s.seen);
+  const unseen = unseenCount(inboxIds, seen);
+  useEffect(() => {
+    if (inboxOpen) useInboxSeen.getState().mark(inboxIds);
+  }, [inboxOpen, inboxIds]);
+  const noticesNew = useNotices((s) => s.list.filter((n) => !n.seen).length);
+  const noticesOpen = useNotices((s) => s.open);
   // AP-12: the bell is crossed out while desktop notifications are muted.
   const muted = useNotificationsMuted();
   const set = useStore((s) => s.set);
@@ -254,13 +268,32 @@ export function TopBar() {
             size="dense"
             variant={inboxCount ? 'attention' : 'secondary'}
             onClick={() => set({ inboxOpen: true })}
-            aria-label={`Needs you: ${inboxCount}${muted ? ', notifications muted' : ''}`}
+            data-unseen={unseen || undefined}
+            className={cx(unseen > 0 && 'ade-needs-you-new')}
+            aria-label={`Needs you: ${inboxCount}${unseen ? `, ${unseen} new` : ''}${muted ? ', notifications muted' : ''}`}
             aria-keyshortcuts={shortcut('inbox.open').aria}
             icon={muted ? <BellOff className="size-4" aria-hidden="true" /> : <Bell className="size-4" aria-hidden="true" />}
           >
             <span className="hidden xl:inline" data-fit-hide="1">Needs you:</span> {inboxCount}
           </Button>
         </Tooltip>
+        {/* AP-15: the notifications drawer, while desktop notifications are muted (otherwise the desktop shows them). */}
+        {muted ? (
+          <Tooltip label="Notifications" description={noticesNew ? `${noticesNew} new. Kept for 30 days or until you delete them.` : 'Kept for 30 days or until you delete them.'}>
+            <Button
+              size="icon"
+              variant={noticesOpen ? 'secondary' : 'ghost'}
+              className={cx('relative', noticesNew ? 'text-accent-soft' : 'text-ink-muted')}
+              aria-label={`Notifications${noticesNew ? `: ${noticesNew} new` : ''}`}
+              aria-expanded={noticesOpen}
+              aria-controls="notice-drawer"
+              onClick={() => useNotices.getState().setOpen(!noticesOpen)}
+            >
+              <Inbox className="size-4" aria-hidden="true" />
+              {noticesNew ? <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-ink">{noticesNew > 99 ? '99+' : noticesNew}</span> : null}
+            </Button>
+          </Tooltip>
+        ) : null}
         {telegram?.tokenStored ? (
           <Tooltip label="Telegram notifications" description={`${telegramText}. Click to change it in Settings.`}>
             <Button
