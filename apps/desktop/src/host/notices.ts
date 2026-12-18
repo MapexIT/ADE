@@ -17,8 +17,9 @@ const toNotice = (r: Row): Notice | null => {
 export class NoticeStore {
   constructor(private readonly db: Database) {}
 
-  add(n: { title: string; body: string; sessionId?: string | null; reviewUrl?: string | null; openUrl?: string | null }, at = new Date().toISOString()): void {
-    this.db.run('INSERT INTO notices (at, title, body, session_id, review_url, open_url, seen) VALUES (?, ?, ?, ?, ?, ?, 0)', at, n.title.slice(0, 500), n.body.slice(0, 4000), n.sessionId || null, n.reviewUrl ?? null, gitHubOpenUrl(n.openUrl));
+  /** `seen`: it already went to the desktop (notifications not muted), so it is not new in the drawer later. */
+  add(n: { title: string; body: string; sessionId?: string | null; reviewUrl?: string | null; openUrl?: string | null; seen?: boolean }, at = new Date().toISOString()): void {
+    this.db.run('INSERT INTO notices (at, title, body, session_id, review_url, open_url, seen) VALUES (?, ?, ?, ?, ?, ?, ?)', at, n.title.slice(0, 500), n.body.slice(0, 4000), n.sessionId || null, n.reviewUrl ?? null, gitHubOpenUrl(n.openUrl), n.seen ? 1 : 0);
     this.db.run('DELETE FROM notices WHERE id NOT IN (SELECT id FROM notices ORDER BY id DESC LIMIT ?)', NOTICE_LIMIT);
   }
 

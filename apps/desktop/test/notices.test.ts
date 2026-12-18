@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gitHubOpenUrl, type Notice } from '@ade/contracts';
+import { gitHubOpenUrl, NOTIFICATIONS_MUTED_SETTING, type Notice } from '@ade/contracts';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
@@ -25,6 +25,7 @@ describe('AP-15 notifications drawer', () => {
   it('keeps every notification, newest first, and says when the list changed', async () => {
     const changes: Notice[][] = [];
     host.bus.on('notices.changed', (l) => changes.push(l));
+    host.repos.settings.set(NOTIFICATIONS_MUTED_SETTING, true);
     host.bus.emit('notify', { sessionId: 's1', title: 'Turn finished', body: 'Fix the parser' });
     host.bus.emit('notify', { sessionId: '', title: 'Review requested', body: '#12', target: 'inbox', reviewUrl: 'https://github.com/o/r/pull/12' });
     const list = await host.handlers['notices.list']({});
@@ -52,6 +53,16 @@ describe('AP-15 notifications drawer', () => {
     ]);
     expect(gitHubOpenUrl(url)).toBe(url);
     for (const bad of ['http://github.com/o/r', 'https://github.com.evil.example/o', 'https://user@github.com/o/r', 'javascript:alert(1)', 'https://github.com/', 42]) expect(gitHubOpenUrl(bad)).toBeNull();
+  });
+
+  it('keeps a notification that went to the desktop as seen, so muting later shows no pile of new ones', async () => {
+    host.bus.emit('notify', { sessionId: '', title: 'On the desktop', body: '', target: 'inbox' });
+    host.repos.settings.set(NOTIFICATIONS_MUTED_SETTING, true);
+    host.bus.emit('notify', { sessionId: '', title: 'In the drawer', body: '', target: 'inbox' });
+    expect((await host.handlers['notices.list']({})).map((n) => [n.title, n.seen])).toEqual([
+      ['In the drawer', false],
+      ['On the desktop', true],
+    ]);
   });
 
   it('keeps nothing from a notification that comes after the host shut down', async () => {

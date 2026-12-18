@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
-import { GITHUB_CHECK_SETTING, gitHubOpenUrl, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
+import { GITHUB_CHECK_SETTING, gitHubOpenUrl, NOTIFICATIONS_MUTED_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
@@ -503,7 +503,9 @@ export function createHost(config: HostConfig) {
   let disposed = false;
   bus.on('notify', (n) => {
     if (disposed) return;
-    notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null, openUrl: n.openUrl ?? null });
+    // AP-12: unmuted, the host sends it to the desktop (host/index.ts reads the same setting), so it is seen already.
+    const seen = repos.settings.get<boolean>(NOTIFICATIONS_MUTED_SETTING, false) !== true;
+    notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null, openUrl: n.openUrl ?? null, seen });
     noticesChanged();
   });
   const sentinel = new SentinelService({
