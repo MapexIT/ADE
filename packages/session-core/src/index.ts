@@ -59,3 +59,5 @@ export * from './sentinel.ts';
 export * from './sentinel-guard.ts';
 export * from './handover.ts';
 export * from './stop-reasons.ts';
+// RV-27
+export * from './tour.ts';

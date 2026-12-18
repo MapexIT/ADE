@@ -60,3 +60,5 @@ export * from './review-start.ts';
 export * from './sentinel.ts';
 // Hunt 7
 export * from './network-paths.ts';
+// RV-27
+export * from './tour.ts';

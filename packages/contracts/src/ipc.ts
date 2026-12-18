@@ -69,6 +69,7 @@ import { SentinelActivityPage, SentinelActivityQuery, SentinelHomes, SentinelIte
 // RV-26
 import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitTrustItem, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
+import { TourInputs, TourView } from './tour.ts'; // RV-27
 
 const Id = z.string().min(1).max(200);
 
@@ -1510,6 +1511,9 @@ export const hostApi = defineApi({
   'coverage.run': method(CoverageInputs.run, CoverageView),
   'coverage.cancel': method(CoverageInputs.cancel, CoverageView),
   'coverage.prompt': method(CoverageInputs.prompt, CoveragePrompt),
+  // RV-27: the review tour of a session, and marking its stops
+  'tour.get': method(TourInputs.get, TourView),
+  'tour.mark': method(TourInputs.mark, TourView),
   // CO-16: a note one agent left for another reaches it only through these.
   'crosstalk.deliver': method(CrosstalkInputs.deliver, CrosstalkDelivered),
   'crosstalk.drop': method(CrosstalkInputs.drop, Ok),
