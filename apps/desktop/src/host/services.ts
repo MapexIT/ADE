@@ -244,6 +244,8 @@ export class FileService {
     const full = this.assertAllowed(path);
     const fs = fsOf(full);
     const info = await fs.stat(full);
+    // Hunt 7: a FIFO or a device would block the read for ever (a folder has nothing to show as text).
+    if (!info.isFile()) throw new RpcError('not_file', 'That is not a regular file, so ADE does not open it.');
     if (info.size > MAX_READ) throw new RpcError('too_large', 'The file is too large to open in ADE.');
     const buf = await fs.readFile(full);
     return { path: full, content: buf.toString('utf8'), mtimeMs: info.mtimeMs, ...(isUtf8Text(buf) ? {} : { notText: true }) };

@@ -1,6 +1,6 @@
 import { type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
 import { dirname } from 'node:path';
 import { Readable, Writable } from 'node:stream';
@@ -72,7 +72,25 @@ async function endProcess(wrapper: LaunchWrapper | undefined, child: ChildLike, 
 }
 
 /** The file system a path is on: this machine's, or a remote machine's over its connection (HI-17). */
-const fsOf = (path: string) => remoteFor(path)?.fs ?? { readFile, writeFile, mkdir };
+const fsOf = (path: string) => remoteFor(path)?.fs ?? { readFile, writeFile, mkdir, stat };
+
+/** The largest file an agent reads through ADE (as the editor's limit). */
+export const MAX_AGENT_READ = 5 * 1024 * 1024;
+
+/**
+ * ACP `fs/read_text_file` on a path already checked to be inside the worktree. Hunt 7: only a regular file of a sane
+ * size; a FIFO or a device would block the read or never end, and a huge file would fill the host's memory.
+ */
+export async function readAgentFile(full: string, shown: string, line?: number | null, limit?: number | null): Promise<string> {
+  const info = await fsOf(full).stat(full);
+  if (!info.isFile()) throw new RequestError(-32602, `Refused: ${shown} is not a regular file`);
+  if (info.size > MAX_AGENT_READ) throw new RequestError(-32602, `Refused: ${shown} is larger than ${MAX_AGENT_READ / 1024 / 1024} MB; read part of it with a command instead`);
+  const text = (await fsOf(full).readFile(full)).toString('utf8');
+  if (line == null && limit == null) return text;
+  const lines = text.split('\n');
+  const start = Math.max(0, (line ?? 1) - 1);
+  return lines.slice(start, limit != null ? start + limit : undefined).join('\n');
+}
 
 interface LocalTerminal {
   child: ChildLike;
@@ -307,11 +325,7 @@ export class AcpAgentSession implements AgentSession {
       })
       .onRequest('fs/read_text_file', async ({ params }) => {
         const full = await this.inside(params.path);
-        const text = (await fsOf(full).readFile(full)).toString('utf8');
-        if (params.line == null && params.limit == null) return { content: text };
-        const lines = text.split('\n');
-        const start = Math.max(0, (params.line ?? 1) - 1);
-        return { content: lines.slice(start, params.limit != null ? start + params.limit : undefined).join('\n') };
+        return { content: await readAgentFile(full, params.path, params.line, params.limit) };
       })
       .onRequest('fs/write_text_file', async ({ params }) => {
         const full = await this.inside(params.path);
