@@ -16,6 +16,7 @@ import {
   WorkItemRole,
   CliSession,
   Notice,
+  AttentionStatus,
   QuestionAnswers,
   Workspace,
 } from './entities.ts';
@@ -1257,6 +1258,9 @@ export const hostApi = defineApi({
   'notices.list': method(z.object({}), z.array(Notice)),
   'notices.delete': method(z.object({ ids: z.union([z.array(z.number().int()).max(1000), z.literal('all')]) }), Ok),
   'notices.seen': method(z.object({ ids: z.union([z.array(z.number().int()).max(1000), z.literal('all')]) }), Ok),
+  /** AP-17: attention windows: what is held and when it is delivered; `attention.deliver` delivers it now. */
+  'attention.status': method(z.object({}), AttentionStatus),
+  'attention.deliver': method(z.object({}), AttentionStatus),
   /** AP-07: whether the GitHub CLI is ready and what the pull request check uses; `recheck` runs a round first. */
   'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),
 
@@ -1526,11 +1530,13 @@ export const hostTopics = defineTopics({
   'session.changed': SessionsChanged,
   'inbox.changed': z.array(NeedsYouItem),
   'notices.changed': z.array(Notice), // AP-15
+  'attention.changed': AttentionStatus, // AP-17
   'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
   /** `reviewUrl` (AP-14): the notification is about this review request; opening it offers a review session. */
   /** `openUrl` (AP-16): a GitHub page the notification is about; clicking it opens that page in the browser. */
-  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional(), reviewUrl: z.string().optional(), openUrl: z.string().optional() }),
+  /** `target: 'notices'` (AP-17): an attention window's summary; clicking it opens the notifications drawer. */
+  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.enum(['inbox', 'notices']).optional(), reviewUrl: z.string().optional(), openUrl: z.string().optional() }),
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,
@@ -1754,6 +1760,8 @@ export const mainTopics = defineTopics({
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
   'focus.inbox': z.object({ reviewUrl: z.string().optional() }),
+  /** AP-17: an attention window's summary notification opens the notifications drawer. */
+  'focus.notices': z.object({}),
   /** PL-16: the stay-awake hold started, stopped or changed its session count. */
   'awake.changed': AwakeStatus,
   'updates.changed': UpdateState, // PK-03

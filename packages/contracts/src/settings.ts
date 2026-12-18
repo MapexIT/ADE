@@ -79,6 +79,20 @@ export const GITHUB_CHECK_CHOICES = [1, 2, 3, 5, 10, 15, 30, 60] as const;
 export const DEFAULT_GITHUB_CHECK_MINUTES = 3;
 export const GitHubCheckMinutes = z.number({ message: 'Choose how many minutes.' }).int().min(1).max(60);
 
+/**
+ * AP-17: attention windows. Off (0) by default; otherwise notifications that do not block an agent are held and
+ * delivered together every this many minutes, on boundaries aligned to the clock. Settings, General.
+ */
+export const ATTENTION_WINDOW_SETTING = 'notifications.attentionWindowMinutes';
+export const ATTENTION_WINDOW_CHOICES = [0, 15, 30, 60, 120] as const;
+export const AttentionWindowMinutes = z.union([z.literal(0), z.literal(15), z.literal(30), z.literal(60), z.literal(120)], { message: 'Choose off or 15, 30, 60 or 120 minutes.' });
+
+/** The stored attention window in minutes, or 0 (off) when what is stored does not fit. */
+export function readAttentionWindow(raw: unknown): number {
+  const parsed = AttentionWindowMinutes.safeParse(raw);
+  return parsed.success ? parsed.data : 0;
+}
+
 /** The stored check period in minutes, or the default when what is stored does not fit. */
 export function readGitHubCheckMinutes(raw: unknown): number {
   const parsed = GitHubCheckMinutes.safeParse(raw);
@@ -140,6 +154,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   [ALWAYS_ON_SETTING]: z.boolean(), // PL-18
   [OWN_PAGES_SETTING]: OwnPages, // PL-19
   [GITHUB_CHECK_SETTING]: GitHubCheckMinutes, // AP-16
+  [ATTENTION_WINDOW_SETTING]: AttentionWindowMinutes, // AP-17
   [HOME_PAGE_SETTING]: HomePage, // PL-20
   [CLI_STATUS_REFRESH_SETTING]: CliStatusRefreshSeconds, // ST-09
 };
