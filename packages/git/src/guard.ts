@@ -66,6 +66,21 @@ export async function gitPlace(cwd: string): Promise<GitPlace | null> {
   }
 }
 
+/**
+ * The folders of every worktree of the repository whose common folder is `commonDir`, the main one first, read from
+ * the repository's own records without running Git (as `git worktree list` would give them). Only those still there.
+ */
+export async function worktreeFolders(commonDir: string): Promise<string[]> {
+  const out: string[] = [];
+  if (basename(commonDir) === '.git') out.push(dirname(commonDir));
+  for (const e of await readdir(join(commonDir, 'worktrees'), { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory()) continue;
+    const to = (await text(join(commonDir, 'worktrees', e.name, 'gitdir')))?.trim();
+    if (to && existsSync(to)) out.push(dirname(resolve(commonDir, 'worktrees', e.name, to)));
+  }
+  return [...new Set(out.map(realFolder))];
+}
+
 /** Settings whose value Git runs, or that make it read more settings or write somewhere else. Keys are lower case but for the middle part. */
 const RUNS: RegExp[] = [
   /^core\.(sshcommand|editor|pager|askpass|hookspath|gitproxy|alternaterefscommand|worktree)$/i,

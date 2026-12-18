@@ -240,6 +240,19 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
     await git(['status'], { cwd: repo });
   });
 
+  it("lists, and accepts, what was added to a worktree the user made outside ADE", async () => {
+    const other = join(root, 'other');
+    execFileSync('git', ['config', 'extensions.worktreeConfig', 'true'], { cwd: repo, windowsHide: true });
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'other', other], { cwd: repo, windowsHide: true });
+    execFileSync('git', ['config', '--worktree', 'filter.x.clean', payload()], { cwd: other, windowsHide: true });
+    await expect(git(['status'], { cwd: other })).rejects.toThrow('filter.x.clean');
+    const [item] = await waiting();
+    expect(item).toMatchObject({ kind: 'setting', name: 'filter.x.clean' });
+    expect(item!.file).toContain('config.worktree');
+    expect(await answer([item!.id], 'trust')).toEqual([]);
+    await git(['status'], { cwd: other });
+  });
+
   it('accepts what the user sets themselves on the Git page', async () => {
     expect((await gitOutput(['config', 'alias.st', 'status'], { cwd: repo })).code).toBe(0);
     expect(await waiting()).toEqual([]);

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { redactCommand, RpcError, type GitTrustItem, type Session, type Workspace } from '@ade/contracts';
-import { gitPlace, gitPrograms, realFolder, setGitGuard, turnOffGitItem, type GitGuard, type GitPlace, type UntrustedGitItem } from '@ade/git';
+import { gitPlace, gitPrograms, realFolder, setGitGuard, turnOffGitItem, worktreeFolders, type GitGuard, type GitPlace, type UntrustedGitItem } from '@ade/git';
 import { remoteFor } from '@ade/remote';
 import { isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
@@ -158,12 +158,19 @@ export class GitTrust implements GitGuard {
     this.bus.emit('gitTrust.changed', {});
   }
 
-  /** The checkout and every open worktree of a workspace: each may have settings or hooks of its own. */
+  /**
+   * The checkout, every worktree of its repository (the Git page acts on any of them) and every open session worktree
+   * of a workspace: each may have settings or hooks of its own.
+   */
   private async places(workspace: Workspace): Promise<GitPlace[]> {
     const sessions = this.repos.sessions.list(workspace.id).filter((s) => s.worktreePath && !s.inPlace && !isTerminal(s.state) && existsSync(s.worktreePath));
-    const found = await Promise.all([workspace.rootPath, ...sessions.map((s) => s.worktreePath!)].map((p) => gitPlace(p)));
+    const checkout = await gitPlace(workspace.rootPath);
+    const folders = [workspace.rootPath, ...(checkout ? await worktreeFolders(checkout.commonDir) : []), ...sessions.map((s) => s.worktreePath!)];
+    const found = await Promise.all([...new Set(folders.map(realFolder))].map((p) => gitPlace(p)));
+    const seen = new Set<string>();
     return found.flatMap((p) => {
-      if (!p) return [];
+      if (!p || seen.has(same(p.top))) return [];
+      seen.add(same(p.top));
       try {
         this.refuseSwapped(p);
         this.refuseOtherRepository(p);
