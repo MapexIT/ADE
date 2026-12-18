@@ -42,7 +42,8 @@ export function FinalAnswer({ mark }: { mark: FinalAnswerMark }) {
           </Button>
         </Tooltip>
       </div>
-      <ReplyText text={mark.text} className={cx('relative', mark.latest && 'text-[14px] leading-6')} />
+      {/* Lines of about 75 characters read best; paragraphs get room. */}
+      <ReplyText text={mark.text} className={cx('relative max-w-[75ch] [&[data-markdown]]:gap-3', mark.latest && 'text-[14px] leading-6')} />
     </section>
   );
 }

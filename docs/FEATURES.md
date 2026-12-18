@@ -22,7 +22,7 @@ Linux.
 
 | ID | Feature | Phase | Acceptance criteria / description |
 | --- | --- | --- | --- |
-| WA-01 | Timeline | MVP | Streams messages and thoughts, one card per tool call with kind and status. Virtualised. Rebuilt from stored events after a restart. Opens at its newest part; older tool output, command output and thoughts load as the timeline scrolls near them. |
+| WA-01 | Timeline | MVP | Streams messages and thoughts, one card per tool call with kind and status. Virtualised. Rebuilt from stored events after a restart. Opens at its newest part; older tool output, command output and thoughts load as the timeline scrolls near them. The agent's work folds into one quiet line per stretch ("Worked through 12 steps: edited 2 files, ran 3 commands, read 4 files"; while running, the step in progress; failures counted in words); in an ended turn its in-between sentences fold in too, so the question, approvals and the final answer stand out. One click unfolds every step. |
 | WA-02 | Inline results | MVP | Edit tool calls show their diff; execute tool calls show live output. |
 | WA-03 | Plan panel | MVP | Shows the agent's plan entries with status and updates live. Hidden when no plan is sent. |
 | WA-04 | Session header | MVP | State, agent and version, branch, sandbox badge, elapsed time, and tokens and cost when the agent reports them (what is not reported is one click away, WA-19). |
