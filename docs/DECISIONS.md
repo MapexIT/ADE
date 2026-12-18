@@ -1312,6 +1312,31 @@ Standing notes from the user:
   - *A run whose environment set cannot be read in full* does not start.
   - *Checks after each turn* run once more when a turn ended while they ran.
 
+- **Seventh bug hunt: Git (2026-12-18).** Behaviour that changed and is not obvious from the code:
+  - *Submodules (CN-13).* The guard also reads the settings and hooks of submodules' repositories (`.git/modules/**`,
+    and a linked worktree's own `modules`), because `git status` runs their filters. Git writes `core.worktree` into
+    each of them itself, so that one is not flagged there. ADE's own commands pass `-c submodule.recurse=false`; status
+    still looks into submodules, since hiding their changes would hide work the user cares about.
+  - *core.fsmonitor* with a value other than a yes or no is flagged. `gh` gets ADE's safe Git options through
+    `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`.
+  - *A workspace's repository.* ADE records which repository a workspace's folder had when the user opened it (or
+    moved it). Git is refused there when `.git` leads to another one, until the user opens the folder again. First use
+    is still accepted for folders that are not a workspace's (temporary folders, new repositories).
+  - *The trust bar* lists every worktree of the repository, read from `.git/worktrees` without running Git.
+  - *Take back the first commit* on a detached HEAD is refused; on a branch the branch becomes unborn again.
+  - *Folders* are compared by real path everywhere on the Git page (`samePath` in `packages/git`).
+  - *Removing a workspace* waits until its workflow runs are finished and the Sentinel watches nothing from it. The
+    Sentinel uses only workspaces on the list.
+  - *Worktree records.* ADE never runs a plain `git worktree prune` itself: `forgetWorktrees` removes only gone
+    worktrees inside ADE's own folders, or at the path it removed. The prune buttons on the Git and Worktrees pages stay.
+  - *Locate* refuses a folder without the records of the sessions' worktrees ("another copy of the repository"). What
+    was accepted for the repository is still carried over before Git runs in the new folder, because the first look
+    would otherwise accept everything there.
+  - *Start fresh* clears the damaged mark once the database is set aside; `-wal` and `-shm` move first and go back if
+    the database cannot move. *Install* is dropped when the unsaved-work dialog is cancelled.
+  - *Release drafts* are created by the workflow with `target_commitish` set to the built commit, since
+    electron-builder 26 has no option for it. A release of that version for another commit stops the run.
+
 - **Eleven open questions decided (2026-12-16).** The user asked for them to be decided and built:
   - *Programs in Git's settings and hooks (CN-13).* An agent can write the repository's `.git/config` and hooks, and Git
     then starts those programs for ADE, outside any sandbox. `packages/git/src/guard.ts` lists the settings that can run
