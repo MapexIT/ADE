@@ -103,7 +103,7 @@ export function TopBar() {
   const headerRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
-  useTopBarFit(headerRef, navRef, rightRef, [tab, ownPage, ownPages, prCount, inboxCount, telegram?.tokenStored, workspace?.name, worktreeAttention.length, sentinelCount]);
+  useTopBarFit(headerRef, navRef, rightRef, [tab, ownPage, ownPages, prCount, inboxCount, telegram?.tokenStored, workspace?.name, worktreeAttention.length, sentinelCount, home]);
   const tabLabel = (t: (typeof TABS)[number]) =>
     t.tab === 'pull-requests' && prCount ? `${t.label} (${prCount} waiting on you)` : t.tab === 'worktrees' && worktreeAttention.length ? `${t.label}, needs attention: ${worktreeAttention.join(' ')}` : t.tab === 'sentinel' && sentinelCount ? `${t.label}, ${sentinelWords}` : t.label;
   // The open page is a tab too when it lives in the More menu, so the bar always shows where you are.

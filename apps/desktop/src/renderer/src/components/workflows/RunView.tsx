@@ -258,12 +258,19 @@ export function RunView({ run }: { run: WorkflowRunView }) {
                 <Button icon={<RotateCcw className="size-4" aria-hidden="true" />}
                   size="dense"
                   variant="ghost"
+                  disabled={overCost(run)}
+                  aria-describedby={overCost(run) ? `retry-cost-${run.id}` : undefined}
                   onClick={() =>
                     void attempt(() => host.call('workflows.retryFrom', { runId: run.id, nodeId: node.id }))
                   }
                 >
                   Retry from here
                 </Button>
+              ) : null}
+              {run.status !== 'running' && live(run.status) && overCost(run) ? (
+                <span id={`retry-cost-${run.id}`} className="self-center text-[12px] text-ink-muted">
+                  The run has reached its cost limit. Raise the limit above ${run.used.costUsd.toFixed(2)} first, then retry.
+                </span>
               ) : null}
             </div>
           </section>

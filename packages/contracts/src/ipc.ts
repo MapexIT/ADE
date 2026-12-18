@@ -824,7 +824,7 @@ export const WorkflowRunView = z.object({
       type: z.string(),
       title: z.string(),
       detail: z.string(),
-      status: z.enum(['pending', 'running', 'passed', 'failed', 'waiting', 'skipped']),
+      status: z.enum(['pending', 'running', 'passed', 'failed', 'waiting', 'skipped', 'stopped']),
       attempts: z.number(),
       sessionId: z.string().nullable(),
       startedAt: z.number().nullable(),

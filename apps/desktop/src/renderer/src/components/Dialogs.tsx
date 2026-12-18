@@ -1,4 +1,5 @@
 import { useSendGuardSetting } from '../lib/session-identity.ts';
+import { unreadSettings, type SettingLoad } from '../lib/settings-loads.ts';
 import { setNotificationsMuted, useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { useCommandHelpSetting } from '../lib/command-help.ts'; // SM-24
@@ -502,11 +503,11 @@ export function InboxDialog() {
 const SAVED_LOADS = new Set<string>(['settings.get', 'quota.settings.get']);
 
 /** A host client that records the loads of saved values, so Settings knows when they have all arrived. */
-function recordingHost(loads: Promise<unknown>[]): Pick<typeof host, 'call'> {
+function recordingHost(loads: SettingLoad[]): Pick<typeof host, 'call'> {
   return {
     call: ((method, input) => {
       const p = host.call(method, input);
-      if (SAVED_LOADS.has(method)) loads.push(p);
+      if (SAVED_LOADS.has(method)) loads.push({ key: method === 'settings.get' ? (input as { key: string }).key : method, done: p });
       return p;
     }) as typeof host.call,
   };
@@ -580,6 +581,17 @@ export function SettingsDialog() {
   const [commandHelpOn, setCommandHelpOn] = useState(true);
   // Save waits for the values to load, so it never writes the defaults over what is stored.
   const [loaded, setLoaded] = useState(false);
+  // Settings whose stored value could not be read: Save leaves them as they are.
+  const [unread, setUnread] = useState<ReadonlySet<string>>(new Set());
+  // Settings the user changed before their stored value arrived: the load leaves the choice alone.
+  const chosen = useRef(new Set<string>());
+  const mine = <T,>(key: string, setter: (v: T) => void) => (v: T) => {
+    chosen.current.add(key);
+    setter(v);
+  };
+  const keep = <T,>(key: string, setter: (v: T) => void) => (v: T) => {
+    if (!chosen.current.has(key)) setter(v);
+  };
   // Workspace rules have their own Save; unsaved rule changes are saved by the footer Save too, or closing warns.
   const saveRules = useRef<(() => Promise<boolean>) | null>(null);
   const [rulesDirty, setRulesDirty] = useState(false);
@@ -602,26 +614,28 @@ export function SettingsDialog() {
       githubCheckChosen.current = false;
       cliRefreshChosen.current = false;
       homeChosen.current = false;
+      chosen.current = new Set();
       return;
     }
     setLoaded(false);
+    setUnread(new Set());
     let cancelled = false;
-    const loads: Promise<unknown>[] = [];
+    const loads: SettingLoad[] = [];
     // Shadows the bridge for this effect only: every load below is recorded.
     const host = recordingHost(loads);
     void attempt(() => host.call('containment.status', { refresh: true })).then((s) => setContainment(s ?? null));
-    void host.call('settings.get', { key: 'sandbox.byDefault' }).then((v) => setSandboxByDefault(v.value !== false));
-    void host.call('settings.get', { key: 'sessions.runInPlace' }).then((v) => setRunInPlace(v.value === true));
-    void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => setClaudeNoConsoles(v.value === true));
-    void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => setKeepRunning(v.value !== false));
-    void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => setStayAwake(parseStayAwake(v.value))); // PL-16
-    void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => setSentinel(readSentinelSettings(v.value))); // CO-17
-    void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => setAlwaysOn(v.value === true)); // PL-18
+    void host.call('settings.get', { key: 'sandbox.byDefault' }).then((v) => keep('sandbox.byDefault', setSandboxByDefault)(v.value !== false));
+    void host.call('settings.get', { key: 'sessions.runInPlace' }).then((v) => keep('sessions.runInPlace', setRunInPlace)(v.value === true));
+    void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => keep('agents.claudeNoConsoleWindows', setClaudeNoConsoles)(v.value === true));
+    void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => keep('app.keepRunningInBackground', setKeepRunning)(v.value !== false));
+    void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => keep(STAY_AWAKE_SETTING, setStayAwake)(parseStayAwake(v.value))); // PL-16
+    void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => keep(SENTINEL_SETTING, setSentinel)(readSentinelSettings(v.value))); // CO-17
+    void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => keep(ALWAYS_ON_SETTING, setAlwaysOn)(v.value === true)); // PL-18
     void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => !githubCheckChosen.current && setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
     void host.call('settings.get', { key: CLI_STATUS_REFRESH_SETTING }).then((v) => !cliRefreshChosen.current && setCliRefresh(readCliStatusRefresh(v.value))); // ST-09
     // HI-17: how ADE reconnects to remote workspaces.
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
-      setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
+      keep('remote', setRemoteReconnect)(readRemoteReconnect(max.value, auto.value)),
     );
     void host.call('settings.get', { key: 'concurrencyCap' }).then((v) => {
       if (!limitTyped.current.cap) setCap(readAgentLimit(v.value, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP));
@@ -632,40 +646,42 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: START_TIMEOUT_SETTING }).then((v) => {
       if (!limitTyped.current.startTimeout) setStartTimeout(String(readStartTimeout(v.value)));
     });
-    void host.call('settings.get', { key: 'limits' }).then((v) => setLimits(readLimits(v.value)));
+    void host.call('settings.get', { key: 'limits' }).then((v) => keep('limits', setLimits)(readLimits(v.value)));
     void host.call('settings.get', { key: 'loops' }).then((v) => {
       const parsed = LoopSettings.safeParse(v.value ?? {});
-      setLoops(parsed.success ? parsed.data : { enabled: true, stopTurn: false });
+      keep('loops', setLoops)(parsed.success ? parsed.data : { enabled: true, stopTurn: false });
     });
     void host.call('settings.get', { key: 'context' }).then((v) => {
       const parsed = ContextSettings.safeParse(v.value ?? {});
-      setContextSettings(parsed.success ? parsed.data : ContextSettings.parse({}));
+      keep('context', setContextSettings)(parsed.success ? parsed.data : ContextSettings.parse({}));
     });
-    void host.call('quota.settings.get', {}).then((v) => setQuota({ marginMinutes: v.marginMinutes, notify: v.notify, patterns: v.patterns.join('\n') }));
+    void host.call('quota.settings.get', {}).then((v) => keep('quota', setQuota)({ marginMinutes: v.marginMinutes, notify: v.notify, patterns: v.patterns.join('\n') }));
     void host.call('settings.get', { key: 'receipts' }).then((v) => {
       const parsed = ReceiptSettings.safeParse(v.value ?? {});
-      setReceipts(parsed.success ? parsed.data : { enabled: true, notify: true });
+      keep('receipts', setReceipts)(parsed.success ? parsed.data : { enabled: true, notify: true });
     });
     void host.call('settings.get', { key: 'ruleAdvice' }).then((v) => {
       const parsed = RuleAdviceSettings.safeParse(v.value ?? {});
-      setRuleAdvice(parsed.success ? parsed.data : { enabled: true, threshold: 3 });
+      keep('ruleAdvice', setRuleAdvice)(parsed.success ? parsed.data : { enabled: true, threshold: 3 });
     });
     void host.call('settings.get', { key: 'lessonAdvice' }).then((v) => {
       const parsed = LessonAdviceSettings.safeParse(v.value ?? {});
-      setLessonAdvice(parsed.success ? parsed.data.enabled : true);
+      keep('lessonAdvice', setLessonAdvice)(parsed.success ? parsed.data.enabled : true);
     });
-    void host.call('settings.get', { key: AUTO_WATCH_SETTING }).then((v) => setAutoWatchState(v.value !== false));
-    void host.call('settings.get', { key: SEND_GUARD_SETTING }).then((v) => setSendGuardOn(v.value !== false));
-    void host.call('settings.get', { key: PROMPT_SUGGESTIONS_SETTING }).then((v) => setSuggestionsOn(v.value !== false));
-    void host.call('settings.get', { key: COMMAND_HELP_SETTING }).then((v) => setCommandHelpOn(v.value !== false));
+    void host.call('settings.get', { key: AUTO_WATCH_SETTING }).then((v) => keep(AUTO_WATCH_SETTING, setAutoWatchState)(v.value !== false));
+    void host.call('settings.get', { key: SEND_GUARD_SETTING }).then((v) => keep(SEND_GUARD_SETTING, setSendGuardOn)(v.value !== false));
+    void host.call('settings.get', { key: PROMPT_SUGGESTIONS_SETTING }).then((v) => keep(PROMPT_SUGGESTIONS_SETTING, setSuggestionsOn)(v.value !== false));
+    void host.call('settings.get', { key: COMMAND_HELP_SETTING }).then((v) => keep(COMMAND_HELP_SETTING, setCommandHelpOn)(v.value !== false));
     void main('main.credentials.status', {}).then(setCreds);
-    void host.call('settings.get', { key: 'connectors.shareWithAgents' }).then((v) => setShare(v.value === true));
-    void host.call('settings.get', { key: 'workflows.autoTriggers' }).then((v) => setAutoTriggers(v.value === true));
+    void host.call('settings.get', { key: 'connectors.shareWithAgents' }).then((v) => keep('connectors.shareWithAgents', setShare)(v.value === true));
+    void host.call('settings.get', { key: 'workflows.autoTriggers' }).then((v) => keep('workflows.autoTriggers', setAutoTriggers)(v.value === true));
     if (workspaceId) void host.call('workspace.setupFile', { workspaceId }).then(setSetupFile);
-    void Promise.all(loads).then(
-      () => !cancelled && setLoaded(true),
-      () => undefined,
-    );
+    // A load that fails does not hold Save for ever: the setting it reads is left out of the save instead.
+    void unreadSettings(loads).then((failed) => {
+      if (cancelled) return;
+      setUnread(failed);
+      setLoaded(true);
+    });
     return () => {
       cancelled = true;
     };
@@ -680,63 +696,69 @@ export function SettingsDialog() {
       if (result === undefined) failed++;
       return result;
     };
+    // A setting whose stored value could not be read is not written: the value shown is a default, not the user's.
+    const store = async (key: string, value: unknown): Promise<boolean> => !unread.has(key) && (await attempt(() => host.call('settings.set', { key, value }))) !== undefined;
     const rulesSaved = saveRules.current ? await saveRules.current() : null;
     if (rulesSaved === false) failed++;
     const savedCap = clampAgentLimit(cap, MAX_CONCURRENCY_CAP, DEFAULT_CONCURRENCY_CAP);
     const savedReasoning = clampAgentLimit(reasoningAgents, MAX_REASONING_AGENTS, DEFAULT_REASONING_AGENTS);
-    await attempt(() => host.call('settings.set', { key: 'concurrencyCap', value: savedCap }));
-    await attempt(() => host.call('settings.set', { key: REASONING_AGENTS_SETTING, value: savedReasoning }));
+    await store('concurrencyCap', savedCap);
+    await store(REASONING_AGENTS_SETTING, savedReasoning);
     // Show what was stored (25 becomes 20), and let later loads apply again.
     setCap(savedCap);
     setReasoningAgents(savedReasoning);
     // A start timeout out of range is not saved, and says why.
     const timeout = StartTimeoutSeconds.safeParse(startTimeout.trim() === '' ? Number.NaN : Number(startTimeout));
     if (timeout.success) {
-      if (await attempt(() => host.call('settings.set', { key: START_TIMEOUT_SETTING, value: timeout.data }))) setStartTimeout(String(timeout.data));
+      if (await store(START_TIMEOUT_SETTING, timeout.data)) setStartTimeout(String(timeout.data));
     } else {
       failed++;
       toast(`The agent start timeout was not saved: ${timeout.error.issues[0]?.message ?? 'check the value.'}`, 'danger');
     }
     limitTyped.current = { cap: false, reasoning: false, startTimeout: false };
-    await attempt(() => host.call('settings.set', { key: 'limits', value: limits }));
-    await attempt(() => host.call('settings.set', { key: 'loops', value: loops }));
+    await store('limits', limits);
+    await store('loops', loops);
     const context = ContextSettings.parse({ ...contextSettings, warnAt: Math.max(60, Math.min(95, Math.round(contextSettings.warnAt) || 80)) });
-    if (await attempt(() => host.call('settings.set', { key: 'context', value: context }))) useContextSettings.getState().put(context);
-    if (quotaParsed.success) {
+    if (await store('context', context)) useContextSettings.getState().put(context);
+    if (unread.has('quota.settings.get')) {
+      // Not read, so not written.
+    } else if (quotaParsed.success) {
       const saved = await attempt(() => host.call('quota.settings.set', quotaParsed.data));
       if (saved) useQuota.getState().putSettings(saved);
     } else {
       failed++;
       toast(`Usage limit settings were not saved: ${quotaError}`, 'danger');
     }
-    await attempt(() => host.call('settings.set', { key: 'receipts', value: receipts }));
-    await attempt(() => host.call('settings.set', { key: 'ruleAdvice', value: ruleAdvice }));
-    await attempt(() => host.call('settings.set', { key: 'lessonAdvice', value: { enabled: lessonAdvice } }));
-    await attempt(() => host.call('settings.set', { key: 'connectors.shareWithAgents', value: share }));
-    await attempt(() => host.call('settings.set', { key: 'workflows.autoTriggers', value: autoTriggers }));
-    await attempt(() => host.call('settings.set', { key: 'sandbox.byDefault', value: sandboxByDefault }));
-    await attempt(() => host.call('settings.set', { key: 'sessions.runInPlace', value: runInPlace }));
-    if (platform() === 'win32') await attempt(() => host.call('settings.set', { key: 'agents.claudeNoConsoleWindows', value: claudeNoConsoles }));
-    await attempt(() => host.call('settings.set', { key: 'app.keepRunningInBackground', value: keepRunning }));
-    await attempt(() => host.call('settings.set', { key: STAY_AWAKE_SETTING, value: stayAwake })); // PL-16
-    await attempt(() => host.call('settings.set', { key: SENTINEL_SETTING, value: sentinel })); // CO-17
-    await attempt(() => host.call('settings.set', { key: ALWAYS_ON_SETTING, value: alwaysOn })); // PL-18
-    await attempt(() => host.call('settings.set', { key: GITHUB_CHECK_SETTING, value: githubCheck })); // AP-16
-    await attempt(() => host.call('settings.set', { key: CLI_STATUS_REFRESH_SETTING, value: cliRefresh })); // ST-09
+    await store('receipts', receipts);
+    await store('ruleAdvice', ruleAdvice);
+    await store('lessonAdvice', { enabled: lessonAdvice });
+    await store('connectors.shareWithAgents', share);
+    await store('workflows.autoTriggers', autoTriggers);
+    await store('sandbox.byDefault', sandboxByDefault);
+    await store('sessions.runInPlace', runInPlace);
+    if (platform() === 'win32') await store('agents.claudeNoConsoleWindows', claudeNoConsoles);
+    await store('app.keepRunningInBackground', keepRunning);
+    await store(STAY_AWAKE_SETTING, stayAwake); // PL-16
+    await store(SENTINEL_SETTING, sentinel); // CO-17
+    await store(ALWAYS_ON_SETTING, alwaysOn); // PL-18
+    await store(GITHUB_CHECK_SETTING, githubCheck); // AP-16
+    await store(CLI_STATUS_REFRESH_SETTING, cliRefresh); // ST-09
     if (home !== homeNow && !(await setHomePage(home))) failed++; // PL-20
     // HI-17: a typed maximum wait out of range is not saved, and says why.
     const remoteError = remoteSettingsError(remoteReconnect);
-    if (remoteError) {
+    if (unread.has('remote.maxBackoffSeconds') || unread.has('remote.autoReconnect')) {
+      // Not read, so not written.
+    } else if (remoteError) {
       failed++;
       toast(`Remote workspace settings were not saved: ${remoteError}`, 'danger');
     } else {
-      await attempt(() => host.call('settings.set', { key: 'remote.maxBackoffSeconds', value: remoteReconnect.maxBackoffSeconds }));
-      await attempt(() => host.call('settings.set', { key: 'remote.autoReconnect', value: remoteReconnect.autoReconnect }));
+      await store('remote.maxBackoffSeconds', remoteReconnect.maxBackoffSeconds);
+      await store('remote.autoReconnect', remoteReconnect.autoReconnect);
     }
-    if (await attempt(() => host.call('settings.set', { key: AUTO_WATCH_SETTING, value: autoWatch }))) setAutoWatch(autoWatch);
-    if (await attempt(() => host.call('settings.set', { key: SEND_GUARD_SETTING, value: sendGuardOn }))) useSendGuardSetting.getState().put(sendGuardOn);
-    if (await attempt(() => host.call('settings.set', { key: PROMPT_SUGGESTIONS_SETTING, value: suggestionsOn }))) useSuggestionSetting.getState().put(suggestionsOn);
-    if (await attempt(() => host.call('settings.set', { key: COMMAND_HELP_SETTING, value: commandHelpOn }))) useCommandHelpSetting.getState().put(commandHelpOn);
+    if (await store(AUTO_WATCH_SETTING, autoWatch)) setAutoWatch(autoWatch);
+    if (await store(SEND_GUARD_SETTING, sendGuardOn)) useSendGuardSetting.getState().put(sendGuardOn);
+    if (await store(PROMPT_SUGGESTIONS_SETTING, suggestionsOn)) useSuggestionSetting.getState().put(suggestionsOn);
+    if (await store(COMMAND_HELP_SETTING, commandHelpOn)) useCommandHelpSetting.getState().put(commandHelpOn);
     if (workspaceId) useStore.getState().refreshRuleAdvice(workspaceId);
     if (workspaceId) useStore.getState().refreshLessonAdvice(workspaceId);
     if (failed) return toast(failed === 1 ? 'One setting was not saved. The others were.' : `${failed} settings were not saved. The others were.`, 'danger');
@@ -780,6 +802,10 @@ export function SettingsDialog() {
             <span role="alert" className="mr-auto self-center text-[12px] text-ink">
               Your rule changes are not saved.
             </span>
+          ) : unread.size ? (
+            <span role="status" className="mr-auto self-center text-[12px] text-ink-muted">
+              Some settings could not be read. Close and open Settings to try again.
+            </span>
           ) : null}
           <Button onClick={() => close(confirmClose)}>{confirmClose ? 'Close without saving' : 'Close'}</Button>
           <Button icon={<Save className="size-4" aria-hidden="true" />} variant="primary" disabled={!loaded} onClick={() => void save()}>
@@ -790,8 +816,8 @@ export function SettingsDialog() {
     >
       <SettingsLayout sections={settingsSections}>
         <SettingsPart id="settings-general">
-          <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
-          <AlwaysOnSetting value={alwaysOn} onChange={setAlwaysOn} />
+          <StayAwakeSettingsSection value={stayAwake} onChange={mine(STAY_AWAKE_SETTING, setStayAwake)} />
+          <AlwaysOnSetting value={alwaysOn} onChange={mine(ALWAYS_ON_SETTING, setAlwaysOn)} />
           <HomePageSetting
             value={home}
             onChange={(k) => {
@@ -816,7 +842,7 @@ export function SettingsDialog() {
           <AnimationSettings />
         </SettingsPart>
         <SettingsPart id="settings-sentinel">
-          <SentinelSettingsSection value={sentinel} onChange={setSentinel} />
+          <SentinelSettingsSection value={sentinel} onChange={mine(SENTINEL_SETTING, setSentinel)} />
         </SettingsPart>
         <SettingsPart id="settings-updates">
           <UpdateSettings />
@@ -878,41 +904,41 @@ export function SettingsDialog() {
         <section className="flex flex-col gap-3">
           <SectionLabel>Sessions</SectionLabel>
           <Field label="Maximum turns per session" htmlFor="set-turns" hint={`From 1 to ${MAX_TURNS}. Leave empty for no limit.`}>
-            <input id="set-turns" type="number" min={1} max={MAX_TURNS} value={limits.maxTurns ?? ''} onChange={(e) => setLimits({ ...limits, maxTurns: limitInput(e.target.value, MAX_TURNS) })} className={inputClass} />
+            <input id="set-turns" type="number" min={1} max={MAX_TURNS} value={limits.maxTurns ?? ''} onChange={(e) => mine('limits', setLimits)({ ...limits, maxTurns: limitInput(e.target.value, MAX_TURNS) })} className={inputClass} />
           </Field>
           <Field label="Maximum minutes per turn" htmlFor="set-mins" hint={`From 1 to ${MAX_TURN_MINUTES}. Leave empty for no limit.`}>
-            <input id="set-mins" type="number" min={1} max={MAX_TURN_MINUTES} value={limits.maxTurnMinutes ?? ''} onChange={(e) => setLimits({ ...limits, maxTurnMinutes: limitInput(e.target.value, MAX_TURN_MINUTES) })} className={inputClass} />
+            <input id="set-mins" type="number" min={1} max={MAX_TURN_MINUTES} value={limits.maxTurnMinutes ?? ''} onChange={(e) => mine('limits', setLimits)({ ...limits, maxTurnMinutes: limitInput(e.target.value, MAX_TURN_MINUTES) })} className={inputClass} />
           </Field>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={sendGuardOn} onChange={(e) => setSendGuardOn(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={sendGuardOn} onChange={(e) => mine(SEND_GUARD_SETTING, setSendGuardOn)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Confirm before sending right after switching session
               <span className="block text-[12px] text-ink-muted">Within 2 seconds of a switch, or when a message was started in another session, the composer asks once more and names the session. Enter sends, Escape cancels.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={suggestionsOn} onChange={(e) => setSuggestionsOn(e.target.checked)} data-testid="set-prompt-suggestions" className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={suggestionsOn} onChange={(e) => mine(PROMPT_SUGGESTIONS_SETTING, setSuggestionsOn)(e.target.checked)} data-testid="set-prompt-suggestions" className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Show the agent&apos;s suggested next prompt
               <span className="block text-[12px] text-ink-muted">After a turn the chat box offers what to ask next; Tab takes it. Claude Code makes one extra request per turn for this, on your account. Applies to sessions started or reconnected after saving.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={commandHelpOn} onChange={(e) => setCommandHelpOn(e.target.checked)} data-testid="set-command-help" className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={commandHelpOn} onChange={(e) => mine(COMMAND_HELP_SETTING, setCommandHelpOn)(e.target.checked)} data-testid="set-command-help" className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Help with commands in smart terminals
               <span className="block text-[12px] text-ink-muted">Suggests commands and options while you type, and explains the command over the command history once its name is complete.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={loops.enabled} onChange={(e) => setLoops({ ...loops, enabled: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={loops.enabled} onChange={(e) => mine('loops', setLoops)({ ...loops, enabled: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Warn when an agent goes round in circles
               <span className="block text-[12px] text-ink-muted">The same step repeated, the same command failing, or a file switched back and forth, within one turn.</span>
             </span>
           </label>
           <label className={cx('flex min-h-11 items-start gap-2', !loops.enabled && 'opacity-60')}>
-            <input type="checkbox" checked={loops.stopTurn} disabled={!loops.enabled} onChange={(e) => setLoops({ ...loops, stopTurn: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={loops.stopTurn} disabled={!loops.enabled} onChange={(e) => mine('loops', setLoops)({ ...loops, stopTurn: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Stop the turn if it carries on
               <span className="block text-[12px] text-ink-muted">ADE cancels the turn at twice the warning level. Nothing is undone and nothing lands.</span>
@@ -925,12 +951,12 @@ export function SettingsDialog() {
               min={60}
               max={95}
               value={contextSettings.warnAt}
-              onChange={(e) => setContextSettings({ ...contextSettings, warnAt: Number(e.target.value) })}
+              onChange={(e) => mine('context', setContextSettings)({ ...contextSettings, warnAt: Number(e.target.value) })}
               className={inputClass}
             />
           </Field>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={contextSettings.notify} onChange={(e) => setContextSettings({ ...contextSettings, notify: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={contextSettings.notify} onChange={(e) => mine('context', setContextSettings)({ ...contextSettings, notify: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Notify me when a session&apos;s context is nearly full
               <span className="block text-[12px] text-ink-muted">A desktop notification, once per agent conversation. Off unless you switch it on.</span>
@@ -943,7 +969,7 @@ export function SettingsDialog() {
               min={0}
               max={30}
               value={quota.marginMinutes}
-              onChange={(e) => setQuota({ ...quota, marginMinutes: Number(e.target.value) })}
+              onChange={(e) => mine('quota', setQuota)({ ...quota, marginMinutes: Number(e.target.value) })}
               className={inputClass}
             />
           </Field>
@@ -952,7 +978,7 @@ export function SettingsDialog() {
               id="set-quota-patterns"
               rows={3}
               value={quota.patterns}
-              onChange={(e) => setQuota({ ...quota, patterns: e.target.value })}
+              onChange={(e) => mine('quota', setQuota)({ ...quota, patterns: e.target.value })}
               aria-invalid={!!quotaError}
               aria-describedby={quotaError ? 'set-quota-error' : undefined}
               spellCheck={false}
@@ -965,39 +991,39 @@ export function SettingsDialog() {
             </p>
           ) : null}
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={quota.notify} onChange={(e) => setQuota({ ...quota, notify: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={quota.notify} onChange={(e) => mine('quota', setQuota)({ ...quota, notify: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Notify me when an agent reports a usage limit
               <span className="block text-[12px] text-ink-muted">One desktop notification per agent and reset time, not one per session.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={receipts.enabled} onChange={(e) => setReceipts({ ...receipts, enabled: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={receipts.enabled} onChange={(e) => mine('receipts', setReceipts)({ ...receipts, enabled: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Check what agents say against what they did
               <span className="block text-[12px] text-ink-muted">After each turn ADE compares the agent&apos;s closing message with the commands it ran and the files Git says changed.</span>
             </span>
           </label>
           <label className={cx('flex min-h-11 items-start gap-2', !receipts.enabled && 'opacity-60')}>
-            <input type="checkbox" checked={receipts.notify} disabled={!receipts.enabled} onChange={(e) => setReceipts({ ...receipts, notify: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={receipts.notify} disabled={!receipts.enabled} onChange={(e) => mine('receipts', setReceipts)({ ...receipts, notify: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>Notify me when a finished turn has something to check</span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={ruleAdvice.enabled} onChange={(e) => setRuleAdvice({ ...ruleAdvice, enabled: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={ruleAdvice.enabled} onChange={(e) => mine('ruleAdvice', setRuleAdvice)({ ...ruleAdvice, enabled: e.target.checked })} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Suggest rules from my decisions
               <span className="block text-[12px] text-ink-muted">ADE counts how you answer requests in this repository and offers a rule when you keep deciding the same way. Nothing is added without you.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={lessonAdvice} onChange={(e) => setLessonAdvice(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={lessonAdvice} onChange={(e) => mine('lessonAdvice', setLessonAdvice)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Suggest lessons from my corrections
               <span className="block text-[12px] text-ink-muted">When you correct agents the same way in two sessions or to two agents, ADE offers to keep it as a lesson. No model reads your messages.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={keepRunning} onChange={(e) => setKeepRunning(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={keepRunning} onChange={(e) => mine('app.keepRunningInBackground', setKeepRunning)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Keep sessions running when the window is closed
               <span className="block text-[12px] text-ink-muted">ADE stays in the system tray while a session is working and notifies you when it needs you.</span>
@@ -1005,7 +1031,7 @@ export function SettingsDialog() {
           </label>
           <SectionLabel className="mt-2">Terminals</SectionLabel>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={autoWatch} onChange={(e) => setAutoWatchState(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={autoWatch} onChange={(e) => mine(AUTO_WATCH_SETTING, setAutoWatchState)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Tell me when a long command finishes in a terminal I am not looking at
               <span className="block text-[12px] text-ink-muted">After 30 seconds ADE watches the command and tells you when it ends. Decided from the output alone; nothing leaves this machine.</span>
@@ -1055,7 +1081,7 @@ export function SettingsDialog() {
           ))}
           <p className="m-0 text-[12px] text-ink-muted">Tokens are encrypted by your operating system's credential store and never written to the database, logs or prompts.</p>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={share} onChange={(e) => mine('connectors.shareWithAgents', setShare)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Give new sessions the Shortcut connector as an MCP server
               <span className="block text-[12px] text-ink-muted">The agent then holds your Shortcut token. Off by default; only agents that support HTTP MCP receive it.</span>
@@ -1064,7 +1090,7 @@ export function SettingsDialog() {
         </section>
         </SettingsPart>
         <SettingsPart id="settings-remote">
-          <RemoteSettingsSection value={remoteReconnect} onChange={setRemoteReconnect} />
+          <RemoteSettingsSection value={remoteReconnect} onChange={mine('remote', setRemoteReconnect)} />
         </SettingsPart>
         <SettingsPart id="settings-telegram">
         <TelegramSettings available={!!creds?.available} stored={creds?.stored ?? []} onStoredChange={async () => setCreds(await main('main.credentials.status', {}))} />
@@ -1073,7 +1099,7 @@ export function SettingsDialog() {
         <section className="flex flex-col gap-2" aria-label="Workflows">
           <SectionLabel>Workflows</SectionLabel>
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={autoTriggers} onChange={(e) => setAutoTriggers(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={autoTriggers} onChange={(e) => mine('workflows.autoTriggers', setAutoTriggers)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Let workflows start on events
               <span className="block text-[12px] text-ink-muted">
@@ -1093,7 +1119,7 @@ export function SettingsDialog() {
           <p className="m-0 text-[12px] text-ink-muted">{sandboxSummary(containment)}</p>
           {containment?.kind === 'bubblewrap' ? (
             <label className="flex min-h-11 items-start gap-2">
-              <input type="checkbox" checked={sandboxByDefault} onChange={(e) => setSandboxByDefault(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+              <input type="checkbox" checked={sandboxByDefault} onChange={(e) => mine('sandbox.byDefault', setSandboxByDefault)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
               <span>
                 Run new sessions in the sandbox
                 <span className="block text-[12px] text-ink-muted">You can still turn it off for one session when you start it.</span>
@@ -1104,7 +1130,7 @@ export function SettingsDialog() {
             <p className="m-0 text-[12px] text-ink-muted">Choose "Run inside WSL" when you start a session. Each agent's ACP adapter must be installed inside the distribution.</p>
           ) : null}
           <label className="flex min-h-11 items-start gap-2">
-            <input type="checkbox" checked={runInPlace} onChange={(e) => setRunInPlace(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+            <input type="checkbox" checked={runInPlace} onChange={(e) => mine('sessions.runInPlace', setRunInPlace)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
             <span>
               Let one session at a time work in my checkout
               <span className="block text-[12px] text-ink-muted">
@@ -1114,7 +1140,7 @@ export function SettingsDialog() {
           </label>
           {platform() === 'win32' ? (
             <label className="flex min-h-11 items-start gap-2">
-              <input type="checkbox" checked={claudeNoConsoles} onChange={(e) => setClaudeNoConsoles(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
+              <input type="checkbox" checked={claudeNoConsoles} onChange={(e) => mine('agents.claudeNoConsoleWindows', setClaudeNoConsoles)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />
               <span>
                 Stop Claude Code opening console windows
                 <span className="block text-[12px] text-ink-muted">
