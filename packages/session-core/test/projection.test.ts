@@ -230,3 +230,31 @@ describe('prompt suggestions (ST-11)', () => {
     expect(v.promptSuggestions).toEqual([]);
   });
 });
+
+describe('a turn cut short', () => {
+  const turn = (stopReason: string) => {
+    seq = 0;
+    return projectSession([
+      ev({ type: 'turn.started', turnId: 't1', index: 0 }),
+      ev({ type: 'tool.call', toolCallId: 'done', title: 'Read a.ts', kind: 'read', status: 'completed', content: [], locations: [] }),
+      ev({ type: 'tool.call', toolCallId: 'open', title: 'Run tests', kind: 'execute', status: 'in_progress', content: [], locations: [] }),
+      ev({ type: 'tool.call', toolCallId: 'waiting', title: 'Edit b.ts', kind: 'edit', status: 'pending', content: [], locations: [] }),
+      ev({ type: 'turn.ended', turnId: 't1', stopReason, usage: null }),
+    ]);
+  };
+  const status = (v: ReturnType<typeof turn>, id: string) => v.items.find((i) => i.kind === 'tool-call' && i.toolCallId === id);
+
+  it.each(['crashed', 'interrupted', 'cancelled'])('ends the turn and fails its unfinished tool calls when %s', (reason) => {
+    const v = turn(reason);
+    expect(v.activeTurnId).toBeNull();
+    expect(v.items[0]).toMatchObject({ kind: 'turn', stopReason: reason });
+    expect(status(v, 'done')).toMatchObject({ status: 'completed' });
+    expect(status(v, 'open')).toMatchObject({ status: 'failed' });
+    expect(status(v, 'waiting')).toMatchObject({ status: 'failed' });
+  });
+
+  it('leaves a tool call that goes on after a normal end alone', () => {
+    const v = turn('end_turn');
+    expect(status(v, 'open')).toMatchObject({ status: 'in_progress' });
+  });
+});

@@ -70,6 +70,19 @@ describe('session lifecycle against hostile agents', { timeout: 60_000 }, () => 
     expect(messages(session.id).at(-1)).toBe('back again');
   });
 
+  it('a crash mid-turn ends the turn, after the text the agent had sent', async () => {
+    const { session } = await start('say before\ncrash 3');
+    await waitFor(() => state(session.id) === 'interrupted');
+    const events = host.repos.events.list(session.id);
+    const ended = events.filter((e) => e.type === 'turn.ended');
+    expect(ended).toHaveLength(1);
+    expect(['crashed', 'error']).toContain(ended[0]!.type === 'turn.ended' && ended[0]!.stopReason);
+    const said = events.findIndex((e) => e.type === 'agent.message' && e.text === 'before');
+    expect(said).toBeGreaterThan(-1);
+    expect(said).toBeLessThan(events.findIndex((e) => e.type === 'turn.ended'));
+    expect(host.repos.turns.list(session.id).every((t) => t.endedAt)).toBe(true);
+  });
+
   it('a permission request that arrives after cancel is answered cancelled, not shown to the user', async () => {
     const { session } = await start('askaftercancel rm -rf /');
     await waitFor(() => state(session.id) === 'working' && host.sessions.hasActiveTurn(session.id));
@@ -113,6 +126,17 @@ describe('session lifecycle across restarts', { timeout: 60_000 }, () => {
     host = makeHost();
     await waitFor(() => state(queued.id) === 'ready', 30_000);
     expect(notices(queued.id).some((n) => n.startsWith('Brought 1 changed file'))).toBe(true);
+  }, 60_000);
+
+  it('a turn running when ADE closed ends as interrupted on the next start', async () => {
+    const { session } = await start('hang');
+    await waitFor(() => state(session.id) === 'working' && host.sessions.hasActiveTurn(session.id));
+    await host.dispose();
+    host = makeHost();
+    await waitFor(() => state(session.id) === 'interrupted');
+    const ended = host.repos.events.list(session.id).filter((e) => e.type === 'turn.ended');
+    expect(ended).toHaveLength(1);
+    expect(ended[0]).toMatchObject({ stopReason: 'interrupted' });
   }, 60_000);
 
   it('a message sent to a session whose worktree vanished stays queued, with a notice in words', async () => {

@@ -33,6 +33,7 @@ import {
   sentinelReply,
   sentinelSignature,
   sentinelTitle,
+  cutShort,
   type SentinelSnapshot,
 } from '@ade/session-core';
 import type { EventBus } from '../bus.ts';
@@ -323,7 +324,7 @@ export class SentinelService {
   }
 
   private answer(row: WatchRow, e: Extract<SessionEvent, { type: 'turn.ended' }>): void {
-    if (e.stopReason === 'cancelled' || row.item.kind === 'draft' || !this.settings().comments) return;
+    if (cutShort(e.stopReason) || row.item.kind === 'draft' || !this.settings().comments) return;
     const events = this.deps.repos.events.list(e.sessionId);
     const from = events.findLast((x) => x.type === 'turn.started' && x.turnId === e.turnId)?.seq ?? 0;
     const said = events.flatMap((x) => (x.seq > from && x.seq < e.seq && x.type === 'agent.message' && !x.parentToolCallId ? [x.text] : []));

@@ -31,6 +31,7 @@ import { applyBackgroundEvent, emptyBackground, type BackgroundState } from './b
 import { applyContextEvent, emptyContextFold, nearlyFullText, percentOf, type ContextFold } from './context.ts';
 import { applyQuotaEvent, emptyQuota } from './quota.ts';
 import { applyPlanReviewEvent, emptyPlanReviews, type PlanReviewFold } from './plan-review.ts'; // AP-13
+import { cutShort } from './stop-reasons.ts';
 
 export type TimelineItem =
   /** CO-16: `noteFrom` is set on a note another session's agent left, which the user delivered. */
@@ -349,12 +350,18 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
         (i) => i.kind === 'turn' && i.turnId === event.turnId,
         (i) => ({ ...(i as Extract<TimelineItem, { kind: 'turn' }>), stopReason: event.stopReason }),
       );
-      v.items = (updated ?? v.items).map((i) =>
+      // A turn cut short (cancelled, its agent crashed, ADE closed) leaves the turn's unfinished tool calls failed: they
+      // never complete. After a normal end a call may go on (a sub-agent or a background task), so it is left alone.
+      const items = updated ?? v.items;
+      const from = cutShort(event.stopReason) ? items.findIndex((i) => i.kind === 'turn' && i.turnId === event.turnId) : -1;
+      v.items = items.map((i, n) =>
         (i.kind === 'agent-message' || i.kind === 'agent-thought') && i.streaming
           ? { ...i, streaming: false }
           : i.kind === 'loop' && i.turnId === event.turnId && i.state === 'active'
             ? { ...i, state: 'ended' }
-            : i,
+            : from >= 0 && n > from && i.kind === 'tool-call' && (i.status === 'pending' || i.status === 'in_progress')
+              ? { ...i, status: 'failed' }
+              : i,
       );
       return v;
     }

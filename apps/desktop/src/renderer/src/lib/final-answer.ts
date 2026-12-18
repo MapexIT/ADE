@@ -15,6 +15,8 @@ const STOP_WORDS: Record<string, string> = {
   max_turn_requests: 'reached the request limit',
   refusal: 'the agent refused',
   cancelled: 'cancelled',
+  crashed: 'the agent stopped unexpectedly',
+  interrupted: 'ADE was closed',
 };
 
 export function finalAnswerLabel(stopReason: string): string {

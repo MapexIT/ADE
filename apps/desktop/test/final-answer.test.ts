@@ -27,6 +27,12 @@ describe('Final answer (WA-17)', () => {
     expect(marks.get('agent-message:c')?.label).toBe('Last answer · stopped: cancelled');
   });
 
+  it('labels a turn cut short by a crash or a restart as stopped, with the reason in words', () => {
+    expect(finalAnswerLabel('crashed')).toBe('Last answer · stopped: the agent stopped unexpectedly');
+    expect(finalAnswerLabel('interrupted')).toBe('Last answer · stopped: ADE was closed');
+    expect(finalAnswers([turn(0, 'crashed'), msg('a', 'Half done')]).get('agent-message:a')?.label).toBe('Last answer · stopped: the agent stopped unexpectedly');
+  });
+
   it('ignores blank replies', () => {
     expect(finalAnswers([turn(0, 'end_turn'), msg('a', ' \n ')]).size).toBe(0);
   });

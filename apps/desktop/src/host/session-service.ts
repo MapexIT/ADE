@@ -48,6 +48,7 @@ import { commandResolver } from './executors.ts';
 import { runArgv, type ResolveCommand } from './run-command.ts';
 import { sentinelRefuses } from '@ade/session-core'; // CO-17
 import { sinceLastKnown } from '@ade/session-core'; // SM-23
+import { CRASHED_STOP, INTERRUPTED_STOP } from '@ade/session-core';
 import { neverMergeEnv, SENTINEL_REFUSED } from './sentinel/never-merge.ts'; // CO-17
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
 
@@ -457,7 +458,7 @@ export class SessionService {
   /** Called once when the host starts: sessions that were live when ADE closed become Interrupted. */
   recover(): void {
     for (const s of this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user'])) {
-      this.repos.turns.closeDangling(s.id, 'interrupted');
+      this.endOpenTurns(s.id, INTERRUPTED_STOP);
       this.cancelDanglingRequests(s.id);
       this.repos.permissions.cancelDangling(s.id);
       // CN-11: a workspace setup that ADE closed in the middle of runs again before the next message.
@@ -1292,9 +1293,25 @@ export class SessionService {
     for (const [requestId] of live.pending) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
     live.pending.clear();
     this.questions.dropSession(sessionId);
-    this.repos.turns.closeDangling(sessionId, 'crashed');
+    this.endOpenTurns(sessionId, CRASHED_STOP, live);
     this.append(sessionId, { type: 'notice', level: 'error', text: `The agent stopped unexpectedly: ${error.slice(0, 1000)}` });
     if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'Session failed', sessionName(this.repos, this.repos.sessions.require(sessionId)));
+  }
+
+  /**
+   * Ends the turns left open when a turn was cut short outside runTurn (a crash, ADE closing, a stop to discard): the
+   * turn row is closed and a `turn.ended` with `reason` is appended, so the timeline and every fold stop saying it runs.
+   * Buffered text is stored first so it lands inside the turn. While ADE shuts down nothing is written: the next start
+   * finds the turn open and ends it as interrupted.
+   */
+  private endOpenTurns(sessionId: string, reason: string, live?: LiveSession): void {
+    if (this.disposed) return;
+    const open = this.repos.turns.list(sessionId).filter((t) => !t.endedAt);
+    if (live) this.flush(sessionId, live);
+    if (!open.length) return;
+    this.repos.turns.closeDangling(sessionId, reason);
+    for (const t of open) this.append(sessionId, { type: 'turn.ended', turnId: t.id, stopReason: reason, usage: live?.agent.usage ?? null, tokens: null }, t.id);
+    if (live) live.turn = null;
   }
 
   // ---------------------------------------------------------------- turns
@@ -1864,7 +1881,7 @@ export class SessionService {
       };
       const off = this.bus.on('session.event', (e) => {
         if (e.sessionId !== sessionId || e.seq <= from) return;
-        const crashed = e.type === 'session.state_changed' && (e.to === 'interrupted' || isTerminal(e.to));
+        const crashed = (e.type === 'session.state_changed' && (e.to === 'interrupted' || isTerminal(e.to))) || (e.type === 'turn.ended' && (e.stopReason === CRASHED_STOP || e.stopReason === INTERRUPTED_STOP));
         if (e.type === 'turn.ended' || crashed) {
           clearTimeout(timer);
           off();
@@ -1962,6 +1979,8 @@ export class SessionService {
       p.resolve(cancelled);
     }
     live.pending.clear();
+    // A turn still running is cut short here: runTurn sees the agent gone and writes no end of its own.
+    this.endOpenTurns(sessionId, 'cancelled', live);
     this.live.delete(sessionId);
     this.questions.dropSession(sessionId);
     await live.agent.close();
@@ -2013,7 +2032,7 @@ export class SessionService {
       live.pending.clear();
     }
     await this.stopAgent(sessionId);
-    if (this.repos.turns.list(sessionId).some((t) => !t.endedAt)) this.repos.turns.closeDangling(sessionId, 'cancelled');
+    this.endOpenTurns(sessionId, 'cancelled');
     if (isLive(this.repos.sessions.require(sessionId).state)) this.fire(sessionId, 'crashed', 'Stopped to close the session');
     return false;
   }
