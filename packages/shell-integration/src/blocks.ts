@@ -2,6 +2,7 @@ import type { CommandBlock } from '@ade/contracts';
 import { rejoinConptyWraps, settleConptyRepaints, stripAnsi, type ShellEvent } from './parser.ts';
 
 export const MAX_OUTPUT = 256 * 1024;
+const MAX_TYPED = 4096;
 
 /**
  * Turns shell events into command blocks (SM-01): command text, cwd, start, end, exit code and output.
@@ -113,7 +114,10 @@ export class BlockBuilder {
         } else if (this.inPrompt) {
           if (this.prompt.length < 4096) this.prompt += event.text;
         } else {
-          this.typed += event.text;
+          // Text between prompts (a program printing after its command ended, a paste) must not grow without end:
+          // only the last few KB can be the command line.
+          const typed = this.typed + event.text;
+          this.typed = typed.length > MAX_TYPED ? typed.slice(typed.length - MAX_TYPED) : typed;
         }
         return;
       case 'notify':

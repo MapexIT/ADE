@@ -79,6 +79,13 @@ describe('ShellIntegrationParser', () => {
     expect(builder.currentCwd).toBe('C:/Users/dev/repo');
   });
 
+  it('keeps only the last 4 KB of text typed or printed between prompts (hunt 7)', () => {
+    const rec = OSC('133;A') + '$ ' + OSC('133;B') + 'x'.repeat(1_000_000) + ' ls\r\n' + OSC('133;C') + 'a\r\n' + OSC('133;D;0');
+    const { blocks } = run(rec, 65536);
+    expect(blocks[0]?.command.length).toBeLessThanOrEqual(4096);
+    expect(blocks[0]?.command.endsWith(' ls')).toBe(true);
+  });
+
   it('falls back to the typed text when no command line is reported', () => {
     const rec = OSC('133;A') + '$ ' + OSC('133;B') + 'ls\r\n' + OSC('133;C') + 'a b\r\n' + OSC('133;D;0');
     const { blocks } = run(rec, 4);
