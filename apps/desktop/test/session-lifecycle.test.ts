@@ -85,7 +85,7 @@ describe('session lifecycle against hostile agents', { timeout: 60_000 }, () => 
 
   it('opening a session mid-reply shows what the agent has written so far (WA-01)', async () => {
     const { session } = await start('say before the pause\nhang');
-    await waitFor(() => state(session.id) === 'working' && host.sessions.streaming(session.id).length > 0);
+    await waitFor(() => state(session.id) === 'working' && host.sessions.streaming(session.id).some((e) => e.type === 'agent.message.chunk' && e.text === 'before the pause'));
     const opened = (await host.handlers['sessions.open']({ sessionId: session.id })).opened as { view: { items: { kind: string; text?: string; streaming?: boolean }[] } };
     expect(opened.view.items.filter((i) => i.kind === 'agent-message')).toMatchObject([{ text: 'before the pause', streaming: true }]);
     // Nothing of it is stored yet.
