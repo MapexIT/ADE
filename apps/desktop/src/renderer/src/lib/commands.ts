@@ -11,6 +11,7 @@ import { host, main } from './bridge.ts';
 import { PAGES } from './pages.ts';
 import { shortcut as keysOf } from './shortcuts.ts';
 import { namePage, useOwnPages } from './own-pages.ts';
+import { setHomePage } from './home-page.ts';
 import { addAnotherPanel, defaultLayout, PANELS, PINNABLE, showPanel, workspaceLayout } from './layout.ts';
 import { reviewActions } from './review.ts';
 import { attempt, useStore } from './store.ts';
@@ -120,6 +121,8 @@ export function buildCommands(): Command[] {
     // PL-19: the user's own pages.
     ...useOwnPages.getState().pages.map((p) => ({ id: `page.${p.id}`, title: `Go to ${p.name} (your page)`, group: 'Navigate' as const, run: () => s.openPage(p.id) })),
     { id: 'page.new', title: 'New page of your own', group: 'Navigate', run: () => void setTimeout(() => namePage(null), 50) },
+    // PL-20: the page open now becomes the one ADE starts on.
+    { id: 'page.home', title: 'Make this page the home page', group: 'Navigate', run: () => void setHomePage(s.page ?? s.tab) },
     ...PANELS.map((p) => ({
       id: `panel.${p.id}`,
       title: `Show the ${p.title.toLowerCase()} panel`,

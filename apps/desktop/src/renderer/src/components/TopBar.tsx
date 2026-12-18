@@ -1,4 +1,6 @@
 import './needs-you.css'; // AP-15
+import { HomeMark } from './HomeMark.tsx'; // PL-20
+import { useHomeKey } from '../lib/home-page.ts';
 import { Radar, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
@@ -58,6 +60,7 @@ const MORE_TABS = TABS.filter((t) => !t.core);
 export function TopBar() {
   const tab = useStore((s) => s.tab);
   const setTab = useStore((s) => s.setTab);
+  const home = useHomeKey(); // PL-20
   const ownPage = useStore((s) => s.page);
   const ownPages = useOwnPages((o) => o.pages);
   const current = (t: Tab) => tab === t && !ownPage;
@@ -187,6 +190,7 @@ export function TopBar() {
             aria-keyshortcuts={shortcut(`nav.${t.tab}`).aria}
             aria-current={current(t.tab) ? 'page' : undefined}
             aria-label={tabLabel(t)}
+            aria-description={t.tab === home ? 'Home page' : undefined}
             onClick={() => setTab(t.tab)}
             data-fit-tab=""
             className={cx(
@@ -197,6 +201,7 @@ export function TopBar() {
             {current(t.tab) ? <NavPill /> : null}
             <t.Icon className="relative size-4" aria-hidden="true" />
             <span className="relative" data-fit-hide="2">{t.label}</span>
+            {t.tab === home ? <HomeMark /> : null}
             {t.tab === 'pull-requests' && prCount ? (
               <span aria-hidden="true" className="relative min-w-4 rounded-full border border-accent bg-accent-tint px-1 text-center text-[11px] leading-4 font-semibold text-ink">
                 {prCount}
@@ -239,6 +244,7 @@ export function TopBar() {
                     key={t.tab}
                     onSelect={() => setTab(t.tab)}
                     aria-label={tabLabel(t)}
+                    aria-description={t.tab === home ? 'Home page' : undefined}
                     aria-current={here ? 'page' : undefined}
                     aria-keyshortcuts={shortcut(`nav.${t.tab}`).aria}
                     className={cx(
@@ -248,6 +254,7 @@ export function TopBar() {
                   >
                     <t.Icon className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />
                     <span className="flex-1">{t.label}</span>
+                    {t.tab === home ? <HomeMark /> : null}
                     {t.tab === 'pull-requests' && prCount ? (
                       <span aria-hidden="true" className="min-w-4 rounded-full border border-accent bg-accent-tint px-1 text-center text-[11px] leading-4 font-semibold tabular-nums text-ink">
                         {prCount}

@@ -260,6 +260,7 @@ function useShortcuts() {
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
 import { UpdateBar } from './components/Updates.tsx';
 import { useUpdateWatch } from './lib/updates.ts';
+import { openHomeAtStart } from './lib/home-page.ts'; // PL-20
 import { GitTrustBar } from './components/GitTrustBar.tsx';
 import { MissingFolderBar } from './components/MissingFolderBar.tsx';
 import { followNotices } from './lib/notices.ts'; // AP-15
@@ -307,7 +308,12 @@ export function App() {
   useWiring();
   useShortcuts();
   useWindowTitle();
-  useUpdateWatch(useStore((s) => s.connection.host));
+  const hostUp = useStore((s) => s.connection.host);
+  useUpdateWatch(hostUp);
+  // PL-20: once the host answers, ADE goes to the home page the user chose.
+  useEffect(() => {
+    if (hostUp) void openHomeAtStart();
+  }, [hostUp]);
   const openWorkspaceId = useStore((s) => s.workspaceId);
   const tab = useStore((s) => s.tab);
   const page = useStore((s) => s.page); // PL-19
