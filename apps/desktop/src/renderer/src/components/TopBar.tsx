@@ -1,7 +1,7 @@
 import './needs-you.css'; // AP-15
 import { HomeMark } from './HomeMark.tsx'; // PL-20
 import { useHomeKey } from '../lib/home-page.ts';
-import { Radar, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Radar, SquareChevronRight, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Badge, Button, cx, Kbd, Logo } from '@ade/ui';
@@ -10,7 +10,7 @@ import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
 import { RemoteMarker } from './remote/RemoteMarker.tsx';
 import { useShallow } from 'zustand/react/shallow';
-import { unseenCount, useInboxSeen } from '../lib/inbox-seen.ts';
+import { seenKey, unseenCount, useInboxSeen } from '../lib/inbox-seen.ts';
 import { useNotices } from '../lib/notices.ts';
 import { RemoteConnectionControl } from './remote/RemoteConnection.tsx'; // HI-17
 import { useRemote, workspaceLocation } from '../lib/remote.ts';
@@ -51,6 +51,7 @@ const PAGE_ICONS: Record<Tab, LucideIcon> = {
   bench: FlaskConical, // HI-16
   territory: LandPlot, // PL-15
   sentinel: Radar, // CO-17
+  clis: SquareChevronRight, // ST-09
 };
 const TABS = PAGES.map((p) => ({ ...p, label: p.title, Icon: PAGE_ICONS[p.tab] }));
 /** The core pages are always tabs with their names; the rest are in the More menu (fewer, labelled tabs). */
@@ -68,8 +69,9 @@ export function TopBar() {
   const workspaces = useStore((s) => s.workspaces);
   const selectWorkspace = useStore((s) => s.selectWorkspace);
   const inboxCount = useStore((s) => s.inbox.length);
-  // AP-15: items not seen yet make Needs you ask for attention; opening it marks them seen.
-  const inboxIds = useStore(useShallow((s) => s.inbox.map((i) => i.id)));
+  // AP-15: items not seen yet make Needs you ask for attention; opening it marks them seen. A new review on a pull
+  // request already seen is new again.
+  const inboxIds = useStore(useShallow((s) => s.inbox.map(seenKey)));
   const inboxOpen = useStore((s) => s.inboxOpen);
   const seen = useInboxSeen((s) => s.seen);
   const unseen = unseenCount(inboxIds, seen);

@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import type { Notice } from '@ade/contracts';
 import { Button, cx, EmptyState } from '@ade/ui';
-import { host } from '../lib/bridge.ts';
+import { host, main } from '../lib/bridge.ts';
 import { ago, NOTICE_SHOW_MS, useNotices } from '../lib/notices.ts';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { openSession } from '../lib/open-session.ts';
@@ -20,7 +20,10 @@ export function NoticeDrawer() {
   const muted = useNotificationsMuted();
   const { open, arrived, fresh, list, setOpen } = useNotices();
   const panel = useRef<HTMLElement>(null);
-  const [held, setHeld] = useState(false);
+  // Held open while the pointer or the keyboard focus is in it; it goes once both have left.
+  const [pointerIn, setPointerIn] = useState(false);
+  const [focusIn, setFocusIn] = useState(false);
+  const held = pointerIn || focusIn;
   const reduce = !!useReducedMotion();
   // Unmuted, the desktop shows notifications and the drawer is not used.
   const shown = open && muted;
@@ -47,7 +50,8 @@ export function NoticeDrawer() {
   function close() {
     // What was shown counts as seen.
     if (list.some((n) => !n.seen)) void host.call('notices.seen', { ids: 'all' }).catch(() => undefined);
-    setHeld(false);
+    setPointerIn(false);
+    setFocusIn(false);
     setOpen(false);
   }
 
@@ -56,7 +60,15 @@ export function NoticeDrawer() {
     <AnimatePresence>
       {shown ? (
         <SideFlyout key="notices" ref={panel} id="notice-drawer" label="Notifications" beside>
-          <div className="flex min-h-0 flex-1 flex-col" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)}>
+          <div
+            className="flex min-h-0 flex-1 flex-col"
+            onPointerEnter={() => setPointerIn(true)}
+            onPointerLeave={() => setPointerIn(false)}
+            onFocus={() => setFocusIn(true)}
+            onBlur={(e) => {
+              if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setFocusIn(false);
+            }}
+          >
             <div className="flex items-center gap-2 border-b border-line px-4 py-3">
               <Bell className="size-4 text-accent-soft" aria-hidden="true" />
               <h2 className="m-0 text-[14px] font-semibold">Notifications</h2>
@@ -149,6 +161,11 @@ function NoticeCard({ notice: n, isNew, onOpened }: { notice: Notice; isNew: boo
             icon={<ExternalLink className="size-4" aria-hidden="true" />}
           >
             {n.reviewUrl ? 'Review' : 'Open session'}
+          </Button>
+        ) : null}
+        {n.openUrl ? (
+          <Button size="dense" variant={openIt ? 'ghost' : 'primary'} onClick={() => void attempt(() => main('main.openExternal', { url: n.openUrl! }))} icon={<ExternalLink className="size-4" aria-hidden="true" />}>
+            Open on GitHub
           </Button>
         ) : null}
         <Tooltip label="Delete this notification">

@@ -1,13 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/renderer/src/lib/bridge.ts', () => ({ host: { call: vi.fn(), on: vi.fn(() => () => undefined) } }));
-const { listInput, matching, pushBlocked, sentinelAttention, sessionLine, START, stepOf, trailOf } = await import('../src/renderer/src/lib/sentinel.ts');
+const { listInput, matching, onSentinel, pushBlocked, sentinelAttention, sessionLine, START, stepOf, trailOf } = await import('../src/renderer/src/lib/sentinel.ts');
 
 const github = { ...START, source: 'github' as const };
 const session = (state: string, live = true) => ({ id: 's', title: 'S', state, live });
 const pull = { headRef: 'f', headSha: 'a', baseRef: 'main', fork: false, ci: 'none' as const, conflict: false };
 
 describe('CO-17 the picker and the cards', () => {
+  it('sends to GitHub the merge of a watched pull request and of one a Sentinel session opened', () => {
+    const watches = [{ url: 'https://github.com/a/b/pull/1' }] as Parameters<typeof onSentinel>[0]['watches'];
+    expect(onSentinel({ watches, pulls: [] }, 'https://github.com/A/b/pull/1/')).toBe(true);
+    expect(onSentinel({ watches, pulls: ['https://github.com/a/b/pull/2'] }, 'https://github.com/a/b/pull/2')).toBe(true);
+    expect(onSentinel({ watches: null, pulls: [] }, 'https://github.com/a/b/pull/3')).toBe(false);
+  });
+
   it('asks platform, kind, place and item on GitHub, and goes straight to the stories on Shortcut', () => {
     const repo = { ...github, kind: 'pull' as const, place: { id: 'a/b', name: 'a/b' } };
     expect([START, github, { ...github, kind: 'issue' as const }, repo, { ...START, source: 'shortcut' as const }].map(stepOf)).toEqual(['source', 'kind', 'place', 'item', 'item']);

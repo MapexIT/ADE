@@ -17,6 +17,8 @@ export const START: SentinelPath = { source: null, kind: null, place: null };
 
 interface SentinelStore {
   watches: SentinelWatch[] | null;
+  /** Pull requests opened from a Sentinel session. */
+  pulls: string[];
   path: SentinelPath;
   go(path: SentinelPath): void;
   load(): Promise<void>;
@@ -24,25 +26,28 @@ interface SentinelStore {
 
 export const useSentinel = create<SentinelStore>((set) => ({
   watches: null,
+  pulls: [],
   path: START,
   go: (path) => set({ path }),
   async load() {
-    set({ watches: (await host.call('sentinel.view', {})).watches });
+    const { watches, pulls } = await host.call('sentinel.view', {});
+    set({ watches, pulls });
   },
 }));
 
 /** Keeps the watched items up to date; used by the top bar, so it runs while the app does. */
 export function followSentinel(): () => void {
   void useSentinel.getState().load().catch(() => undefined);
-  return host.on('sentinel.changed', ({ watches }) => useSentinel.setState({ watches }));
+  return host.on('sentinel.changed', ({ watches, pulls }) => useSentinel.setState({ watches, pulls }));
 }
 
 /** Items that need the user: something waits for them, or the item cannot be read or worked on. */
 export const sentinelAttention = (watches: readonly Pick<SentinelWatch, 'held' | 'problem' | 'stopping'>[] | null) => (watches ?? []).filter((w) => w.held.length || w.problem || w.stopping?.waits).length;
 
 const sameUrl = (a: string, b: string) => a.replace(/\/+$/, '').toLowerCase() === b.replace(/\/+$/, '').toLowerCase();
-/** The Sentinel is on this pull request: it is merged on GitHub only, so ADE's merge buttons lead there. */
-export const useOnSentinel = (url: string) => useSentinel((s) => !!s.watches?.some((w) => sameUrl(w.url, url)));
+/** The Sentinel is on this pull request, or one of its sessions opened it: it is merged on GitHub only, so ADE's merge buttons lead there. Pure. */
+export const onSentinel = (s: Pick<SentinelStore, 'watches' | 'pulls'>, url: string) => !!s.watches?.some((w) => sameUrl(w.url, url)) || s.pulls.some((p) => sameUrl(p, url));
+export const useOnSentinel = (url: string) => useSentinel((s) => onSentinel(s, url));
 
 /** A pull request that can still be merged. Pure. */
 export const isOpenPull = (w: Pick<SentinelWatch, 'kind' | 'state'>) => w.kind === 'pull' && /^open\b/i.test(w.state);

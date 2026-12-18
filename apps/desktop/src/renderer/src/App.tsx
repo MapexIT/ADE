@@ -12,6 +12,7 @@ import { LandingsScreen } from './components/LandingsScreen.tsx';
 import { BenchScreen } from './components/BenchScreen.tsx';
 import { TerritoryScreen } from './components/TerritoryScreen.tsx';
 import { SentinelScreen } from './components/SentinelScreen.tsx';
+import { ClisScreen } from './components/ClisScreen.tsx'; // ST-09
 import { openSession } from './lib/open-session.ts';
 import { followSentinel } from './lib/sentinel.ts';
 import { McpDialog } from './components/McpDialog.tsx';
@@ -399,6 +400,7 @@ export function App() {
               {!gated && tab === 'bench' ? <BenchScreen /> : null}
               {!gated && tab === 'territory' ? <TerritoryScreen /> : null}
               {tab === 'sentinel' ? <SentinelScreen /> : null}
+              {tab === 'clis' ? <ClisScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}

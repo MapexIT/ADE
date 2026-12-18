@@ -1,7 +1,7 @@
 import type { Workspace } from '@ade/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { CredentialCache, type Runner } from '../src/host/connectors.ts';
-import { fromPullsQuery, fromSearchItems, GH_CALL_TIMEOUT_MS, latestReviewsFrom, pullOf, PULLS_QUERY, repoOf, reviewOutcome, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
+import { FORGET_AFTER_MS, fromPullsQuery, fromSearchItems, GH_CALL_TIMEOUT_MS, latestReviewsFrom, pullOf, PULLS_QUERY, repoOf, reviewOutcome, reviewSummary, ReviewRequestWatch, toInboxItems, type GhPullRequest, type GitHubFetch } from '../src/host/review-requests.ts';
 
 const ws = (id: string): Workspace => ({ id, rootPath: `/repos/${id}`, name: id, createdAt: '', lastOpenedAt: '', remote: null });
 const pr = (n: number, repo = 'acme/web'): GhPullRequest => ({ number: n, title: `Change ${n}`, url: `https://github.com/${repo}/pull/${n}`, createdAt: '2026-11-26T10:00:00Z', author: { login: 'octocat' } });
@@ -549,12 +549,82 @@ describe('AP-07, AP-08: one GraphQL query, time limits and remembered dismissals
     const again = make();
     await again.poll();
     expect(again.inbox().map((i) => i.title)).toEqual(['#2 Change 2']);
-    // Withdrawn, then asked again: it shows again.
+    // Missing from one round, then back: still hidden, as one round is not the whole truth.
     state.body = answer([gqlPull(2)]);
     await again.poll();
     state.body = answer([gqlPull(1), gqlPull(2)]);
     await again.poll();
-    expect(again.inbox().map((i) => i.title)).toEqual(['#1 Change 1', '#2 Change 2']);
+    expect(again.inbox().map((i) => i.title)).toEqual(['#2 Change 2']);
+    // Withdrawn for more than a day, then asked again: it shows again.
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    try {
+      state.body = answer([gqlPull(2)]);
+      clock.mockReturnValue(now + 60_000);
+      await again.poll();
+      clock.mockReturnValue(now + FORGET_AFTER_MS + 120_000);
+      await again.poll();
+      state.body = answer([gqlPull(1), gqlPull(2)]);
+      await again.poll();
+      expect(again.inbox().map((i) => i.title)).toEqual(['#1 Change 1', '#2 Change 2']);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('does not notify a review request again when one round missed it, and forgets it only after a day away', async () => {
+    const settings = memory();
+    const state = { body: answer([gqlPull(1)]) as unknown };
+    const notify = vi.fn();
+    const w = new ReviewRequestWatch({ workspaces: () => [], creds: new CredentialCache(), run: graphGh(state as { body: unknown }).run, gh: 'gh', refreshInbox: vi.fn(), notify, settings, audit: vi.fn() });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await w.poll();
+      state.body = answer([]);
+      await w.poll();
+      state.body = answer([gqlPull(1)]);
+      await w.poll();
+      expect(notify).not.toHaveBeenCalled();
+      // Gone for more than a day, then asked again: that is news.
+      state.body = answer([]);
+      await w.poll();
+      clock.mockReturnValue(now + FORGET_AFTER_MS + 60_000);
+      await w.poll();
+      state.body = answer([gqlPull(1)]);
+      await w.poll();
+      expect(notify).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('forgets nothing after a round with the stored token while the own gh login is the usual one', async () => {
+    const settings = memory();
+    const state = { body: answer([gqlPull(1)]) as unknown, signedIn: true };
+    const creds = new CredentialCache();
+    creds.set({ github: 'tok' });
+    const notify = vi.fn();
+    const w = new ReviewRequestWatch({ workspaces: () => [], creds, run: graphGh(state as { body: unknown; signedIn: boolean }).run, gh: 'gh', refreshInbox: vi.fn(), notify, settings, audit: vi.fn() });
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      await w.poll();
+      w.dismiss('https://github.com/acme/web/pull/1');
+      // Signed out of gh: the token sees nothing (a fine-grained token for another owner), for days.
+      state.signedIn = false;
+      state.body = answer([]);
+      await w.poll();
+      clock.mockReturnValue(now + 3 * FORGET_AFTER_MS);
+      await w.poll();
+      state.signedIn = true;
+      state.body = answer([gqlPull(1)]);
+      await w.poll();
+      expect(w.inbox()).toEqual([]);
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('keeps a dismissed request hidden when GitHub cannot be reached', async () => {
