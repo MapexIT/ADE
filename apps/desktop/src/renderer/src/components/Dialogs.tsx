@@ -48,6 +48,8 @@ import { CliRefreshSetting } from './CliRefreshSetting.tsx'; // ST-09
 import { HomePageSetting } from './HomePageSetting.tsx'; // PL-20
 import { setHomePage, useHomeKey } from '../lib/home-page.ts';
 import { AlwaysOnSetting } from './AlwaysOnSetting.tsx'; // PL-18
+import { AttentionWindowSetting } from './attention/AttentionWindowSetting.tsx'; // AP-17
+import { ATTENTION_WINDOW_SETTING, readAttentionWindow } from '@ade/contracts'; // AP-17
 import { readSentinelSettings, SentinelSettingsSection } from './sentinel/SentinelSettings.tsx'; // CO-17
 import { WatchPullButton } from './sentinel/WatchPullButton.tsx'; // CO-17
 import { MergeOnGitHub } from './sentinel/MergeOnGitHub.tsx'; // CO-17
@@ -549,6 +551,7 @@ export function SettingsDialog() {
   const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
   const [sentinel, setSentinel] = useState(() => readSentinelSettings(null)); // CO-17
   const [alwaysOn, setAlwaysOn] = useState(false); // PL-18
+  const [attentionWindow, setAttentionWindow] = useState(0); // AP-17
   const [githubCheck, setGithubCheck] = useState(DEFAULT_GITHUB_CHECK_MINUTES); // AP-16
   // AP-16: chosen before the stored value arrived: the choice stays.
   const githubCheckChosen = useRef(false);
@@ -631,6 +634,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => keep(STAY_AWAKE_SETTING, setStayAwake)(parseStayAwake(v.value))); // PL-16
     void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => keep(SENTINEL_SETTING, setSentinel)(readSentinelSettings(v.value))); // CO-17
     void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => keep(ALWAYS_ON_SETTING, setAlwaysOn)(v.value === true)); // PL-18
+    void host.call('settings.get', { key: ATTENTION_WINDOW_SETTING }).then((v) => keep(ATTENTION_WINDOW_SETTING, setAttentionWindow)(readAttentionWindow(v.value))); // AP-17
     void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => !githubCheckChosen.current && setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
     void host.call('settings.get', { key: CLI_STATUS_REFRESH_SETTING }).then((v) => !cliRefreshChosen.current && setCliRefresh(readCliStatusRefresh(v.value))); // ST-09
     // HI-17: how ADE reconnects to remote workspaces.
@@ -741,6 +745,7 @@ export function SettingsDialog() {
     await store(STAY_AWAKE_SETTING, stayAwake); // PL-16
     await store(SENTINEL_SETTING, sentinel); // CO-17
     await store(ALWAYS_ON_SETTING, alwaysOn); // PL-18
+    await store(ATTENTION_WINDOW_SETTING, attentionWindow); // AP-17
     await store(GITHUB_CHECK_SETTING, githubCheck); // AP-16
     await store(CLI_STATUS_REFRESH_SETTING, cliRefresh); // ST-09
     if (home !== homeNow && !(await setHomePage(home))) failed++; // PL-20
@@ -818,6 +823,7 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={mine(STAY_AWAKE_SETTING, setStayAwake)} />
           <AlwaysOnSetting value={alwaysOn} onChange={mine(ALWAYS_ON_SETTING, setAlwaysOn)} />
+          <AttentionWindowSetting value={attentionWindow} onChange={mine(ATTENTION_WINDOW_SETTING, setAttentionWindow)} />
           <HomePageSetting
             value={home}
             onChange={(k) => {

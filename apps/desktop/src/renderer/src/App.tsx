@@ -190,6 +190,9 @@ function useWiring() {
       host.on('inbox.changed', (inbox) => useStore.setState({ inbox })),
       // AP-15: notifications are kept in the host; muted, a new one slides the notifications drawer in.
       followNotices(),
+      // AP-17: attention windows: what is held and when it comes; a summary's desktop notification opens the drawer.
+      followAttention(),
+      onMain('focus.notices', () => useNotices.getState().setOpen(true)),
       // A host that cannot start says why; the banner shows it while main keeps trying.
       onMain('process.status', ({ which, status, reason, damaged }) => {
         if (which === 'host' && status === 'restarting') useStore.setState((st) => ({ connection: { ...st.connection, hostProblem: reason ?? null, hostDamaged: damaged === true } }));
@@ -265,6 +268,7 @@ import { openHomeAtStart } from './lib/home-page.ts'; // PL-20
 import { GitTrustBar } from './components/GitTrustBar.tsx';
 import { MissingFolderBar } from './components/MissingFolderBar.tsx';
 import { followNotices, useNotices } from './lib/notices.ts'; // AP-15
+import { followAttention } from './lib/attention.ts'; // AP-17
 import { NoticeDrawer } from './components/NoticeDrawer.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
 import { followRemote, useRemote } from './lib/remote.ts';
