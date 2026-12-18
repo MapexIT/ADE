@@ -15,7 +15,7 @@ export interface WorkSummary {
   /** Counted parts in words, changes first and notes last: `edited 2 files`, `ran 3 commands`, `read 4 files`. */
   parts: string[];
   failed: number;
-  /** The newest step, in words, while it is still going. */
+  /** The newest step still going, in words; null when none is. */
   now: string | null;
 }
 
@@ -67,12 +67,13 @@ export function summarise(items: readonly Item[]): WorkSummary {
   }
   // What changed things first, then what looked; the agent's notes last.
   const parts = ORDER.filter((k) => counts.has(k)).map((k) => KIND_WORDS[k]!(counts.get(k)!));
-  const last = items.at(-1);
+  // Not only the last step: a command or a sub-agent can still run while later steps have finished.
+  const going = items.findLast(running);
   return {
     steps: items.filter((i) => i.kind !== 'agent-message').length,
     parts,
     failed: items.filter(failed).length,
-    now: last && running(last) ? stepWords(last) : null,
+    now: going ? stepWords(going) : null,
   };
 }
 

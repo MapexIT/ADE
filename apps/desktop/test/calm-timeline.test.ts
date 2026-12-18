@@ -58,6 +58,14 @@ describe('WA-01 calm timeline rows', () => {
     expect(rows.map((r) => (r.kind === 'work' ? `work(${r.indices.length})` : r.key))).toEqual(['t0', 'u', 'fin', 'r', 'work(2)', 'rfin']);
   });
 
+  it('says a work line is live while any of its steps runs, naming the newest running one', () => {
+    const rows = calmRows([turn(0, null), user('u'), tool('a', 'read', 'in_progress'), tool('b', 'search'), tool('c', 'read')], new Map(), new Set());
+    const work = rows.at(-1)!;
+    expect(work.kind === 'work' && [work.live, work.summary.now]).toEqual([true, 'read a']);
+    expect(summarise([tool('a', 'read', 'in_progress'), tool('b', 'edit', 'pending'), tool('c', 'read')]).now).toBe('edit b');
+    expect(summarise([tool('a', 'read'), tool('b', 'edit')]).now).toBeNull();
+  });
+
   it('counts terminal commands and run tools as one', () => {
     expect(summarise([tool('a', 'execute'), cmd('b', 0)]).parts).toEqual(['ran 2 commands']);
   });
