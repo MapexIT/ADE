@@ -3,7 +3,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFile
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
-import { git, gitOutput, parseConfigList, runsHooks, runsProgram, safeArgs } from '@ade/git';
+import { git, gitOutput, parseConfigList, runsHooks, runsProgram, safeArgs, safeGitEnv } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { removeTemp } from './cleanup.ts';
@@ -58,10 +58,10 @@ describe('CN-13: which settings and commands matter', () => {
   it.each([
     ['core.sshCommand', 'x'], ['core.hooksPath', '.husky'], ['core.worktree', '/'], ['filter.lfs.process', 'x'], ['filter.a.b.clean', 'x'], ['diff.external', 'x'], ['diff.word.textconv', 'x'],
     ['merge.ours.driver', 'true'], ['credential.helper', '!x'], ['credential.https://a.b.helper', 'x'], ['alias.st', '!x'], ['include.path', 'x'], ['includeIf.onbranch:main.path', 'x'],
-    ['url.x.insteadOf', 'y'], ['remote.origin.url', 'ext::sh -c x'], ['submodule.a.update', '!x'], ['gpg.program', 'x'], ['gpg.ssh.program', 'x'], ['protocol.ext.allow', 'always'],
+    ['url.x.insteadOf', 'y'], ['remote.origin.url', 'ext::sh -c x'], ['core.fsmonitor', './watch.sh'], ['core.fsmonitor', 'C:/x/hook.exe'], ['submodule.a.update', '!x'], ['gpg.program', 'x'], ['gpg.ssh.program', 'x'], ['protocol.ext.allow', 'always'],
   ])('%s = %s can run a program', (key, value) => expect(runsProgram(key, value)).toBe(true));
 
-  it.each([['user.name', 'x'], ['branch.main.remote', 'origin'], ['remote.origin.url', 'https://github.com/o/r'], ['remote.origin.url', 'git@github.com:o/r'], ['remote.origin.url', 'C:/repo'], ['submodule.a.update', 'merge'], ['core.autocrlf', 'true'], ['filter.lfs.required', 'true']])(
+  it.each([['user.name', 'x'], ['branch.main.remote', 'origin'], ['remote.origin.url', 'https://github.com/o/r'], ['remote.origin.url', 'git@github.com:o/r'], ['remote.origin.url', 'C:/repo'], ['submodule.a.update', 'merge'], ['core.autocrlf', 'true'], ['filter.lfs.required', 'true'], ['core.fsmonitor', 'true'], ['core.fsmonitor', 'false'], ['core.fsmonitor', 'No']])(
     '%s = %s cannot',
     (key, value) => expect(runsProgram(key, value)).toBe(false),
   );
@@ -73,6 +73,15 @@ describe('CN-13: which settings and commands matter', () => {
     expect(safeArgs(['status'])).toContain('core.hooksPath=/dev/null');
     expect(safeArgs(['checkout', 'main'])).toContain('submodule.recurse=false');
     expect(safeArgs(['commit'])).not.toContain('core.hooksPath=/dev/null');
+  });
+
+  it('gives a program that runs Git itself the same options, after those its environment has', async () => {
+    const env = safeGitEnv({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'a.b', GIT_CONFIG_VALUE_0: 'c' }, true);
+    expect(env).toMatchObject({ GIT_CONFIG_KEY_0: 'a.b', GIT_CONFIG_VALUE_0: 'c', GIT_CONFIG_KEY_2: 'core.fsmonitor', GIT_CONFIG_VALUE_2: 'false' });
+    expect(Object.values(env)).not.toContain('core.hooksPath');
+    expect(Object.values(safeGitEnv({}, false))).toContain('core.hooksPath');
+    const out = execFileSync('git', ['config', 'core.fsmonitor'], { cwd: repo, env: safeGitEnv(process.env, true), windowsHide: true, encoding: 'utf8' });
+    expect(out.trim()).toBe('false');
   });
 
   it('reads values with several lines and settings without a value', () => {

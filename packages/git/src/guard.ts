@@ -91,6 +91,8 @@ const RUNS: RegExp[] = [
 
 /** Whether a setting in a repository can make Git run something. Pure. */
 export function runsProgram(key: string, value: string): boolean {
+  // A yes or no turns Git's own watcher on or off; anything else names a program Git runs on every status.
+  if (/^core\.fsmonitor$/i.test(key)) return !/^(true|false|yes|no|on|off|1|0|)$/i.test(value.trim());
   if (/^submodule\..+\.update$/i.test(key)) return value.trim().startsWith('!');
   if (/^remote\..+\.(url|pushurl)$/i.test(key)) return /^(-|[a-z0-9]+::)/i.test(value.trim());
   return RUNS.some((re) => re.test(key));
@@ -328,6 +330,22 @@ export const runsHooks = (args: readonly string[]): boolean => {
 
 /** Options that go before every command: no file-watching program, no command that goes on into submodules, and no hooks unless the command is meant to run them. */
 export const safeArgs = (args: readonly string[]): string[] => ['-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', ...(runsHooks(args) ? [] : ['-c', 'core.hooksPath=/dev/null'])];
+
+/**
+ * The same options for a program that runs Git itself (`gh`), through Git's `GIT_CONFIG_COUNT` variables, after any the
+ * environment already has. Pure.
+ */
+export function safeGitEnv(env: NodeJS.ProcessEnv, hooks: boolean): NodeJS.ProcessEnv {
+  const options = safeArgs(hooks ? ['commit'] : []).filter((a) => a !== '-c');
+  const count = Number(env.GIT_CONFIG_COUNT) || 0;
+  const out: NodeJS.ProcessEnv = { ...env, GIT_CONFIG_COUNT: String(count + options.length) };
+  options.forEach((option, i) => {
+    const at = option.indexOf('=');
+    out[`GIT_CONFIG_KEY_${count + i}`] = option.slice(0, at);
+    out[`GIT_CONFIG_VALUE_${count + i}`] = option.slice(at + 1);
+  });
+  return out;
+}
 
 /** Throws when the guard refuses Git in this folder. Also asked before `gh`, which runs Git itself. */
 export async function assertGitTrusted(cwd: string, hooks: boolean): Promise<void> {
