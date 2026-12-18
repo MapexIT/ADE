@@ -11,6 +11,34 @@ const PULSE_KEY = 'github.pullPulse';
 /** Settings keys: what was already notified, and reviews the user dismissed. */
 const NOTIFIED_KEY = 'github.notified';
 const DISMISSED_KEY = 'github.dismissedReviews';
+/** When each notified key and each dismissed review request was last seen in a round (epoch ms), to forget them only after a long absence. */
+const NOTIFIED_SEEN_KEY = 'github.notifiedSeen';
+const DISMISSED_SEEN_KEY = 'github.dismissedSeen';
+/** True once a round ran with the user's own `gh` login: a round with the stored token then may see less, so it forgets nothing. */
+const OWN_LOGIN_KEY = 'github.ownLoginUsed';
+
+/** How long a notified pull request or a dismissed review request must be missing from every round before ADE forgets it. */
+export const FORGET_AFTER_MS = 24 * 60 * 60_000;
+/** The most notified keys and dismissals ADE keeps. */
+const REMEMBER_AT_MOST = 500;
+
+/**
+ * Which of the `stored` keys to keep, and when each was last seen: a key in this round (`present`) is seen now, one
+ * without a time starts its absence now, and with `prune` a key missing for longer than `FORGET_AFTER_MS` goes. One
+ * round that misses a pull request (GitHub's search lags, a page was short) therefore forgets nothing. Pure.
+ */
+export function remembered(stored: readonly string[], present: ReadonlySet<string>, seen: unknown, now: number, prune: boolean): { keep: string[]; seen: Record<string, number> } {
+  const times = seen && typeof seen === 'object' && !Array.isArray(seen) ? (seen as Record<string, unknown>) : {};
+  const out: Record<string, number> = {};
+  const keep = stored.filter((k) => {
+    const was = times[k];
+    const at = present.has(k) ? now : typeof was === 'number' && Number.isFinite(was) && was <= now ? was : now;
+    if (prune && now - at > FORGET_AFTER_MS) return false;
+    out[k] = at;
+    return true;
+  });
+  return { keep, seen: out };
+}
 
 export interface GhReview {
   author?: { login?: string };
@@ -367,6 +395,11 @@ export class ReviewRequestWatch {
     return !!this.deps.gh || !!this.deps.fetch;
   }
 
+  /** False after a round with the stored token while the user's own `gh` login is the usual one: that round may see less. */
+  private canForget(): boolean {
+    return !(this.deps.gh && this.ghLogin === 'token' && this.deps.settings.get<boolean>(OWN_LOGIN_KEY, false) === true);
+  }
+
   start(): void {
     if (!this.usable || this.started) return;
     this.started = true;
@@ -532,6 +565,7 @@ export class ReviewRequestWatch {
     this.ghLogin = 'own';
     const signedIn = (await this.gh(['auth', 'status'])).code === 0;
     const cli = signedIn ? 'ready' : 'needs-sign-in';
+    if (signedIn && this.deps.settings.get<boolean>(OWN_LOGIN_KEY, false) !== true) this.deps.settings.set(OWN_LOGIN_KEY, true);
     if (!signedIn) {
       if (!this.deps.creds.get('github')) {
         this.replace([], false);
@@ -574,14 +608,19 @@ export class ReviewRequestWatch {
 
   /**
    * Shows a round's lists. `complete`: the review requests came from an account-wide source, so a dismissed request
-   * that is no longer asked (withdrawn, merged, closed) is forgotten, and a later request shows again.
+   * that has not been asked for `FORGET_AFTER_MS` (withdrawn, merged, closed) is forgotten, and a later request shows
+   * again. One round that misses it forgets nothing.
    */
   private show(found: Found[], complete: boolean, everywhere = true): void {
     if (complete) {
       const asked = new Set(found.flatMap((f) => f.requested.map((pr) => `${REQUEST_DISMISSED}${pr.url}`)));
       const kept = this.deps.settings.get<string[]>(DISMISSED_KEY, []);
-      const next = kept.filter((k) => !k.startsWith(REQUEST_DISMISSED) || asked.has(k));
+      const requests = kept.filter((k) => k.startsWith(REQUEST_DISMISSED));
+      const { keep, seen } = remembered(requests, asked, this.deps.settings.get<unknown>(DISMISSED_SEEN_KEY, {}), Date.now(), this.canForget());
+      const still = new Set(keep);
+      const next = kept.filter((k) => !k.startsWith(REQUEST_DISMISSED) || still.has(k));
       if (next.length !== kept.length) this.deps.settings.set(DISMISSED_KEY, next);
+      this.deps.settings.set(DISMISSED_SEEN_KEY, seen);
     }
     this.folders = new Map(found.flatMap((f) => (f.workspace ? [...f.requested, ...f.mine].map((pr) => [pr.url, f.workspace!] as const) : [])));
     this.heads = new Map(found.flatMap((f) => f.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const)));
@@ -621,8 +660,12 @@ export class ReviewRequestWatch {
   /** Notifies what is new since the last round. The very first round only remembers, so a start-up is quiet. */
   private announce(next: NeedsYouItem[], everywhere: boolean): void {
     const stored = this.deps.settings.get<string[] | null>(NOTIFIED_KEY, null);
-    // A round that could not look everywhere says nothing about what it did not see: that was announced already.
-    const keys = [...new Set([...(everywhere ? [] : (stored ?? []).slice(-500)), ...next.map(notifyKey)])];
+    const present = new Set(next.map(notifyKey));
+    // Missing from one round is not gone: a key is forgotten only after a day without it, and never after a round that
+    // could not look everywhere or that ran with a login that may see less. The ones seen now go last, so the cap keeps them.
+    const { keep, seen } = remembered([...(stored ?? []).filter((k) => !present.has(k)), ...present], present, this.deps.settings.get<unknown>(NOTIFIED_SEEN_KEY, {}), Date.now(), everywhere && this.canForget());
+    const keys = keep.slice(-REMEMBER_AT_MOST);
+    this.deps.settings.set(NOTIFIED_SEEN_KEY, Object.fromEntries(keys.map((k) => [k, seen[k]!])));
     if (stored) {
       const known = new Set(stored);
       for (const item of next.filter((i) => !coveredBy(known, notifyKey(i)))) {
