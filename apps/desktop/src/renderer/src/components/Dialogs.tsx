@@ -39,6 +39,8 @@ import { SensitiveSettingsSection } from './ReviewSensitive.tsx';
 import { PersonalMcpSettings, WorkItemSyncSettings } from './ConnectorSettings.tsx';
 import { ExportAuditButton, InstructionFiles } from './HistoryTools.tsx';
 import { ALWAYS_ON_SETTING, SENTINEL_SETTING } from '@ade/contracts'; // PL-18, CO-17
+import { DEFAULT_GITHUB_CHECK_MINUTES, GITHUB_CHECK_SETTING, readGitHubCheckMinutes } from '@ade/contracts'; // AP-16
+import { GitHubCheckSetting } from './GitHubCheckSetting.tsx'; // AP-16
 import { AlwaysOnSetting } from './AlwaysOnSetting.tsx'; // PL-18
 import { readSentinelSettings, SentinelSettingsSection } from './sentinel/SentinelSettings.tsx'; // CO-17
 import { WatchPullButton } from './sentinel/WatchPullButton.tsx'; // CO-17
@@ -541,6 +543,7 @@ export function SettingsDialog() {
   const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
   const [sentinel, setSentinel] = useState(() => readSentinelSettings(null)); // CO-17
   const [alwaysOn, setAlwaysOn] = useState(false); // PL-18
+  const [githubCheck, setGithubCheck] = useState(DEFAULT_GITHUB_CHECK_MINUTES); // AP-16
   const [remoteReconnect, setRemoteReconnect] = useState<RemoteReconnectDraft>({ maxBackoffSeconds: 300, autoReconnect: true }); // HI-17
   /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
@@ -595,6 +598,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => setStayAwake(parseStayAwake(v.value))); // PL-16
     void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => setSentinel(readSentinelSettings(v.value))); // CO-17
     void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => setAlwaysOn(v.value === true)); // PL-18
+    void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
     // HI-17: how ADE reconnects to remote workspaces.
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
       setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
@@ -697,6 +701,7 @@ export function SettingsDialog() {
     await attempt(() => host.call('settings.set', { key: STAY_AWAKE_SETTING, value: stayAwake })); // PL-16
     await attempt(() => host.call('settings.set', { key: SENTINEL_SETTING, value: sentinel })); // CO-17
     await attempt(() => host.call('settings.set', { key: ALWAYS_ON_SETTING, value: alwaysOn })); // PL-18
+    await attempt(() => host.call('settings.set', { key: GITHUB_CHECK_SETTING, value: githubCheck })); // AP-16
     // HI-17: a typed maximum wait out of range is not saved, and says why.
     const remoteError = remoteSettingsError(remoteReconnect);
     if (remoteError) {
@@ -764,6 +769,7 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
           <AlwaysOnSetting value={alwaysOn} onChange={setAlwaysOn} />
+          <GitHubCheckSetting value={githubCheck} onChange={setGithubCheck} />
           <AnimationSettings />
         </SettingsPart>
         <SettingsPart id="settings-sentinel">
