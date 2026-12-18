@@ -246,6 +246,11 @@ describe('CO-17 Sentinel', () => {
 
     await expect(host.handlers['github.squashMerge']({ url: PULL.url })).rejects.toThrow(/Merge it on GitHub/);
     await expect(host.handlers['pullRequests.merge']({ sessionId: id, method: 'squash', head: String(gh.items[PULL.url]!.headRefOid) })).rejects.toThrow(/Merge it on GitHub/);
+    // A pull request opened from a Sentinel session is not merged from Needs you either, watched or not.
+    const opened = 'https://github.com/acme/web/pull/9';
+    host.repos.settings.set('pullRequests', { [id]: { url: opened, number: 9, branch: 'feat', openedAt: at(1) } });
+    await expect(host.handlers['github.squashMerge']({ url: opened })).rejects.toThrow(/Merge it on GitHub/);
+    expect((await host.handlers['sentinel.view']({})).pulls).toEqual([opened]);
     // The user's own button still pushes to the pull request.
     const { sha } = await host.handlers['sentinel.push']({ id: w.id, message: 'x' });
     expect((await git(['rev-parse', 'refs/heads/feat'], { cwd: bare })).trim()).toBe(sha);

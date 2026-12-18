@@ -153,8 +153,16 @@ describe('AP-14: a review session', () => {
 
   it('refuses a pull request nobody asked about, a repository without it, and commits GitHub no longer has', async () => {
     const ws = await host.handlers['workspace.open']({ path: repo });
-    await expect(host.handlers['github.reviewPull']({ url: PULL })).rejects.toThrow('no longer waiting');
+    // Before the first check ADE does not know, so it does not refuse; once a check says nobody asks, it does.
+    expect((await host.handlers['github.reviewPull']({ url: PULL })).number).toBe(7);
+    gh.requested = false;
     await host.handlers['github.watchStatus']({ recheck: true });
+    await expect(host.handlers['github.reviewPull']({ url: PULL })).rejects.toThrow('no longer waiting');
+    gh.requested = true;
+    await host.handlers['github.watchStatus']({ recheck: true });
+    // Dismissed from Needs you, it still asks for the user's review, so a review session can still start.
+    await host.handlers['github.dismissReview']({ url: PULL });
+    expect((await host.handlers['github.reviewPull']({ url: PULL })).number).toBe(7);
     await expect(host.handlers['github.prepareReview']({ url: PULL, workspaceId: ws.id, headSha: 'c'.repeat(40), base: 'main' })).rejects.toThrow('has changed on GitHub');
     await expect(host.handlers['github.prepareReview']({ url: PULL, workspaceId: ws.id, headSha: head, base: 'gone' })).rejects.toThrow('could not fetch');
     await at(repo)('remote', 'remove', 'upstream');

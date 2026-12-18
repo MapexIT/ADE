@@ -13,8 +13,11 @@ export interface ReviewStartDeps {
   workspaces: () => Workspace[];
   /** A GitHub REST `GET`, with the same login the review requests were found with. */
   read: (path: string) => Promise<unknown>;
-  /** True while this pull request waits for the user's review in Needs you. */
-  asked: (url: string) => boolean;
+  /**
+   * True while this pull request asks for the user's review (also when dismissed from Needs you); null before the first
+   * check of GitHub ended, when nobody knows yet.
+   */
+  asked: (url: string) => boolean | null;
   session: (id: string) => Session | null;
   settings: { get<T>(key: string, fallback: T): T; set(key: string, value: unknown): void };
 }
@@ -82,7 +85,8 @@ export class ReviewStart {
 
   private require(url: string): { owner: string; repo: string; number: number } {
     const at = pullOf(url);
-    if (!at || !this.deps.asked(url)) throw new RpcError('not_found', 'That pull request is no longer waiting for your review.');
+    // Before the first check ended ADE cannot know, and does not refuse: GitHub still decides what may be read.
+    if (!at || this.deps.asked(url) === false) throw new RpcError('not_found', 'That pull request is no longer waiting for your review.');
     return at;
   }
 

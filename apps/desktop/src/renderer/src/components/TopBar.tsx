@@ -10,7 +10,7 @@ import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
 import { RemoteMarker } from './remote/RemoteMarker.tsx';
 import { useShallow } from 'zustand/react/shallow';
-import { unseenCount, useInboxSeen } from '../lib/inbox-seen.ts';
+import { seenKey, unseenCount, useInboxSeen } from '../lib/inbox-seen.ts';
 import { useNotices } from '../lib/notices.ts';
 import { RemoteConnectionControl } from './remote/RemoteConnection.tsx'; // HI-17
 import { useRemote, workspaceLocation } from '../lib/remote.ts';
@@ -69,8 +69,9 @@ export function TopBar() {
   const workspaces = useStore((s) => s.workspaces);
   const selectWorkspace = useStore((s) => s.selectWorkspace);
   const inboxCount = useStore((s) => s.inbox.length);
-  // AP-15: items not seen yet make Needs you ask for attention; opening it marks them seen.
-  const inboxIds = useStore(useShallow((s) => s.inbox.map((i) => i.id)));
+  // AP-15: items not seen yet make Needs you ask for attention; opening it marks them seen. A new review on a pull
+  // request already seen is new again.
+  const inboxIds = useStore(useShallow((s) => s.inbox.map(seenKey)));
   const inboxOpen = useStore((s) => s.inboxOpen);
   const seen = useInboxSeen((s) => s.seen);
   const unseen = unseenCount(inboxIds, seen);
