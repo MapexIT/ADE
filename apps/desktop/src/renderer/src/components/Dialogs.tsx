@@ -544,6 +544,8 @@ export function SettingsDialog() {
   const [sentinel, setSentinel] = useState(() => readSentinelSettings(null)); // CO-17
   const [alwaysOn, setAlwaysOn] = useState(false); // PL-18
   const [githubCheck, setGithubCheck] = useState(DEFAULT_GITHUB_CHECK_MINUTES); // AP-16
+  // AP-16: chosen before the stored value arrived: the choice stays.
+  const githubCheckChosen = useRef(false);
   const [remoteReconnect, setRemoteReconnect] = useState<RemoteReconnectDraft>({ maxBackoffSeconds: 300, autoReconnect: true }); // HI-17
   /** HI-15: remounts the sections an import can change. */
   const [imported, setImported] = useState(0);
@@ -583,6 +585,7 @@ export function SettingsDialog() {
     // Closed without saving: what was typed is dropped, so the next open shows the stored limits again.
     if (!open) {
       limitTyped.current = { cap: false, reasoning: false, startTimeout: false };
+      githubCheckChosen.current = false;
       return;
     }
     setLoaded(false);
@@ -598,7 +601,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => setStayAwake(parseStayAwake(v.value))); // PL-16
     void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => setSentinel(readSentinelSettings(v.value))); // CO-17
     void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => setAlwaysOn(v.value === true)); // PL-18
-    void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
+    void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => !githubCheckChosen.current && setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
     // HI-17: how ADE reconnects to remote workspaces.
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
       setRemoteReconnect(readRemoteReconnect(max.value, auto.value)),
@@ -769,7 +772,13 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={setStayAwake} />
           <AlwaysOnSetting value={alwaysOn} onChange={setAlwaysOn} />
-          <GitHubCheckSetting value={githubCheck} onChange={setGithubCheck} />
+          <GitHubCheckSetting
+            value={githubCheck}
+            onChange={(m) => {
+              githubCheckChosen.current = true;
+              setGithubCheck(m);
+            }}
+          />
           <AnimationSettings />
         </SettingsPart>
         <SettingsPart id="settings-sentinel">
