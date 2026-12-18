@@ -196,7 +196,7 @@ function enter(wf: Workflow, before: RunState, nodeId: string, token: Token, at:
 
   if (n.type === 'loop') {
     const count = (s.loops[n.id] ?? 0) + 1;
-    const after = { ...s, loops: { ...s.loops, [n.id]: count }, used: { ...s.used, loops: s.used.loops + 1 } };
+    const after = { ...s, loops: { ...s.loops, [n.id]: count } };
     if (count > n.max) return pause(after, nodeId, token, `${n.id} looped ${n.max} times without passing.`);
     // A loop node lets the run through: it continues as a pass along its next edge.
     return finish(wf, { ...after, log: [...after.log, `${n.id}: attempt ${count} of ${n.max}`] }, n.id, 'pass', token.packet, at);
@@ -272,7 +272,9 @@ function deliver(wf: Workflow, s: RunState, i: number, token: Token | null, at: 
       const box = inbox[id];
       if (box) inbox[id] = Object.fromEntries(Object.entries(box).filter(([k]) => !region.has(wf.edges[Number(k)]!.from)));
     }
-    const after = { ...s, nodes, inbox, rounds: { ...s.rounds, [String(i)]: used + 1 }, log: [...s.log, `round ${used + 1} of ${max}: back to ${edge.to}`] };
+    // The run-wide `loops` budget counts each time the run goes round (WF-07): the first pass is not a repeat, so a
+    // loop step the run reaches before its cycle does not use one up.
+    const after = { ...s, nodes, inbox, rounds: { ...s.rounds, [String(i)]: used + 1 }, used: { ...s.used, loops: s.used.loops + 1 }, log: [...s.log, `round ${used + 1} of ${max}: back to ${edge.to}`] };
     return enter(wf, after, edge.to, token, at);
   }
   const target = edge.to;
