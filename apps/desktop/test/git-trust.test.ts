@@ -130,6 +130,9 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
     appendFileSync(join(repo, '.git', 'config'), `[core]\n\tfsmonitor = ${sh(watcher)}\n`);
     hook(join(repo, '.git', 'hooks'), 'reference-transaction');
     hook(join(repo, '.git', 'hooks'), 'post-index-change');
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('core.fsmonitor');
+    // Even once the user accepts them, ADE's own commands start neither.
+    await answer((await waiting()).map((i) => i.id), 'trust');
     await git(['status'], { cwd: repo });
     await git(['update-ref', 'refs/ade/x', 'HEAD'], { cwd: repo });
     expect(existsSync(proof)).toBe(false);
