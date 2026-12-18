@@ -12,6 +12,7 @@ import { LandingsScreen } from './components/LandingsScreen.tsx';
 import { BenchScreen } from './components/BenchScreen.tsx';
 import { TerritoryScreen } from './components/TerritoryScreen.tsx';
 import { SentinelScreen } from './components/SentinelScreen.tsx';
+import { ClisScreen } from './components/ClisScreen.tsx'; // ST-09
 import { openSession } from './lib/open-session.ts';
 import { followSentinel } from './lib/sentinel.ts';
 import { McpDialog } from './components/McpDialog.tsx';
@@ -70,7 +71,7 @@ import { wireRuns } from './lib/runs.ts';
 import { wireWatch } from './lib/watch.ts';
 import { wireTelegramAlerts } from './lib/telegram-alerts.ts';
 import { wireHandover } from './lib/handover.ts'; // SM-23
-import { wireComparisons } from './lib/comparisons.ts';
+import { useComparisons, wireComparisons } from './lib/comparisons.ts';
 import { FanOutDialog } from './components/terminal/Comparison.tsx';
 import { recordBlock } from './lib/problems.ts';
 import { useWindowTitle } from './lib/session-identity.ts';
@@ -263,43 +264,49 @@ import { useUpdateWatch } from './lib/updates.ts';
 import { openHomeAtStart } from './lib/home-page.ts'; // PL-20
 import { GitTrustBar } from './components/GitTrustBar.tsx';
 import { MissingFolderBar } from './components/MissingFolderBar.tsx';
-import { followNotices } from './lib/notices.ts'; // AP-15
+import { followNotices, useNotices } from './lib/notices.ts'; // AP-15
 import { NoticeDrawer } from './components/NoticeDrawer.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
-import { followRemote } from './lib/remote.ts';
+import { followRemote, useRemote } from './lib/remote.ts';
+import { peek } from './lib/peek.ts';
+import { useOwnPages } from './lib/own-pages.ts';
+import { useUsage } from './lib/usage.ts';
 
 /** Closes what the store keeps open, so a dialog that failed does not fail again at once. */
 const shut = (patch: Parameters<ReturnType<typeof useStore.getState>['set']>[0]) => () => useStore.getState().set(patch);
 
-/** HI-20: everything drawn over the pages. Each has a boundary of its own: one that fails leaves the rest usable. */
+/**
+ * HI-20: everything drawn over the pages. Each has a boundary of its own: one that fails leaves the rest usable. `close`
+ * shuts the overlay, so its error card offers Close it (Try again would fail again at once).
+ */
 const OVERLAYS: [where: string, Overlay: () => ReactNode, close?: () => void][] = [
   ['New session', NewSessionDialog, shut({ newSession: null })],
-  ['Start several sessions', BulkStartDialog],
+  ['Start several sessions', BulkStartDialog, shut({ bulkStart: null })],
   ['Continue a CLI session', ContinueCliDialog, shut({ cliSessionsOpen: false })],
-  ['Add remote workspace', AddRemoteWorkspaceDialog],
-  ['Compare', CompareDialog],
+  ['Add remote workspace', AddRemoteWorkspaceDialog, () => useRemote.getState().setDialogOpen(false)],
+  ['Compare', CompareDialog, shut({ compareGroup: null })],
   ['Search sessions', SessionSearchDialog, shut({ sessionSearchOpen: false })],
-  ['Hand off', HandOffDialog],
-  ['Fresh start', FreshStartDialog],
-  ['Switch agent', SwitchAgentDialog],
-  ['Usage limit', MarkQuotaDialog],
+  ['Hand off', HandOffDialog, shut({ handOffSessionId: null })],
+  ['Fresh start', FreshStartDialog, shut({ freshStartSessionId: null })],
+  ['Switch agent', SwitchAgentDialog, shut({ quotaSwitchSessionId: null })],
+  ['Usage limit', MarkQuotaDialog, shut({ quotaMarkSessionId: null })],
   ['Search and commands', CommandPalette, shut({ paletteOpen: false })],
   ['Help centre', HelpCenter, shut({ helpOpen: false })],
   ['Needs you', InboxDialog, shut({ inboxOpen: false })],
   ['Review a pull request', ReviewPullDialog, shut({ reviewPullUrl: null })],
-  ['Run on several', FanOutDialog],
+  ['Run on several', FanOutDialog, () => useComparisons.setState({ dialog: null })],
   ['Settings', SettingsDialog, shut({ settingsOpen: false })],
-  ['Rule suggestions', RuleSuggestionDialog],
-  ['Lessons', LessonDialog],
+  ['Rule suggestions', RuleSuggestionDialog, shut({ ruleSuggestion: null })],
+  ['Lessons', LessonDialog, shut({ lessonDialog: null })],
   ['MCP servers', McpDialog, shut({ mcpOpen: false })],
   ['Welcome', FirstRunDialog, shut({ firstRunOpen: false })],
-  ['Protocol log', ProtocolDialog],
-  ['Subagent', SubagentDialog],
-  ['Peek', PeekRoot],
-  ['Notifications', NoticeDrawer],
-  ['Name a page', PageNameDialog],
+  ['Protocol log', ProtocolDialog, shut({ protocolSessionId: null })],
+  ['Subagent', SubagentDialog, shut({ subagents: null })],
+  ['Peek', PeekRoot, () => peek({ type: 'close' })],
+  ['Notifications', NoticeDrawer, () => useNotices.getState().setOpen(false)],
+  ['Name a page', PageNameDialog, () => useOwnPages.setState({ dialog: null })],
   ['Confirm', ConfirmDialog, shut({ confirm: null })],
-  ['Usage', UsagePanel],
+  ['Usage', UsagePanel, () => useUsage.getState().setOpen(false)],
   ['Errors in ADE', AppErrorsDialog, closeAppErrors],
   ['Messages', Toasts],
 ];
@@ -393,6 +400,7 @@ export function App() {
               {!gated && tab === 'bench' ? <BenchScreen /> : null}
               {!gated && tab === 'territory' ? <TerritoryScreen /> : null}
               {tab === 'sentinel' ? <SentinelScreen /> : null}
+              {tab === 'clis' ? <ClisScreen /> : null}
             </ErrorBoundary>
           </motion.div>
         ) : null}

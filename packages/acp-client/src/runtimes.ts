@@ -137,6 +137,16 @@ export class AcpRuntime implements AgentRuntime {
     return this.d.fullAccessWithoutSandbox === true;
   }
 
+  /** ST-09: the environment a session of this agent gets (the agent's own allow-list), for asking its CLI directly. */
+  environment(baseEnv: NodeJS.ProcessEnv = process.env): Record<string, string> {
+    return { ...buildAgentEnv(baseEnv, this.d.envPolicy), ...this.locator.nodeEnv() };
+  }
+
+  /** ST-09: the command that runs a Node script the way the bundled adapters run (hidden windows on Windows). */
+  nodeCommand(): Command {
+    return this.locator.nodeCommand();
+  }
+
   async detect(): Promise<AgentInstallInfo | null> {
     if (!this.d.binary) return null;
     const path = findOnPath(this.d.binary);

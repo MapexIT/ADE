@@ -1,4 +1,4 @@
-import { Notice } from '@ade/contracts';
+import { gitHubOpenUrl, Notice } from '@ade/contracts';
 import type { Database } from './db.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -9,7 +9,7 @@ export const NOTICE_LIMIT = 500;
 
 type Row = Record<string, unknown>;
 const toNotice = (r: Row): Notice | null => {
-  const n = Notice.safeParse({ id: Number(r.id), at: String(r.at), title: String(r.title), body: String(r.body), sessionId: r.session_id ? String(r.session_id) : null, reviewUrl: r.review_url ? String(r.review_url) : null, seen: Number(r.seen) === 1 });
+  const n = Notice.safeParse({ id: Number(r.id), at: String(r.at), title: String(r.title), body: String(r.body), sessionId: r.session_id ? String(r.session_id) : null, reviewUrl: r.review_url ? String(r.review_url) : null, openUrl: gitHubOpenUrl(r.open_url), seen: Number(r.seen) === 1 });
   return n.success ? n.data : null;
 };
 
@@ -17,8 +17,9 @@ const toNotice = (r: Row): Notice | null => {
 export class NoticeStore {
   constructor(private readonly db: Database) {}
 
-  add(n: { title: string; body: string; sessionId?: string | null; reviewUrl?: string | null }, at = new Date().toISOString()): void {
-    this.db.run('INSERT INTO notices (at, title, body, session_id, review_url, seen) VALUES (?, ?, ?, ?, ?, 0)', at, n.title.slice(0, 500), n.body.slice(0, 4000), n.sessionId || null, n.reviewUrl ?? null);
+  /** `seen`: it already went to the desktop (notifications not muted), so it is not new in the drawer later. */
+  add(n: { title: string; body: string; sessionId?: string | null; reviewUrl?: string | null; openUrl?: string | null; seen?: boolean }, at = new Date().toISOString()): void {
+    this.db.run('INSERT INTO notices (at, title, body, session_id, review_url, open_url, seen) VALUES (?, ?, ?, ?, ?, ?, ?)', at, n.title.slice(0, 500), n.body.slice(0, 4000), n.sessionId || null, n.reviewUrl ?? null, gitHubOpenUrl(n.openUrl), n.seen ? 1 : 0);
     this.db.run('DELETE FROM notices WHERE id NOT IN (SELECT id FROM notices ORDER BY id DESC LIMIT ?)', NOTICE_LIMIT);
   }
 

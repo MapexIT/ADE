@@ -644,6 +644,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl Shift H | Go to Landings | Anywhere | Landings in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift B | Go to Bench | Anywhere | Bench in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift T | Go to Territory | Anywhere | Territory in the More menu of the top bar | `components/TopBar.tsx` |
+| Ctrl Shift Y | Go to CLIs | Anywhere | CLIs in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift W | Go to Sentinel | Anywhere | Sentinel tab in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |

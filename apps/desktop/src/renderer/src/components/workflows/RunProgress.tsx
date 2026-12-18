@@ -1,4 +1,4 @@
-import { Ban, Check, Circle, CircleDashed, Crosshair, Hand, X } from 'lucide-react';
+import { Ban, Check, Circle, CircleDashed, CircleStop, Crosshair, Hand, X } from 'lucide-react';
 import { useNodesInitialized, useReactFlow } from '@xyflow/react';
 import { useReducedMotion } from 'motion/react';
 import { Button, cx, Spinner } from '@ade/ui';
@@ -54,6 +54,8 @@ function StepIcon({ step }: { step: RunStep }) {
       return <Hand className={cx(cls, 'text-attention')} aria-hidden="true" />;
     case 'skipped':
       return <Ban className={cx(cls, 'text-ink-muted')} aria-hidden="true" />;
+    case 'stopped':
+      return <CircleStop className={cx(cls, 'text-ink-muted')} aria-hidden="true" />;
     case 'pending':
       return step.word === 'Not reached' ? <Circle className={cx(cls, 'text-ink-muted')} aria-hidden="true" /> : <CircleDashed className={cx(cls, 'text-ink-muted')} aria-hidden="true" />;
   }
@@ -65,6 +67,7 @@ const CHIP: Record<RunStep['status'], string> = {
   passed: 'border-line bg-surface text-ink',
   failed: 'border-danger-line bg-danger-tint text-danger font-semibold',
   skipped: 'border-dashed border-line bg-surface text-ink-muted',
+  stopped: 'border-line bg-surface text-ink-muted',
   pending: 'border-dashed border-line bg-surface text-ink-muted',
 };
 

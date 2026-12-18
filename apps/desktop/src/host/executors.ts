@@ -158,6 +158,12 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
     const offState = this.deps.bus.on('session.changed', ({ session }) => {
       if (session.id === sessionId) onState?.(session.state);
     });
+    // WF-07: the session's latest reported cost, so a step that is stopped before its turn ends still counts it.
+    let lastCost: number | null = null;
+    const offUsage = this.deps.bus.on('context.usage', (u) => {
+      if (u.sessionId === sessionId && u.costUsd !== null) lastCost = u.costUsd;
+    });
+    const costSoFar = () => (lastCost !== null ? { costUsd: lastCost } : {});
 
     try {
       const session = await this.deps.sessions.create({
@@ -206,7 +212,7 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
       );
 
       if ('failed' in ended)
-        return { outcome: 'fail', sessionId: session.id, packet: { summary: ended.failed } };
+        return { outcome: 'fail', sessionId: session.id, ...costSoFar(), packet: { summary: ended.failed } };
 
       const current = this.deps.repos.sessions.require(session.id);
       const turn = this.deps.repos.turns.list(session.id).at(-1);
@@ -215,25 +221,31 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
       const diff = (await diffPatch(current.worktreePath!, base, endCommit)).toString('utf8');
       const summary = lastMessage(this.deps.repos.events.list(session.id)) || `${node.id} finished (${ended.stopReason}).`;
       const handed = tail(diff, MAX_DIFF);
-      this.ctx.head = { sessionId: session.id, worktree: current.worktreePath!, commit: endCommit, base, summary, diff: handed };
-      this.deps.saveContext(this.ctx);
+      // WF-08: a step retried while this session worked starts from where the work was before it; this late result
+      // must not move the run's work on to this session's.
+      if (exec.isCurrent()) {
+        this.ctx.head = { sessionId: session.id, worktree: current.worktreePath!, commit: endCommit, base, summary, diff: handed };
+        this.deps.saveContext(this.ctx);
+      }
 
       return {
         outcome: ended.stopReason === 'end_turn' ? 'pass' : 'fail',
         sessionId: session.id,
         turns: 1,
-        ...(ended.costUsd !== null ? { costUsd: ended.costUsd } : {}),
+        ...(ended.costUsd !== null ? { costUsd: ended.costUsd } : costSoFar()),
         packet: { summary, diff: handed },
       };
     } catch (err) {
       return {
         outcome: 'fail',
         ...(sessionId ? { sessionId } : {}),
+        ...costSoFar(),
         packet: { summary: (err as Error).message },
       };
     } finally {
       offEvent();
       offState();
+      offUsage();
     }
   }
 }
