@@ -23,6 +23,7 @@ export * from './baseline.ts';
 export * from './turn-search.ts';
 export * from './trajectory.ts';
 export * from './worktrees.ts';
+export * from './warm.ts';
 export * from './stale-reads.ts';
 export * from './session-mark.ts';
 export * from './send-guard.ts';
