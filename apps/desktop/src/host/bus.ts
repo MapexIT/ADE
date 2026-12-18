@@ -2,6 +2,7 @@ import type { RemoteStatus } from '@ade/contracts'; // HI-17
 import type { SentinelView } from '@ade/contracts'; // CO-17
 import type { StayAwakeSettings } from '@ade/contracts'; // PL-16
 import type { AsideChunk, GitHubWatchStatus, BenchChanged, LandingsChanged, LimitWindow, TerritoryChanged, UsageView } from '@ade/contracts';
+import type { Notice } from '@ade/contracts'; // AP-15
 import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
@@ -11,6 +12,7 @@ export interface HostEvents {
   'session.event': SessionEvent;
   'session.changed': { workspaceId: string; session: Session };
   'inbox.changed': NeedsYouItem[];
+  'notices.changed': Notice[]; // AP-15
   /** AP-07: the GitHub CLI state and what the pull request check used, after each round. */
   'github.watchStatus': GitHubWatchStatus;
   'workflow.run': WorkflowRunView;

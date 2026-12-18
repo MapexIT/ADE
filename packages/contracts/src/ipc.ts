@@ -15,6 +15,7 @@ import {
   WorkItem,
   WorkItemRole,
   CliSession,
+  Notice,
   QuestionAnswers,
   Workspace,
 } from './entities.ts';
@@ -1239,6 +1240,10 @@ export const hostApi = defineApi({
   /** CO-17: commits the session's work and pushes it to the pull request's branch, never forced; only from its button. */
   'sentinel.push': method(z.object({ id: Id, message: z.string().trim().min(1).max(5000) }), z.object({ committed: z.boolean(), sha: z.string() })),
   'sentinel.activity': method(SentinelActivityQuery, SentinelActivityPage),
+  // AP-15: the notifications drawer.
+  'notices.list': method(z.object({}), z.array(Notice)),
+  'notices.delete': method(z.object({ ids: z.union([z.array(z.number().int()).max(1000), z.literal('all')]) }), Ok),
+  'notices.seen': method(z.object({ ids: z.union([z.array(z.number().int()).max(1000), z.literal('all')]) }), Ok),
   /** AP-07: whether the GitHub CLI is ready and what the pull request check uses; `recheck` runs a round first. */
   'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),
 
@@ -1505,6 +1510,7 @@ export const hostTopics = defineTopics({
   'session.usage': SessionUsage,
   'session.changed': SessionsChanged,
   'inbox.changed': z.array(NeedsYouItem),
+  'notices.changed': z.array(Notice), // AP-15
   'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
   /** `reviewUrl` (AP-14): the notification is about this review request; opening it offers a review session. */
