@@ -230,3 +230,69 @@ describe('prompt suggestions (ST-11)', () => {
     expect(v.promptSuggestions).toEqual([]);
   });
 });
+
+describe('a turn cut short', () => {
+  const turn = (stopReason: string) => {
+    seq = 0;
+    return projectSession([
+      ev({ type: 'turn.started', turnId: 't1', index: 0 }),
+      ev({ type: 'tool.call', toolCallId: 'done', title: 'Read a.ts', kind: 'read', status: 'completed', content: [], locations: [] }),
+      ev({ type: 'tool.call', toolCallId: 'open', title: 'Run tests', kind: 'execute', status: 'in_progress', content: [], locations: [] }),
+      ev({ type: 'tool.call', toolCallId: 'waiting', title: 'Edit b.ts', kind: 'edit', status: 'pending', content: [], locations: [] }),
+      ev({ type: 'turn.ended', turnId: 't1', stopReason, usage: null }),
+    ]);
+  };
+  const status = (v: ReturnType<typeof turn>, id: string) => v.items.find((i) => i.kind === 'tool-call' && i.toolCallId === id);
+
+  it.each(['crashed', 'interrupted', 'cancelled'])('ends the turn and fails its unfinished tool calls when %s', (reason) => {
+    const v = turn(reason);
+    expect(v.activeTurnId).toBeNull();
+    expect(v.items[0]).toMatchObject({ kind: 'turn', stopReason: reason });
+    expect(status(v, 'done')).toMatchObject({ status: 'completed' });
+    expect(status(v, 'open')).toMatchObject({ status: 'failed' });
+    expect(status(v, 'waiting')).toMatchObject({ status: 'failed' });
+  });
+
+  it('leaves a tool call that goes on after a normal end alone', () => {
+    const v = turn('end_turn');
+    expect(status(v, 'open')).toMatchObject({ status: 'in_progress' });
+  });
+});
+
+describe('a replayed user message (SR-10, SM-23)', () => {
+  it('is marked, so the timeline gives its exchange a boundary of its own', () => {
+    seq = 0;
+    const v = projectSession([
+      ev({ type: 'user.message', content: [{ type: 'text', text: 'from the CLI' }], queued: false, origin: 'cli' }),
+      ev({ type: 'user.message', content: [{ type: 'text', text: 'from ADE' }], queued: false, origin: 'composer' }),
+    ]);
+    expect(v.items.map((i) => i.kind === 'user' && !!i.replayed)).toEqual([true, false]);
+  });
+});
+
+describe('a session opened mid-stream (WA-01)', () => {
+  it('the coalescer says where each chunk starts and shows what it holds without taking it', () => {
+    const c = new ChunkCoalescer();
+    expect(c.push('message', 'm', 'Hello')).toBe(0);
+    expect(c.push('message', 'm', ', wor')).toBe(5);
+    expect(c.peek()).toMatchObject([{ kind: 'message', messageId: 'm', text: 'Hello, wor', offset: 0 }]);
+    expect(c.flush()).toHaveLength(1);
+    // A message that goes on after a flush keeps counting from where it was.
+    expect(c.push('message', 'm', 'ld')).toBe(10);
+    expect(c.peek()).toMatchObject([{ text: 'ld', offset: 10 }]);
+  });
+
+  it('a chunk the opened text already holds is not added twice, and only its new part is', () => {
+    const chunk = (text: string, offset?: number): SessionEvent => ({ sessionId: 's1', seq: 0, ts: '', type: 'agent.message.chunk', messageId: 'm', text, ...(offset === undefined ? {} : { offset }) });
+    // What the host sent with the opening: the text streamed so far.
+    let v = applyEvent(emptyView(), chunk('Hello, wor', 0));
+    // Chunks sent before the opening arrive after it.
+    v = applyEvent(v, chunk('Hello', 0));
+    v = applyEvent(v, chunk(', world', 5));
+    v = applyEvent(v, chunk('!', 12));
+    expect(v.items).toMatchObject([{ kind: 'agent-message', text: 'Hello, world!', streaming: true }]);
+    // A chunk without an offset appends as before.
+    v = applyEvent(v, chunk(' Bye'));
+    expect(v.items[0]).toMatchObject({ text: 'Hello, world! Bye' });
+  });
+});

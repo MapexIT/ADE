@@ -1,7 +1,7 @@
 import { ChevronRight, History, RefreshCw } from 'lucide-react';
 import { Button, EmptyState, Spinner, ToggleButton, Waiting } from '@ade/ui';
 import { AGENT_LABELS, type CliSession } from '@ade/contracts';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Modal } from './Modal.tsx';
@@ -33,11 +33,18 @@ export function ContinueCliDialog() {
   const here = result?.sessions.filter((s) => !s.outside) ?? [];
   const shown = everywhere ? (result?.sessions ?? []) : here;
 
+  // Only the newest request answers: an older one (another repository, or Check again pressed twice) is ignored.
+  const request = useRef(0);
   const load = useCallback(() => {
-    if (!workspaceId) return;
+    const asked = ++request.current;
     setResult(null);
     setError(null);
-    host.call('sessions.cliList', { workspaceId }).then(setResult, (err: Error) => setError(err.message));
+    if (!workspaceId) return;
+    const current = () => asked === request.current && useStore.getState().workspaceId === workspaceId;
+    host.call('sessions.cliList', { workspaceId }).then(
+      (r) => current() && setResult(r),
+      (err: Error) => current() && setError(err.message),
+    );
   }, [workspaceId]);
 
   useEffect(() => {

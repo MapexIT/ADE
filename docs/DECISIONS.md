@@ -1317,6 +1317,14 @@ Standing notes from the user:
   - *A run whose environment set cannot be read in full* does not start.
   - *Checks after each turn* run once more when a turn ended while they ran.
 
+- **Seventh bug hunt: sessions (2026-12-18).** Behaviour that changed and is not obvious from the code:
+  - *A turn cut short outside its own run* now ends with a `turn.ended` event, after the text the agent had sent so far, so it no longer reads as running for ever. ADE writes two stop reasons of its own next to the agent's: `crashed` when the agent process ended during the turn, `interrupted` when ADE was closed during it (written at the next start). Stopping an agent to discard or swap it ends its turn as `cancelled`. All three are "cut short" (`cutShort` in `@ade/session-core`): the turn's tool calls still pending or in progress are shown failed (ACP has no cancelled status), its sub-agents stop running, and receipts, the usage-limit watch and the Sentinel's comment skip it as they skip a cancel. A tool call still in progress after a normal end is left alone, since a sub-agent or a background task can go on.
+  - *The hold of Cancel turn (SR-02)* belongs to the queue it was set on: it ends when that queue is empty, and when the user swaps the agent, starts afresh or asks a question.
+  - *A follow-up waiting for a slot (PL-02)* is remembered in the setting `waitingForSlot`, so it is still sent after a restart. A hold is not remembered: after a restart a held queue waits for the user, as before.
+  - *A replayed exchange* (Continue from a CLI, back from a terminal) is bounded by its replayed user message, which the timeline marks: its last reply is that exchange's final answer, and the turn before it keeps its own. Replayed messages are told apart by `origin: 'cli'`, which only a replay sets.
+  - *Opening a session mid-reply* sends the text streamed and not yet stored with the opening. Chunks now say where they start in their message (`offset`), so a chunk sent before the opening and arriving after it is not added twice. Running command output is not sent with it: the host keeps none of it before the command ends.
+  - *Continue from a CLI* leaves out every conversation a session of the workspace had, not only its current one (kept in `agentSessions.earlier:<session>` when a hand-off, fresh start, failed reload or terminal changes it; older fresh starts are read from their events). Paths of a remote workspace are compared as on its machine, not with Windows' letter case, and a repository at `/` holds every folder.
+
 - **Eleven open questions decided (2026-12-16).** The user asked for them to be decided and built:
   - *Programs in Git's settings and hooks (CN-13).* An agent can write the repository's `.git/config` and hooks, and Git
     then starts those programs for ADE, outside any sandbox. `packages/git/src/guard.ts` lists the settings that can run
