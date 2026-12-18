@@ -17,6 +17,11 @@ export interface ExecutionContext {
   signal: AbortSignal;
   /** Call as soon as the node has a session, so the run view links to it while it is still running. */
   reportSession(sessionId: string): void;
+  /**
+   * False once the run no longer waits for this execution (the step was retried or interrupted while it worked):
+   * an executor then leaves the run's shared state, such as where the work is, alone.
+   */
+  isCurrent(): boolean;
 }
 
 /** Strategy per node type (M6-T02). Agent nodes start a normal session; command nodes run a command. */
@@ -131,6 +136,7 @@ export class WorkflowRunner {
               reported = true;
               this.post({ type: 'node.session', nodeId: node.id, sessionId, launch }).catch((err: unknown) => this.report(err));
             },
+            isCurrent: () => (this.state.nodes[node.id]?.launch ?? 0) === launch,
           };
           result = await executor.execute(node, packet, ctx);
           if (result.sessionId && !reported) await this.post({ type: 'node.session', nodeId: node.id, sessionId: result.sessionId, launch });
@@ -235,6 +241,6 @@ export class WorkflowRunner {
 
   /** WF-11: run one node on sample input, outside any run. */
   static async testNode(executor: NodeExecutor, node: WorkflowNode, packet: Partial<HandOff> = {}): Promise<NodeResult> {
-    return executor.execute(node, { ...emptyHandOff(), ...packet }, { signal: new AbortController().signal, reportSession: () => undefined });
+    return executor.execute(node, { ...emptyHandOff(), ...packet }, { signal: new AbortController().signal, reportSession: () => undefined, isCurrent: () => true });
   }
 }

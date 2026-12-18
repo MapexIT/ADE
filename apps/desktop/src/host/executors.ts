@@ -221,8 +221,12 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
       const diff = (await diffPatch(current.worktreePath!, base, endCommit)).toString('utf8');
       const summary = lastMessage(this.deps.repos.events.list(session.id)) || `${node.id} finished (${ended.stopReason}).`;
       const handed = tail(diff, MAX_DIFF);
-      this.ctx.head = { sessionId: session.id, worktree: current.worktreePath!, commit: endCommit, base, summary, diff: handed };
-      this.deps.saveContext(this.ctx);
+      // WF-08: a step retried while this session worked starts from where the work was before it; this late result
+      // must not move the run's work on to this session's.
+      if (exec.isCurrent()) {
+        this.ctx.head = { sessionId: session.id, worktree: current.worktreePath!, commit: endCommit, base, summary, diff: handed };
+        this.deps.saveContext(this.ctx);
+      }
 
       return {
         outcome: ended.stopReason === 'end_turn' ? 'pass' : 'fail',
