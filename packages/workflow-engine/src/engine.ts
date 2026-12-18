@@ -10,7 +10,8 @@ export interface HandOff {
 
 export const emptyHandOff = (workItem: Record<string, string> = {}): HandOff => ({ summary: '', diff: '', checkOutput: '', workItem });
 
-export type NodeStatus = 'pending' | 'running' | 'passed' | 'failed' | 'waiting' | 'skipped';
+/** `stopped`: the run ended (cancelled, a gate rejected, failed) while the step was at work or waiting at a gate. */
+export type NodeStatus = 'pending' | 'running' | 'passed' | 'failed' | 'waiting' | 'skipped' | 'stopped';
 
 export interface NodeRun {
   status: NodeStatus;
@@ -150,6 +151,19 @@ const stale = (nr: NodeRun, launch: number | undefined) => launch !== undefined 
 
 const withActive = (s: RunState, active: string[]): RunState => ({ ...s, active, current: active[0] ?? null });
 
+/**
+ * The run ends as `status` with steps still at work or waiting at a gate: they stop where they are, nothing held back
+ * starts, and a pause reason no longer holds.
+ */
+export function endRun(s: RunState, status: 'cancelled' | 'failed', at: number): RunState {
+  const nodes = { ...s.nodes };
+  for (const id of s.active) {
+    const nr = nodes[id];
+    if (nr && (nr.status === 'running' || nr.status === 'waiting')) nodes[id] = { ...nr, status: 'stopped', endedAt: at };
+  }
+  return { ...withActive({ ...s, nodes }, []), status, blocked: [], pauseReason: null };
+}
+
 /** Ends the run when no branch is running, waiting or held back. */
 function settle(step: Step): Step {
   const s = step.state;
@@ -163,7 +177,7 @@ function settle(step: Step): Step {
     return step;
   }
   const status: RunStatus = s.failedBranch ? 'failed' : 'succeeded';
-  return { state: { ...s, status, current: null }, effects: [...step.effects, { type: 'finished', status }] };
+  return { state: { ...s, status, current: null, pauseReason: null }, effects: [...step.effects, { type: 'finished', status }] };
 }
 
 function pause(s: RunState, nodeId: string, token: Token, reason: string): Step {
@@ -378,7 +392,7 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
       const nodes = { ...s.nodes, [e.nodeId]: { ...s.nodes[e.nodeId]!, status: e.approved ? ('passed' as const) : ('failed' as const), output: packet, endedAt: e.at } };
       const logged = { ...s, nodes, log: [...s.log, `${e.nodeId}: ${e.approved ? 'approved' : 'rejected'}`] };
       // Rejecting a gate that has nowhere to go stops the whole run.
-      if (rejectedEnd) return { state: { ...withActive(logged, []), status: 'cancelled', blocked: [] }, effects: [{ type: 'finished', status: 'cancelled' }] };
+      if (rejectedEnd) return { state: endRun(logged, 'cancelled', e.at), effects: [{ type: 'finished', status: 'cancelled' }] };
       // A run another branch paused stays paused: the gate's next steps are held back with the rest until resume.
       const status: RunStatus = s.status === 'paused' ? 'paused' : 'running';
       return settle(propagate(wf, withActive({ ...logged, status }, s.active.filter((x) => x !== e.nodeId)), e.nodeId, { packet, outcome }, e.at));
@@ -462,7 +476,7 @@ export function reduce(wf: Workflow, s0: RunState, e: RunEvent): Step {
     case 'cancel':
       // Cancelling a run that has already ended changes nothing.
       if (ended(s)) return { state: s, effects: [] };
-      return { state: { ...withActive(s, []), status: 'cancelled', blocked: [] }, effects: [{ type: 'finished', status: 'cancelled' }] };
+      return { state: endRun(s, 'cancelled', e.at), effects: [{ type: 'finished', status: 'cancelled' }] };
   }
 }
 
