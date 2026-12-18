@@ -386,7 +386,7 @@ export class RemoteTarget extends EventEmitter {
 
   /** The reconnect settings changed: a wait longer than the new maximum is shortened, or stopped when retrying is off. */
   settingsChanged(): void {
-    this.dispatch({ type: 'settings' });
+    this.dispatch(this.retryAtMs === null ? { type: 'settings' } : { type: 'settings', remainingMs: this.retryAtMs - Date.now() });
   }
 
   /**
