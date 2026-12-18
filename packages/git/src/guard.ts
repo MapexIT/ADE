@@ -205,8 +205,57 @@ export interface GitPrograms {
   checkoutHooks: string[];
 }
 
-/** Every setting and hook of the repository at `place` that can run a program. */
+/**
+ * The repositories of submodules, kept under `modules` of the repository (and of a linked worktree's own folder), with
+ * the submodules of submodules. Git reads their settings when it looks into a submodule, for `git status` too.
+ */
+async function submoduleDirs(place: GitPlace): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (folder: string, depth: number): Promise<void> => {
+    if (depth > 12 || out.length >= 500) return;
+    for (const e of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+      if (!e.isDirectory()) continue;
+      const dir = join(folder, e.name);
+      // A submodule's name may hold slashes, so a folder without a repository may be part of a name.
+      if (existsSync(join(dir, 'HEAD')) && existsSync(join(dir, 'config'))) {
+        out.push(dir);
+        await walk(join(dir, 'modules'), depth + 1);
+      } else await walk(dir, depth + 1);
+    }
+  };
+  for (const root of new Set([join(place.commonDir, 'modules'), join(place.gitDir, 'modules')])) await walk(root, 0);
+  return out;
+}
+
+/** What the settings files and hooks of submodules' repositories can run. Read each time: a new submodule adds files. */
+async function submodulePrograms(place: GitPlace, withHooks: boolean): Promise<{ settings: UntrustedGitItem[]; hooks: UntrustedGitItem[] }> {
+  const settings: UntrustedGitItem[] = [];
+  const hooks: UntrustedGitItem[] = [];
+  for (const dir of await submoduleDirs(place)) {
+    for (const file of [join(dir, 'config'), join(dir, 'config.worktree')]) {
+      if (!existsSync(file)) continue;
+      const r = await plainGit(['config', '--file', file, '--list', '-z'], place.top);
+      for (const pair of r.ok ? r.stdout.split('\0') : []) {
+        if (!pair) continue;
+        const nl = pair.indexOf('\n');
+        const key = nl < 0 ? pair : pair.slice(0, nl);
+        const value = nl < 0 ? '' : pair.slice(nl + 1);
+        // Git writes `core.worktree` into every submodule's settings itself; ADE does not go on into submodules.
+        if (key.toLowerCase() !== 'core.worktree' && runsProgram(key, value)) settings.push({ id: `setting:${key}:${hash(value)}`, kind: 'setting', name: key, file, runs: value.slice(0, 500), canTurnOff: true });
+      }
+    }
+    if (withHooks) hooks.push(...(await hooksIn(join(dir, 'hooks'), true)));
+  }
+  return { settings, hooks };
+}
+
+/** Every setting and hook of the repository at `place`, and of its submodules' repositories, that can run a program. */
 export async function gitPrograms(place: GitPlace, withHooks: boolean): Promise<GitPrograms> {
+  const [own, subs] = await Promise.all([ownPrograms(place, withHooks), submodulePrograms(place, withHooks)]);
+  return { settings: [...own.settings, ...subs.settings], hooks: [...own.hooks, ...subs.hooks], checkoutHooks: own.checkoutHooks };
+}
+
+async function ownPrograms(place: GitPlace, withHooks: boolean): Promise<GitPrograms> {
   const { items, hooksPath } = await settingsOf(place);
   if (!withHooks) return { settings: items, hooks: [], checkoutHooks: [] };
   const value = hooksPath?.value;
@@ -277,8 +326,8 @@ export const runsHooks = (args: readonly string[]): boolean => {
   return WITH_HOOKS.has(name) || (name === 'worktree' && first === 'add');
 };
 
-/** Options that go before every command: no file-watching program, and no hooks unless the command is meant to run them. */
-export const safeArgs = (args: readonly string[]): string[] => ['-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...(runsHooks(args) ? [] : ['-c', 'core.hooksPath=/dev/null'])];
+/** Options that go before every command: no file-watching program, no command that goes on into submodules, and no hooks unless the command is meant to run them. */
+export const safeArgs = (args: readonly string[]): string[] => ['-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', ...(runsHooks(args) ? [] : ['-c', 'core.hooksPath=/dev/null'])];
 
 /** Throws when the guard refuses Git in this folder. Also asked before `gh`, which runs Git itself. */
 export async function assertGitTrusted(cwd: string, hooks: boolean): Promise<void> {

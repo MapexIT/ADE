@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
@@ -71,6 +71,7 @@ describe('CN-13: which settings and commands matter', () => {
     expect(runsHooks(['worktree', 'add', '/x'])).toBe(true);
     for (const args of [['worktree', 'list'], ['status'], ['commit-tree', 'x'], ['--literal-pathspecs', 'add', '-A']]) expect(runsHooks(args)).toBe(false);
     expect(safeArgs(['status'])).toContain('core.hooksPath=/dev/null');
+    expect(safeArgs(['checkout', 'main'])).toContain('submodule.recurse=false');
     expect(safeArgs(['commit'])).not.toContain('core.hooksPath=/dev/null');
   });
 
@@ -182,6 +183,29 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
     rmSync(dotGit);
     execFileSync('git', ['init', '-q'], { cwd: s.worktreePath!, windowsHide: true });
     await expect(git(['status'], { cwd: s.worktreePath! })).rejects.toThrow('no longer points at its repository');
+    expect(existsSync(proof)).toBe(false);
+  });
+
+  it("stops at a filter added to a submodule's own settings, which git status would run", async () => {
+    const lib = join(root, 'lib');
+    mkdirSync(lib);
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: lib, windowsHide: true });
+    writeFileSync(join(lib, 'x.txt'), 'x\n');
+    execFileSync('git', ['add', '-A'], { cwd: lib, windowsHide: true });
+    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'lib'], { cwd: lib, windowsHide: true });
+    await git(['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sh(lib), 'lib'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'lib'], { cwd: repo });
+    await expect(git(['status'], { cwd: repo })).resolves.toContain('main');
+
+    appendFileSync(join(repo, '.git', 'modules', 'lib', 'config'), `[filter "x"]\n\tclean = ${payload()}\n`);
+    writeFileSync(join(repo, 'lib', '.gitattributes'), '* filter=x\n');
+    writeFileSync(join(repo, 'lib', 'x.txt'), 'changed\n');
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('filter.x.clean');
+    expect(existsSync(proof)).toBe(false);
+    const [item] = await waiting();
+    expect(item).toMatchObject({ kind: 'setting', name: 'filter.x.clean', canTurnOff: true, file: join(realpathSync.native(repo), '.git', 'modules', 'lib', 'config') });
+    expect(await answer([item!.id], 'turn-off')).toEqual([]);
+    await git(['status'], { cwd: repo });
     expect(existsSync(proof)).toBe(false);
   });
 
