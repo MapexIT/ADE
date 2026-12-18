@@ -58,6 +58,7 @@ test('AP-16: the GitHub check period is set in General, and a merged pull reques
 
     // The period is still one minute after a restart.
     ({ app, page } = await launch(data, { ADE_FAKE_GH_ENTRY: resolve(__dirname, 'fixtures/fake-gh.mjs'), ADE_FAKE_GH_STATE: stateFile }));
+    await expect(page.getByRole('button', { name: /^Needs you/ })).toBeVisible();
     await page.keyboard.press('Control+,');
     await expect(page.getByRole('dialog', { name: 'Settings' }).getByLabel('Check GitHub for pull request updates')).toHaveValue('1');
   } finally {
