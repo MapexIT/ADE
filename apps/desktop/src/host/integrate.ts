@@ -17,7 +17,7 @@ import {
   type IntegrateTrialStatus,
   type Session,
 } from '@ade/contracts';
-import { CHECKPOINT_IDENTITY, changedFiles, copyFiles, currentBranch, deleteRefs, git, restoreSnapshot, revParse, snapshot } from '@ade/git';
+import { CHECKPOINT_IDENTITY, changedFiles, copyFiles, currentBranch, deleteRefs, forgetWorktrees, git, restoreSnapshot, revParse, snapshot } from '@ade/git';
 import { givenTitle, maybeTitle, isLive, isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import type { ChecksService } from './checks.ts';
@@ -426,7 +426,7 @@ export class IntegrateService {
     } finally {
       await git(['worktree', 'remove', '--force', path], { cwd: root }).catch(async () => {
         await rm(path, { recursive: true, force: true }).catch(() => undefined);
-        await git(['worktree', 'prune'], { cwd: root }).catch(() => undefined);
+        await forgetWorktrees(root, [path]);
       });
     }
   }
@@ -636,7 +636,7 @@ export class IntegrateService {
       this.trials.save(row);
       await rm(join(this.deps.tmpRoot, row.id.slice(0, 8)), { recursive: true, force: true }).catch(() => undefined);
       const ws = this.deps.repos.workspaces.get(row.workspaceId);
-      if (ws) await git(['worktree', 'prune'], { cwd: ws.rootPath }).catch(() => undefined);
+      if (ws) await forgetWorktrees(ws.rootPath, [join(this.deps.tmpRoot, row.id.slice(0, 8))]);
     }
   }
 

@@ -19,7 +19,7 @@ import {
   type TryRun,
   type TrySide,
 } from '@ade/contracts';
-import { blobContent, blobsAt, copyFiles, deleteRefs, diffPatch, git, looksBinary, mergeInto, operationInProgress, restorePaths, snapshot, statusPaths, workingBlobs, writeBlob, type BlobId } from '@ade/git';
+import { blobContent, blobsAt, copyFiles, deleteRefs, diffPatch, forgetWorktrees, git, looksBinary, mergeInto, operationInProgress, restorePaths, snapshot, statusPaths, workingBlobs, writeBlob, type BlobId } from '@ade/git';
 import { attributeCheckout, baselineProblems, culpritVerdict, fileState, foldLandings, landingSentence, tryRunVerdict, tryVerdict, UNCOMMITTED_STATES, type LandingRecord } from '@ade/session-core';
 import { removeWorktree } from './baseline.ts';
 import type { EventBus } from './bus.ts';
@@ -607,7 +607,7 @@ export class LandingsService {
     const names = await readdir(this.deps.tmpRoot).catch(() => [] as string[]);
     for (const name of names) await rm(join(this.deps.tmpRoot, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
     if (!names.length) return;
-    for (const ws of this.deps.repos.workspaces.list()) await git(['worktree', 'prune'], { cwd: ws.rootPath }).catch(() => undefined);
+    for (const ws of this.deps.repos.workspaces.list()) await forgetWorktrees(ws.rootPath, [this.deps.tmpRoot]);
   }
 
   async dispose(): Promise<void> {

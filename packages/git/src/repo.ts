@@ -1,7 +1,9 @@
 import { copyDir, copyFile, mkdir, outputPath, readFile, rename, rm, rmdir, stat, tempDir, unlink, utimes, writeFile } from './fs.ts';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { FileChange } from '@ade/contracts';
+import { insideFolder } from './guard.ts';
 import { CHECKPOINT_IDENTITY, git, GitError } from './runner.ts';
+import { listWorktrees } from './state.ts';
 
 export async function isGitRepo(path: string): Promise<boolean> {
   try {
@@ -58,12 +60,26 @@ export async function createWorktree(spec: WorktreeSpec): Promise<void> {
 }
 
 /**
- * CN-11: adds the worktree again after a start that was cut off (ADE closed before or during `worktree add`). Stale
- * worktree records are pruned first; a branch the first try already made is checked out as it is, otherwise the
+ * Has Git forget the worktrees of `repo` whose folders are gone and were inside one of `within` (ADE's own folders, or
+ * the path of one worktree), one by one. Never a plain `git worktree prune`: that would also forget the user's own
+ * worktrees whose folder is missing for a while, on a drive that is not connected for example. Locked ones stay.
+ */
+export async function forgetWorktrees(repo: string, within: readonly string[]): Promise<void> {
+  const list = await listWorktrees(repo).catch(() => []);
+  for (const w of list.slice(1)) {
+    const path = outputPath(repo, w.path);
+    if (!w.missing || w.locked !== null || !within.some((f) => insideFolder(path, f))) continue;
+    await git(['worktree', 'remove', '--force', path], { cwd: repo }).catch(() => undefined);
+  }
+}
+
+/**
+ * CN-11: adds the worktree again after a start that was cut off (ADE closed before or during `worktree add`). A stale
+ * record of it is forgotten first; a branch the first try already made is checked out as it is, otherwise the
  * branch is made from `baseCommit` as `createWorktree` does.
  */
 export async function restoreWorktree(spec: WorktreeSpec): Promise<void> {
-  await git(['worktree', 'prune'], { cwd: spec.repo }).catch(() => undefined);
+  await forgetWorktrees(spec.repo, [spec.path]);
   const exists = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${spec.branch}`], { cwd: spec.repo }).then(
     () => true,
     () => false,
@@ -175,7 +191,7 @@ export async function removeWorktree(repo: string, path: string, branch: string 
         () => false,
       );
     if (ok) {
-      await git(['worktree', 'prune'], { cwd: repo });
+      await forgetWorktrees(repo, [path]);
       if (branch) await git(['branch', '-D', branch], { cwd: repo }).catch(() => undefined);
       return moved;
     }
@@ -196,7 +212,7 @@ export async function removeWorktree(repo: string, path: string, branch: string 
       );
       if (!left) break;
     }
-    await git(['worktree', 'prune'], { cwd: repo });
+    await forgetWorktrees(repo, [path]);
     if (left) {
       // Git no longer knows the folder, so the branch can go now and a second try only has the folder left to delete.
       if (branch) await git(['branch', '-D', branch], { cwd: repo }).catch(() => undefined);

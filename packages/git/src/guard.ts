@@ -35,12 +35,17 @@ export interface GitPlace {
 }
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32);
-/** The folder's real path (links resolved, the case and long name Windows has for it), or the path itself when it is gone. */
+/**
+ * The folder's real path (links resolved, the case and long name Windows has for it). For a path that is gone, the real
+ * path of the nearest folder above it that is there, with the rest as written.
+ */
 export const realFolder = (p: string): string => {
+  const full = resolve(p);
   try {
-    return realpathSync.native(p);
+    return realpathSync.native(full);
   } catch {
-    return resolve(p);
+    const parent = dirname(full);
+    return parent === full ? full : join(realFolder(parent), basename(full));
   }
 };
 /**
@@ -50,6 +55,12 @@ export const realFolder = (p: string): string => {
 export const samePath = (a: string, b: string): boolean => {
   const [x, y] = [realFolder(a), realFolder(b)];
   return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
+/** Whether `path` is `folder` or inside it, by real paths and without case on Windows. */
+export const insideFolder = (path: string, folder: string): boolean => {
+  const [p, f] = [realFolder(path), realFolder(folder)].map((x) => (process.platform === 'win32' ? x.toLowerCase() : x)) as [string, string];
+  const r = relative(f, p);
+  return r === '' || (!r.startsWith('..') && !isAbsolute(r));
 };
 const text = (p: string) => readFile(p, 'utf8').catch(() => null);
 

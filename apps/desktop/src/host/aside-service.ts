@@ -4,7 +4,7 @@ import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AgentAuthRequiredError, type AgentRuntime, type LaunchWrapper } from '@ade/acp-client';
 import { AGENT_LABELS, ASIDE_LIMITS, RpcError, type AgentId, type AsideFailure, type DistributiveOmit, type NewSessionEvent, type SandboxState, type Session, type SessionEvent } from '@ade/contracts';
-import { changedFiles, git, revParse, snapshot } from '@ade/git';
+import { changedFiles, forgetWorktrees, git, revParse, snapshot } from '@ade/git';
 import { ASIDE_EVENTS, asideAsOf, asideBriefInput, asideFold, asidePrompt, buildAsideBrief, byteLength, followUpChain, isTerminal, runningAsides, stepsFrom } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import { askStream } from './one-shot.ts';
@@ -75,7 +75,7 @@ export class AsideService {
     const left = await readdir(this.deps.tmpRoot).catch(() => []);
     if (!left.length) return;
     await rm(this.deps.tmpRoot, { recursive: true, force: true }).catch(() => undefined);
-    for (const w of this.deps.repos.workspaces.list()) await git(['worktree', 'prune'], { cwd: w.rootPath }).catch(() => undefined);
+    for (const w of this.deps.repos.workspaces.list()) await forgetWorktrees(w.rootPath, [this.deps.tmpRoot]);
   }
 
   isRunning(asideId: string) {

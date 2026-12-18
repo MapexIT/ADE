@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { git, revParse, runGitOp, samePath } from '../src/index.ts';
+import { forgetWorktrees, git, listWorktrees, removeWorktree, revParse, runGitOp, samePath } from '../src/index.ts';
 
 let root: string;
 let repo: string;
@@ -44,5 +44,33 @@ describe('the same folder', () => {
     expect(samePath(join(link, '.'), realpathSync.native(repo))).toBe(true);
     expect(samePath(join(root, 'gone'), join(root, 'gone', '..', 'gone'))).toBe(true);
     expect(samePath(repo, root)).toBe(false);
+  });
+});
+
+describe("forgetting ADE's own worktrees", () => {
+  it("forgets only gone worktrees inside ADE's folders, and keeps the user's own that are missing for a while", async () => {
+    const own = join(root, 'ade-tmp', 'one');
+    const users = join(root, 'elsewhere', 'mine');
+    const locked = join(root, 'ade-tmp', 'locked');
+    for (const p of [own, users, locked]) await git(['worktree', 'add', '-q', '--detach', p], { cwd: repo });
+    await git(['worktree', 'lock', locked], { cwd: repo });
+    for (const p of [own, users, locked]) rmSync(p, { recursive: true, force: true });
+    await forgetWorktrees(repo, [join(root, 'ade-tmp')]);
+    const left = (await listWorktrees(repo)).slice(1).map((w) => w.path);
+    expect(left.some((p) => samePath(p, users))).toBe(true);
+    expect(left.some((p) => samePath(p, locked))).toBe(true);
+    expect(left.some((p) => samePath(p, own))).toBe(false);
+  });
+
+  it('removes one worktree without forgetting another that is missing', async () => {
+    const users = join(root, 'elsewhere', 'mine');
+    const ours = join(root, 'ade-tmp', 'two');
+    await git(['worktree', 'add', '-q', '--detach', users], { cwd: repo });
+    await git(['worktree', 'add', '-q', '-b', 'agent/two', ours], { cwd: repo });
+    rmSync(users, { recursive: true, force: true });
+    await removeWorktree(repo, ours, 'agent/two', join(root, 'trash'));
+    const left = (await listWorktrees(repo)).slice(1).map((w) => w.path);
+    expect(left).toHaveLength(1);
+    expect(samePath(left[0]!, users)).toBe(true);
   });
 });

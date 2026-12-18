@@ -16,7 +16,7 @@ import {
   type TurnProbe,
   type TurnSearchView,
 } from '@ade/contracts';
-import { changedFiles, copyFiles, git, snapshot } from '@ade/git';
+import { changedFiles, copyFiles, forgetWorktrees, git, snapshot } from '@ade/git';
 import {
   baselineProblems,
   estimateTurnSearch,
@@ -642,7 +642,7 @@ export class TurnSearchService {
     const names = await readdir(this.deps.tmpRoot).catch(() => [] as string[]);
     for (const name of names) await rm(join(this.deps.tmpRoot, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
     if (!names.length) return;
-    for (const ws of this.deps.repos.workspaces.list()) await git(['worktree', 'prune'], { cwd: ws.rootPath }).catch(() => undefined);
+    for (const ws of this.deps.repos.workspaces.list()) await forgetWorktrees(ws.rootPath, [this.deps.tmpRoot]);
   }
 
   async dispose(): Promise<void> {
