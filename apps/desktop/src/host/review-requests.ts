@@ -654,8 +654,9 @@ export class ReviewRequestWatch {
       body = await this.api(token)('/graphql', { method: 'POST', body: { query: PULSE_QUERY } }).catch(() => null);
     }
     const now = fromPulseQuery(body);
-    if (!now || this.disposed || generation !== this.generation) return;
-    const { notices, memory } = pulseChanges(this.deps.settings.get<PulseMemory | null>(PULSE_KEY, null), now);
+    // Without the open or the finished list the answer cannot say what changed: the memory stays as it was.
+    if (!now?.complete || this.disposed || generation !== this.generation) return;
+    const { notices, memory } = pulseChanges(this.deps.settings.get<PulseMemory | null>(PULSE_KEY, null), now.pulls);
     this.deps.settings.set(PULSE_KEY, memory);
     for (const n of notices) this.deps.notify(n.title, n.body, undefined, n.url);
   }
