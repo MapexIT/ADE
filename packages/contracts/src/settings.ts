@@ -4,7 +4,7 @@ import { ContextSettings } from './context.ts';
 import { LoopSettings, ReceiptSettings, RuleAdviceSettings } from './ipc.ts';
 import { LessonAdviceSettings } from './lessons.ts';
 import { RemoteMaxBackoffSeconds } from './remote.ts';
-import { HeldSessions, ReadingRate, REVIEW_BUDGET_SETTING, REVIEW_HELD_SETTING, REVIEW_RATE_SETTING, ReviewBudgetSettings } from './review-budget.ts'; // PL-21
+import { REVIEW_BUDGET_SETTING, ReviewBudgetSettings } from './review-budget.ts'; // PL-21
 
 /** HI-04: the most a turn may run, in minutes. Beyond about 24 days `setTimeout` would fire at once. */
 export const MAX_TURN_MINUTES = 35_000;
@@ -144,8 +144,6 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   [HOME_PAGE_SETTING]: HomePage, // PL-20
   [CLI_STATUS_REFRESH_SETTING]: CliStatusRefreshSeconds, // ST-09
   [REVIEW_BUDGET_SETTING]: ReviewBudgetSettings, // PL-21
-  [REVIEW_RATE_SETTING]: ReadingRate, // PL-21
-  [REVIEW_HELD_SETTING]: HeldSessions, // PL-21
 };
 
 /**
