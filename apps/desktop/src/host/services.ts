@@ -64,6 +64,10 @@ export class WorkspaceService {
     if (!ws) throw new RpcError('not_found', 'Unknown workspace');
     const busy = this.repos.sessions.list(workspaceId).filter((s) => isLive(s.state) || s.state === 'queued');
     if (busy.length) throw new RpcError('busy', `${busy.length === 1 ? 'A session is' : `${busy.length} sessions are`} still running in "${ws.name}". Let ${busy.length === 1 ? 'it' : 'them'} finish or cancel ${busy.length === 1 ? 'it' : 'them'} first.`);
+    const runs = this.repos.workflowRuns.inStatuses(['running', 'waiting-gate', 'paused']).filter((r) => r.workspaceId === workspaceId).length;
+    if (runs) throw new RpcError('busy', `${runs === 1 ? 'A workflow run is' : `${runs} workflow runs are`} not finished in "${ws.name}". Let ${runs === 1 ? 'it' : 'them'} finish or cancel ${runs === 1 ? 'it' : 'them'} first.`);
+    const watches = this.repos.workspaces.sentinelWatches(workspaceId);
+    if (watches) throw new RpcError('busy', `The Sentinel watches ${watches === 1 ? 'an item' : `${watches} items`} from "${ws.name}". Stop watching ${watches === 1 ? 'it' : 'them'} in the Sentinel first.`);
     this.repos.workspaces.remove(workspaceId);
     this.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: 'workspace.removed', detail: { path: ws.rootPath } });
   }

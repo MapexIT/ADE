@@ -118,6 +118,22 @@ describe('HI-19: removing a workspace from the list', () => {
     expect(() => host.handlers['workspace.remove']({ workspaceId: ws.id })).toThrow('still running');
     await host.sessions.stopForClose(s.id);
   });
+
+  it('waits until no workflow run is unfinished there and the Sentinel watches nothing from it', async () => {
+    const ws = await open(await makeRepo('app'));
+    host.repos.workflowRuns.insert({ id: 'run', workspaceId: ws.id, workflowId: 'w', yaml: '', status: 'paused', state: {}, context: {} });
+    expect(() => host.handlers['workspace.remove']({ workspaceId: ws.id })).toThrow('A workflow run is not finished');
+    host.repos.workflowRuns.save('run', 'cancelled', {}, {});
+    host.repos.db.run(
+      'INSERT INTO sentinel_watches (id, url, workspace_id, session_id, item_json, state_json, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?)',
+      'w1', 'https://github.com/o/r/pull/1', ws.id, '{}', '{}', new Date().toISOString(),
+    );
+    expect(() => host.handlers['workspace.remove']({ workspaceId: ws.id })).toThrow('Stop watching it in the Sentinel first');
+    host.repos.db.run('DELETE FROM sentinel_watches');
+    await host.handlers['workspace.remove']({ workspaceId: ws.id });
+    expect(host.repos.workspaces.getShown(ws.id)).toBeNull();
+    expect(host.repos.workspaces.get(ws.id)).not.toBeNull();
+  });
 });
 
 describe('PL-05: a damaged database', () => {
