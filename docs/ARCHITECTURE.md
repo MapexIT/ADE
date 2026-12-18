@@ -1104,3 +1104,21 @@ anything starts, so quitting in between loses nothing; what fails stays and is t
 
 **Answering.** On `turn.ended` ADE takes the last `<sentinel-comment>` block of that turn's messages, masks secrets, adds
 the signature and posts it. Requests are `sentinel.*`; the topic `sentinel.changed` carries the whole view.
+
+## 35. Attention windows (AP-17)
+
+Every emitter of the host bus `notify` event names its `kind`. The pure `apps/desktop/src/host/attention-windows.ts`
+classifies every kind as blocking (delivered at once) or held under a summary group, computes the next clock-aligned
+boundary and writes the summary. A kind it does not know, or none, is blocking.
+
+`AttentionWindows` (`host/attention-service.ts`) sits between `notify` and the new bus event `notify.deliver`: what it
+does not hold goes straight on, and the desktop (host/index.ts to main), the notifications drawer store and Telegram now
+listen to `notify.deliver`. Held items are rows of `held_notices` (`at`, `kind`, the notification as JSON), so they
+survive a restart. A timer, re-armed at most a minute ahead so a sleep or clock change is noticed, delivers at each
+boundary: every held item goes to `notices` as new with its own time, then one `notify.deliver` with `summary: true` and
+`target: 'notices'` goes to the desktop and Telegram (the drawer store skips it). Main opens the drawer on its click
+through the `focus.notices` topic. The setting is `notifications.attentionWindowMinutes` (0, 15, 30, 60 or 120,
+`SETTING_SCHEMAS`); saving it re-times the next boundary, and 0 delivers what is held at once. Requests:
+`attention.status`, `attention.deliver` (Deliver now); topic `attention.changed` carries `AttentionStatus` (`minutes`,
+`nextAt`, `held`, `summary`). Renderer: `lib/attention.ts` (store), `lib/attention-words.ts` (pure words),
+`components/attention/`.

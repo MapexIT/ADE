@@ -48,7 +48,7 @@ export function AttentionChip({ inDrawer = false }: { inDrawer?: boolean }) {
           size="dense"
           variant="ghost"
           data-testid="attention-chip"
-          className={cx(status.held > 0 ? 'text-accent-soft' : 'text-ink-muted')}
+          className={cx('relative', status.held > 0 ? 'text-accent-soft' : 'text-ink-muted')}
           onClick={() => useNotices.getState().setOpen(true)}
           aria-label={text}
           icon={<Hourglass className="size-4" aria-hidden="true" />}
@@ -56,6 +56,12 @@ export function AttentionChip({ inDrawer = false }: { inDrawer?: boolean }) {
           <span className="hidden text-ink 2xl:inline" data-fit-hide="1">
             {text}
           </span>
+          {/* Where the words do not fit, the count still shows. */}
+          {status.held > 0 ? (
+            <span aria-hidden="true" className="absolute -top-1 right-0 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-ink 2xl:hidden">
+              {status.held > 99 ? '99+' : status.held}
+            </span>
+          ) : null}
         </Button>
       </Tooltip>
       {deliverButton}
