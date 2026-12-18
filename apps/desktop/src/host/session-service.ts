@@ -457,6 +457,12 @@ export class SessionService {
 
   /** Called once when the host starts: sessions that were live when ADE closed become Interrupted. */
   recover(): void {
+    // PL-02: a follow-up that waited for a free slot when ADE closed still waits for one, and goes out when one is free.
+    for (const id of this.repos.settings.get<string[]>(WAITING_FOR_SLOT_KEY, [])) {
+      const s = this.repos.sessions.get(id);
+      if (s && !isTerminal(s.state) && !isLive(s.state) && this.repos.queue.list(id).length) this.waitingForSlot.add(id);
+    }
+    this.repos.settings.set(WAITING_FOR_SLOT_KEY, [...this.waitingForSlot]);
     for (const s of this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user'])) {
       this.endOpenTurns(s.id, INTERRUPTED_STOP);
       this.cancelDanglingRequests(s.id);
@@ -1321,8 +1327,10 @@ export class SessionService {
 
   /** SR-02: sessions whose turn the user cancelled while messages were queued: nothing more goes out by itself. */
   private readonly held = new Set<string>();
-  /** PL-02: sessions with a follow-up that waits for a free slot, in the order they asked. */
-  private readonly waitingForSlot = new Set<string>();
+  /** PL-02: sessions with a follow-up that waits for a free slot, in the order they asked. Kept across a restart. */
+  private readonly waitingForSlot = new SavedOrder((ids) => {
+    if (!this.disposed) this.repos.settings.set(WAITING_FOR_SLOT_KEY, ids);
+  });
 
   /** SR-02: drops the hold of a session whose queue is empty, so it cannot stop a later message. */
   private releaseEmptyHold(sessionId: string): void {
@@ -2078,6 +2086,29 @@ export class SessionService {
     await this.untilStarted((m) => m.size === 0);
     await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
     await Promise.all([...this.pending]);
+  }
+}
+
+/** PL-02: the settings key of the sessions whose follow-up waits for a free slot, in order. */
+const WAITING_FOR_SLOT_KEY = 'waitingForSlot';
+
+/** An ordered set of session ids that saves itself on every change. */
+class SavedOrder extends Set<string> {
+  constructor(private readonly save: (ids: string[]) => void) {
+    super();
+  }
+
+  override add(id: string): this {
+    const had = this.has(id);
+    super.add(id);
+    if (!had && this.save) this.save([...this]);
+    return this;
+  }
+
+  override delete(id: string): boolean {
+    const had = super.delete(id);
+    if (had) this.save([...this]);
+    return had;
   }
 }
 

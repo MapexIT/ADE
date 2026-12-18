@@ -125,6 +125,22 @@ describe('PL-02: a follow-up respects the cap', () => {
     expect(await held(a.id)).toBeNull();
   });
 
+  it('still sends a follow-up that waited for a slot when ADE closed, once one is free', async () => {
+    const a = await start('say hi');
+    await ready(a.id);
+    await host.handlers['settings.set']({ key: 'concurrencyCap', value: 1 });
+    const b = await start('hang');
+    await waitFor(() => state(b.id) === 'working');
+    await host.handlers['sessions.prompt']({ sessionId: a.id, content: text('say again') });
+    expect(await held(a.id)).toBe('slot');
+    await host.dispose();
+    host = makeHost();
+    // The busy session is interrupted by the restart, so the slot is free and the follow-up goes out.
+    await ready(a.id, 2);
+    expect(sent(a.id)).toEqual(['say hi', 'say again']);
+    expect(state(b.id)).toBe('interrupted');
+  });
+
   it('never runs more than the cap when a session goes on to its next queued message', async () => {
     await host.handlers['settings.set']({ key: 'concurrencyCap', value: 1 });
     const a = await start('sleep 300');
