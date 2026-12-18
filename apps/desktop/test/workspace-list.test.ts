@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -90,6 +91,18 @@ describe('HI-19: a workspace whose folder moved', () => {
     await expect(host.handlers['workspace.relocate']({ workspaceId: ws.id, path: join(root, 'moved') })).rejects.toMatchObject({ code: 'already_open' });
   });
 
+  it('refuses another copy of the same repository, which does not have the sessions\' worktrees', async () => {
+    const ws = await open(await makeRepo('app'));
+    const s = await start(ws.id, 'edit a.txt one');
+    const copy = join(root, 'copy');
+    execFileSync('git', ['clone', '-q', ws.rootPath, copy], { windowsHide: true });
+    await move(ws.rootPath, join(root, 'moved'));
+    await expect(host.handlers['workspace.relocate']({ workspaceId: ws.id, path: copy })).rejects.toThrow('another copy of the repository');
+    expect(host.repos.workspaces.get(ws.id)!.rootPath).toBe(ws.rootPath);
+    await host.handlers['workspace.relocate']({ workspaceId: ws.id, path: join(root, 'moved') });
+    expect(await git(['status', '--porcelain'], { cwd: s.worktreePath! })).toContain('a.txt');
+  });
+
   it('takes the place of an empty workspace that was opened from the new folder first', async () => {
     const ws = await open(await makeRepo('app'));
     await start(ws.id, 'say hi');
@@ -118,6 +131,22 @@ describe('HI-19: removing a workspace from the list', () => {
     expect(() => host.handlers['workspace.remove']({ workspaceId: ws.id })).toThrow('still running');
     await host.sessions.stopForClose(s.id);
   });
+
+  it('waits until no workflow run is unfinished there and the Sentinel watches nothing from it', async () => {
+    const ws = await open(await makeRepo('app'));
+    host.repos.workflowRuns.insert({ id: 'run', workspaceId: ws.id, workflowId: 'w', yaml: '', status: 'paused', state: {}, context: {} });
+    expect(() => host.handlers['workspace.remove']({ workspaceId: ws.id })).toThrow('A workflow run is not finished');
+    host.repos.workflowRuns.save('run', 'cancelled', {}, {});
+    host.repos.db.run(
+      'INSERT INTO sentinel_watches (id, url, workspace_id, session_id, item_json, state_json, created_at) VALUES (?, ?, ?, NULL, ?, ?, ?)',
+      'w1', 'https://github.com/o/r/pull/1', ws.id, '{}', '{}', new Date().toISOString(),
+    );
+    expect(() => host.handlers['workspace.remove']({ workspaceId: ws.id })).toThrow('Stop watching it in the Sentinel first');
+    host.repos.db.run('DELETE FROM sentinel_watches');
+    await host.handlers['workspace.remove']({ workspaceId: ws.id });
+    expect(host.repos.workspaces.getShown(ws.id)).toBeNull();
+    expect(host.repos.workspaces.get(ws.id)).not.toBeNull();
+  });
 });
 
 describe('PL-05: a damaged database', () => {
@@ -144,5 +173,14 @@ describe('PL-05: a damaged database', () => {
     expect(readFileSync(join(folder, 'ade-damaged-2026-01-02-03-04-05.db'), 'utf8')).toContain('this is not SQLite');
     expect(failure(join(folder, 'ade.db'))).toBeNull();
     expect(setDatabaseAside(folder, at)).toBe('ade-damaged-2026-01-02-03-04-05-2.db');
+  });
+
+  it('moves nothing when the database itself cannot be moved, so no old -wal is left next to a new database', () => {
+    const folder = join(root, 'data');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'ade.db-wal'), 'wal');
+    writeFileSync(join(folder, 'ade.db-shm'), 'shm');
+    expect(() => setDatabaseAside(folder)).toThrow();
+    expect(readdirSync(folder).sort()).toEqual(['ade.db-shm', 'ade.db-wal']);
   });
 });

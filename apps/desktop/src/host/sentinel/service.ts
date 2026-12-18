@@ -253,7 +253,7 @@ export class SentinelService {
     const row = this.store.get(id);
     if (!row?.state.pending.length || !row.state.cursor || row.state.stopping) return;
     const { item } = row;
-    const workspace = this.deps.repos.workspaces.get(row.workspaceId);
+    const workspace = this.deps.repos.workspaces.getShown(row.workspaceId);
     if (!workspace) throw new Error('Its repository is no longer open in ADE. Stop watching it and watch it again to pick another.');
     const pull = item.kind === 'pull' ? row.state.pull : null;
     if (pull) await this.deps.pulls.fetchPull(item.url, workspace.id, pull.baseRef);
@@ -443,7 +443,7 @@ export class SentinelService {
 
   /** A repository on this computer: a remote one cannot be fetched into or pushed from by the Sentinel yet. */
   private requireHome(workspaceId: string): Workspace {
-    const w = this.deps.repos.workspaces.get(workspaceId);
+    const w = this.deps.repos.workspaces.getShown(workspaceId);
     if (!w) throw new RpcError('not_found', 'That repository is not open in ADE.');
     if (w.remote) throw new RpcError('remote_unsupported', 'The Sentinel works in repositories on this computer, not in remote ones yet.');
     return w;
@@ -635,7 +635,7 @@ export class SentinelService {
   // --- The picker ---------------------------------------------------------------------------------------------------
 
   private local(): Workspace[] {
-    return this.deps.repos.workspaces.list().filter((w) => !w.remote);
+    return this.deps.repos.workspaces.shown().filter((w) => !w.remote);
   }
 
   /** The user's repositories, the ones open in ADE first. */

@@ -452,8 +452,10 @@ const handlers: Handlers<MainApi> = {
   'main.unsaved.leave': ({ action }) => {
     // The user chose Save all or Discard: finish what was held, without asking again.
     leaving = true;
-    if (action === 'quit') app.quit();
-    else window?.close();
+    if (action === 'quit') {
+      updates.resumeInstall(); // PK-03
+      app.quit();
+    } else window?.close();
     return { ok: true };
   },
   'main.openPreview': ({ url }) => {
@@ -734,6 +736,7 @@ app.on('before-quit', (e) => {
   if (quitting) return;
   // PL-05: Quit from the tray, the menu (Ctrl Q on Linux) or the system waits while the window has unsaved work.
   if (holdForUnsaved('quit')) {
+    updates.holdInstall(); // PK-03: until the user goes on
     e.preventDefault();
     return;
   }

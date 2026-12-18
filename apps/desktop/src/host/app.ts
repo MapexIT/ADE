@@ -247,7 +247,7 @@ export function createHost(config: HostConfig) {
     },
   });
   const trace = new TraceService(repos);
-  const workspaces = new WorkspaceService(repos, (from, to) => gitTrust.moved(from, to));
+  const workspaces = new WorkspaceService(repos, gitTrust);
   const agents = new AgentService(runtimes);
   // ST-07: installs a missing coding CLI when the user asks; health is detected again afterwards.
   const installer = new AgentInstaller({

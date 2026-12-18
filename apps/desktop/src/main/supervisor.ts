@@ -112,6 +112,9 @@ export class ProcessSupervisor {
     try {
       return work();
     } finally {
+      // What was said of the files before is old now (a damaged database was set aside): the next start says it again.
+      // Not cleared by every start, so an answer given while a retry starts still counts.
+      this.damagedFile = false;
       this.start();
     }
   }

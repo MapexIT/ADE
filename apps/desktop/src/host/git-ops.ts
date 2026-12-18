@@ -44,13 +44,14 @@ import {
   withoutCredentials,
   workingDiffText,
   workingStatus,
+  samePath,
   worktreeAt,
   type OpDone,
 } from '@ade/git';
 import { givenTitle, isTerminal } from '@ade/session-core';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { branchConfig, canGoBack, changedSomething, changeOf, checkedOutElsewhere, joinChanges, keepChange, movedSomething, onlyFiles, takeSnap, UNDO_REFS, undoChange, type Change } from './git-undo.ts';
 import type { Repositories } from './repositories.ts';
 
@@ -131,7 +132,7 @@ export class GitOpsService {
   /** The folder to act on. Only the checkout and the repository's own worktrees are accepted. */
   private async folder(workspaceId: string, worktree: string | null): Promise<string> {
     const root = this.root(workspaceId);
-    if (!worktree || resolve(worktree) === resolve(root)) return root;
+    if (!worktree || samePath(worktree, root)) return root;
     const found = await worktreeAt(root, worktree);
     if (!found) throw new RpcError('not_a_worktree', 'That folder is not a worktree of this repository any more.');
     return found;
@@ -142,8 +143,7 @@ export class GitOpsService {
   }
 
   private sessionAt(workspaceId: string, folder: string): Session | undefined {
-    const root = resolve(this.root(workspaceId));
-    const at = samePath(folder, root) ? null : folder;
+    const at = samePath(folder, this.root(workspaceId)) ? null : folder;
     return this.liveSessions(workspaceId).find((s) => (at === null ? s.inPlace : !s.inPlace && !!s.worktreePath && samePath(s.worktreePath, at)));
   }
 
@@ -618,7 +618,6 @@ export class GitOpsService {
 
 // -------------------------------------------------------------------------------------------------- pure parts
 
-const samePath = (a: string, b: string) => (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
 const canUndo = (r: HistoryRecord) => !!r.change && r.status !== 'undone' && canGoBack(r.change);
 /** Whether an action leaves the folder itself alone. */
 const outside = (op: GitOp) => OUTSIDE.has(op.kind) || op.kind === 'branch-rename' || (op.kind === 'branch-create' && !op.checkout);

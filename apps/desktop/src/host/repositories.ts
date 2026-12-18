@@ -78,6 +78,17 @@ export class WorkspaceRepo {
     });
   }
 
+  /** The workspace while it is on the user's list: null once removed, or given way to another (`#replaced-`). */
+  getShown(id: string): Workspace | null {
+    const r = this.db.get<R>('SELECT * FROM workspaces WHERE id = ? AND removed_at IS NULL', id);
+    return r ? this.map(r) : null;
+  }
+
+  /** How many items the Sentinel watches with this workspace as their home. */
+  sentinelWatches(id: string): number {
+    return Number(this.db.get<R>('SELECT COUNT(*) AS n FROM sentinel_watches WHERE workspace_id = ?', id)?.n ?? 0);
+  }
+
   byRoot(rootPath: string): Workspace | null {
     const r = this.db.get<R>('SELECT * FROM workspaces WHERE root_path = ?', rootPath);
     return r ? this.map(r) : null;

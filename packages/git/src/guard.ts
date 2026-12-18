@@ -35,13 +35,32 @@ export interface GitPlace {
 }
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32);
-/** The folder's real path (links resolved, the case and long name Windows has for it), or the path itself when it is gone. */
+/**
+ * The folder's real path (links resolved, the case and long name Windows has for it). For a path that is gone, the real
+ * path of the nearest folder above it that is there, with the rest as written.
+ */
 export const realFolder = (p: string): string => {
+  const full = resolve(p);
   try {
-    return realpathSync.native(p);
+    return realpathSync.native(full);
   } catch {
-    return resolve(p);
+    const parent = dirname(full);
+    return parent === full ? full : join(realFolder(parent), basename(full));
   }
+};
+/**
+ * Whether two paths are the same folder: compared by their real paths (links, short names and case resolved as the
+ * system has them), and without case on Windows.
+ */
+export const samePath = (a: string, b: string): boolean => {
+  const [x, y] = [realFolder(a), realFolder(b)];
+  return process.platform === 'win32' ? x.toLowerCase() === y.toLowerCase() : x === y;
+};
+/** Whether `path` is `folder` or inside it, by real paths and without case on Windows. */
+export const insideFolder = (path: string, folder: string): boolean => {
+  const [p, f] = [realFolder(path), realFolder(folder)].map((x) => (process.platform === 'win32' ? x.toLowerCase() : x)) as [string, string];
+  const r = relative(f, p);
+  return r === '' || (!r.startsWith('..') && !isAbsolute(r));
 };
 const text = (p: string) => readFile(p, 'utf8').catch(() => null);
 
@@ -64,6 +83,21 @@ export async function gitPlace(cwd: string): Promise<GitPlace | null> {
     if (existsSync(join(top, 'HEAD')) && existsSync(join(top, 'config')) && existsSync(join(top, 'objects'))) return { top: realFolder(top), gitDir: realFolder(top), commonDir: realFolder(top), linked: false };
     if (dirname(top) === top) return null;
   }
+}
+
+/**
+ * The folders of every worktree of the repository whose common folder is `commonDir`, the main one first, read from
+ * the repository's own records without running Git (as `git worktree list` would give them). Only those still there.
+ */
+export async function worktreeFolders(commonDir: string): Promise<string[]> {
+  const out: string[] = [];
+  if (basename(commonDir) === '.git') out.push(dirname(commonDir));
+  for (const e of await readdir(join(commonDir, 'worktrees'), { withFileTypes: true }).catch(() => [])) {
+    if (!e.isDirectory()) continue;
+    const to = (await text(join(commonDir, 'worktrees', e.name, 'gitdir')))?.trim();
+    if (to && existsSync(to)) out.push(dirname(resolve(commonDir, 'worktrees', e.name, to)));
+  }
+  return [...new Set(out.map(realFolder))];
 }
 
 /** Settings whose value Git runs, or that make it read more settings or write somewhere else. Keys are lower case but for the middle part. */
@@ -91,6 +125,8 @@ const RUNS: RegExp[] = [
 
 /** Whether a setting in a repository can make Git run something. Pure. */
 export function runsProgram(key: string, value: string): boolean {
+  // A yes or no turns Git's own watcher on or off; anything else names a program Git runs on every status.
+  if (/^core\.fsmonitor$/i.test(key)) return !/^(true|false|yes|no|on|off|1|0|)$/i.test(value.trim());
   if (/^submodule\..+\.update$/i.test(key)) return value.trim().startsWith('!');
   if (/^remote\..+\.(url|pushurl)$/i.test(key)) return /^(-|[a-z0-9]+::)/i.test(value.trim());
   return RUNS.some((re) => re.test(key));
@@ -205,8 +241,57 @@ export interface GitPrograms {
   checkoutHooks: string[];
 }
 
-/** Every setting and hook of the repository at `place` that can run a program. */
+/**
+ * The repositories of submodules, kept under `modules` of the repository (and of a linked worktree's own folder), with
+ * the submodules of submodules. Git reads their settings when it looks into a submodule, for `git status` too.
+ */
+async function submoduleDirs(place: GitPlace): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (folder: string, depth: number): Promise<void> => {
+    if (depth > 12 || out.length >= 500) return;
+    for (const e of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+      if (!e.isDirectory()) continue;
+      const dir = join(folder, e.name);
+      // A submodule's name may hold slashes, so a folder without a repository may be part of a name.
+      if (existsSync(join(dir, 'HEAD')) && existsSync(join(dir, 'config'))) {
+        out.push(dir);
+        await walk(join(dir, 'modules'), depth + 1);
+      } else await walk(dir, depth + 1);
+    }
+  };
+  for (const root of new Set([join(place.commonDir, 'modules'), join(place.gitDir, 'modules')])) await walk(root, 0);
+  return out;
+}
+
+/** What the settings files and hooks of submodules' repositories can run. Read each time: a new submodule adds files. */
+async function submodulePrograms(place: GitPlace, withHooks: boolean): Promise<{ settings: UntrustedGitItem[]; hooks: UntrustedGitItem[] }> {
+  const settings: UntrustedGitItem[] = [];
+  const hooks: UntrustedGitItem[] = [];
+  for (const dir of await submoduleDirs(place)) {
+    for (const file of [join(dir, 'config'), join(dir, 'config.worktree')]) {
+      if (!existsSync(file)) continue;
+      const r = await plainGit(['config', '--file', file, '--list', '-z'], place.top);
+      for (const pair of r.ok ? r.stdout.split('\0') : []) {
+        if (!pair) continue;
+        const nl = pair.indexOf('\n');
+        const key = nl < 0 ? pair : pair.slice(0, nl);
+        const value = nl < 0 ? '' : pair.slice(nl + 1);
+        // Git writes `core.worktree` into every submodule's settings itself; ADE does not go on into submodules.
+        if (key.toLowerCase() !== 'core.worktree' && runsProgram(key, value)) settings.push({ id: `setting:${key}:${hash(value)}`, kind: 'setting', name: key, file, runs: value.slice(0, 500), canTurnOff: true });
+      }
+    }
+    if (withHooks) hooks.push(...(await hooksIn(join(dir, 'hooks'), true)));
+  }
+  return { settings, hooks };
+}
+
+/** Every setting and hook of the repository at `place`, and of its submodules' repositories, that can run a program. */
 export async function gitPrograms(place: GitPlace, withHooks: boolean): Promise<GitPrograms> {
+  const [own, subs] = await Promise.all([ownPrograms(place, withHooks), submodulePrograms(place, withHooks)]);
+  return { settings: [...own.settings, ...subs.settings], hooks: [...own.hooks, ...subs.hooks], checkoutHooks: own.checkoutHooks };
+}
+
+async function ownPrograms(place: GitPlace, withHooks: boolean): Promise<GitPrograms> {
   const { items, hooksPath } = await settingsOf(place);
   if (!withHooks) return { settings: items, hooks: [], checkoutHooks: [] };
   const value = hooksPath?.value;
@@ -277,8 +362,24 @@ export const runsHooks = (args: readonly string[]): boolean => {
   return WITH_HOOKS.has(name) || (name === 'worktree' && first === 'add');
 };
 
-/** Options that go before every command: no file-watching program, and no hooks unless the command is meant to run them. */
-export const safeArgs = (args: readonly string[]): string[] => ['-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', ...(runsHooks(args) ? [] : ['-c', 'core.hooksPath=/dev/null'])];
+/** Options that go before every command: no file-watching program, no command that goes on into submodules, and no hooks unless the command is meant to run them. */
+export const safeArgs = (args: readonly string[]): string[] => ['-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', '-c', 'submodule.recurse=false', ...(runsHooks(args) ? [] : ['-c', 'core.hooksPath=/dev/null'])];
+
+/**
+ * The same options for a program that runs Git itself (`gh`), through Git's `GIT_CONFIG_COUNT` variables, after any the
+ * environment already has. Pure.
+ */
+export function safeGitEnv(env: NodeJS.ProcessEnv, hooks: boolean): NodeJS.ProcessEnv {
+  const options = safeArgs(hooks ? ['commit'] : []).filter((a) => a !== '-c');
+  const count = Number(env.GIT_CONFIG_COUNT) || 0;
+  const out: NodeJS.ProcessEnv = { ...env, GIT_CONFIG_COUNT: String(count + options.length) };
+  options.forEach((option, i) => {
+    const at = option.indexOf('=');
+    out[`GIT_CONFIG_KEY_${count + i}`] = option.slice(0, at);
+    out[`GIT_CONFIG_VALUE_${count + i}`] = option.slice(at + 1);
+  });
+  return out;
+}
 
 /** Throws when the guard refuses Git in this folder. Also asked before `gh`, which runs Git itself. */
 export async function assertGitTrusted(cwd: string, hooks: boolean): Promise<void> {

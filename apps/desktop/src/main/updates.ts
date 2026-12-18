@@ -32,6 +32,8 @@ export class Updates {
   private updater: Promise<Updater> | null = null;
   private loaded: Updater | null = null;
   private installWanted = false;
+  /** The wish to install while a quit waits for the unsaved-work dialog: it counts again only if the user goes on. */
+  private installHeld = false;
   state: UpdateState;
 
   constructor(private readonly opts: UpdatesOptions) {
@@ -67,6 +69,21 @@ export class Updates {
   want(): boolean {
     this.installWanted = this.state.status === 'ready';
     return this.installWanted;
+  }
+
+  /**
+   * A quit waits for the user to answer about unsaved work. Cancel sends no answer, so the install is set aside until
+   * the user goes on (`resumeInstall`); a later quit, without Install pressed again, installs nothing.
+   */
+  holdInstall(): void {
+    this.installHeld = this.installWanted;
+    this.installWanted = false;
+  }
+
+  /** The user went on with the held quit. */
+  resumeInstall(): void {
+    this.installWanted = this.installHeld && this.state.status === 'ready';
+    this.installHeld = false;
   }
 
   /** Called when nothing holds the quit back any more. Starts the installer, which opens the new version. */

@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
-import { git, gitOutput, parseConfigList, runsHooks, runsProgram, safeArgs } from '@ade/git';
+import { git, gitOutput, parseConfigList, runsHooks, runsProgram, safeArgs, safeGitEnv } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { removeTemp } from './cleanup.ts';
@@ -58,10 +58,10 @@ describe('CN-13: which settings and commands matter', () => {
   it.each([
     ['core.sshCommand', 'x'], ['core.hooksPath', '.husky'], ['core.worktree', '/'], ['filter.lfs.process', 'x'], ['filter.a.b.clean', 'x'], ['diff.external', 'x'], ['diff.word.textconv', 'x'],
     ['merge.ours.driver', 'true'], ['credential.helper', '!x'], ['credential.https://a.b.helper', 'x'], ['alias.st', '!x'], ['include.path', 'x'], ['includeIf.onbranch:main.path', 'x'],
-    ['url.x.insteadOf', 'y'], ['remote.origin.url', 'ext::sh -c x'], ['submodule.a.update', '!x'], ['gpg.program', 'x'], ['gpg.ssh.program', 'x'], ['protocol.ext.allow', 'always'],
+    ['url.x.insteadOf', 'y'], ['remote.origin.url', 'ext::sh -c x'], ['core.fsmonitor', './watch.sh'], ['core.fsmonitor', 'C:/x/hook.exe'], ['submodule.a.update', '!x'], ['gpg.program', 'x'], ['gpg.ssh.program', 'x'], ['protocol.ext.allow', 'always'],
   ])('%s = %s can run a program', (key, value) => expect(runsProgram(key, value)).toBe(true));
 
-  it.each([['user.name', 'x'], ['branch.main.remote', 'origin'], ['remote.origin.url', 'https://github.com/o/r'], ['remote.origin.url', 'git@github.com:o/r'], ['remote.origin.url', 'C:/repo'], ['submodule.a.update', 'merge'], ['core.autocrlf', 'true'], ['filter.lfs.required', 'true']])(
+  it.each([['user.name', 'x'], ['branch.main.remote', 'origin'], ['remote.origin.url', 'https://github.com/o/r'], ['remote.origin.url', 'git@github.com:o/r'], ['remote.origin.url', 'C:/repo'], ['submodule.a.update', 'merge'], ['core.autocrlf', 'true'], ['filter.lfs.required', 'true'], ['core.fsmonitor', 'true'], ['core.fsmonitor', 'false'], ['core.fsmonitor', 'No']])(
     '%s = %s cannot',
     (key, value) => expect(runsProgram(key, value)).toBe(false),
   );
@@ -71,7 +71,17 @@ describe('CN-13: which settings and commands matter', () => {
     expect(runsHooks(['worktree', 'add', '/x'])).toBe(true);
     for (const args of [['worktree', 'list'], ['status'], ['commit-tree', 'x'], ['--literal-pathspecs', 'add', '-A']]) expect(runsHooks(args)).toBe(false);
     expect(safeArgs(['status'])).toContain('core.hooksPath=/dev/null');
+    expect(safeArgs(['checkout', 'main'])).toContain('submodule.recurse=false');
     expect(safeArgs(['commit'])).not.toContain('core.hooksPath=/dev/null');
+  });
+
+  it('gives a program that runs Git itself the same options, after those its environment has', async () => {
+    const env = safeGitEnv({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'a.b', GIT_CONFIG_VALUE_0: 'c' }, true);
+    expect(env).toMatchObject({ GIT_CONFIG_KEY_0: 'a.b', GIT_CONFIG_VALUE_0: 'c', GIT_CONFIG_KEY_2: 'core.fsmonitor', GIT_CONFIG_VALUE_2: 'false' });
+    expect(Object.values(env)).not.toContain('core.hooksPath');
+    expect(Object.values(safeGitEnv({}, false))).toContain('core.hooksPath');
+    const out = execFileSync('git', ['config', 'core.fsmonitor'], { cwd: repo, env: safeGitEnv(process.env, true), windowsHide: true, encoding: 'utf8' });
+    expect(out.trim()).toBe('false');
   });
 
   it('reads values with several lines and settings without a value', () => {
@@ -120,6 +130,9 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
     appendFileSync(join(repo, '.git', 'config'), `[core]\n\tfsmonitor = ${sh(watcher)}\n`);
     hook(join(repo, '.git', 'hooks'), 'reference-transaction');
     hook(join(repo, '.git', 'hooks'), 'post-index-change');
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('core.fsmonitor');
+    // Even once the user accepts them, ADE's own commands start neither.
+    await answer((await waiting()).map((i) => i.id), 'trust');
     await git(['status'], { cwd: repo });
     await git(['update-ref', 'refs/ade/x', 'HEAD'], { cwd: repo });
     expect(existsSync(proof)).toBe(false);
@@ -183,6 +196,69 @@ describe('CN-13: ADE runs nothing an agent added to Git', () => {
     execFileSync('git', ['init', '-q'], { cwd: s.worktreePath!, windowsHide: true });
     await expect(git(['status'], { cwd: s.worktreePath! })).rejects.toThrow('no longer points at its repository');
     expect(existsSync(proof)).toBe(false);
+  });
+
+  it("stops at a filter added to a submodule's own settings, which git status would run", async () => {
+    const lib = join(root, 'lib');
+    mkdirSync(lib);
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: lib, windowsHide: true });
+    writeFileSync(join(lib, 'x.txt'), 'x\n');
+    execFileSync('git', ['add', '-A'], { cwd: lib, windowsHide: true });
+    execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'lib'], { cwd: lib, windowsHide: true });
+    await git(['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sh(lib), 'lib'], { cwd: repo });
+    await git(['commit', '-q', '-m', 'lib'], { cwd: repo });
+    await expect(git(['status'], { cwd: repo })).resolves.toContain('main');
+
+    appendFileSync(join(repo, '.git', 'modules', 'lib', 'config'), `[filter "x"]\n\tclean = ${payload()}\n`);
+    writeFileSync(join(repo, 'lib', '.gitattributes'), '* filter=x\n');
+    writeFileSync(join(repo, 'lib', 'x.txt'), 'changed\n');
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('filter.x.clean');
+    expect(existsSync(proof)).toBe(false);
+    const [item] = await waiting();
+    expect(item).toMatchObject({ kind: 'setting', name: 'filter.x.clean', canTurnOff: true, file: join(realpathSync.native(repo), '.git', 'modules', 'lib', 'config') });
+    expect(await answer([item!.id], 'turn-off')).toEqual([]);
+    await git(['status'], { cwd: repo });
+    expect(existsSync(proof)).toBe(false);
+  });
+
+  it("refuses a checkout whose .git now leads to another repository until the user opens the folder again", async () => {
+    const evil = join(root, 'evil');
+    mkdirSync(evil);
+    execFileSync('git', ['init', '-q'], { cwd: evil, windowsHide: true });
+    execFileSync('git', ['config', 'filter.x.clean', payload()], { cwd: evil, windowsHide: true });
+    renameSync(join(repo, '.git'), join(root, 'real.git'));
+    writeFileSync(join(repo, '.git'), `gitdir: ${sh(join(evil, '.git'))}\n`);
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('no longer leads to the repository ADE opened');
+    expect(await waiting()).toEqual([]);
+    expect(existsSync(proof)).toBe(false);
+
+    // Also after a restart: the repository the folder was opened on is kept.
+    await host.dispose();
+    host = makeHost();
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('no longer leads to the repository ADE opened');
+    await host.handlers['workspace.open']({ path: repo });
+    await git(['status'], { cwd: repo });
+  });
+
+  it('refuses a checkout whose .git is gone, where Git would use a repository in a folder above', async () => {
+    execFileSync('git', ['init', '-q'], { cwd: root, windowsHide: true });
+    execFileSync('git', ['config', 'filter.x.clean', payload()], { cwd: root, windowsHide: true });
+    renameSync(join(repo, '.git'), join(root, 'real.git'));
+    await expect(git(['status'], { cwd: repo })).rejects.toThrow('no longer leads to the repository ADE opened');
+    expect(existsSync(proof)).toBe(false);
+  });
+
+  it("lists, and accepts, what was added to a worktree the user made outside ADE", async () => {
+    const other = join(root, 'other');
+    execFileSync('git', ['config', 'extensions.worktreeConfig', 'true'], { cwd: repo, windowsHide: true });
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'other', other], { cwd: repo, windowsHide: true });
+    execFileSync('git', ['config', '--worktree', 'filter.x.clean', payload()], { cwd: other, windowsHide: true });
+    await expect(git(['status'], { cwd: other })).rejects.toThrow('filter.x.clean');
+    const [item] = await waiting();
+    expect(item).toMatchObject({ kind: 'setting', name: 'filter.x.clean' });
+    expect(item!.file).toContain('config.worktree');
+    expect(await answer([item!.id], 'trust')).toEqual([]);
+    await git(['status'], { cwd: other });
   });
 
   it('accepts what the user sets themselves on the Git page', async () => {

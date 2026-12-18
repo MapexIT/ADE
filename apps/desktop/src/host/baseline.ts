@@ -15,7 +15,7 @@ import {
   type Session,
   type SessionEventOf,
 } from '@ade/contracts';
-import { copyFiles, git } from '@ade/git';
+import { copyFiles, forgetWorktrees, git } from '@ade/git';
 import { baselineProblems, claimResults, compare, isTerminal, newFailuresPrompt, priorFailureClaims, type BaseSide, type PromptCheck } from '@ade/session-core';
 import { commandKey } from '@ade/shell-integration/problems';
 import type { EventBus } from './bus.ts';
@@ -531,7 +531,7 @@ export class BaselineService {
     const names = await readdir(this.deps.tmpRoot).catch(() => [] as string[]);
     for (const name of names) await rm(join(this.deps.tmpRoot, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
     if (!names.length) return;
-    for (const ws of this.deps.repos.workspaces.list()) await git(['worktree', 'prune'], { cwd: ws.rootPath }).catch(() => undefined);
+    for (const ws of this.deps.repos.workspaces.list()) await forgetWorktrees(ws.rootPath, [this.deps.tmpRoot]);
   }
 
   async dispose(): Promise<void> {
@@ -545,13 +545,13 @@ export class BaselineService {
 
 /**
  * Removes a temporary worktree. On Windows a just-killed process can still hold a file for a moment, so a failed
- * `git worktree remove` falls back to deleting the folder with retries, then `git worktree prune`.
+ * `git worktree remove` falls back to deleting the folder with retries, then Git forgets that worktree.
  */
 export async function removeWorktree(root: string, path: string): Promise<void> {
   try {
     await git(['worktree', 'remove', '--force', path], { cwd: root });
   } catch {
     await rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined);
-    await git(['worktree', 'prune'], { cwd: root }).catch(() => undefined);
+    await forgetWorktrees(root, [path]);
   }
 }

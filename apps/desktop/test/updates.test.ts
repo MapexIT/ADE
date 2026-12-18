@@ -51,6 +51,21 @@ describe('PK-03: updates', () => {
     expect(updater.quitAndInstall).toHaveBeenCalledExactlyOnceWith(true, true);
   });
 
+  it('installs nothing on a later quit when the quit Install started was cancelled at the unsaved-work dialog', async () => {
+    const { updates, updater } = make();
+    await updates.check();
+    await updates.download();
+    expect(updates.want()).toBe(true);
+    updates.holdInstall(); // the quit waits for the dialog, whose Cancel sends nothing
+    updates.finish(); // a later plain quit
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(updates.want()).toBe(true);
+    updates.holdInstall();
+    updates.resumeInstall(); // Discard or Save all
+    updates.finish();
+    expect(updater.quitAndInstall).toHaveBeenCalledExactlyOnceWith(true, true);
+  });
+
   it('only announces a version it cannot install, and stays off in development', async () => {
     const deb = make({}, { canInstall: false });
     await deb.updates.check();
