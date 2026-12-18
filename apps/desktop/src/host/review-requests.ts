@@ -550,6 +550,7 @@ export class ReviewRequestWatch {
     const token = this.deps.creds.get('github');
     // No token: nothing to ask with, and whatever was shown goes (as when signing out of `gh`).
     if (!token) {
+      this.requestedUrls = new Set();
       this.replace([], false);
       return this.report({ via: 'none', ok: false });
     }
@@ -571,6 +572,7 @@ export class ReviewRequestWatch {
     if (signedIn && this.deps.settings.get<boolean>(OWN_LOGIN_KEY, false) !== true) this.deps.settings.set(OWN_LOGIN_KEY, true);
     if (!signedIn) {
       if (!this.deps.creds.get('github')) {
+        this.requestedUrls = new Set();
         this.replace([], false);
         return this.report({ cli, via: 'none', ok: false });
       }
@@ -625,12 +627,15 @@ export class ReviewRequestWatch {
       if (next.length !== kept.length) this.deps.settings.set(DISMISSED_KEY, next);
       this.deps.settings.set(DISMISSED_SEEN_KEY, seen);
     }
+    this.requestedUrls = new Set(found.flatMap((f) => f.requested.map((pr) => pr.url)));
     this.folders = new Map(found.flatMap((f) => (f.workspace ? [...f.requested, ...f.mine].map((pr) => [pr.url, f.workspace!] as const) : [])));
     this.heads = new Map(found.flatMap((f) => f.mine.map((pr) => [pr.url, pr.headRefOid ?? ''] as const)));
     this.replace(toInboxItems(found, new Set(this.deps.settings.get<string[]>(DISMISSED_KEY, []))), true, everywhere);
   }
 
   private heads = new Map<string, string>();
+  /** AP-14: every pull request the last round found asking for the user's review, dismissed ones too; null before a round ended. */
+  private requestedUrls: Set<string> | null = null;
 
   /**
    * AP-16: after a round that reached GitHub, what changed on the user's own pull requests since the last check
@@ -688,9 +693,13 @@ export class ReviewRequestWatch {
     if (!same) this.deps.refreshInbox();
   }
 
-  /** AP-14: true while this pull request waits for the user's review. */
-  asksFor(url: string): boolean {
-    return this.items.some((i) => i.kind === 'review' && i.url === url);
+  /**
+   * AP-14: true while this pull request waits for the user's review, also when the user dismissed it from Needs you;
+   * null before the first round ended, when ADE does not know yet.
+   */
+  asksFor(url: string): boolean | null {
+    if (this.requestedUrls === null) return null;
+    return this.requestedUrls.has(url) || this.items.some((i) => i.kind === 'review' && i.url === url);
   }
 
   /** AP-14: a GitHub REST `GET`, with the login this watch uses: the user's own `gh`, or the stored token. */
