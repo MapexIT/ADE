@@ -20,6 +20,7 @@ import {
   ACTION_WORDS,
   AskpassServer,
   controlPath,
+  ensureRuntimeDir,
   findSsh,
   formatDestination,
   parseDestination,
@@ -135,7 +136,9 @@ export class RemoteService {
     return (ctx) => {
       const ssh = this.deps.ssh ?? this.sshPath();
       if (!ssh) throw new Error('The OpenSSH client (ssh) was not found on this computer.');
-      return sshTransport(ssh, destination, { control: controlPath(this.runtimeDir) })(ctx);
+      const control = controlPath(this.runtimeDir);
+      if (control) ensureRuntimeDir(this.runtimeDir);
+      return sshTransport(ssh, destination, { control })(ctx);
     };
   }
 
@@ -295,7 +298,8 @@ export class RemoteService {
     }
     const info = t.info!;
     checks.push({ id: 'connection', label: 'Connection', ok: true, detail: `Connected to ${t.destination} (${info.hostname}, ${info.platform} ${info.arch}).` });
-    const windowsRemote = info.platform === 'win32' && !this.deps.transport;
+    // Tests: the stand-ins run the helper on this machine, Windows included.
+    const windowsRemote = info.platform === 'win32' && !this.deps.transport && !this.deps.ssh;
     checks.push({
       id: 'node',
       label: 'Node.js',

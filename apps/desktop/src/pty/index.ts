@@ -7,7 +7,7 @@ import { TerminalManager } from './terminal-manager.ts';
 import { join } from 'node:path';
 import { DEFAULT_SCRIPTS_DIR } from '@ade/shell-integration'; // SM-23
 import { openInbox } from './inbox.ts'; // SM-23
-import { findSsh, REMOTE_HOSTS_FOLDER } from '@ade/remote';
+import { controlPath, findSsh, REMOTE_HOSTS_FOLDER, sshRuntimeDir } from '@ade/remote';
 import { ErrorRelay, isUnexpected, toErrorReport } from '@ade/contracts'; // HI-20
 import { guardProcess } from '../main/process-guard.ts'; // HI-20
 
@@ -58,9 +58,11 @@ const inbox = openInbox((id, request) => {
 manager.handover = { bin: join(process.env.ADE_SHELL_SCRIPTS || DEFAULT_SCRIPTS_DIR, 'bin'), inbox: inbox.dir };
 
 // HI-17: terminals in a remote workspace run `ssh` (the stand-in paths live under ADE's data folder). End-to-end tests
-// set ADE_REMOTE_TEST_HOME, so this machine stands in for the remote one and the shell runs here.
+// set ADE_REMOTE_TEST_HOME, so this machine stands in for the remote one and the shell runs here. On Linux a terminal
+// shares the host's signed-in ssh connection (the same socket as ADE's helper), so it does not ask again.
 if (process.env.ADE_USER_DATA) {
-  manager.remote = { base: join(process.env.ADE_USER_DATA, REMOTE_HOSTS_FOLDER), ssh: () => findSsh(), local: !!process.env.ADE_REMOTE_TEST_HOME };
+  const runtime = sshRuntimeDir(process.env.ADE_USER_DATA);
+  manager.remote = { base: join(process.env.ADE_USER_DATA, REMOTE_HOSTS_FOLDER), ssh: () => findSsh(), local: !!process.env.ADE_REMOTE_TEST_HOME, runtimeDir: runtime, control: controlPath(runtime) };
 }
 
 const handlers: Handlers<PtyApi> = {

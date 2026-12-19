@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { existsSync } from 'node:fs';
 import { delimiter, extname, resolve } from 'node:path';
-import { parseDestination, parseVirtual, sshArgs, terminalCommand } from '@ade/remote';
+import { ensureRuntimeDir, parseDestination, parseVirtual, sshArgs, terminalCommand } from '@ade/remote';
 import { batchCommand, findOnPath, killTree, toSpawnable } from '@ade/acp-client';
 import { REMOTE_UNSUPPORTED, RpcError, type AgentCliFinished, type AgentId, type CommandBlock, type ShellKind, type TerminalInfo, type TerminalKind, type WatchFired, type WatchRule } from '@ade/contracts';
 import {
@@ -140,7 +140,7 @@ export class TerminalManager {
    * then the login shell (or the program). `base` is `<userData>/remote-hosts`; `local` (tests only) runs the
    * shell here instead, as this machine stands in for the remote one.
    */
-  remote: { base: string; ssh: () => string | null; local?: boolean } | null = null;
+  remote: { base: string; ssh: () => string | null; local?: boolean; runtimeDir?: string; control?: string | null } | null = null;
 
   /** SM-23: where the `ade` command is, and the folder it leaves its requests in. */
   handover: { bin: string; inbox: string } | null = null;
@@ -232,7 +232,9 @@ export class TerminalManager {
       if (!ssh) throw new RpcError('no_ssh', 'The OpenSSH client (ssh) was not found on this computer.');
       if (!destination) throw new RpcError('bad_host', `${remote.destination} is not a host ADE can reach.`);
       file = ssh;
-      args = sshArgs({ destination, batch: false, tty: true, command: terminalCommand(remote.remotePath, opts.command) });
+      const control = this.remote!.control ?? null;
+      if (control && this.remote!.runtimeDir) ensureRuntimeDir(this.remote!.runtimeDir);
+      args = sshArgs({ destination, batch: false, tty: true, command: terminalCommand(remote.remotePath, opts.command), control });
       shellName = opts.command?.[0] ?? 'ssh';
       spawnCwd = homedir();
       if (opts.kind === 'smart') note = `Remote terminal on ${remote.destination}. Command blocks: ${REMOTE_UNSUPPORTED.toLowerCase()} yet.`;

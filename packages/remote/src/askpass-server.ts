@@ -9,6 +9,12 @@ import source from '../askpass/ade-askpass.cjs?raw';
 import { askpassEndpoint, encodeAskpassReply, MAX_ANSWER_LENGTH, parseAskpassRequest } from './askpass.ts';
 import { shQuote } from './quote.ts';
 
+/** Creates the owner-only runtime folder (see `sshRuntimeDir`); ssh needs it before it can share a connection. */
+export function ensureRuntimeDir(dir: string, platform: NodeJS.Platform = process.platform): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (platform !== 'win32') chmodSync(dir, 0o700);
+}
+
 /** The askpass program's source (see `HELPER_SOURCE` for why both ways). */
 export const ASKPASS_SOURCE: string =
   typeof source === 'string' ? source : readFileSync(fileURLToPath(new URL('../askpass/ade-askpass.cjs', import.meta.url)), 'utf8');
@@ -69,8 +75,7 @@ export class AskpassServer {
   /** Writes the program and starts listening; resolves once ssh can reach it. */
   ready(): Promise<void> {
     this.starting ??= new Promise<void>((resolve, reject) => {
-      mkdirSync(this.opts.dir, { recursive: true, mode: 0o700 });
-      if (this.platform !== 'win32') chmodSync(this.opts.dir, 0o700);
+      ensureRuntimeDir(this.opts.dir, this.platform);
       writeFileSync(this.scriptPath, ASKPASS_SOURCE, { mode: 0o600 });
       if (this.platform !== 'win32') {
         writeFileSync(this.shellPath, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 ADE_ASKPASS_MODE=main exec ${shQuote(this.opts.execPath)} ${shQuote(this.scriptPath)} "$@"\n`, { mode: 0o700 });
