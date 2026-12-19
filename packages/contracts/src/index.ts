@@ -62,3 +62,5 @@ export * from './sentinel.ts';
 export * from './network-paths.ts';
 // PL-21
 export * from './review-budget.ts';
+// RV-27
+export * from './tour.ts';

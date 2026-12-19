@@ -103,6 +103,7 @@ import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
 import { AcceptanceService } from './acceptance.ts'; // RV-24
 import { CoverageService } from './coverage.ts'; // RV-25
+import { TourService } from './tour.ts'; // RV-27
 import { RemoteService } from './remote.ts'; // HI-17
 import { GitHubGraph } from './github-graph.ts'; // CO-17
 import { SentinelService } from './sentinel/service.ts'; // CO-17
@@ -658,6 +659,14 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'coverage-tmp'),
   });
   review.coverageWarnings = (sessionId) => coverage.landWarning(sessionId);
+  // RV-27: the review tour, built on demand from the trace, events, sensitive changes and coverage; only `tour.reviewed` is stored.
+  const tour = new TourService({
+    repos,
+    files: (sessionId) => trace.tourFiles(sessionId),
+    sensitive: (sessionId) => sensitive.list(sessionId),
+    coverage: (sessionId) => coverage.get(sessionId),
+    record: (sessionId, event) => sessions.record(sessionId, event),
+  });
   void coverage.recover();
   // RV-22: Landings. Try without runs checks in temporary detached worktrees, removed after every run and at start-up.
   mkdirSync(join(config.userData, 'landings-tmp'), { recursive: true });
@@ -1934,6 +1943,8 @@ export function createHost(config: HostConfig) {
     'coverage.run': ({ sessionId, mode }) => coverage.run(sessionId, mode),
     'coverage.cancel': ({ sessionId }) => coverage.cancel(sessionId),
     'coverage.prompt': ({ sessionId }) => coverage.prompt(sessionId),
+    'tour.get': ({ sessionId }) => tour.get(sessionId), // RV-27
+    'tour.mark': ({ sessionId, keys, on }) => tour.mark(sessionId, keys, on),
     // CO-16
     'crosstalk.deliver': ({ noteId, text }) => crosstalk.deliver(noteId, text),
     // PL-21
