@@ -19,7 +19,7 @@ import { ALWAYS_ON_SETTING } from '@ade/contracts'; // PL-18
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
 import { ErrorRelay, isUnexpected, toErrorReport } from '@ade/contracts'; // HI-20
 import { guardProcess } from '../main/process-guard.ts'; // HI-20
-import { AwakeAuditMessage, PowerEventMessage, STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
+import { AwakeAuditMessage, BatteryMessage, PowerEventMessage, STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { SLEEP_RECORD_STATES } from '@ade/session-core'; // PL-16
 
 const parent = process.parentPort;
@@ -142,9 +142,12 @@ host.bus.on('territory.changed', (e) => broadcast('territory.changed', e)); // P
 // PL-12
 host.bus.on('sentinel.changed', (e) => broadcast('sentinel.changed', e)); // CO-17
 host.bus.on('drift.changed', (e) => broadcast('drift.changed', e));
+host.bus.on('reviewBudget.changed', (e) => broadcast('reviewBudget.changed', e)); // PL-21
 host.bus.on('aside.chunk', (e) => broadcast('aside.chunk', e)); // SR-12
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));
-host.bus.on('notify', (e) => {
+host.bus.on('attention.changed', (e) => broadcast('attention.changed', e)); // AP-17
+// AP-17: what the attention window let through (at once, or a summary at its boundary).
+host.bus.on('notify.deliver', (e) => {
   broadcast('notify', e);
   // AP-12: muted, nothing reaches the desktop; Needs you still lists it.
   if (host.repos.settings.get<boolean>(NOTIFICATIONS_MUTED_SETTING, false) !== true) parent.postMessage({ type: 'notify', ...e });
@@ -232,6 +235,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
     const power = PowerEventMessage.safeParse(msg);
     if (power.success && power.data.event === 'suspend') host.sessions.systemSuspended(power.data.at);
     else if (power.success) host.sessions.systemResumed(power.data.at, power.data.sleptMs);
+  } else if (msg?.type === 'battery') {
+    // CN-14: warm worktrees are made only on mains power.
+    const battery = BatteryMessage.safeParse(msg);
+    if (battery.success) host.warm.setOnBattery(battery.data.onBattery);
   } else if (msg?.type === 'awake-audit') {
     // PL-16: hold start and end go to the local audit log only.
     const audit = AwakeAuditMessage.safeParse(msg);

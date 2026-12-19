@@ -17,6 +17,8 @@ import {
   type IntegrateTrialStatus,
   type Session,
 } from '@ade/contracts';
+import { LINKED_REFUSED } from '@ade/contracts'; // ST-12
+import { hasLinks } from './linked-repos.ts'; // ST-12
 import { CHECKPOINT_IDENTITY, changedFiles, copyFiles, currentBranch, deleteRefs, forgetWorktrees, git, restoreSnapshot, revParse, snapshot } from '@ade/git';
 import { givenTitle, maybeTitle, isLive, isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
@@ -140,6 +142,9 @@ export class IntegrateService {
   private readonly pending = new Set<Promise<unknown>>();
   private readonly off: () => void;
 
+  /** CN-14: a warm spare worktree for a temporary worktree, when one is ready; set by the composition root. */
+  borrowWarm: (workspaceId: string, commit: string, path: string) => Promise<{ reused: boolean } | null> = async () => null;
+
   constructor(private readonly deps: IntegrateDeps) {
     this.trials = new TrialRepo(deps.repos.db);
     // A session that ends takes its trials' refs with it (the rows stay, marked out of date).
@@ -205,7 +210,8 @@ export class IntegrateService {
     const head = await revParse(root, 'HEAD');
     const branch = await currentBranch(root);
     // HI-16: bench attempts never land, so they are not offered for integration.
-    const all = this.deps.repos.sessions.list(workspaceId).filter((s) => !s.benchRunId).filter(IntegrateService.worktreeSession);
+    // ST-12: nor are sessions with linked repositories: a trial merges one repository.
+    const all = this.deps.repos.sessions.list(workspaceId).filter((s) => !s.benchRunId && !hasLinks(this.deps.repos, s.id)).filter(IntegrateService.worktreeSession);
     type Loaded = IntegrateCandidate & { commit: string; base: string };
     const loaded: Loaded[] = [];
     for (const s of all) {
@@ -292,6 +298,7 @@ export class IntegrateService {
       const s = this.deps.repos.sessions.get(id);
       if (!s || s.workspaceId !== workspaceId) throw new RpcError('not_found', 'That session is not in this workspace.');
       if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
+      if (hasLinks(this.deps.repos, s.id)) throw new RpcError('linked', `"${givenTitle(s)}": ${LINKED_REFUSED}`); // ST-12
       if (!IntegrateService.worktreeSession(s) || !IntegrateService.isReady(s)) throw new RpcError('not_ready', `"${givenTitle(s)}" is not ready to integrate.`);
       return s;
     });
@@ -381,7 +388,9 @@ export class IntegrateService {
     signal: AbortSignal,
   ): Promise<IntegrateCheck[]> {
     const path = join(this.deps.tmpRoot, row.id.slice(0, 8));
-    await git(['worktree', 'add', '--detach', path, commit], { cwd: root });
+    // CN-14: a warm spare when one is ready, else a new worktree.
+    const warm = await this.borrowWarm(row.workspaceId, commit, path).catch(() => null);
+    if (!warm) await git(['worktree', 'add', '--detach', path, commit], { cwd: root });
     try {
       // The combined checks borrow the first member's sandbox, so they are contained exactly when it is.
       const first = members[0]!;
@@ -391,7 +400,7 @@ export class IntegrateService {
       if (error) throw new Error(`.ade/workspace.yaml is invalid: ${error}`);
       if (exists) {
         if (config.copy.length) await copyFiles(root, path, config.copy);
-        for (const raw of config.setup) {
+        for (const raw of warm?.reused ? [] : config.setup) {
           const argv = toArgv(raw);
           if (!argv.length) continue;
           const res = await runArgv(argv, { cwd: path, resolve: this.deps.resolveCommand, wrapper, signal: AbortSignal.any([signal, AbortSignal.timeout(config.setupTimeoutSeconds * 1000)]) });

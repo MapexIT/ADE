@@ -23,6 +23,9 @@ import { AwakeEventFields } from './awake.ts';
 import { PlanReviewCommentedFields } from './plan-review.ts';
 // RV-26
 import { TrialEventFields } from './trial.ts';
+import { TourEventFields } from './tour.ts'; // RV-27
+// ST-12
+import { LinkedEventFields } from './linked.ts';
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -656,6 +659,12 @@ export const SessionEvent = z.discriminatedUnion('type', [
    */
   z.object({ ...base, type: z.literal('setup.started'), rerun: z.boolean() }),
   z.object({ ...base, type: z.literal('setup.finished'), ok: z.boolean() }),
+  // RV-27: review tour stops marked (with the fingerprint seen) or unmarked as reviewed.
+  z.object({ ...base, type: z.literal('tour.reviewed'), ...TourEventFields.reviewed }),
+  // ST-12: the session's linked repositories, how the agent was told about them, and each repository that landed.
+  z.object({ ...base, type: z.literal('links.set'), ...LinkedEventFields.set }),
+  z.object({ ...base, type: z.literal('links.directories'), ...LinkedEventFields.directories }),
+  z.object({ ...base, type: z.literal('link.landed'), ...LinkedEventFields.landed }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];

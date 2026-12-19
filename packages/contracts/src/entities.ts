@@ -54,6 +54,8 @@ export const AgentCapabilities = z.object({
   subagents: z.boolean().optional(),
   /** SR-12: the agent advertises ACP's unstable `session/fork` (`agentCapabilities.sessionCapabilities.fork`). */
   fork: z.boolean().optional(),
+  /** ST-12: the agent advertises ACP's `sessionCapabilities.additionalDirectories` (extra workspace roots on session/new). */
+  additionalDirectories: z.boolean().optional(),
 });
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>;
 
@@ -85,6 +87,18 @@ export const Notice = z.object({
   seen: z.boolean(),
 });
 export type Notice = z.infer<typeof Notice>;
+
+/**
+ * AP-17: attention windows as they stand. `minutes` 0 is off. `nextAt` is the next delivery (ISO), null while off.
+ * `held` counts the notifications waiting for it; `summary` is how they would be delivered now ("6 updates: ...").
+ */
+export const AttentionStatus = z.object({
+  minutes: z.number().int().min(0),
+  nextAt: z.string().nullable(),
+  held: z.number().int().min(0),
+  summary: z.string(),
+});
+export type AttentionStatus = z.infer<typeof AttentionStatus>;
 
 export const CliSession = z.object({
   agentId: AgentId,

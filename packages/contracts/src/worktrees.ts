@@ -133,6 +133,46 @@ export const WorktreeLeftover = z.object({
 });
 export type WorktreeLeftover = z.infer<typeof WorktreeLeftover>;
 
+/** CN-14: one spare worktree with the workspace setup already run in it. Not a session. */
+export const WarmSpare = z.object({
+  id: z.string().max(40),
+  path: z.string(),
+  /** The commit it was made at. */
+  commit: z.string(),
+  createdAt: z.string(),
+  bytes: z.number().nonnegative().nullable(),
+  state: z.enum(['preparing', 'ready']),
+  /** Its fingerprint state in words ("Setup matches the checkout", "Setup out of date: the lockfile changed"). */
+  stateText: z.string(),
+  /** Its setup inputs differ from the checkout's: a claim reruns the setup, and ADE rebuilds it when idle. */
+  stale: z.boolean(),
+});
+export type WarmSpare = z.infer<typeof WarmSpare>;
+
+export const WARM_COUNT_MAX = 3;
+export const WarmCount = z.number().int().min(0).max(WARM_COUNT_MAX);
+
+/** CN-14 per workspace: how many spares to keep, the spares, and why none is being made (in words). */
+export const WarmView = z.object({
+  count: WarmCount,
+  /** False for remote workspaces. */
+  available: z.boolean(),
+  note: z.string().nullable(),
+  spares: z.array(WarmSpare).max(10),
+});
+export type WarmView = z.infer<typeof WarmView>;
+
+/** CN-14: a spare as the host keeps it (per workspace, in settings). */
+export const WarmRecord = z.object({
+  id: z.string().min(1).max(40),
+  path: z.string().min(1).max(4096),
+  commit: z.string().min(1).max(100),
+  createdAt: z.string().max(40),
+  bytes: z.number().nonnegative().nullable(),
+  inputs: z.record(z.string(), z.string()),
+});
+export type WarmRecord = z.infer<typeof WarmRecord>;
+
 export const WorktreesView = z.object({
   workspaceId: z.string(),
   rows: z.array(WorktreeRow),
@@ -153,6 +193,8 @@ export const WorktreesView = z.object({
   measuring: z.array(z.string()),
   /** The slower refresh on Windows when listing processes takes too long (VERIFY in docs/DECISIONS.md). */
   pollMs: z.number().int().positive(),
+  /** CN-14 Warm worktrees; null for a workspace whose view was built without them. */
+  warm: WarmView.nullable().optional(),
 });
 export type WorktreesView = z.infer<typeof WorktreesView>;
 
@@ -206,4 +248,6 @@ export const WorktreesInputs = {
   prune: z.object({ workspaceId: Id }),
   settingsGet: z.object({}),
   settingsSet: z.object({ settings: WorktreeSettings }),
+  warmSet: z.object({ workspaceId: Id, count: WarmCount }),
+  warmRemove: z.object({ workspaceId: Id, id: z.string().min(1).max(40) }),
 };

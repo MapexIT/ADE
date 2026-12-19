@@ -41,12 +41,21 @@ export function maskSecret(value: string): string {
 
 /** The text with every secret replaced by `[redacted]`. */
 export function redactSecrets(text: string): string {
+  return redactSecretsCounted(text).text;
+}
+
+/** HI-21: `redactSecrets`, also saying how many secrets it replaced. */
+export function redactSecretsCounted(text: string): { text: string; count: number } {
   let out = text;
+  let count = 0;
   for (const [re] of SECRETS) {
     const global = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
-    out = out.replace(global, (match, key?: string) => (typeof key === 'string' && /[:=]/.test(key) ? `${key}[redacted]` : '[redacted]'));
+    out = out.replace(global, (match, key?: string) => {
+      count += 1;
+      return typeof key === 'string' && /[:=]/.test(key) ? `${key}[redacted]` : '[redacted]';
+    });
   }
-  return out;
+  return { text: out, count };
 }
 
 /** Text with every secret of a known form masked; unlike `redactSecrets` it leaves `key = value` alone, so code stays as it is. */

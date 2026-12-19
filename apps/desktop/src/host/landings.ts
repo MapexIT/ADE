@@ -79,6 +79,9 @@ export class LandingsService {
 
   constructor(private readonly deps: LandingsDeps) {}
 
+  /** CN-14: a warm spare worktree for a temporary worktree, when one is ready; set by the composition root. */
+  borrowWarm: (workspaceId: string, commit: string, path: string) => Promise<{ reused: boolean } | null> = async () => null;
+
   private now() {
     return this.deps.now?.() ?? Date.now();
   }
@@ -483,7 +486,9 @@ export class LandingsService {
       const snap = await snapshot(root, null, 'ADE landings');
       check();
       path = join(this.deps.tmpRoot, run.id.slice(0, 8));
-      await git(['worktree', 'add', '--detach', path, snap], { cwd: root });
+      // CN-14: a warm spare when one is ready, else a new worktree.
+      const warm = await this.borrowWarm(run.workspaceId, snap, path).catch(() => null);
+      if (!warm) await git(['worktree', 'add', '--detach', path, snap], { cwd: root });
       const tmp = path;
       // Checks borrow the sandbox of the first landing's session, as Integrate borrows its first member's.
       const first = records.map((r) => (r.sessionId ? this.deps.repos.sessions.get(r.sessionId) : null)).find((s): s is Session => !!s) ?? null;
@@ -494,7 +499,7 @@ export class LandingsService {
       if (error) throw new Error(`.ade/workspace.yaml is invalid: ${error}`);
       if (exists) {
         if (config.copy.length) await copyFiles(root, tmp, config.copy);
-        for (const raw of config.setup) {
+        for (const raw of warm?.reused ? [] : config.setup) {
           const argv = toArgv(raw);
           if (!argv.length) continue;
           check();

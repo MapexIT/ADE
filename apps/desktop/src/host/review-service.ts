@@ -44,6 +44,35 @@ export function withRenameSources(files: readonly string[], changes: readonly Fi
   return [...out];
 }
 
+/**
+ * RV-07: commits the chosen files on the branch of `worktree`, as one commit on top of `base` (a workflow run's base,
+ * else `baseCommit`). ST-12 uses it for linked repositories too.
+ */
+export async function commitChosen(worktree: string, branch: string | null, baseCommit: string, files: string[], message: string, base?: string): Promise<{ commit: string; files: string[] }> {
+  if (base && base !== baseCommit) await git(['reset', '--soft', base], { cwd: worktree });
+  const now = await snapshot(worktree, null, 'ADE land');
+  const onto = base ?? baseCommit;
+  const landed = withRenameSources(files, await changedFiles(worktree, onto, now));
+  // The agent may have committed files itself, also ones the user left out: those commits are taken apart, so only
+  // the chosen files are in what lands. The rest stays in the worktree. What was pushed already is left as it is.
+  const chosen = new Set(landed);
+  const extra = (await changedFiles(worktree, onto, 'HEAD')).some((c) => !chosen.has(c.path) || (!!c.oldPath && !chosen.has(c.oldPath)));
+  if (extra && !(await git(['for-each-ref', '--count=1', `refs/remotes/*/${branch}`], { cwd: worktree })).trim()) await git(['reset', '-q', '--soft', onto], { cwd: worktree });
+  return { commit: await commitFiles(worktree, landed, message, base ?? baseCommit), files: landed };
+}
+
+/** ST-12: how Review hands the session's own repository to the linked repositories' landing. */
+export interface LinkedLandingHooks {
+  /** Refuses landing the session's own repository again once it landed. */
+  beforePrimaryLand(sessionId: string): void;
+  /** Records the own repository as landed; true when other repositories are still to land, so the session goes on. */
+  primaryLanded(session: Session, mode: 'apply' | 'commit', files: string[], commit: string | null, how: 'clean' | 'three-way' | null): Promise<boolean>;
+  /** Whether a repository landed as a commit on its branch, which Discard then keeps. */
+  keepsBranch(sessionId: string, position: number): boolean;
+  /** Removes every linked worktree as Discard removes the session's own; the final patches kept. */
+  discard(sessionId: string): Promise<{ patches: string[]; problems: string[] }>;
+}
+
 /** Changes view, per-turn diffs, undo, land and discard (RV-01 to RV-08). Git computes every diff. */
 export class ReviewService {
   constructor(
@@ -161,6 +190,7 @@ export class ReviewService {
   async land(sessionId: string, mode: 'apply' | 'commit', files: string[], message?: string, base?: string): Promise<'clean' | 'three-way' | null> {
     const s = this.requireWorktree(sessionId);
     if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16: nothing lands from a bench attempt
+    this.linked?.beforePrimaryLand(sessionId); // ST-12
     // RV-26: the tried session cannot land, and nothing is applied into a checkout that shows a trial.
     this.trialGuard?.session(sessionId);
     if (mode === 'apply') this.trialGuard?.checkout(s.workspaceId);
@@ -225,17 +255,11 @@ export class ReviewService {
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     if (s.inPlace) throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are; commit them yourself.');
     this.trialGuard?.session(sessionId); // RV-26
-    if (base && base !== s.baseCommit) await git(['reset', '--soft', base], { cwd: s.worktreePath });
-    const now = await snapshot(s.worktreePath, null, 'ADE land');
-    const onto = base ?? s.baseCommit;
-    const landed = withRenameSources(files, await changedFiles(s.worktreePath, onto, now));
-    // The agent may have committed files itself, also ones the user left out: those commits are taken apart, so only
-    // the chosen files are in what lands. The rest stays in the worktree. What was pushed already is left as it is.
-    const chosen = new Set(landed);
-    const extra = (await changedFiles(s.worktreePath, onto, 'HEAD')).some((c) => !chosen.has(c.path) || (!!c.oldPath && !chosen.has(c.oldPath)));
-    if (extra && !(await git(['for-each-ref', '--count=1', `refs/remotes/*/${s.branch}`], { cwd: s.worktreePath })).trim()) await git(['reset', '-q', '--soft', onto], { cwd: s.worktreePath });
-    return { commit: await commitFiles(s.worktreePath, landed, message?.trim() || givenTitle(s), base ?? s.baseCommit), files: landed };
+    return commitChosen(s.worktreePath, s.branch, s.baseCommit, files, message?.trim() || givenTitle(s), base);
   }
+
+  /** ST-12: set by the composition root; a session with linked repositories lands one repository at a time. */
+  linked: LinkedLandingHooks | null = null;
 
   /** CO-05, CO-08: told about every land (action: apply, commit, keep or merged). Set by the composition root. */
   onLanded: ((session: Session, action: string, detail: Record<string, unknown>) => Promise<void>) | null = null;
@@ -272,7 +296,10 @@ export class ReviewService {
   /** Records a land in the audit log and the timeline, then ends the session. */
   async recordLanding(sessionId: string, mode: 'apply' | 'commit', files: string[], detail: Record<string, unknown>, action: string): Promise<void> {
     const s = this.repos.sessions.require(sessionId);
-    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: action === 'merged' ? 'github' : 'user', action: `session.land.${action}`, detail: { files, ...detail, agent: s.agentId, title: redactSecrets(s.title), ...(s.identity ? { identity: s.identity } : {}) } }); // RV-22: title and mark outlive Delete history
+    // ST-12: with linked repositories this is one of them; the session ends with the last one that lands.
+    const goesOn = this.linked && action !== 'merged' ? await this.linked.primaryLanded(s, mode, files, typeof detail.commit === 'string' ? detail.commit : null, detail.how === 'clean' || detail.how === 'three-way' ? detail.how : null) : false;
+    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: action === 'merged' ? 'github' : 'user', action: `session.land.${action}`, detail: { files, ...detail, agent: s.agentId, title: redactSecrets(s.title), ...(s.identity ? { identity: s.identity } : {}), ...(goesOn ? { linkedLeft: true } : {}) } }); // RV-22: title and mark outlive Delete history
+    if (goesOn) return;
     this.sessions.record(sessionId, { type: 'session.landed', mode, files });
     await this.sessions.finish(sessionId, 'land');
     await this.onLanded?.(s, action, detail).catch(() => undefined);
@@ -339,7 +366,8 @@ export class ReviewService {
       patchPath = await discardWorktree({
         repo: workspace.rootPath,
         worktree: s.worktreePath,
-        branch: s.branch,
+        // ST-12: a repository of a linked session that already landed as a commit keeps that branch.
+        branch: this.linked?.keepsBranch(sessionId, 0) ? null : s.branch,
         baseCommit: s.baseCommit,
         sessionId,
         patchPath: join(this.paths.patches, `${sessionId}.patch`),
@@ -348,7 +376,10 @@ export class ReviewService {
         onTrashed: purgeLater,
       });
     }
-    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'user', action: 'session.discarded', detail: { patchPath } });
+    // ST-12: every linked worktree goes the same way; one that cannot is named, and the rest still go.
+    const linked = this.linked && !s.inPlace && !isIsolatedCopy(s) ? await this.linked.discard(sessionId) : null;
+    for (const problem of linked?.problems ?? []) this.sessions.record(sessionId, { type: 'notice', level: 'warning', text: problem });
+    this.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'user', action: 'session.discarded', detail: { patchPath, ...(linked ? { linkedPatches: linked.patches } : {}) } });
     this.sessions.record(sessionId, { type: 'session.discarded', patchPath });
     this.repos.problems.deleteForSession(sessionId); // SM-18: snapshots go with the session
     await this.sessions.finish(sessionId, 'discard');

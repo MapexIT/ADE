@@ -2,7 +2,7 @@ import { type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
-import { dirname } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 import type { AgentCapabilities, AgentOption, PermissionDecision, PromptBlock, SessionMode, TurnTokens } from '@ade/contracts';
@@ -226,12 +226,21 @@ export class AcpAgentSession implements AgentSession {
     return this.opts.wrapper?.toAgentPath(this.cwd) ?? this.cwd;
   }
 
-  /** CN-01: a path the agent names, refused unless it (and any link on the way) stays in the session worktree. */
+  /**
+   * CN-01: a path the agent names, refused unless it (and any link on the way) stays in the session worktree. ST-12: or
+   * in one of the linked worktrees; a relative path is always taken from the session worktree.
+   */
   private async inside(agentPath: string): Promise<string> {
     const path = this.opts.wrapper ? this.opts.wrapper.toHostPath(agentPath) : agentPath;
     const full = await insideRoot(this.cwd, path, !remoteFor(this.cwd));
-    if (full === null) throw new RequestError(-32602, `Refused: ${path} is outside the session worktree`);
-    return full;
+    if (full !== null) return full;
+    if (isAbsolute(path)) {
+      for (const root of this.opts.additionalDirectories ?? []) {
+        const linked = await insideRoot(root, path, !remoteFor(root));
+        if (linked !== null) return linked;
+      }
+    }
+    throw new RequestError(-32602, `Refused: ${path} is outside the session worktree`);
   }
 
   private async connect() {
@@ -443,6 +452,8 @@ export class AcpAgentSession implements AgentSession {
       ...(init.agentInfo?.version ? { agentVersion: init.agentInfo.version } : {}),
       subagents: reportsSubagents(caps),
       fork: !!(caps as UnstableAgentCapabilities).sessionCapabilities?.fork,
+      // ST-12: extra workspace roots on session/new, load and fork (`sessionCapabilities.additionalDirectories`).
+      additionalDirectories: caps.sessionCapabilities?.additionalDirectories != null,
     };
 
     // HTTP servers are passed only to agents that advertise HTTP MCP support (ACP session setup).
@@ -452,25 +463,28 @@ export class AcpAgentSession implements AgentSession {
       .filter((s) => ('url' in s ? this.capabilities.mcpHttp && !(this.opts.wrapper?.kind === 'ssh' && isLoopbackUrl(s.url)) : !this.opts.wrapper?.foreign))
       .map(toMcp);
     const meta = this.opts.sessionMeta ? { _meta: this.opts.sessionMeta } : {};
+    // ST-12: linked worktrees go only to an agent that advertises them; otherwise the session tells it in the prompt.
+    const extraRoots = this.opts.additionalDirectories ?? [];
+    const dirs = extraRoots.length && this.capabilities.additionalDirectories ? { additionalDirectories: extraRoots.map((d) => this.opts.wrapper?.toAgentPath(d) ?? d) } : {};
     let modes: SessionModeState | null | undefined;
     let configOptions: SessionConfigOption[] | null | undefined;
     try {
       if (this.opts.resumeSessionId && this.capabilities.loadSession) {
         this.loadingSessionId = this.opts.resumeSessionId;
-        const res = await agent.request('session/load', { sessionId: this.opts.resumeSessionId, cwd: this.agentCwd, mcpServers, ...meta });
+        const res = await agent.request('session/load', { sessionId: this.opts.resumeSessionId, cwd: this.agentCwd, ...dirs, mcpServers, ...meta });
         this.agentSessionId = this.opts.resumeSessionId;
         modes = res?.modes;
         configOptions = res?.configOptions;
       } else if (this.opts.forkSessionId) {
         // SR-12: a copy of an existing conversation, in this process and `cwd`; the original is not touched.
         if (!this.capabilities.fork) throw new Error('The agent does not advertise session/fork.');
-        const params: ForkSessionRequest = { sessionId: this.opts.forkSessionId, cwd: this.agentCwd, mcpServers, ...meta };
+        const params: ForkSessionRequest = { sessionId: this.opts.forkSessionId, cwd: this.agentCwd, ...dirs, mcpServers, ...meta };
         const res = await agent.request<ForkSessionResponse, ForkSessionRequest>('session/fork', params);
         this.agentSessionId = res.sessionId;
         modes = res.modes;
         configOptions = res.configOptions;
       } else {
-        const res = await agent.request('session/new', { cwd: this.agentCwd, mcpServers, ...meta });
+        const res = await agent.request('session/new', { cwd: this.agentCwd, ...dirs, mcpServers, ...meta });
         this.agentSessionId = res.sessionId;
         modes = res.modes;
         configOptions = res.configOptions;

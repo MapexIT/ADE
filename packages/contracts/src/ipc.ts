@@ -16,6 +16,7 @@ import {
   WorkItemRole,
   CliSession,
   Notice,
+  AttentionStatus,
   QuestionAnswers,
   Workspace,
 } from './entities.ts';
@@ -40,7 +41,7 @@ import { UsageInputs, UsageView } from './usage.ts';
 import { CliLimits, CliLimitsInputs } from './cli-limits.ts';
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 // CN-11
-import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
+import { SlimPreview, WarmView, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
 import { TurnCard, TurnSearchChanged, TurnSearchInputs, TurnSearchSettings, TurnSearchView } from './turn-search.ts';
 import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
 import { SetSessionIdentity } from './session-identity.ts';
@@ -65,11 +66,14 @@ import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from '.
 // CO-16
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 import { SendPlanComments } from './plan-review.ts'; // AP-13
+import { ReviewBudgetChanged, ReviewBudgetInputs, ReviewBudgetView } from './review-budget.ts'; // PL-21
 import { CommitSha, ReviewPull } from './review-start.ts'; // AP-14
 import { SentinelActivityPage, SentinelActivityQuery, SentinelHomes, SentinelItem, SentinelListInput, SentinelProject, SentinelRepo, SentinelView, SentinelWatch } from './sentinel.ts'; // CO-17
 // RV-26
 import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitTrustItem, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
+import { TourInputs, TourView } from './tour.ts'; // RV-27
+import { LandAllCheck, LandAllResult, LINKED_LIMITS, LinkedInputs, LinkedView } from './linked.ts'; // ST-12
 
 const Id = z.string().min(1).max(200);
 
@@ -323,6 +327,9 @@ export type FileEntry = z.infer<typeof FileEntry>;
 export const FileContent = z.object({ path: z.string(), content: z.string(), mtimeMs: z.number(), notText: z.boolean().optional() });
 export type FileContent = z.infer<typeof FileContent>;
 
+/** ST-12: a linked repository of a session, 1 to 3. */
+const LinkedRepoPosition = z.number().int().min(1).max(LINKED_LIMITS.repos);
+
 export const CreateSessionInput = z.object({
   workspaceId: Id,
   agentId: AgentId,
@@ -362,6 +369,8 @@ export const CreateSessionInput = z.object({
   fence: FenceGlobs.optional(),
   /** AP-14: the pull request this session reviews, so Needs you offers it again instead of a second one. */
   reviewOf: z.string().url().max(500).optional(),
+  /** ST-12: up to three more local repositories (open workspaces) the session also works in, each in its own worktree. */
+  linkedWorkspaceIds: z.array(Id).max(LINKED_LIMITS.repos).optional(),
 });
 export type CreateSessionInput = z.input<typeof CreateSessionInput>;
 
@@ -779,6 +788,16 @@ export const ChangesByPrompt = z.object({
 });
 export type ChangesByPrompt = z.infer<typeof ChangesByPrompt>;
 
+/** HI-21: a session's digest in both formats, already redacted, with what was redacted and a file name for each. */
+export const SessionDigest = z.object({
+  html: z.string(),
+  markdown: z.string(),
+  htmlName: z.string().max(200),
+  markdownName: z.string().max(200),
+  redacted: z.object({ secrets: z.number().int().nonnegative(), paths: z.number().int().nonnegative() }),
+});
+export type SessionDigest = z.infer<typeof SessionDigest>;
+
 export const ProtocolMessage = z.object({
   ts: z.string(),
   direction: z.enum(['in', 'out']),
@@ -988,7 +1007,8 @@ export const hostApi = defineApi({
   'sessions.setOption': method(z.object({ sessionId: Id, optionId: z.string().min(1).max(200), value: z.union([z.string().max(500), z.boolean()]) }), Ok),
   /** PL-11: rename a session or change its mark. */
   'sessions.setIdentity': method(SetSessionIdentity, Session),
-  'sessions.changes': method(z.object({ sessionId: Id, turnIndex: z.number().int().nullable() }), z.array(FileChange)),
+  /** ST-12: `repo` 1 to 3 is a linked repository (all turns only); left out, the session's own repository. */
+  'sessions.changes': method(z.object({ sessionId: Id, turnIndex: z.number().int().nullable(), repo: LinkedRepoPosition.optional() }), z.array(FileChange)),
   /**
    * WA-12: the sub-agents of Claude Code running as a CLI in a terminal, from the transcripts Claude Code writes for
    * that folder. `cwd` must be an open workspace or a session worktree.
@@ -1016,16 +1036,22 @@ export const hostApi = defineApi({
     ]),
   ),
   'sessions.diff': method(
-    z.object({ sessionId: Id, path: z.string().min(1), turnIndex: z.number().int().nullable() }),
+    z.object({ sessionId: Id, path: z.string().min(1), turnIndex: z.number().int().nullable(), repo: LinkedRepoPosition.optional() }),
     DiffText,
   ),
   'sessions.undoTurn': method(z.object({ sessionId: Id, turnIndex: z.number().int().nonnegative() }), Ok),
   'sessions.land': method(
-    z.object({ sessionId: Id, mode: z.enum(['apply', 'commit']), files: z.array(z.string()).min(1), message: z.string().optional() }),
+    z.object({ sessionId: Id, mode: z.enum(['apply', 'commit']), files: z.array(z.string()).min(1), message: z.string().optional(), /** ST-12: a linked repository (1 to 3); left out, the session's own. */ repo: LinkedRepoPosition.optional() }),
     // RV-22: how an apply went; a three-way apply leaves Git's merged files staged.
     Ok.extend({ how: z.enum(['clean', 'three-way']).nullable().optional() }),
   ),
   'sessions.discard': method(z.object({ sessionId: Id }), z.object({ patchPath: z.string().nullable() })),
+  /** ST-12: the session's own and linked repositories, and how the agent was told about the linked folders. */
+  'sessions.links': method(LinkedInputs.view, LinkedView),
+  /** ST-12: checks every repository that has not landed (clean target, no conflicts) without changing anything. */
+  'sessions.landAllCheck': method(LinkedInputs.landAllCheck, LandAllCheck),
+  /** ST-12: checks again, then lands every repository in order; only when every check passes. Names what landed. */
+  'sessions.landAll': method(LinkedInputs.landAll, LandAllResult),
   /**
    * PL-13: closes a session from any state that has not ended: drops its queued messages, cancels a running turn (or
    * stops the agent), then discards it as RV-08 does (worktree removed, final patch kept 30 days).
@@ -1077,6 +1103,8 @@ export const hostApi = defineApi({
   'sessions.traceDetail': method(z.object({ sessionId: Id, turnIndex: z.number().int().nonnegative(), toolCallId: z.string().max(200).nullable() }), TraceDetail),
   /** RV-17: every hunk of the session grouped by the prompt whose turn wrote it. */
   'sessions.changesByPrompt': method(z.object({ sessionId: Id }), ChangesByPrompt),
+  /** HI-21: the session digest to save, built and redacted in the host; nothing is written or sent. */
+  'sessions.digest': method(z.object({ sessionId: Id }), SessionDigest),
   'sessions.pullRequestStatus': method(z.object({ sessionId: Id }), PullRequestStatus.nullable()),
   /** RV-12: commits what changed since and pushes it to the open pull request's branch. */
   'sessions.pushUpdate': method(z.object({ sessionId: Id, message: z.string().trim().min(1).max(10_000) }), Ok),
@@ -1258,6 +1286,9 @@ export const hostApi = defineApi({
   'notices.list': method(z.object({}), z.array(Notice)),
   'notices.delete': method(z.object({ ids: z.union([z.array(z.number().int()).max(1000), z.literal('all')]) }), Ok),
   'notices.seen': method(z.object({ ids: z.union([z.array(z.number().int()).max(1000), z.literal('all')]) }), Ok),
+  /** AP-17: attention windows: what is held and when it is delivered; `attention.deliver` delivers it now. */
+  'attention.status': method(z.object({}), AttentionStatus),
+  'attention.deliver': method(z.object({}), AttentionStatus),
   /** AP-07: whether the GitHub CLI is ready and what the pull request check uses; `recheck` runs a round first. */
   'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),
 
@@ -1423,6 +1454,9 @@ export const hostApi = defineApi({
   'worktrees.prune': method(WorktreesInputs.prune, z.object({ pruned: z.number().int().nonnegative() })),
   'worktrees.settings.get': method(WorktreesInputs.settingsGet, WorktreeSettings),
   'worktrees.settings.set': method(WorktreesInputs.settingsSet, WorktreeSettings),
+  // CN-14: warm worktrees.
+  'worktrees.warm.set': method(WorktreesInputs.warmSet, WarmView),
+  'worktrees.warm.remove': method(WorktreesInputs.warmRemove, Ok),
   /** RV-21: Find the turn: the search over a session's turn checkpoints for one failed check. */
   'turnSearch.get': method(TurnSearchInputs.get, TurnSearchView),
   'turnSearch.estimate': method(TurnSearchInputs.estimate, TurnSearchView),
@@ -1513,9 +1547,16 @@ export const hostApi = defineApi({
   'coverage.run': method(CoverageInputs.run, CoverageView),
   'coverage.cancel': method(CoverageInputs.cancel, CoverageView),
   'coverage.prompt': method(CoverageInputs.prompt, CoveragePrompt),
+  // RV-27: the review tour of a session, and marking its stops
+  'tour.get': method(TourInputs.get, TourView),
+  'tour.mark': method(TourInputs.mark, TourView),
   // CO-16: a note one agent left for another reaches it only through these.
   'crosstalk.deliver': method(CrosstalkInputs.deliver, CrosstalkDelivered),
   'crosstalk.drop': method(CrosstalkInputs.drop, Ok),
+  // PL-21: the review waiting per workspace, the reading rate learnt here, and Start anyway for a held session.
+  'reviewBudget.get': method(ReviewBudgetInputs.get, ReviewBudgetView),
+  'reviewBudget.reading': method(ReviewBudgetInputs.reading, Ok),
+  'reviewBudget.startAnyway': method(ReviewBudgetInputs.startAnyway, Ok),
 });
 export type HostApi = typeof hostApi;
 
@@ -1529,11 +1570,13 @@ export const hostTopics = defineTopics({
   'session.changed': SessionsChanged,
   'inbox.changed': z.array(NeedsYouItem),
   'notices.changed': z.array(Notice), // AP-15
+  'attention.changed': AttentionStatus, // AP-17
   'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
   /** `reviewUrl` (AP-14): the notification is about this review request; opening it offers a review session. */
   /** `openUrl` (AP-16): a GitHub page the notification is about; clicking it opens that page in the browser. */
-  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.literal('inbox').optional(), reviewUrl: z.string().optional(), openUrl: z.string().optional() }),
+  /** `target: 'notices'` (AP-17): an attention window's summary; clicking it opens the notifications drawer. */
+  'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.enum(['inbox', 'notices']).optional(), reviewUrl: z.string().optional(), openUrl: z.string().optional() }),
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
   'integrate.changed': IntegrateChanged,
@@ -1564,6 +1607,7 @@ export const hostTopics = defineTopics({
   'sentinel.changed': SentinelView, // CO-17
   // PL-12
   'drift.changed': DriftChanged,
+  'reviewBudget.changed': ReviewBudgetChanged, // PL-21
   // SR-12: a running aside's answer, piece by piece (the whole answer is stored at the end).
   'aside.chunk': AsideChunk,
 });
@@ -1739,7 +1783,11 @@ export const mainApi = defineApi({
   /** CR-10: opens a local web app in an isolated preview window (localhost only). */
   'main.openPreview': method(z.object({ url: z.url({ protocol: /^https?$/ }) }), Ok),
   /** HI-07: asks where to save a text file, then writes it. */
-  'main.saveText': method(z.object({ title: z.string().max(200), defaultName: z.string().max(200), content: z.string() }), z.object({ path: z.string().nullable() })),
+  /** HI-07, HI-15, HI-21: saves text to a file the user picks; `format` sets the dialog's file type. */
+  'main.saveText': method(
+    z.object({ title: z.string().max(200), defaultName: z.string().max(200), content: z.string(), format: z.enum(['json', 'html', 'markdown']).default('json') }),
+    z.object({ path: z.string().nullable() }),
+  ),
   /** PL-05: what the window would lose on close or quit (file names, plan titles); empty when nothing is unsaved. */
   'main.unsaved.set': method(z.object({ items: z.array(z.string().max(300)).max(50) }), Ok),
   /** PL-05: the user chose Save all or Discard in the unsaved-changes dialog; main finishes the close or quit. */
@@ -1757,6 +1805,8 @@ export const mainTopics = defineTopics({
   'focus.session': z.object({ sessionId: z.string() }),
   /** AP-07: a notification about a pull request opens the Needs-you inbox. */
   'focus.inbox': z.object({ reviewUrl: z.string().optional() }),
+  /** AP-17: an attention window's summary notification opens the notifications drawer. */
+  'focus.notices': z.object({}),
   /** PL-16: the stay-awake hold started, stopped or changed its session count. */
   'awake.changed': AwakeStatus,
   'updates.changed': UpdateState, // PK-03

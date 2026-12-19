@@ -27,6 +27,8 @@ import { AppErrorsButton } from './AppErrors.tsx'; // HI-20
 import { AgentPulse } from './observe/Teams.tsx';
 import { CliStatus } from './CliStatus.tsx';
 import { StayAwakeChip } from './awake/StayAwakeChip.tsx'; // PL-16
+import { AttentionChip } from './attention/AttentionChip.tsx'; // AP-17
+import { useAttentionOn } from '../lib/attention.ts'; // AP-17
 import { PeekButton } from './peek/PeekButton.tsx';
 import { followPullRequests, usePullRequests, yoursCount } from '../lib/pull-requests.ts';
 import { useWorktreeAttention } from '../lib/worktrees.ts';
@@ -80,6 +82,7 @@ export function TopBar() {
   }, [inboxOpen, inboxIds]);
   const noticesNew = useNotices((s) => s.list.filter((n) => !n.seen).length);
   const noticesOpen = useNotices((s) => s.open);
+  const attentionOn = useAttentionOn(); // AP-17
   // AP-12: the bell is crossed out while desktop notifications are muted.
   const muted = useNotificationsMuted();
   const set = useStore((s) => s.set);
@@ -278,6 +281,7 @@ export function TopBar() {
         <AgentPulse />
         <AppErrorsButton /> {/* HI-20: only while there is an error to look at */}
         <StayAwakeChip /> {/* PL-16 */}
+        <AttentionChip /> {/* AP-17 */}
         {tab === 'sessions' ? <PanelsMenu /> : null}
         {/* UI-R5: three groups (status, what waits on you, the app), split by a hairline that goes first when space is short. */}
         <span aria-hidden="true" data-fit-hide="2" className="h-5 w-px shrink-0 bg-line" />
@@ -297,7 +301,8 @@ export function TopBar() {
           </Button>
         </Tooltip>
         {/* AP-15: the notifications drawer, while desktop notifications are muted (otherwise the desktop shows them). */}
-        {muted ? (
+        {/* AP-17: and while attention windows are on, where the held items go when they are delivered. */}
+        {muted || attentionOn ? (
           <Tooltip label="Notifications" description={noticesNew ? `${noticesNew} new. Kept for 30 days or until you delete them.` : 'Kept for 30 days or until you delete them.'}>
             <Button
               size="icon"

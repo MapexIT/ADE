@@ -187,6 +187,7 @@ export class WorkflowService {
       const why = trigger === 'ready-session' ? 'a session finished' : 'a check failed';
       this.bus.emit('notify', {
         sessionId: seed.sessionId ?? '',
+        kind: 'workflow-started',
         title: 'A workflow started',
         body: `${w.name} (${why})`,
       });
@@ -380,6 +381,7 @@ export class WorkflowService {
           const node = wf.nodes.find((n) => n.id === nodeId);
           this.bus.emit('notify', {
             sessionId: ctx.head?.sessionId ?? '',
+            kind: 'workflow-gate',
             title: 'A workflow is waiting for you',
             body: `${wf.name}: ${node?.type === 'gate' ? node.question : nodeId}`,
           });
@@ -387,6 +389,7 @@ export class WorkflowService {
         onPaused: (reason) =>
           this.bus.emit('notify', {
             sessionId: ctx.head?.sessionId ?? '',
+            kind: 'workflow-paused',
             title: 'A workflow paused',
             body: `${wf.name}: ${reason}`,
           }),

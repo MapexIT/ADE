@@ -39,6 +39,7 @@ import {
   type SessionCommands,
   type WorktreeRoot,
 } from '@ade/session-core';
+import { linkedReposOf } from '@ade/session-core'; // ST-12
 import type { Repositories } from './repositories.ts';
 import type { SystemProbe } from './system-probe.ts';
 
@@ -468,6 +469,7 @@ export class WorktreesService {
       attention: this.attentionOf(workspaceId, live, freeBytes),
       measuring: this.measuring(workspaceId),
       pollMs: this.pollMs(),
+      warm: null, // CN-14: added by the composition root
     };
   }
 
@@ -659,6 +661,14 @@ export class WorktreesService {
       patchPath = s.baseCommit
         ? await discardWorktree({ repo: ws.rootPath, worktree: t.path, branch, baseCommit: s.baseCommit, sessionId, patchPath: join(this.deps.paths.patches, `${sessionId}.patch`), trashDir: trashDir(this.deps.paths.worktrees), onTrashed: purgeLater })
         : (await removeWorktree(ws.rootPath, t.path, branch, trashDir(this.deps.paths.worktrees)).then((moved) => moved && purgeLater(moved)), null);
+      // ST-12: the linked repositories' worktrees go with it, each keeping a branch that has commits past its base.
+      for (const l of linkedReposOf(this.deps.repos.events.listOfTypes(sessionId, ['links.set']))) {
+        if (!existsSync(l.worktreePath)) continue;
+        const linkedBranch = (await this.keepsBranch(l.rootPath, { ...s, branch: l.branch, baseCommit: l.baseCommit })) ? null : l.branch;
+        await discardWorktree({ repo: l.rootPath, worktree: l.worktreePath, branch: linkedBranch, baseCommit: l.baseCommit, sessionId, patchPath: join(this.deps.paths.patches, `${sessionId}-linked-${l.position}.patch`), trashDir: trashDir(this.deps.paths.worktrees), onTrashed: purgeLater }).catch((err: Error) =>
+          this.deps.record(sessionId, { type: 'notice', level: 'warning', text: `The worktree of the linked repository ${l.name} was not removed: ${err.message}` }),
+        );
+      }
       this.deps.repos.audit.append({ workspaceId, sessionId, actor: 'user', action: 'worktree.remove', detail: { path: t.path, verdict: verdict.kind, patchPath } });
       this.deps.record(sessionId, { type: 'notice', level: 'info', text: `You removed this session's worktree. ${lossSentence(verdict)} The history stays.` });
     }
@@ -730,6 +740,8 @@ export class WorktreesService {
     const out: WorktreeLeftover[] = [];
     const owned = new Set<string>();
     for (const w of this.deps.repos.workspaces.list()) for (const s of this.deps.repos.sessions.list(w.id)) if (s.worktreePath) owned.add(this.key(s.worktreePath));
+    // ST-12: a linked repository's worktree belongs to the session that links it, not to this workspace's leftovers.
+    for (const id of this.deps.repos.events.sessionsWithType('links.set')) for (const l of linkedReposOf(this.deps.repos.events.listOfTypes(id, ['links.set']))) owned.add(this.key(l.worktreePath));
     const lastLive = this.lastLive.get(workspaceId);
     const hasProcess = (p: string) =>
       !!lastLive &&

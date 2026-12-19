@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
-import { redactSecrets, type AuditEntry, type SessionSearchResult } from '@ade/contracts';
+import { type AuditEntry, type SessionSearchResult } from '@ade/contracts';
 import type { Repositories } from './repositories.ts';
-import { baseSessionName, givenTitle } from '@ade/session-core';
+import { baseSessionName, givenTitle, makeRedactor } from '@ade/session-core';
 
 type Row = { session_id: string; ts: string; type: string; payload_json: string };
 
@@ -90,29 +90,6 @@ export function searchPattern(query: string): string {
  * repository and each worktree) and anything that looks like a secret becomes [redacted].
  */
 export function exportAudit(entries: AuditEntry[], paths: { workspace: string; userData: string; worktrees: string[]; home?: string }): string {
-  const pairs: [string, string][] = [
-    ...paths.worktrees.map((w) => [w, '<worktree>'] as [string, string]),
-    [paths.workspace, '<repository>'],
-    [paths.userData, '<ade-data>'],
-    [paths.home ?? homedir(), '<home>'],
-  ];
-  // Longest first, and both slash styles, so nested paths and JSON-escaped Windows paths are caught.
-  const variants = pairs
-    .flatMap(([p, label]) => [p, p.replace(/\\/g, '/'), p.replace(/\//g, '\\')].map((v) => [v, label] as [string, string]))
-    .filter(([p]) => p.length > 2)
-    .sort((a, b) => b[0].length - a[0].length);
-  // A Windows path (drive letter or UNC) names the same folder in any letter case (`c:\users\me` is `C:\Users\Me`), and
-  // agents and tools often write it so; POSIX paths keep their case.
-  const patterns = variants.map(([p, label]) => [new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), /^([A-Za-z]:|\\\\|\/\/)/.test(p) ? 'giu' : 'gu'), label] as const);
-  const clean = (value: unknown): unknown => {
-    if (typeof value === 'string') {
-      let out = value;
-      for (const [p, label] of patterns) out = out.replace(p, () => label);
-      return redactSecrets(out);
-    }
-    if (Array.isArray(value)) return value.map(clean);
-    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, clean(v)]));
-    return value;
-  };
-  return JSON.stringify({ exportedAt: new Date().toISOString(), format: 'ade-audit-1', entries: entries.map((e) => clean(e)) }, null, 2);
+  const redactor = makeRedactor({ ...paths, home: paths.home ?? homedir() });
+  return JSON.stringify({ exportedAt: new Date().toISOString(), format: 'ade-audit-1', entries: entries.map((e) => redactor.deep(e)) }, null, 2);
 }

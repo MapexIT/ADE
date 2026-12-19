@@ -753,6 +753,13 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       );
       return v;
     }
+    // ST-12: the linked repositories and each one that landed show as notices; how the agent was told shows in the header.
+    case 'links.set':
+      v.items = [...v.items, { kind: 'notice', key: `links:${event.seq}`, level: 'info', text: `Linked repositories: ${event.repos.map((r) => r.name).join(', ')}. Each works in its own worktree on ${event.repos[0]!.branch}.` }];
+      return v;
+    case 'link.landed':
+      v.items = [...v.items, { kind: 'notice', key: `link-landed:${event.seq}`, level: 'info', text: `${event.name}: ${event.mode === 'apply' ? `applied ${event.files.length} file(s) to the checkout` : `committed ${event.files.length} file(s) on the session branch`}.` }];
+      return v;
     case 'quota.resume_armed':
     case 'quota.resumed':
     case 'usage.window':
@@ -761,6 +768,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'baseline.checked':
     case 'turnsearch.probed':
     case 'turnsearch.finished':
+    case 'links.directories':
     case 'setup.started': // CN-11: the setup's commands, a rerun and failures show as notices of their own.
     case 'setup.finished':
     case 'background.task':
@@ -769,6 +777,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'session.discarded':
     case 'session.identity':
     case 'repeats.reviewed': // RV-23
+    case 'tour.reviewed': // RV-27
       return v;
     // PL-12: the first find of each finding joins the turn's card; Intended changes nothing in the timeline.
     case 'drift.found': {
