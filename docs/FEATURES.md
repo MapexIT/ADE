@@ -174,7 +174,7 @@ Linux.
 
 | ID | Feature | Phase | Acceptance criteria / description |
 | --- | --- | --- | --- |
-| TM-01 | Terminal panel | MVP | PTY terminals with tabs and splits, shell choice, scrollback and search, on Windows and Linux. |
+| TM-01 | Terminal panel | MVP | PTY terminals with tabs and splits, shell choice, scrollback and search, on Windows and Linux. Every terminal (smart, plain, remote, agent terminal interface, run) can be renamed: double-click its tab's name, or Rename in the tab's menu (its visible actions button, or a right-click on the tab), or the pencil beside the name on the Terminals page. The name is typed in place in the same field as a session's name: Enter, the tick or a click elsewhere saves, Escape or the cross cancels, and an empty name goes back to the name ADE gives the terminal (shown as the placeholder). Names are trimmed, one line, at most 60 characters, and checked with zod at the pty boundary (`pty.rename`). The name shows wherever the terminal is listed (tabs, the Terminals page list and header, the Needs-you inbox, comparisons, Telegram alerts) and is saved with the terminal's layout (SM-13), so a restored terminal keeps it. |
 | TM-02 | Terminal per worktree | MVP | New terminals open in the selected session's worktree; selecting a session switches the panel to its terminals. |
 | TM-03 | Agent terminal UI | MVP | Starts Codex, Claude Code, OpenCode or Gemini CLI in its own terminal interface inside a session worktree. |
 | TM-04 | Agent command terminals | MVP | Commands an agent runs through ADE appear live in the timeline and can be opened and killed. |

@@ -234,8 +234,8 @@ export function useTerminalLayout() {
   }, [workspaceId]);
 
   // Save a few seconds after the terminals change, and every 30 seconds for the scrollback.
-  // SM-22: a changed Telegram switch is saved with the terminal, like a new terminal.
-  const key = mine.map((t) => `${t.id}:${t.telegram}`).join(',');
+  // SM-22: a changed Telegram switch is saved with the terminal, like a new terminal; TM-01: so is a new name.
+  const key = mine.map((t) => `${t.id}:${t.telegram}:${t.name ?? ''}`).join(',');
   useEffect(() => {
     if (!workspaceId || restoring.current || !mine.length) return;
     const save = () => {
@@ -260,7 +260,7 @@ export function useTerminalLayout() {
     const ids: string[] = [];
     for (const t of offer.terminals) {
       if (t.sessionId && !sessions[t.sessionId]) continue;
-      const info = await attempt(() => create({ kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, ...(t.shell ? { shell: t.shell as never } : {}), title: t.title, ...(t.telegram !== undefined ? { telegram: t.telegram } : {}) }));
+      const info = await attempt(() => create({ kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, ...(t.shell ? { shell: t.shell as never } : {}), title: t.title, ...(t.telegram !== undefined ? { telegram: t.telegram } : {}), ...(t.name ? { name: t.name } : {}) }));
       if (info) {
         seedScrollback(info.id, restoredScrollback(t.scrollback));
         ids.push(info.id);

@@ -1085,6 +1085,19 @@ Standing notes from the user:
   - *Remove* takes one press without a confirmation: a spare holds nobody's work. A spare removed while the setting
     still asks for one is made again at the next idle moment.
 
+- **Terminal names (TM-01), decided 2026-12-19.**
+  - *Where the name lives.* In the pty process with the terminal (`TerminalInfo.name`, `pty.rename`), so every list
+    gets it through `pty.changed`; an exited terminal (its pty is gone) is renamed in the renderer only.
+  - *Shell titles.* ADE never took a terminal's title from the shell's OSC 0/2 title sequence: the automatic name is
+    the one ADE gives it ("Smart · bash", "Plain · powershell", "Remote · host", "Claude Code UI", "Run · …"). The
+    custom name replaces it on screen and clearing the name shows it again. If OSC titles are ever followed, they must
+    update `title` only, never `name`.
+  - *Leaving ADE's name as it is* in the field of an unnamed terminal saves nothing, so it keeps following ADE's name.
+  - *Restarts.* The name is saved in the SM-13 layout (`name`) and comes back with "Restore terminals". Agent terminal
+    interfaces and runs are not part of the layout, so their names last until ADE closes, as the terminals do.
+  - *Telegram alerts (SM-22)* name the terminal by its custom name when it has one: the user chose it to tell terminals
+    apart, and it goes only to the Telegram chats the user signed in.
+
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 
 ### Groundwork (OB-T00)
