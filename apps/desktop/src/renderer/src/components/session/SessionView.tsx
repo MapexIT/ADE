@@ -104,7 +104,7 @@ export function SessionHeader({ session }: { session: Session }) {
   return (
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
     // Two tight rows: who and what state with the actions (icons with tooltips), then the facts as small chips.
-    <div data-testid="session-header" className="relative isolate z-10 flex items-start gap-2 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-3 py-1.5">
+    <div data-testid="session-header" className="flex items-start gap-2 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-3 py-1.5">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
@@ -226,9 +226,8 @@ export function SessionHeader({ session }: { session: Session }) {
           in the strip the facts never use, so it takes no width from the rows and never makes them wrap; beside it
           when folded, where the row has room. Its state is in its name for screen readers. While the agent generates
           it grows (1.7 times open, from its top right corner; 1.5 times folded, from its right edge) into a canvas
-          that overhangs its square behind the header's words, so the header's layout and height never change. The
-          header is raised (z-10) so a grown orb may reach a little over the top of the timeline in a short header;
-          it takes no clicks there either. */}
+          that overhangs its square, so the header's layout and height never change. In a short header a grown orb
+          reaches a little over the top of the timeline; it takes no clicks anywhere. */}
       <div className={cx('relative flex shrink-0 items-center', open ? 'flex-col' : 'gap-1.5')}>
         {open ? null : <AgentOrb session={session} size={24} grow={1.5} anchor="right" />}
         <FoldToggle area="header" controls={factsId} />

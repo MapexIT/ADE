@@ -277,8 +277,9 @@ export function AgentOrb({ session, size = 36, grow = 1, anchor = 'right', class
     if (ctx) draw(ctx, box, placeOf(box, size, 1, anchor), stillState(mode), mode);
   }, [still, mode, box, size, anchor]);
 
-  // The slot is the layout's square; the canvas overhangs it, anchored at its right edge (and top, or middle), and
-  // sits behind the header's words and chips (-z-10 in the header's stacking context), taking no clicks.
+  // The slot is the layout's square; the canvas overhangs it, anchored at its right edge (and top, or middle). It takes
+  // no clicks, and is lifted just enough (z-[1], below popovers) that the timeline does not paint over a grown orb
+  // reaching below a short header.
   return (
     <span data-testid="agent-orb-slot" className={cx('pointer-events-none relative block shrink-0', className)} style={{ width: size, height: size }}>
       <canvas
@@ -287,7 +288,7 @@ export function AgentOrb({ session, size = 36, grow = 1, anchor = 'right', class
         aria-label={ORB_LABEL[mode]}
         data-testid="agent-orb"
         data-orb-mode={mode}
-        className="pointer-events-none absolute -z-10 transition-opacity duration-200 ease-out"
+        className="pointer-events-none absolute z-[1] transition-opacity duration-200 ease-out"
         style={{ width: box, height: box, right: -room, top: anchor === 'top-right' ? -room : (size - box) / 2, opacity: still ? STILL_OPACITY[mode] : 1 }}
       />
     </span>

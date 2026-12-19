@@ -562,8 +562,8 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   ends. Grown, it is brighter (core, halo and arcs), its lines are heavier, its pulses stronger and up to half as many
   again, and its rings turn up to 60% faster. The layout only ever sees the rest square: the canvas sits absolutely in
   it, sized for the grown orb and its glow (the glow ends at 1.2 times the radius, inside the canvas), anchored at the
-  square's right edge. It is painted behind the header's words and chips (`-z-10`; the header is `isolate`) and takes no
-  clicks; the header is raised (`z-10`) so in a short header the grown orb may reach over the top right of the timeline.
+  square's right edge. It takes no clicks and is lifted just above the page (`z-[1]`, under popovers), so in a short
+  header the grown orb may reach over the top right of the timeline, and its rim over the end of the facts row.
   It shows a soft violet halo, a
   white-to-violet core inside a rippling membrane, a fine dotted inner ring, three short arcs turning one way and two
   longer arcs on a faint outer circle turning the other. Impulses are rings leaving the core: soft violet ones at a rate
