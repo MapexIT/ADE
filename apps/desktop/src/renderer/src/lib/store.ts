@@ -8,6 +8,7 @@ import type { ActiveRun } from './runs.ts';
 import { keepsLoad } from './load-guard.ts';
 import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
 import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
+import { feedOrb } from './orb-feed.ts';
 
 export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory' | 'sentinel' | 'clis';
 
@@ -255,6 +256,7 @@ function followAgent(e: SessionEvent) {
 function afterEvent(e: SessionEvent) {
   const { getState: get, setState: set } = useStore;
   followAgent(e);
+  feedOrb(e); // WA-08: the session orb's signal, outside React state.
   if (e.type === 'agent.message') suggestFrom(e.sessionId, e.text);
   // AP-09: a decision of the user's own may make a rule suggestion appear.
   if (e.type === 'permission.decided' && e.decidedBy === 'user') {
