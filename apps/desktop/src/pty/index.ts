@@ -98,6 +98,10 @@ const handlers: Handlers<PtyApi> = {
     manager.setTelegram(id, on);
     return { ok: true };
   },
+  'pty.rename': ({ id, name }) => {
+    manager.rename(id, name);
+    return { ok: true };
+  },
   'pty.runWhenReady': ({ id, command }) => manager.runWhenReady(id, command),
 };
 

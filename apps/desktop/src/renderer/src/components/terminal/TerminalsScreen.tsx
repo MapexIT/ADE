@@ -23,6 +23,8 @@ import { TelegramAlertButton } from './TelegramAlertButton.tsx';
 import { AGENT_COMMANDS } from '../../lib/agent-ui.ts';
 import { SubagentsButton } from './SubagentsButton.tsx';
 import { Tooltip } from '../Tooltip.tsx';
+import { RenameTerminalButton, TerminalNameField, TerminalTabMenu } from './TerminalName.tsx';
+import { terminalLabel } from '../../lib/terminal-name.ts';
 
 /** SM-03: each segment hides when it has no data. */
 export function StatusBar({ terminal }: { terminal: TerminalInfo }) {
@@ -153,6 +155,8 @@ export function TerminalsScreen() {
   const workspace = useStore(currentWorkspace);
   const cwd = liveWorktree(session) ?? workspace?.rootPath ?? null;
   const [history, setHistory] = useState(false);
+  // TM-01: the terminal whose name is being typed in the header.
+  const [renaming, setRenaming] = useState<string | null>(null);
   const layout = useTerminalLayout();
 
   const groups = useMemo(() => {
@@ -190,7 +194,7 @@ export function TerminalsScreen() {
                           : 'border-line',
                   )}
                 >
-                  <span className="font-semibold">{t.title}</span>
+                  <span className="font-semibold">{terminalLabel(t)}</span>
                   {t.sessionId ? <SessionLabel sessionId={t.sessionId} className="text-[12px]" /> : null}
                   {attention[t.id] ? (
                     <span className={cx('text-ink', attention[t.id]!.reason === 'failed' && 'font-semibold')}>{attention[t.id]!.text}</span>
@@ -230,7 +234,16 @@ export function TerminalsScreen() {
         {current ? (
           <>
             <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-1.5">
-              <span className="font-semibold">{current.title}</span>
+              {renaming === current.id ? (
+                <TerminalNameField terminal={current} done={() => setRenaming(null)} className="w-80 max-w-full" />
+              ) : (
+                <>
+                  <span className="font-semibold" onDoubleClick={() => setRenaming(current.id)}>
+                    {terminalLabel(current)}
+                  </span>
+                  <RenameTerminalButton terminal={current} start={() => setRenaming(current.id)} />
+                </>
+              )}
               {/* PL-11: the session this terminal belongs to, by its mark and name. */}
               {current.sessionId ? <SessionLabel sessionId={current.sessionId} className="text-[12px]" nameClassName="text-ink" /> : null}
               <Badge>{current.smart ? 'Smart' : current.kind === 'agent-ui' ? 'Agent UI' : 'Plain · no blocks, no status bar'}</Badge>
@@ -274,6 +287,9 @@ export function TerminalPanel() {
   const setActive = useTerminals((t) => t.setActive);
   const close = useTerminals((t) => t.close);
   const attention = useTerminals((t) => t.attention);
+  // TM-01: the tab whose name is being typed, and the tab whose menu is open (a right-click opens it too).
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const sessionId = liveWorktree(session) ? session!.id : null;
   const list = Object.values(terminals).filter((t) => t.sessionId === sessionId);
   const current = list.find((t) => t.id === own) ?? list.find((t) => t.id === active) ?? list[0];
@@ -296,25 +312,50 @@ export function TerminalPanel() {
     <section aria-label="Terminal" className="flex h-full min-h-0 flex-col bg-surface-sunken">
       <div className="flex flex-wrap items-center gap-1 border-b border-line px-2">
         {list.map((t) => (
-          <span key={t.id} className="flex items-center">
-            <button
-              type="button"
-              onClick={() => {
+          <span
+            key={t.id}
+            className="group flex items-center"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenuFor(t.id);
+            }}
+          >
+            {renaming === t.id ? (
+              <TerminalNameField terminal={t} done={() => setRenaming(null)} size="sm" className="w-64 py-1" />
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setOwn(t.id);
+                  setActive(t.id);
+                }}
+                onDoubleClick={() => setRenaming(t.id)}
+                className={cx(
+                  'min-h-9 border-b-2 px-3 text-[12.5px]',
+                  current?.id === t.id ? 'border-accent text-ink' : 'border-transparent text-ink-muted',
+                  (t.agentState === 'waiting' || attention[t.id]) && 'text-attention',
+                  attention[t.id] && 'attention-ring rounded-t-[var(--radius-small)] border-2 font-semibold',
+                )}
+              >
+                {t.sessionId ? <SessionMarkOf sessionId={t.sessionId} className="mr-1.5 align-middle" /> : null}
+                {terminalLabel(t)}
+                {attention[t.id] ? ` · ${attention[t.id]!.text}` : t.agentState === 'waiting' ? ' · waiting' : ''}
+              </button>
+            )}
+            <TerminalTabMenu
+              terminal={t}
+              open={menuFor === t.id}
+              onOpenChange={(o) => setMenuFor(o ? t.id : null)}
+              rename={() => {
                 setOwn(t.id);
                 setActive(t.id);
+                setRenaming(t.id);
               }}
-              className={cx(
-                'min-h-9 border-b-2 px-3 text-[12.5px]',
-                current?.id === t.id ? 'border-accent text-ink' : 'border-transparent text-ink-muted',
-                (t.agentState === 'waiting' || attention[t.id]) && 'text-attention',
-                attention[t.id] && 'attention-ring rounded-t-[var(--radius-small)] border-2 font-semibold',
-              )}
-            >
-              {t.sessionId ? <SessionMarkOf sessionId={t.sessionId} className="mr-1.5 align-middle" /> : null}
-              {t.title}
-              {attention[t.id] ? ` · ${attention[t.id]!.text}` : t.agentState === 'waiting' ? ' · waiting' : ''}
-            </button>
-            <button type="button" aria-label={`Close ${t.title}`} onClick={() => void close(t.id)} className="min-h-9 min-w-7 text-ink-muted hover:text-ink">
+              close={() => void close(t.id)}
+              // Always there on the shown tab; on the others it shows on hover, on focus and while its menu is open.
+              className={current?.id === t.id ? undefined : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100'}
+            />
+            <button type="button" aria-label={`Close ${terminalLabel(t)}`} onClick={() => void close(t.id)} className="min-h-9 min-w-7 text-ink-muted hover:text-ink">
               ×
             </button>
           </span>

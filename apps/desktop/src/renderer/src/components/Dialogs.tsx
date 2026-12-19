@@ -1,3 +1,4 @@
+import { terminalLabel } from '../lib/terminal-name.ts';
 import { useSendGuardSetting } from '../lib/session-identity.ts';
 import { unreadSettings, type SettingLoad } from '../lib/settings-loads.ts';
 import { setNotificationsMuted, useNotificationsMuted } from '../lib/notifications-mute.ts';
@@ -299,7 +300,7 @@ export function InboxDialog() {
   };
   const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; outcome?: NeedsYouItem['outcome']; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string; retry?: boolean }[] = [
     ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, outcome: i.outcome, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
-    ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${t.title} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
+    ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${terminalLabel(t)} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
       const t = terminals[id];
