@@ -52,6 +52,8 @@ export * from './awake.ts';
 export * from './plan-review.ts';
 // RV-26
 export * from './trial.ts';
+// RV-28
+export * from './landed-blame.ts';
 // HI-18
 export * from './git-ops.ts';
 // AP-14

@@ -50,6 +50,7 @@ import { StreamRecent } from './observe.ts';
 import { BenchChanged, BenchChoices, BenchCompare, BenchInputs, BenchRun } from './bench.ts';
 // RV-22
 import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, LandingsView, TakeBackPreview, TakeBackResult, TryRun } from './landings.ts';
+import { LandedBlame, LandedBlameInputs } from './landed-blame.ts'; // RV-28
 // PL-12
 import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from './drift.ts';
 // SR-12
@@ -1453,6 +1454,8 @@ export const hostApi = defineApi({
   'landings.cancel': method(LandingsInputs.cancel, Ok),
   'landings.settings.get': method(LandingsInputs.settingsGet, LandingsSettings),
   'landings.settings.set': method(LandingsInputs.settingsSet, LandingsSettings),
+  // RV-28: the ADE session, turn, prompt and approval behind each line of a checkout file, from ADE's own records.
+  'landings.blame': method(LandedBlameInputs.blame, LandedBlame),
   // RV-26: Try in checkout. Every write to the checkout is a press; no agent event ever writes there.
   'trial.get': method(TrialInputs.get, TrialView),
   'trial.offer': method(TrialInputs.offer, TrialOffer),
