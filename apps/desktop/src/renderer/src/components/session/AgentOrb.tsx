@@ -44,10 +44,16 @@ function stillState(mode: OrbMode): OrbState {
   return s;
 }
 
-/** Draws one frame of the orb into a square of `size` CSS pixels. */
+/**
+ * The canvas is this much larger than the orb, so the glow fades out inside it at full energy instead of ending at
+ * the canvas edge. The extra is taken back with a negative margin, so the layout sees only the orb's size.
+ */
+const GLOW_ROOM = 1.2;
+
+/** Draws one frame of the orb into a square canvas of `size` CSS pixels (the orb itself is `size / GLOW_ROOM`). */
 function draw(ctx: CanvasRenderingContext2D, size: number, s: OrbState, mode: OrbMode) {
   const c = size / 2;
-  const R = size / 2 - 0.5;
+  const R = size / 2 / GLOW_ROOM - 0.5;
   const lv = s.level;
   const br = breath(s.clock, mode);
   const fade = (mode === 'stopped' ? 0.5 : 1) * (1 - 0.55 * s.dim);
@@ -56,10 +62,12 @@ function draw(ctx: CanvasRenderingContext2D, size: number, s: OrbState, mode: Or
   ctx.lineCap = 'round';
 
   // The halo: a soft violet glow that grows with the energy and, while waiting, holds and breathes slowly.
-  const halo = ctx.createRadialGradient(c, c, R * 0.2, c, c, R);
+  // It reaches the canvas edge at zero, so even the brightest glow fades out inside the canvas.
+  const halo = ctx.createRadialGradient(c, c, R * 0.2, c, c, c);
   const haloA = 0.08 + 0.1 * br + 0.32 * lv + s.hold * (0.18 + 0.2 * br);
   halo.addColorStop(0, rgba(ACCENT, haloA));
-  halo.addColorStop(0.55, rgba(ACCENT, haloA * 0.45));
+  halo.addColorStop(0.35, rgba(ACCENT, haloA * 0.6));
+  halo.addColorStop(0.7, rgba(ACCENT, haloA * 0.18));
   halo.addColorStop(1, rgba(ACCENT, 0));
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, size, size);
@@ -159,6 +167,8 @@ export function AgentOrb({ session, size = 36, className }: { session: Session; 
   const animationsOn = useAnimations((a) => a.on);
   const still = !!reduced || !animationsOn;
   const ref = useRef<HTMLCanvasElement>(null);
+  // The canvas, glow room included; `size` is what the layout gets.
+  const box = Math.round(size * GLOW_ROOM);
   // Read by the loop every frame, so a new mode needs no new loop.
   const modeRef = useRef(mode);
   useEffect(() => {
@@ -171,16 +181,16 @@ export function AgentOrb({ session, size = 36, className }: { session: Session; 
     if (!canvas || !ctx) return;
     const fit = () => {
       const scale = Math.max(2, window.devicePixelRatio || 1);
-      const px = Math.round(size * scale);
+      const px = Math.round(box * scale);
       if (canvas.width !== px) {
         canvas.width = canvas.height = px;
       }
-      ctx.setTransform(px / size, 0, 0, px / size, 0, 0);
+      ctx.setTransform(px / box, 0, 0, px / box, 0, 0);
     };
     fit();
     canvas.dataset.moving = String(!still);
     if (still) {
-      draw(ctx, size, stillState(modeRef.current), modeRef.current);
+      draw(ctx, box, stillState(modeRef.current), modeRef.current);
       return;
     }
     const listener = listenOrb(session.id);
@@ -198,7 +208,7 @@ export function AgentOrb({ session, size = 36, className }: { session: Session; 
       if (!isLively(state) && now - drawn < CALM_FRAME_MS) return;
       drawn = now;
       fit();
-      draw(ctx, size, state, modeRef.current);
+      draw(ctx, box, state, modeRef.current);
     };
     const run = () => {
       cancelAnimationFrame(frame);
@@ -222,14 +232,14 @@ export function AgentOrb({ session, size = 36, className }: { session: Session; 
       document.removeEventListener('visibilitychange', run);
       listener.stop();
     };
-  }, [session.id, still, size]);
+  }, [session.id, still, box]);
 
   // Still: one frame per mode, and the change shown by a short fade of its brightness.
   useEffect(() => {
     if (!still) return;
     const ctx = ref.current?.getContext('2d');
-    if (ctx) draw(ctx, size, stillState(mode), mode);
-  }, [still, mode, size]);
+    if (ctx) draw(ctx, box, stillState(mode), mode);
+  }, [still, mode, box]);
 
   return (
     <canvas
@@ -239,7 +249,7 @@ export function AgentOrb({ session, size = 36, className }: { session: Session; 
       data-testid="agent-orb"
       data-orb-mode={mode}
       className={cx('pointer-events-none shrink-0 transition-opacity duration-200 ease-out', className)}
-      style={{ width: size, height: size, opacity: still ? STILL_OPACITY[mode] : 1 }}
+      style={{ width: box, height: box, margin: (size - box) / 2, opacity: still ? STILL_OPACITY[mode] : 1 }}
     />
   );
 }

@@ -104,8 +104,6 @@ export function SessionHeader({ session }: { session: Session }) {
     // The same violet edge and tint as the session's selected card in the Sessions list, so the two read as one.
     // Two tight rows: who and what state with the actions (icons with tooltips), then the facts as small chips.
     <div data-testid="session-header" className="flex items-start gap-2 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-3 py-1.5">
-      {/* WA-08: the agent orb, its state in words for screen readers; it moves with what the agent streams. */}
-      <AgentOrb session={session} size={open ? 40 : 28} className="-my-0.5 self-start" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}
@@ -223,8 +221,18 @@ export function SessionHeader({ session }: { session: Session }) {
         {quiet.size ? <QuietToggle quiet={quiet} /> : null}
       </div>
       </div>
-      {/* WA-04: always in the top right corner, open or folded. */}
-      <FoldToggle area="header" controls={factsId} />
+      {/* WA-04: always in the top right corner, open or folded. WA-08: the agent orb sits with it: under it when open,
+          in the strip the facts never use, so it takes no width from the rows and never makes them wrap; beside it
+          when folded, where the row has room. Its state is in its name for screen readers. */}
+      <div className={cx('relative flex shrink-0 items-center', open ? 'flex-col' : 'gap-1.5')}>
+        {open ? null : <AgentOrb session={session} size={24} />}
+        <FoldToggle area="header" controls={factsId} />
+        {open ? (
+          <div className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2">
+            <AgentOrb session={session} size={34} />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

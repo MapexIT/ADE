@@ -546,7 +546,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   right after it: "Claude Code today: 182k tokens · $1.20" (cost only from an agent that reports it).
 
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
-  The agent orb (WA-08, `session/AgentOrb.tsx`) sits first, 40 px (28 px folded), top-aligned: a soft violet halo, a
+  The agent orb (WA-08, `session/AgentOrb.tsx`) sits with the fold button in the top right corner: 34 px under it
+  while the header is open, in the strip beside the facts that they never use, so it takes no width from the rows and
+  never makes them wrap; 24 px beside it when folded. Its canvas is 1.2 times the orb, with the extra taken back by a
+  negative margin, so the glow fades out inside the canvas even at full energy. It shows a soft violet halo, a
   white-to-violet core inside a rippling membrane, a fine dotted inner ring, three short arcs turning one way and two
   longer arcs on a faint outer circle turning the other. Impulses are rings leaving the core: soft violet ones at a rate
   that follows the stream, a thin white quick one for each tool call or command. Waiting for you holds a slow halo and
