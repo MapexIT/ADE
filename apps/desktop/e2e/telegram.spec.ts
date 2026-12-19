@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, lookAway, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
 /** A local stand-in for the Telegram Bot API: records calls and serves queued updates to getUpdates. */
 function botApi() {
@@ -79,6 +79,8 @@ test('CO-12: Telegram notifications need a token and a password, chats sign in w
   // A finished turn reaches the signed-in chat, with the workspace name.
   await stubDirectoryPicker(app, repo);
   await page.keyboard.press('Control+o');
+  // Looking away: a turn finishing in the session on screen would make no notice.
+  await lookAway(page);
   await page.keyboard.press('Control+n');
   await page.getByLabel('What should the agent do?').fill('say done');
   await page.getByRole('radio', { name: /Fake agent/ }).check();

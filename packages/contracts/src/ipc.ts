@@ -1074,6 +1074,8 @@ export const hostApi = defineApi({
   /** Try again: an interrupted session whose start never finished (setup, worktree, agent start or its timeout) starts again. */
   'sessions.retryStart': method(z.object({ sessionId: Id }), Session),
   /** PL-02: the concurrency cap and the sessions holding a slot now, across every workspace (the cap is global). */
+  // The sessions the user is looking at now (shown, window focused): a finished turn there needs no notice.
+  'sessions.viewing': method(z.object({ sessionIds: z.array(Id).max(50) }), Ok),
   'sessions.slots': method(z.object({}), z.object({ cap: z.number().int(), live: z.number().int() })),
   'sessions.handOff': method(z.object({ sessionId: Id, agentId: AgentId, note: z.string().max(10_000).optional() }), Session),
   /** SR-08: stops ADE's agent process so the agent's own UI can resume the conversation. */
