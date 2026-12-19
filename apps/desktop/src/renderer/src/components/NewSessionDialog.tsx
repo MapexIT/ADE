@@ -20,6 +20,9 @@ import { SandboxSetup } from './SandboxSetup.tsx';
 import { parsePatterns } from '../lib/territory.ts';
 import { inputHintText, useAgentCommands, useKnownCommands, withCommand } from '../lib/agent-commands.ts';
 import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './session/CommandPicker.tsx';
+// ST-12
+import { LinkedRepoPicker } from './session/LinkedRepos.tsx';
+import { linkBlockedReason } from '../lib/linked.ts';
 
 const PROFILES: { id: PermissionProfile; hint: string }[] = [
   { id: 'ask', hint: 'Ask before edits and commands.' },
@@ -69,6 +72,8 @@ export function NewSessionDialog() {
   const [sandboxed, setSandboxed] = useState(false);
   const [inPlaceAllowed, setInPlaceAllowed] = useState(false);
   const [inPlace, setInPlace] = useState(false);
+  /** ST-12: other local repositories this session also works in. */
+  const [linkedIds, setLinkedIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<'agent' | 'workflow' | 'compare' | 'tasks'>('agent');
   /** CO-15: "Many tasks": one task per line, each its own session. */
@@ -98,6 +103,7 @@ export function NewSessionDialog() {
     void attempt(() => host.call('settings.get', { key: FULL_ACCESS_CONFIRMED_SETTING })).then((r) => setFullAccessConfirmed(r?.value === true));
     setBringChanges(false);
     setInPlace(false);
+    setLinkedIds([]);
     setReasoning(DEFAULT_SETTINGS);
     setMode(prefill?.continueFrom ? 'agent' : prefill?.compare ? 'compare' : (prefill?.mode ?? 'agent'));
     if (prefill?.continueFrom) setAgentId(prefill.continueFrom.agentId);
@@ -277,6 +283,8 @@ export function NewSessionDialog() {
   const menu = useSlashMenu({ commands: offered.commands, recent: offered.recent, text: prompt, onPick: pickCommand });
   const commandAgentName = commandAgent ? agentLabel(commandAgent) : '';
 
+  const linkBlocked = linkBlockedReason({ mode, inPlace, remote: !!remoteHost, fenced: mode === 'agent' && fence.globs.length > 0, continued: !!prefill?.continueFrom });
+
   const start = async () => {
     if (startDisabledReason || !agentId || !workspaceId) return;
     setBusy(true);
@@ -298,6 +306,7 @@ export function NewSessionDialog() {
         ...(reasoning.method !== 'io' ? { reasoning } : {}),
         ...(prefill?.continueFrom ? { continueFrom: prefill.continueFrom.sessionId } : {}),
         ...(mode === 'agent' && fence.globs.length ? { fence: fence.globs } : {}),
+        ...(linkedIds.length && !linkBlocked ? { linkedWorkspaceIds: linkedIds } : {}),
         ...lessonIds,
       }),
     );
@@ -657,6 +666,7 @@ export function NewSessionDialog() {
                 </span>
               </div>
             ) : null}
+            {mode === 'agent' ? <LinkedRepoPicker workspaceId={workspaceId} value={linkedIds} onChange={setLinkedIds} blocked={linkBlocked} /> : null}
           </div>
         )}
       </div>

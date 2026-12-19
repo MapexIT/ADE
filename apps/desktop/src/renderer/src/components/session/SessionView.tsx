@@ -38,6 +38,7 @@ import { finalAnswers } from '../../lib/final-answer.ts';
 import { tailGrowth } from '../../lib/timeline-follow.ts';
 import { useHeldTimeline } from '../../lib/held-timeline.ts'; // WA-01
 import { FenceChip } from './FenceChip.tsx';
+import { LinkedChip } from './LinkedRepos.tsx'; // ST-12
 import { ContextChip } from './ContextChip.tsx';
 import { UsageReadout } from '../UsagePanel.tsx';
 import { StaleChip } from './StaleChip.tsx';
@@ -190,6 +191,7 @@ export function SessionHeader({ session }: { session: Session }) {
           {SANDBOX_LABELS[session.sandboxState]}
           {session.containment === 'wsl' ? ' in WSL' : ''}
         </ExplainedBadge>
+        <LinkedChip session={session} />
         {show('fence') ? <FenceChip session={session} /> : null}
         {show('context') ? <ContextChip session={session} /> : null}
         {show('usage') ? <UsageReadout agentId={session.agentId} /> : null}
