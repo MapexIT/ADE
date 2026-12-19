@@ -44,11 +44,11 @@ test('PL-11: sessions have distinct marks and names, and a quick switch asks bef
     // Header and composer show the same mark and name as the selected card.
     const header = page.getByTestId('session-header-name');
     await expect(header).toHaveText(/Write docs/);
-    const headerMark = await header.locator('svg').getAttribute('data-mark');
+    const headerMark = await header.locator('svg[data-mark]').first().getAttribute('data-mark');
     const target = page.getByTestId('composer-target');
     await expect(target).toContainText('Write docs');
     await expect(target).toContainText('Fake agent');
-    expect(await target.locator('svg').getAttribute('data-mark')).toBe(headerMark);
+    expect(await target.locator('svg[data-mark]').first().getAttribute('data-mark')).toBe(headerMark);
     await expect(page.getByRole('textbox', { name: /Message Fake agent in Write docs/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send to Write docs' })).toBeVisible();
     await expect(page).toHaveTitle('Write docs · ADE');
@@ -96,7 +96,7 @@ test('PL-11: sessions have distinct marks and names, and a quick switch asks bef
     await expect(header).toHaveText(/Login retry/);
     await expect(list.getByText('Login retry', { exact: true })).toBeVisible();
     await expect(target).toContainText('Login retry');
-    expect(await header.locator('svg').getAttribute('data-mark')).toMatch(/^star\//);
+    expect(await header.locator('svg[data-mark]').first().getAttribute('data-mark')).toMatch(/^star\//);
 
     // From the card: the pencil; Escape keeps the name, a click elsewhere saves it.
     await list.getByRole('button', { name: 'Rename session Write docs' }).click();
