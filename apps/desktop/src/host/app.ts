@@ -114,6 +114,7 @@ import { SentinelService } from './sentinel/service.ts'; // CO-17
 import { continueFromTerminal } from './terminal-handover.ts'; // SM-23
 import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
 import { Conversations } from './conversations.ts'; // WA-01
+import { seenAlready } from './seen-already.ts';
 import { NoticeStore } from './notices.ts'; // AP-15
 import { placeIn, realPath, worktreePaths } from './cli-list.ts'; // SR-10
 import { remoteFor, type SshProgram, type TransportFactory } from '@ade/remote';
@@ -547,8 +548,11 @@ export function createHost(config: HostConfig) {
       if (!disposed) bus.emit('attention.changed', status);
     },
   });
+  // The sessions shown in a focused window: a turn finishing there is seen already, so it makes no notice.
+  let viewing = new Set<string>();
   bus.on('notify', (n) => {
     if (disposed) return;
+    if (seenAlready(n, viewing)) return;
     if (!attention.hold(n)) bus.emit('notify.deliver', n);
   });
   attention.start();
@@ -1680,6 +1684,10 @@ export function createHost(config: HostConfig) {
     // AP-17
     'attention.status': () => attention.status(),
     'attention.deliver': () => attention.deliverNow(),
+    'sessions.viewing': ({ sessionIds }) => {
+      viewing = new Set(sessionIds);
+      return { ok: true as const };
+    },
     'github.reviewPull': ({ url }) => reviewStart.pull(url),
     'github.prepareReview': ({ url, workspaceId, headSha, base }) => reviewStart.prepare(url, workspaceId, headSha, base),
     'files.list': ({ root }) => files.list(root),

@@ -38,6 +38,7 @@ import { tailGrowth } from '../../lib/timeline-follow.ts';
 import { useHeldTimeline } from '../../lib/held-timeline.ts'; // WA-01
 import { FenceChip } from './FenceChip.tsx';
 import { LinkedChip } from './LinkedRepos.tsx'; // ST-12
+import { useViewing } from '../../lib/viewing.ts';
 import { ContextChip } from './ContextChip.tsx';
 import { UsageReadout } from '../UsagePanel.tsx';
 import { StaleChip } from './StaleChip.tsx';
@@ -975,6 +976,9 @@ export function SessionView() {
   const currentTab = useIsCurrentTab();
   const memoSession = useMemo(() => session, [session]);
   const footerOpen = useSessionFold((s) => s.open.footer);
+  // A turn finishing in a session on screen makes no notice: the user is looking at it.
+  const mainRef = useRef<HTMLElement>(null);
+  useViewing(memoSession?.id ?? '', mainRef);
   if (!memoSession) {
     return (
       <EmptyState icon={<MessagesSquare className="size-5" />}
@@ -986,7 +990,7 @@ export function SessionView() {
   }
   return (
     <div className="relative h-full min-w-0">
-    <main className="flex h-full min-w-0 flex-col overflow-y-auto" aria-label="Session">
+    <main ref={mainRef} className="flex h-full min-w-0 flex-col overflow-y-auto" aria-label="Session">
       <SessionHeader session={memoSession} />
       {/* WA-12: the sub-agent pane opens beside the timeline, inside the session. */}
       <div className="flex min-h-0 flex-1">

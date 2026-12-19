@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { launch, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
+import { launch, lookAway, makeRepo, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
 test('AP-17: attention windows hold a finished session, keep it across a restart and deliver it with Deliver now', async () => {
   const repo = makeRepo();
@@ -29,6 +29,8 @@ test('AP-17: attention windows hold a finished session, keep it across a restart
   await expect(chip).toHaveAttribute('aria-label', /^Next delivery \d\d:(00|30), 0 held$/);
   await expect(page.getByRole('button', { name: /^Notifications/ })).toBeVisible();
 
+  // Looking away: a turn finishing in the session on screen would make no notice.
+  await lookAway(page);
   // A session that finishes its turn is held: nothing in the drawer yet.
   await page.keyboard.press('Control+n');
   await page.getByLabel('What should the agent do?').fill('say All done.');

@@ -60,3 +60,11 @@ export async function openPage(page: Page, name: string | RegExp) {
   await nav.getByRole('button', { name: /^More pages/ }).click();
   await page.getByRole('menuitem', { name, exact }).click();
 }
+
+/** The window counts as not focused, as when the user looks elsewhere: a finished turn on screen is then told. */
+export async function lookAway(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hasFocus', { value: () => false, configurable: true });
+    window.dispatchEvent(new Event('blur'));
+  });
+}
