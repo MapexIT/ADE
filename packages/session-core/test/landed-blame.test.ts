@@ -8,7 +8,7 @@ import {
   matchBlame,
   parseBlamePorcelain,
   shortPrompt,
-  significant,
+  meaningfulLine,
   type BlameEntry,
 } from '../src/landed-blame.ts';
 import { parseHunks } from '../src/repeats.ts';
@@ -153,12 +153,12 @@ describe('shortPrompt and approvalText', () => {
   });
 
   it('counts only lines with letters or digits as meaningful', () => {
-    expect(significant('}')).toBe(false);
-    expect(significant('  ')).toBe(false);
-    expect(significant('});')).toBe(false);
-    expect(significant('x++')).toBe(true);
-    expect(significant('return a;')).toBe(true);
-    expect(significant('ändern')).toBe(true);
+    expect(meaningfulLine('}')).toBe(false);
+    expect(meaningfulLine('  ')).toBe(false);
+    expect(meaningfulLine('});')).toBe(false);
+    expect(meaningfulLine('x++')).toBe(true);
+    expect(meaningfulLine('return a;')).toBe(true);
+    expect(meaningfulLine('ändern')).toBe(true);
   });
 });
 

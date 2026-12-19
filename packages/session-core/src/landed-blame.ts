@@ -174,7 +174,7 @@ export const LANDING_SLACK_S = 120;
 const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 
 /** A line that says something: blank lines, lone brackets and the like would match any landing. */
-export function significant(text: string): boolean {
+export function meaningfulLine(text: string): boolean {
   const t = text.trim();
   return t.length >= 3 && /[\p{L}\p{N}]/u.test(t);
 }
@@ -261,14 +261,14 @@ export function matchBlame(path: string, entries: readonly BlameEntry[], patchId
     const cands = new Map(group.map((e) => [e, candidates(e)]));
     // Landings that alone explain some meaningful line of this commit: they settle lines more than one landing added.
     const sure = new Set<number>();
-    for (const e of group) if (significant(e.text) && cands.get(e)!.length === 1) sure.add(cands.get(e)![0]!);
+    for (const e of group) if (meaningfulLine(e.text) && cands.get(e)!.length === 1) sure.add(cands.get(e)![0]!);
     for (const e of group) {
       const c = cands.get(e)!;
-      const among = c.length > 1 || !significant(e.text) ? c.filter((i) => sure.has(i)) : c;
+      const among = c.length > 1 || !meaningfulLine(e.text) ? c.filter((i) => sure.has(i)) : c;
       if (among.length === 1) {
         const i = among[0]!;
         out.set(e, { entry: e, match: 'line-content', landing: i, origin: originIn(addedIn(landings[i]!, pathsOf(e)), e.origLine, e.text, false) });
-      } else if (c.length > 1 && significant(e.text)) out.set(e, { entry: e, match: 'several', landing: null, origin: null });
+      } else if (c.length > 1 && meaningfulLine(e.text)) out.set(e, { entry: e, match: 'several', landing: null, origin: null });
       else out.set(e, { entry: e, match: 'none', landing: null, origin: null });
     }
   }

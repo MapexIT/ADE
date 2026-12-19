@@ -369,6 +369,24 @@ export const MIGRATIONS: string[] = [
   // AP-16: the GitHub page a notification is about (a pull request that changed), opened in the browser.
   `
   ALTER TABLE notices ADD COLUMN open_url TEXT;
+  `,  // RV-28: what each landing landed, kept in ADE (never in the repository) so blame can name the session behind a line.
+  `
+  CREATE TABLE IF NOT EXISTS landing_blame (
+    landing_id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    session_title TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    commit_sha TEXT,
+    commits_json TEXT NOT NULL,
+    patch_id TEXT,
+    landed_at TEXT NOT NULL,
+    hunks_json TEXT NOT NULL,
+    origins_json TEXT NOT NULL,
+    truncated INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS landing_blame_workspace ON landing_blame(workspace_id);
   `,
 ];
 

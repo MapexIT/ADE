@@ -10,6 +10,7 @@ import { Repositories } from './repositories.ts';
 import { ReviewService } from './review-service.ts';
 import { sweepTrash } from './trash.ts';
 import { TraceService } from './trace.ts';
+import { LandedBlameService } from './landed-blame.ts';
 import { SensitiveService } from './sensitive.ts';
 import { RepeatsService } from './repeats.ts'; // RV-23
 import { AgentInstaller } from './agent-install.ts';
@@ -634,6 +635,9 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'coverage-tmp'),
   });
   review.coverageWarnings = (sessionId) => coverage.landWarning(sessionId);
+  // RV-28: what landed and where each line came from, kept in ADE for blame after landing.
+  const landedBlame = new LandedBlameService(repos, (sessionId, paths, at) => trace.traceMany(sessionId, paths, at));
+  review.landedBlame = (session, land) => landedBlame.record(session, land);
   void coverage.recover();
   // RV-22: Landings. Try without runs checks in temporary detached worktrees, removed after every run and at start-up.
   mkdirSync(join(config.userData, 'landings-tmp'), { recursive: true });
@@ -1756,6 +1760,7 @@ export function createHost(config: HostConfig) {
     },
     'landings.settings.get': ({ workspaceId }) => landings.settings(workspaceId),
     'landings.settings.set': ({ workspaceId, settings }) => landings.saveSettings(workspaceId, settings),
+    'landings.blame': ({ workspaceId, path }) => landedBlame.blame(workspaceId, path),
     // HI-16: Bench.
     'territory.view': ({ workspaceId }) => territory.view(workspaceId), // PL-15
     // RV-26: Try in checkout
