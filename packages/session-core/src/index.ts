@@ -59,3 +59,5 @@ export * from './sentinel.ts';
 export * from './sentinel-guard.ts';
 export * from './handover.ts';
 export * from './stop-reasons.ts';
+// ST-12
+export * from './linked.ts';

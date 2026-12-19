@@ -54,6 +54,8 @@ export const AgentCapabilities = z.object({
   subagents: z.boolean().optional(),
   /** SR-12: the agent advertises ACP's unstable `session/fork` (`agentCapabilities.sessionCapabilities.fork`). */
   fork: z.boolean().optional(),
+  /** ST-12: the agent advertises ACP's `sessionCapabilities.additionalDirectories` (extra workspace roots on session/new). */
+  additionalDirectories: z.boolean().optional(),
 });
 export type AgentCapabilities = z.infer<typeof AgentCapabilities>;
 
