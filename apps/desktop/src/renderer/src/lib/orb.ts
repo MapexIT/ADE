@@ -54,6 +54,9 @@ export interface OrbState {
   hold: number;
   /** 0..1, set by a failure and fading out. */
   dim: number;
+  /** 0..1, how far the orb has grown towards its generating size, and its velocity (a spring, so it never jumps). */
+  grow: number;
+  growVelocity: number;
   /** Ring rotation in radians; integrated, so a change of speed never makes it jump. */
   spin: number;
   /** Seconds since the start, for breathing. */
@@ -78,6 +81,13 @@ export const ORB = {
   /** Ring speed in radians a second at rest and at full energy. */
   SPIN_REST: 0.12,
   SPIN_FULL: 1.5,
+  /** While grown, the rings turn up to this much faster and pulses come this much more often. */
+  GROWN_SPIN_BOOST: 0.6,
+  GROWN_PULSE_BOOST: 0.5,
+  /** Half-life of growing and shrinking back (s). */
+  GROW_HALF_LIFE: 0.32,
+  /** How far it grows while generating at rest energy, and at full energy. */
+  GROW_MIN: 0.8,
   /** Soft pulses a second at rest (a faint one now and then) and at full energy. */
   PULSES_REST: 0.22,
   PULSES_FULL: 2.6,
@@ -89,7 +99,7 @@ export const ORB = {
 } as const;
 
 export function emptyOrb(): OrbState {
-  return { rate: 0, level: 0, velocity: 0, hold: 0, dim: 0, spin: 0, clock: 0, due: 0.6, pulses: [] };
+  return { rate: 0, level: 0, velocity: 0, hold: 0, dim: 0, grow: 0, growVelocity: 0, spin: 0, clock: 0, due: 0.6, pulses: [] };
 }
 
 /** Energy 0..1 for a rate of characters a second. Saturates softly, never reaches 1. */
@@ -107,6 +117,13 @@ export function spring(x: number, v: number, target: number, halfLife: number, d
   const j1 = v + j0 * y;
   const e = Math.exp(-y * dt);
   return [e * (j0 + j1 * dt) + target, e * (v - j1 * y * dt)];
+}
+
+const clampedOf = (x: number) => Math.min(1, Math.max(0, x));
+
+/** The orb's drawn size as a multiple of its rest size: 1 at rest, `max` fully grown. */
+export function grownScale(grow: number, max: number): number {
+  return 1 + (Math.max(1, max) - 1) * clampedOf(grow);
 }
 
 /** Moves `x` towards `target` with an exponential ease of the given half-life. */
@@ -136,9 +153,13 @@ export function stepOrb(prev: OrbState, input: OrbInput, mode: OrbMode, dtRaw: n
   const clamped = Math.min(1, Math.max(0, level));
   const hold = ease(prev.hold, mode === 'waiting' ? 1 : 0, ORB.HOLD_HALF_LIFE, dt);
   const dim = input.errors > 0 ? 1 : ease(prev.dim, 0, ORB.DIM_HALF_LIFE, dt);
+  // Grows while generating, a little more the more it streams; back to rest when the turn ends.
+  const growTarget = mode === 'generating' ? ORB.GROW_MIN + (1 - ORB.GROW_MIN) * clampedOf(target) : 0;
+  const [grownRaw, growVelocity] = spring(prev.grow, prev.growVelocity, growTarget, ORB.GROW_HALF_LIFE, dt);
+  const grow = Math.min(1, Math.max(0, grownRaw));
   // Waiting holds the rings nearly still; stopped turns them very slowly.
   const still = mode === 'stopped' ? 0.35 : 1 - hold * 0.85;
-  const spin = (prev.spin + dt * (ORB.SPIN_REST + (ORB.SPIN_FULL - ORB.SPIN_REST) * clamped) * still) % (Math.PI * 2);
+  const spin = (prev.spin + dt * (ORB.SPIN_REST + (ORB.SPIN_FULL - ORB.SPIN_REST) * clamped) * (1 + ORB.GROWN_SPIN_BOOST * grow) * still) % (Math.PI * 2);
 
   const pulses: Pulse[] = [];
   for (const p of prev.pulses) {
@@ -147,10 +168,10 @@ export function stepOrb(prev: OrbState, input: OrbInput, mode: OrbMode, dtRaw: n
   }
   let due = prev.due;
   if (mode !== 'stopped' && mode !== 'waiting') {
-    due += dt * (ORB.PULSES_REST + (ORB.PULSES_FULL - ORB.PULSES_REST) * clamped);
+    due += dt * (ORB.PULSES_REST + (ORB.PULSES_FULL - ORB.PULSES_REST) * clamped) * (1 + ORB.GROWN_PULSE_BOOST * grow);
     if (due >= 1) {
       due -= Math.floor(due);
-      pulses.push({ age: 0, life: ORB.SOFT_LIFE * (1 - clamped * 0.35), strength: 0.35 + clamped * 0.65, sharp: false });
+      pulses.push({ age: 0, life: ORB.SOFT_LIFE * (1 - clamped * 0.35), strength: Math.min(1, (0.35 + clamped * 0.65) * (1 + 0.25 * grow)), sharp: false });
     }
   }
   if (input.tools > 0 && mode !== 'stopped') pulses.push({ age: 0, life: ORB.SHARP_LIFE, strength: 1, sharp: true });
@@ -160,6 +181,8 @@ export function stepOrb(prev: OrbState, input: OrbInput, mode: OrbMode, dtRaw: n
     velocity,
     hold,
     dim,
+    grow,
+    growVelocity,
     spin,
     clock: prev.clock + dt,
     due,
@@ -184,5 +207,5 @@ export function breath(clock: number, mode: OrbMode): number {
 
 /** Whether the orb still changes enough to need full-rate frames (the rest can draw at half rate). */
 export function isLively(s: OrbState): boolean {
-  return s.level > 0.03 || s.pulses.length > 0 || Math.abs(s.velocity) > 0.01 || s.dim > 0.02 || (s.hold > 0.02 && s.hold < 0.98);
+  return s.level > 0.03 || s.pulses.length > 0 || Math.abs(s.velocity) > 0.01 || s.dim > 0.02 || (s.hold > 0.02 && s.hold < 0.98) || s.grow > 0.01 || Math.abs(s.growVelocity) > 0.01;
 }

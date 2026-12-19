@@ -224,13 +224,17 @@ export function SessionHeader({ session }: { session: Session }) {
       </div>
       {/* WA-04: always in the top right corner, open or folded. WA-08: the agent orb sits with it: under it when open,
           in the strip the facts never use, so it takes no width from the rows and never makes them wrap; beside it
-          when folded, where the row has room. Its state is in its name for screen readers. */}
+          when folded, where the row has room. Its state is in its name for screen readers. While the agent generates
+          it grows (1.7 times open, from its top right corner; 1.5 times folded, from its right edge) into a canvas
+          that overhangs its square, so the header's layout and height never change. In a short header a grown orb
+          reaches a little over the top of the timeline; it takes no clicks anywhere. */}
       <div className={cx('relative flex shrink-0 items-center', open ? 'flex-col' : 'gap-1.5')}>
-        {open ? null : <AgentOrb session={session} size={24} />}
+        {open ? null : <AgentOrb session={session} size={24} grow={1.5} anchor="right" />}
         <FoldToggle area="header" controls={factsId} />
         {open ? (
-          <div className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2">
-            <AgentOrb session={session} size={34} />
+          // No transform here: it would make a stacking context and lift the grown orb over the chips.
+          <div className="pointer-events-none absolute right-px top-full mt-0.5">
+            <AgentOrb session={session} size={34} grow={1.7} anchor="top-right" />
           </div>
         ) : null}
       </div>

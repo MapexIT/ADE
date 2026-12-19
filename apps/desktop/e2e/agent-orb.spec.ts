@@ -23,9 +23,11 @@ test('WA-08: the session header orb rests, follows a turn while it generates, an
   const picture = () => orb.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
   const first = await picture();
   await expect.poll(picture, { message: 'never frozen at rest' }).not.toBe(first);
-  const box = (await orb.boundingBox())!;
+  const slot = page.getByTestId('session-header').getByTestId('agent-orb-slot');
+  const box = (await slot.boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(64);
   expect(box.width).toBeGreaterThanOrEqual(24);
+  await expect(orb).toHaveAttribute('data-grown', 'false');
   if (process.env.ADE_SHOTS) {
     await page.waitForTimeout(1500);
     await orb.screenshot({ path: `${process.env.ADE_SHOTS}/orb-rest.png` });
@@ -40,6 +42,17 @@ test('WA-08: the session header orb rests, follows a turn while it generates, an
   const busy = page.getByTestId('session-header').getByRole('img', { name: 'Agent generating' });
   await expect(busy).toBeVisible();
   await expect(busy).toHaveAttribute('data-orb-mode', 'generating');
+  // Generating, it grows, but its place in the header keeps its size: the canvas overhangs it out of the flow.
+  await expect(busy).toHaveAttribute('data-grown', 'true');
+  expect((await slot.boundingBox())!.width).toBe(box.width);
+  expect(await busy.evaluate((c) => getComputedStyle(c).position)).toBe('absolute');
+  // It takes no clicks: the point under the grown orb belongs to the header, never to the canvas.
+  const hit = await busy.evaluate((c) => {
+    const r = c.getBoundingClientRect();
+    const el = document.elementFromPoint(r.left + r.width / 3, r.top + r.height / 2);
+    return el === c;
+  });
+  expect(hit).toBe(false);
   if (process.env.ADE_SHOTS) {
     for (const i of [1, 2, 3]) {
       await page.waitForTimeout(260);
@@ -49,6 +62,7 @@ test('WA-08: the session header orb rests, follows a turn while it generates, an
   }
   await expect(session.getByText('Turn 2 · finished')).toBeVisible({ timeout: 30_000 });
   await expect(orb).toBeVisible();
+  await expect(orb).toHaveAttribute('data-grown', 'false');
 
   // Reduced motion: a still orb that still says its state.
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -60,6 +74,9 @@ test('WA-08: the session header orb rests, follows a turn while it generates, an
   await composer.press('Enter');
   await expect(busy).toBeVisible();
   await expect(busy).toHaveAttribute('data-moving', 'false');
+  // Still: no growing, only its opacity changes.
+  await expect(busy).toHaveAttribute('data-grown', 'false');
+  expect((await busy.boundingBox())!.width).toBeLessThan(box.width * 1.3);
   if (process.env.ADE_SHOTS) await busy.screenshot({ path: `${process.env.ADE_SHOTS}/orb-still-generating.png` });
   await expect(session.getByText('Turn 3 · finished')).toBeVisible({ timeout: 30_000 });
   await expect(orb).toBeVisible();
