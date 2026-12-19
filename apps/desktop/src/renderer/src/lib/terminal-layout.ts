@@ -35,6 +35,7 @@ export function layoutOf(
       title: t.title.slice(0, LIMITS.title),
       scrollback: scrollbackOf(t.id).slice(-LIMITS.scrollback),
       ...(t.telegram !== null ? { telegram: t.telegram } : {}),
+      ...(t.name ? { name: t.name } : {}),
     })),
     activeIndex: shells.findIndex((t) => t.id === active),
     savedAt: new Date().toISOString(),

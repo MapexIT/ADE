@@ -550,6 +550,11 @@ export const ProblemSnapshot = z.object({
 });
 export type ProblemSnapshot = z.infer<typeof ProblemSnapshot>;
 
+/** TM-01: the longest name the user can give a terminal tab. */
+export const TERMINAL_NAME_MAX = 60;
+/** TM-01: a name the user gave a terminal; null goes back to the name ADE gives it. */
+export const TerminalName = z.string().trim().min(1).max(TERMINAL_NAME_MAX);
+
 /** SM-13: the terminals of a workspace with their scrollback, restored on request. */
 export const TerminalLayout = z.object({
   terminals: z
@@ -563,6 +568,8 @@ export const TerminalLayout = z.object({
         scrollback: z.string().max(200_000),
         /** SM-22: Telegram alerts for this terminal; left out (older layouts) means on. */
         telegram: z.boolean().optional(),
+        /** TM-01: the name the user gave the terminal; left out when it has none. */
+        name: TerminalName.optional(),
       }),
     )
     .max(12),
@@ -1691,6 +1698,8 @@ export const TerminalInfo = z.object({
   watch: WatchRule.nullable().default(null),
   /** SM-22: Telegram alerts when an agent CLI finishes; null where they are not offered (not a smart PowerShell or bash). */
   telegram: z.boolean().nullable().default(null),
+  /** TM-01: the name the user gave this terminal; null shows `title`, the name ADE gives it. */
+  name: TerminalName.nullable().default(null),
 });
 export type TerminalInfo = z.infer<typeof TerminalInfo>;
 
@@ -1713,6 +1722,8 @@ export const ptyApi = defineApi({
       agentId: AgentId.optional(),
       /** SM-22: a restored terminal's remembered Telegram alert choice; left out means on. */
       telegram: z.boolean().optional(),
+      /** TM-01: a restored terminal's name the user gave it. */
+      name: TerminalName.optional(),
     }),
     TerminalInfo,
   ),
@@ -1736,6 +1747,8 @@ export const ptyApi = defineApi({
   'pty.endCli': method(z.object({ id: Id }), z.object({ ended: z.boolean() })),
   /** SM-22: turns Telegram alerts on or off for one terminal. */
   'pty.setTelegram': method(z.object({ id: Id, on: z.boolean() }), Ok),
+  /** TM-01: names a terminal; null goes back to the name ADE gives it. */
+  'pty.rename': method(z.object({ id: Id, name: TerminalName.nullable() }), Ok),
   /** SM-21: types one command into a smart shell once its prompt is ready. */
   'pty.runWhenReady': method(
     z.object({ id: Id, command: OneLineCommand }),

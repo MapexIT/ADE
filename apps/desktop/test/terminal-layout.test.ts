@@ -24,6 +24,7 @@ const term = (patch: Partial<TerminalInfo>): TerminalInfo => ({
   agentId: null,
   watch: null,
   telegram: true,
+  name: null,
   ...patch,
 });
 
@@ -60,5 +61,12 @@ describe('SM-13 saved layout', () => {
     expect(layout.terminals.map((t) => t.shell)).toEqual(['bash', 'pwsh']);
     expect(layout.activeIndex).toBe(1);
     expect(TerminalLayout.safeParse(layout).success).toBe(true);
+  });
+
+  it('TM-01: keeps the name the user gave a terminal, and leaves it out when there is none', () => {
+    const layout = layoutOf([term({ id: 'a', name: 'API server' }), term({ id: 'b' })], 'a', () => '');
+    expect(layout.terminals.map((t) => t.name)).toEqual(['API server', undefined]);
+    expect(layout.terminals[0]!.title).toBe('Smart · bash');
+    expect(TerminalLayout.parse(layout).terminals[0]!.name).toBe('API server');
   });
 });

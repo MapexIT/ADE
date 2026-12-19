@@ -1092,6 +1092,19 @@ Standing notes from the user:
   - *Remove* takes one press without a confirmation: a spare holds nobody's work. A spare removed while the setting
     still asks for one is made again at the next idle moment.
 
+- **Terminal names (TM-01), decided 2026-12-19.**
+  - *Where the name lives.* In the pty process with the terminal (`TerminalInfo.name`, `pty.rename`), so every list
+    gets it through `pty.changed`; an exited terminal (its pty is gone) is renamed in the renderer only.
+  - *Shell titles.* ADE never took a terminal's title from the shell's OSC 0/2 title sequence: the automatic name is
+    the one ADE gives it ("Smart · bash", "Plain · powershell", "Remote · host", "Claude Code UI", "Run · …"). The
+    custom name replaces it on screen and clearing the name shows it again. If OSC titles are ever followed, they must
+    update `title` only, never `name`.
+  - *Leaving ADE's name as it is* in the field of an unnamed terminal saves nothing, so it keeps following ADE's name.
+  - *Restarts.* The name is saved in the SM-13 layout (`name`) and comes back with "Restore terminals". Agent terminal
+    interfaces and runs are not part of the layout, so their names last until ADE closes, as the terminals do.
+  - *Telegram alerts (SM-22)* name the terminal by its custom name when it has one: the user chose it to tell terminals
+    apart, and it goes only to the Telegram chats the user signed in.
+
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 
 ### Groundwork (OB-T00)
@@ -1129,7 +1142,7 @@ Standing notes from the user:
   so a steady rate of `r` events a second weighs about `6 r` against `BUSY_RATE = 6`: 1 event a second already
   reads about 0.6, 2 a second about 0.85, and the most a merged stream can send (20 a second) reads above 0.99, as before. A
   slow agent (under 20 chunks a second) is not merged at all. Unit test in `packages/session-core/test/teams.test.ts`;
-  `e2e/teams.spec.ts` still sees the busy teams and the header wave.
+  `e2e/teams.spec.ts` still sees the busy teams and the header (now the agent orb, 2026-12-19).
 - ~~**`requestAnimationFrame` in a hidden Electron window (VERIFY 6).**~~ Measured on Windows 11 with Electron 45.4.1
   in a bare window (no ADE, no automation): minimised, hidden (`BrowserWindow.hide`), moved off screen or covered by
   another window, the document is `hidden`, no animation frame comes in 2 s, and a 250 ms interval fires 2 or 3 times
@@ -1381,6 +1394,23 @@ Standing notes from the user:
 - **Which CLI conversations can be continued (SR-10, 2026-12-17).** Reported by the user: many were missing. ADE asked each agent for the conversations of the repository's root folder as ADE spells it, and read five pages. An agent compares that folder as written, so a conversation from a subfolder, another worktree or a differently spelt path (case, separators, a Windows short name) was left out. ADE now asks for every conversation (ACP's `cwd` filter is optional; an agent that refuses that is asked with the folder), reads up to 40 pages, and sorts them itself after resolving both paths. Like Ctrl A in `claude --resume`, All folders shows the conversations of every other folder; each choice says how many can be continued. Conversations ADE already continued stay out.
 - **Notifications drawer (AP-15, 2026-12-18).** Asked for by the user. Toasts left too soon to read, and notifications should be kept until deleted or for 30 days. Muted is when the drawer is used, as the user said: unmuted, Windows (or the Linux desktop) shows notifications. For that to hold, a desktop notification no longer skips the time ADE has focus (AP-07 skipped it and showed a toast in the window instead). Every notification is still recorded, muted or not, so muting later shows the recent ones. A slide-in stays 15 seconds, three times the old toast, and longer while the pointer or focus is in it. Closing the drawer marks what it showed as seen. Kept: the newest 500, none older than 30 days (pruned at start and hourly). Needs you asks for attention for items not seen yet. Seen means Needs you was open while the item was in it; the seen ids live in the window's storage, and only ids still listed are kept.
 - **Live pull request updates (AP-16, 2026-12-18).** Asked for by the user: the sources of notifications are checked periodically, and the period is set in Settings, General. The review request watch already asked GitHub every 3 minutes; that period is now the setting (1 to 60 minutes, 3 by default, offered as a list so a value that would burn through GitHub's request allowance is not one keystroke away). Changes to the user's own pull requests (merged, closed, checks failed, checks pass again) come from a second, separate GraphQL query in the same round rather than more fields on the first one, because a fine-grained token that may not read checks would make GitHub refuse the whole query and lose review requests with it. Checks that pass notify only after they ran or failed, so every check does not repeat it. New commits and plain comments do not notify: on a busy pull request they would drown out the rest. The Sentinel keeps its own one-minute poll (CO-17).
+- **Agent orb (WA-08, 2026-12-19).** Asked for by the user: a round assistant orb with impulses in the session tab that
+  follows generation and stays on at rest. It replaces the header's thin activity wave (the same WA-08 signal, so no new
+  feature row). *Signal:* the store hands every live event to `lib/orb-feed.ts`, which only counts, per listening orb,
+  streamed characters (message and thought chunks; a whole message that never streamed counts as at most 240), tool
+  calls and commands that start, and failures (a failed tool call or command, a refusal, an interrupted session). The
+  orb's own animation frame loop takes the counts each frame, so streaming causes no React render. `lib/orb.ts` (pure,
+  `test/orb.test.ts`) estimates characters a second with an exponential kernel (0.6 s), maps it to energy
+  `1 - e^(-rate/160)`, keeps a floor of 0.16 while generating, and smooths the level with a critically damped spring
+  (half-life 0.22 s, closed form, so any frame length is safe; frames over 1/15 s are capped). *Drawing:* Canvas 2D, not
+  WebGL: one context per orb, Chromium limits WebGL contexts, and at 40 px a few gradients and arcs cost little. It draws
+  at 60 frames a second while anything moves and at 30 when calm, and not at all while the window is hidden or the orb
+  is out of view (`visibilitychange`, `IntersectionObserver`); waking drains what streamed meanwhile so it does not
+  burst. It follows Page animations (PL-17): off, it is still, as under reduced motion. Motion's `useReducedMotion` reads
+  the setting once, so the orb listens to the media query itself. Original design in the voice assistant orb genre;
+  no character, logo or film asset is copied. *Place:* first tried at the left of the header, it took 48 px from the
+  first row and made Auto answers wrap at widths where it did not before (header 881 px); under the fold button the
+  rows measure the same as on main at every width tried (window 820 to 1960 px, open and folded).
 - **Attention windows (AP-17, 2026-12-19).** Asked for by the user. Blocking, beyond approvals, questions and failures, also covers warnings where waiting costs work or money or is a safety matter: a looping agent, a session nearly out of context, a fence breach and two sessions changing the same files; these come at once. Held: a finished turn, a finished turn with something to check, a workflow that started, a plan wave that is ready, a note between sessions, the Sentinel starting a session, review requests and pull request changes. A kind not in the table, or no kind, is blocking. The summary is one notification on the desktop and in Telegram; the items themselves go to the drawer as new, with the time they came, and not to the desktop one by one. Because they land in the drawer, the Notifications button and the drawer are in use while attention windows are on even unmuted (AP-15 otherwise uses them only while muted). Boundaries count from local midnight, so 120 minutes falls on even hours. Turning the windows off delivers what is held at once; a new period holds what is held until its own next boundary. Deliver now does not move the next boundary. Terminal watches and SM-22 agent CLI alerts are armed by the user one by one and come from the window and the terminal process, not the host bus, so they are not held. At most 500 are held; past that a new one is delivered at once rather than dropped.
 - **Final answer told apart at a glance, and a home page (WA-17, PL-20, 2026-12-18).** Asked for by the user. With only black, white and violet allowed, the answer is told apart by preattentive cues other than hue: luminance (full white against grey), size (14 to 15 px against 13 and 12), enclosure (a card against none), a thick solid bar against a thin or dashed rule, and a violet label. The work summary line is grey too, so the answer is the brightest thing in a turn. The home page is one setting for both kinds of page: a tab name or an own page id (own ids are `p` and hex, so they never equal a tab name); it is applied once at start-up, not on every workspace switch.
 - **A calmer session timeline (WA-01, 2026-12-18).** Asked for by the user: the session tab carried too much at once. Every tool call and command was a bordered card with its output, so the answer was hard to find. Now the agent's work folds into one quiet line per stretch. It names what changed first (edits, commands), then what it looked at, then its notes. It says the step in progress while running and counts failures in words. In an ended turn with a final answer, the agent's in-between sentences fold in as well. So a finished turn reads as your message, one line of work, the answer. What needs you (approvals, questions, warnings, errors, receipts) never folds. A tool call that started a sub-agent or a background task stays in view, because that work opens from it. Open in timeline unfolds the line that holds the step. Answers keep lines to about 75 characters, the range reading research gives for comfortable reading. Unfolded steps sit indented under their line, so they read as part of the work.

@@ -290,6 +290,14 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   `aria-disabled` at 45% opacity (still focusable so its tooltip shows), named "Telegram alerts unavailable for this
   terminal" plus the reason, and the tooltip says "Set up Telegram in Settings to turn this on" or "Turn Telegram
   notifications on in Settings to turn this on". The state is always in words, never colour alone. No new shortcut.
+- Terminal names (TM-01, `components/terminal/TerminalName.tsx`): a double-click on a terminal tab's name, Rename in
+  the tab's menu, or the pencil beside the name in the Terminals page header turns the name into the same field as a
+  session's rename (`components/InlineNameField.tsx`: input with Save and Cancel icons; 12.5 px in a tab, 13 px in the
+  header). Enter, the tick or a click elsewhere saves; Escape or the cross cancels; emptied, the name ADE gives the
+  terminal comes back and shows as the placeholder; at most 60 characters. Each tab has a 24 px actions button
+  (ellipsis, "Actions for <name>") between its name and its close button: always shown on the selected tab, on the
+  others on hover, on focus and while its menu is open; a right-click on the tab opens the same menu (Rename, Close).
+  No new shortcut.
 - Continue in terminal (SM-23, `components/session/ContinueInTerminal.tsx`): a terminal icon button among the session
   actions in the header. Continue in Sessions (`components/terminal/ContinueInSessions.tsx`): a speech bubbles icon
   button, first among the actions of the terminal header and the terminal strip. Both stay focusable and say why while
@@ -546,6 +554,17 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   right after it: "Claude Code today: 182k tokens · $1.20" (cost only from an agent that reports it).
 
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
+  The agent orb (WA-08, `session/AgentOrb.tsx`) sits with the fold button in the top right corner: 34 px under it
+  while the header is open, in the strip beside the facts that they never use, so it takes no width from the rows and
+  never makes them wrap; 24 px beside it when folded. Its canvas is 1.2 times the orb, with the extra taken back by a
+  negative margin, so the glow fades out inside the canvas even at full energy. It shows a soft violet halo, a
+  white-to-violet core inside a rippling membrane, a fine dotted inner ring, three short arcs turning one way and two
+  longer arcs on a faint outer circle turning the other. Impulses are rings leaving the core: soft violet ones at a rate
+  that follows the stream, a thin white quick one for each tool call or command. Waiting for you holds a slow halo and
+  nearly stills the rings; a failure dims it for about half a second; a stopped session shows it at half strength. A
+  canvas with `role="img"` and the state in its name (`Agent idle`, `Agent starting`, `Agent generating`, `Agent
+  waiting for you`, `Agent stopped`). Under reduced motion or with Page animations off it is drawn still and only its
+  opacity changes with the state (200 ms). It replaces the thin activity wave under the header.
   Row one: the `md` session label at 14 px, the state badge, any attention badges (May be looping, to check) and In your
   checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line (usage only when reported), four 36 px icon buttons
   (`HeaderAction.tsx`: Change mark, Background work and Asides with their count beside the icon, and the Session menu) and

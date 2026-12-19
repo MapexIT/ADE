@@ -2,10 +2,9 @@ import { Radar, Server, ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus
 import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { Badge, Button, cx, EmptyState } from '@ade/ui';
 import type { PromptBlock, Session } from '@ade/contracts';
-import { intensity, isBusy, isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
+import { isLive, loopTitle, STATE_LABELS } from '@ade/session-core';
 import { WorkingLight } from '../ambient/WorkingLight.tsx';
-import { ActivityWave } from '../observe/Teams.tsx';
-import { useTick } from '../../lib/teams.ts';
+import { AgentOrb } from './AgentOrb.tsx';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
@@ -222,8 +221,18 @@ export function SessionHeader({ session }: { session: Session }) {
         {quiet.size ? <QuietToggle quiet={quiet} /> : null}
       </div>
       </div>
-      {/* WA-04: always in the top right corner, open or folded. */}
-      <FoldToggle area="header" controls={factsId} />
+      {/* WA-04: always in the top right corner, open or folded. WA-08: the agent orb sits with it: under it when open,
+          in the strip the facts never use, so it takes no width from the rows and never makes them wrap; beside it
+          when folded, where the row has room. Its state is in its name for screen readers. */}
+      <div className={cx('relative flex shrink-0 items-center', open ? 'flex-col' : 'gap-1.5')}>
+        {open ? null : <AgentOrb session={session} size={24} />}
+        <FoldToggle area="header" controls={factsId} />
+        {open ? (
+          <div className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2">
+            <AgentOrb session={session} size={34} />
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -957,17 +966,6 @@ export function Composer({ session }: { session: Session }) {
   );
 }
 
-/** WA-08: the header's activity wave, in its own component so its ticks do not re-render the timeline. */
-function SessionWave({ session }: { session: Session }) {
-  const now = useTick(500);
-  const activity = useStore((s) => s.activity[session.id]);
-  // Reasoning agents work for the session before its turn starts (GN-01), so they move the wave too.
-  const reasoning = useStore((s) => !!s.views[session.id]?.reasoningRunId);
-  const busy = session.state === 'working' && !!activity && isBusy(activity.phase);
-  const level = busy && activity ? Math.max(0.12, intensity(activity.times, now)) : reasoning ? 0.6 : 0;
-  return <ActivityWave active={busy || reasoning} level={level} />;
-}
-
 export function SessionView() {
   // PL-14: a pinned panel shows its own session; the others follow the selection.
   const session = usePanelSession();
@@ -990,7 +988,6 @@ export function SessionView() {
     <div className="relative h-full min-w-0">
     <main className="flex h-full min-w-0 flex-col overflow-y-auto" aria-label="Session">
       <SessionHeader session={memoSession} />
-      <SessionWave session={memoSession} />
       {/* WA-12: the sub-agent pane opens beside the timeline, inside the session. */}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">

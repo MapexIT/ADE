@@ -211,6 +211,8 @@ export class TerminalManager {
     env?: Record<string, string>;
     agentId?: AgentId;
     telegram?: boolean;
+    /** TM-01: a restored terminal's name the user gave it. */
+    name?: string;
   }): TerminalInfo {
     const id = randomUUID();
     let file: string;
@@ -279,6 +281,7 @@ export class TerminalManager {
       watch: null,
       // SM-22: on by default in smart PowerShell and bash; a restored terminal keeps its remembered choice.
       telegram: alertEligible({ kind: opts.kind, shell: shellName, smart }) ? (opts.telegram ?? true) : null,
+      name: opts.name ?? null,
     };
     const term: Terminal = {
       info,
@@ -469,6 +472,13 @@ export class TerminalManager {
     // A CLI that saves on its way out takes a moment.
     for (let waited = 0; waited < 3000 && running(); waited += 50) await new Promise((r) => setTimeout(r, 50));
     return !running();
+  }
+
+  /** TM-01: names a terminal (any kind); null goes back to the name ADE gives it. The pty boundary checked the name. */
+  rename(id: string, name: string | null): void {
+    const t = this.terminals.get(id);
+    if (!t) throw new RpcError('not_found', 'This terminal has closed.');
+    if (t.info.name !== name) this.update(t, { name });
   }
 
   /** SM-22: turns Telegram alerts on or off for one terminal. Only where they are offered. */

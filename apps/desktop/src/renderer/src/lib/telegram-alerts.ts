@@ -1,3 +1,4 @@
+import { terminalLabel } from './terminal-name.ts';
 import type { AgentCliFinished } from '@ade/contracts';
 import { host, platform, pty } from './bridge.ts';
 import { attempt, useStore } from './store.ts';
@@ -24,7 +25,7 @@ export function wireTelegramAlerts() {
     const s = useStore.getState();
     void host
       .call('telegram.terminalAlert', {
-        terminalTitle: terminal.title.slice(0, 200) || 'Terminal',
+        terminalTitle: terminalLabel(terminal).slice(0, 200) || 'Terminal',
         workspaceId: terminalWorkspace(terminal, s.sessions, s.workspaces, platform()),
         sessionId: terminal.sessionId,
         cli: f.cli,
