@@ -3,6 +3,8 @@ import {
   SessionEvent,
   type AuditEntry,
   type HistoryEntry,
+  type LandedOrigin,
+  type LandingRecord,
   type NewSessionEvent,
   type PermissionDecision,
   type PermissionOption,
@@ -177,6 +179,11 @@ export class SessionRepo {
     this.db.transaction(() => {
       for (const table of ['review_marks', 'queued_messages', 'permission_requests', 'events', 'turns']) this.db.run(`DELETE FROM ${table} WHERE session_id IN (${marks})`, ...ids);
       this.db.run(`DELETE FROM settings WHERE key IN (${marks})`, ...ids.map((id) => `composer.${id}`));
+      // RV-28: their landings stay for blame, without the prompts and approvals that go with the history.
+      for (const r of this.db.all<R>(`SELECT landing_id, origins_json FROM landing_blame WHERE session_id IN (${marks})`, ...ids)) {
+        const origins = (JSON.parse(String(r.origins_json)) as LandedOrigin[]).map((o) => ({ ...o, prompt: null, approval: null, focusKey: null }));
+        this.db.run('UPDATE landing_blame SET origins_json = ? WHERE landing_id = ?', JSON.stringify(origins), String(r.landing_id));
+      }
       this.db.run(`DELETE FROM sessions WHERE id IN (${marks})`, ...ids);
     });
     return ids;
@@ -823,6 +830,51 @@ export class CommandHistoryRepo {
   }
 }
 
+/** RV-28: what each landing landed, for blame after landing. Never written into the repository. */
+export class LandingBlameRepo {
+  constructor(private readonly db: Database) {}
+
+  private map = (r: R): LandingRecord => ({
+    landingId: String(r.landing_id),
+    workspaceId: String(r.workspace_id),
+    sessionId: String(r.session_id),
+    sessionTitle: String(r.session_title),
+    agentId: String(r.agent_id),
+    mode: r.mode === 'commit' ? 'commit' : 'apply',
+    commit: str(r.commit_sha),
+    commits: JSON.parse(String(r.commits_json)) as string[],
+    patchId: str(r.patch_id),
+    landedAt: String(r.landed_at),
+    hunks: JSON.parse(String(r.hunks_json)) as LandingRecord['hunks'],
+    origins: JSON.parse(String(r.origins_json)) as LandingRecord['origins'],
+    truncated: Number(r.truncated) === 1,
+  });
+
+  insert(l: LandingRecord): void {
+    this.db.run(
+      `INSERT OR REPLACE INTO landing_blame (landing_id, workspace_id, session_id, session_title, agent_id, mode, commit_sha, commits_json, patch_id, landed_at, hunks_json, origins_json, truncated)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      l.landingId,
+      l.workspaceId,
+      l.sessionId,
+      l.sessionTitle,
+      l.agentId,
+      l.mode,
+      l.commit,
+      JSON.stringify(l.commits),
+      l.patchId,
+      l.landedAt,
+      JSON.stringify(l.hunks),
+      JSON.stringify(l.origins),
+      l.truncated ? 1 : 0,
+    );
+  }
+
+  forWorkspace(workspaceId: string): LandingRecord[] {
+    return this.db.all<R>('SELECT * FROM landing_blame WHERE workspace_id = ? ORDER BY landed_at DESC', workspaceId).map(this.map);
+  }
+}
+
 export class Repositories {
   readonly workspaces: WorkspaceRepo;
   readonly sessions: SessionRepo;
@@ -837,6 +889,7 @@ export class Repositories {
   readonly workflowRuns: WorkflowRunRepo;
   readonly history: CommandHistoryRepo;
   readonly problems: ProblemSnapshotRepo;
+  readonly landingBlame: LandingBlameRepo;
 
   constructor(readonly db: Database) {
     this.workspaces = new WorkspaceRepo(db);
@@ -850,6 +903,7 @@ export class Repositories {
     this.audit = new AuditRepo(db);
     this.history = new CommandHistoryRepo(db);
     this.problems = new ProblemSnapshotRepo(db);
+    this.landingBlame = new LandingBlameRepo(db);
     this.runs = new RunRepo(db);
     this.workflowRuns = new WorkflowRunRepo(db);
   }

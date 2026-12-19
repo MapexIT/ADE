@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readdir, rm, stat } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
 import { join } from 'node:path';
@@ -23,9 +24,13 @@ import {
 import { onCurrentBase } from './moved-base.ts';
 import type { Repositories } from './repositories.ts';
 import { landingAfter, landingBefore, landingCommit } from './landing-record.ts';
+import type { LandingInfo } from './landed-blame.ts';
 import { classifyReview, reviewedBlob, unreviewedAmong } from './review-progress.ts';
 import { isIsolatedCopy, snapshotRefName, type HostPaths, type SessionService } from './session-service.ts';
 import { givenTitle } from '@ade/session-core';
+
+/** RV-28: the landing's id from RV-22's record, or a new one when keeping the refs failed. */
+const idOf = (landing: Record<string, unknown>) => (typeof landing.landingId === 'string' ? landing.landingId : randomUUID());
 
 const PATCH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -228,11 +233,13 @@ export class ReviewService {
       const before = await landingBefore(workspace.rootPath, landed).catch(() => null);
       const how = await applyToCheckout(s.worktreePath, workspace.rootPath, from, head, landed);
       const landing = before ? await landingAfter(before, from, head).catch(() => ({})) : {};
+      await this.keepForBlame(s, { landingId: idOf(landing), mode: 'apply', from, to: head, commit: null, files: landed });
       await this.recordLanding(sessionId, 'apply', landed, { how, unreviewed, receiptWarnings, sensitive, ...staleReads, ...acceptance, ...landing }, 'apply');
       return how;
     }
     const { commit, files: landed } = await this.commitForLanding(sessionId, files, message, base);
     const landing = await landingCommit(workspace.rootPath, from, commit, landed).catch(() => ({})); // RV-22, never fails a landing
+    await this.keepForBlame(s, { landingId: idOf(landing), mode: 'commit', from, to: commit, commit, files: landed });
     await this.recordLanding(sessionId, 'commit', landed, { commit, branch: s.branch, unreviewed, receiptWarnings, sensitive, ...staleReads, ...acceptance, ...landing }, 'commit');
     return null;
   }
@@ -274,6 +281,14 @@ export class ReviewService {
 
   /** RV-26: refuses Land, Discard and Undo turn of a tried session, and an apply into a checkout that shows a trial. Set by the composition root. */
   trialGuard: { session(sessionId: string): void; checkout(workspaceId: string): void } | null = null;
+
+  /** RV-28: keeps what landed and where each line came from, for blame after landing. Set by the composition root. */
+  landedBlame: ((session: Session & { worktreePath: string }, land: LandingInfo) => Promise<unknown>) | null = null;
+
+  /** RV-28: never fails or blocks a landing. */
+  private async keepForBlame(session: Session & { worktreePath: string }, land: LandingInfo): Promise<void> {
+    await this.landedBlame?.(session, land).catch(() => undefined);
+  }
 
   /** RV-25: the untested-lines sentence for the land audit entry. Set by the composition root. */
   coverageWarnings: ((sessionId: string) => Promise<string[]>) | null = null;

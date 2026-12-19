@@ -14,6 +14,8 @@ import { shortcut } from '../lib/shortcuts.ts';
 import { editorKeyAction, editorText, isShown, readFailure, splitBom } from '../lib/editor-keys.ts';
 import { setUnsaved } from '../lib/unsaved.ts';
 import { FilePicker } from './FilePicker.tsx';
+import { SessionBlameButton } from './landings/SessionBlame.tsx';
+import { relativeTo } from '../lib/file-tree.ts';
 import { Tooltip } from './Tooltip.tsx';
 import { liveWorktree } from '../lib/format.ts';
 
@@ -268,6 +270,8 @@ function EditorPane() {
   }
   const dirty = content !== null && content !== saved;
   const runner = interpreterFor(editor.path, platform);
+  // RV-28: the file's path in the checkout, for Session blame.
+  const checkoutRel = workspace && !editor.sessionId ? relativeTo(workspace.rootPath, editor.path, platform === 'win32') : null;
   const folder = editor.path.replace(/[\\/][^\\/]*$/, '');
   /** CR-05: the saved file, or the selection written to a temporary file, with the right interpreter. */
   const runFile = async () => {
@@ -300,6 +304,7 @@ function EditorPane() {
           </Badge></Tooltip>
         ) : null}
         {followButton}
+        <SessionBlameButton workspaceId={workspace?.id ?? null} path={checkoutRel} why={editor.sessionId ? 'Session blame reads your checkout; this file is in a session worktree' : !checkoutRel ? 'This file is not in the repository open in ADE' : dirty ? 'Save the file first' : null} />
         {runner ? (
           <>
             <Tooltip label={`Runs with ${runner.join(' ')}`}><Button icon={<Play className="size-4" aria-hidden="true" />} size="dense" onClick={() => void runFile()}>

@@ -898,6 +898,21 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   "No coverage data.").
 - Marking moves to the next stop not reviewed; when none is left a toast says "Every stop of the tour is reviewed.".
   No new shortcut; every control is a button. Only black, white and violet; every state is said in words.
+## Session blame (RV-28)
+
+- A Session blame button (scan-text icon, dense) sits in the header of every file view of the Git page (the commit's
+  file diff, Compare and Uncommitted changes) and in the editor header. It is off, with the reason in its tooltip, for a
+  file of a session worktree, while the Git page works in another worktree, for a deleted file, and in the editor while
+  the file has unsaved changes. No shortcut.
+- It opens a wide dialog, "Session blame", described as the file in your checkout from ADE's own records. A muted
+  summary line ("12 of 40 lines from ADE sessions · 2 landings · 1 added by more than one landing"), then the file as a
+  virtual list in mono: a gutter that names each block of lines ("Kestrel · Claude Code · Turn 3" as a violet link
+  button, or "Not from an ADE session" and "several landings" in muted text), the line number and the text. A hairline
+  separates blocks. Hovering the gutter shows the match in words. Each line is a button; the picked line gets the violet
+  tint and a panel below lists Agent, Turn, Prompt, Approval, Landed (and how), Matched (in words: by commit, by patch-id
+  for squash, rebase or cherry-pick, by line content) and Commit, with "Open the session at turn 3". A session deleted
+  with its history cannot be opened and says so. Only black, white and violet; every state is also said in words. The
+  panel fades in (the shared 150 ms fade, none under reduced motion).
 
 ## Crosstalk (CO-16)
 

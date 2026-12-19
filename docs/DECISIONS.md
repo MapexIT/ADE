@@ -266,6 +266,7 @@ Standing notes from the user:
   left out of the overview and refused in a trial), stacking (a new session whose base is a linked session's branch, and
   pull requests, RV-12), fences (CN-10, so Territory's Start session here, PL-15, which sets one), Try in checkout
   (RV-26), working in the checkout (CN-08), isolated copies and remote workspaces.
+| Blame after landing (RV-28) | ADE keeps what landed in its own `landing_blame` table (patch-id, landing commits, added lines with their RV-17 origin, prompt and approval) and blames checkout files against it: by commit, then patch-id, then exact line content within the commit; it never writes into the repository. **Git notes export was left out because of rule 4** (nothing lands, and nothing is written into the user's repository, without an explicit action): notes would add refs to the user's repository at landing time and travel with a push. Matching rules chosen as the simplest safe reading: a patch-id match needs the commit to be made after the landing (committer time, 120 s slack), so an older commit with the same patch is never claimed; several landings with the same patch-id give the newest; line content counts only exact text (CR dropped) in the same file (current path or the path in the commit), and a line two landings added is named only when the commit's other meaningful lines name one landing alone, otherwise "More than one ADE landing added exactly this line"; a line with no letter or digit never names a landing on its own; a turn is named for a line only when its landed text is unambiguous (or, for a commit match, its line number agrees). Lines not committed yet and untracked files are matched by content. Keep in place (CN-08) has no patch and is not recorded; a pull request merged on GitHub (`merged`) is not recorded either (its commits are GitHub's). Landings into a session's linked repositories (ST-12) are not recorded yet: only the session's own repository is. Delete history keeps the rows but clears prompts, approvals and timeline keys, as the audit log keeps titles. At most 20,000 added lines per landing and 50 commits are kept, 50,000 blamed lines and 500 commits with a patch-id per blame. The button is called Session blame (the Git page already has Who wrote each line for plain Git blame). | Asked for by the user; Cursor Blame and git-ai write into the repository, which rule 4 forbids without an action. |
 
 ## Facts to verify (`VERIFY` markers in the docs)
 
@@ -659,6 +660,14 @@ Standing notes from the user:
 - VERIFY **Windows Modern Standby on battery (PL-16).** On Modern Standby (S0 low power idle) laptops, Windows may enter standby on battery despite an execution-required request, and closing the lid follows the lid action whatever ADE asks. Check `powercfg /requests` while ADE holds, on AC and on battery.
 - VERIFY **`isOnBatteryPower()` on Linux (PL-16).** Electron reads it from UPower; without UPower it may always say false, so Not on battery would never release the hold.
 
+- ~~`git patch-id --stable` across a landing's diff and a later commit (RV-28).~~ Checked on 2026-12-19 with Git 2.55.0
+  (Windows) in `apps/desktop/test/landed-blame.test.ts`: a commit landing cherry-picked onto a main that moved on, and an
+  applied landing committed alone, give the same patch-id from `git diff -U3 from to -- files` as from
+  `git diff-tree -p` of the commit when both use `--no-renames --no-ext-diff --no-textconv --src-prefix=a/
+  --dst-prefix=b/`; context lines count, so a commit whose surrounding lines differ falls through to line content.
+  `git blame --porcelain` refuses a file Git does not track ("no such path ... in HEAD"), so such a file is read as
+  uncommitted lines.
+
 ## Open questions
 
 - **Notifications at breakpoints (UI-R6).** Research on interruption (Iqbal and Horvitz, CHI 2007 and CSCW 2010;
@@ -1021,6 +1030,8 @@ Standing notes from the user:
 - **Profiles never approve a plan (AP-13).** The brief excluded Auto Answers and workspace rules; ADE also keeps the
   Autonomous profile from approving a plan, since every approve option also picks the agent's next mode. Default: keep.
 - **Feature count (AP-13).** Built in parallel with RV-26 and PL-16; this branch sets 218 and the merger fixes it.
+- **Feature count (RV-28).** Built in parallel with other features; this branch sets 239 and the merger fixes it.
+- **Session blame for a file of a session worktree (RV-28).** Blame reads the checkout only, as asked; a session's own lines are RV-17's Trace. Default: the button is off with the reason in the editor and on the Git page in another worktree.
 - **Unsaved work on a Windows shutdown (PL-05).** Windows does not emit `before-quit` when ADE closes because the
   system shuts down or the user logs out, so the unsaved-changes dialog cannot run then. Default: accept; the editor
   and plan text is lost as before in that case only.
