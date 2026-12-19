@@ -52,6 +52,10 @@ import { sinceLastKnown } from '@ade/session-core'; // SM-23
 import { CRASHED_STOP, INTERRUPTED_STOP } from '@ade/session-core';
 import { neverMergeEnv, SENTINEL_REFUSED } from './sentinel/never-merge.ts'; // CO-17
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
+// ST-12
+import { LINKED_REFUSED, type LinkedRepo } from '@ade/contracts';
+import { linkedPromptNote, linkedReposOf, linkProblem, planLinkedWorktrees, type LinkPlanInput } from '@ade/session-core';
+import { gitCommonDir } from '@ade/git';
 
 /** How a setup command ended; `stopped` when the session was closed meanwhile. */
 interface SetupResult {
@@ -178,6 +182,8 @@ interface LiveSession {
   turnTimer: NodeJS.Timeout | null;
   /** HI-04 with PL-16: when the running turn started, its limit, and the stretches the computer slept since. */
   turnClock?: { startedAt: number; minutes: number; sleeps: SleepSpan[] } | null;
+  /** ST-12: the next prompt carries the list of linked folders (an agent without extra workspace roots, new conversation). */
+  linkNote?: boolean;
 }
 
 type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
@@ -188,8 +194,11 @@ const bootKey = (sessionId: string) => `session.boot:${sessionId}`;
 type BootOptions = { bringChanges: boolean; bringFrom?: string; modeId?: string; modelId?: string; /** The model was chosen for another agent: used when this one offers it. */ modelOptional?: boolean; skills?: string[]; reasoned?: { content: PromptBlock[]; settings: ReasoningSettings }; continued?: boolean; retry?: boolean };
 const checkpointRefName = (sessionId: string, index: number, at: 'start' | 'end') => `refs/ade/checkpoints/${sessionId}/${index}-${at}`;
 /** AP-01: whether a permission request names a file outside the worktree. A remote folder is not judged here. */
-export const namesOutside = (worktree: string | null, locations: readonly string[] | undefined): boolean =>
-  !!worktree && !remoteFor(worktree) && (locations ?? []).some((p) => p.trim() !== '' && !isWithin(worktree, resolve(worktree, p)));
+export const namesOutside = (worktree: string | null, locations: readonly string[] | undefined, linked: readonly string[] = []): boolean =>
+  !!worktree &&
+  !remoteFor(worktree) &&
+  // ST-12: a linked repository's worktree counts as the session's own.
+  (locations ?? []).some((p) => p.trim() !== '' && ![worktree, ...linked].some((root) => isWithin(root, resolve(worktree, p))));
 const titleFrom = (content: PromptBlock[]) => {
   const text = content.find((b) => b.type === 'text')?.text ?? 'New session';
   const line = text.split(/\r?\n/).find((l) => l.trim()) ?? 'New session';
@@ -587,6 +596,8 @@ export class SessionService {
     const checked = await this.startCheck(input, extra);
     const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
     let baseCommit = checked.baseCommit;
+    // ST-12: the linked repositories, checked before anything is made.
+    const linkTargets = await this.linkTargets(input, workspace, inPlace, extra);
 
     const id = randomUUID();
     const title = input.title?.trim() || (input.prompt.length ? titleFrom(input.prompt) : 'Continued conversation');
@@ -595,7 +606,7 @@ export class SessionService {
     const worktreesDir = remote ? await remote.worktreesDir(workspace, worktreesFolder) : join(this.paths.worktrees, worktreesFolder);
     // CO-03 / CO-15: a name already used by a branch, another session or a leftover folder gets `-2`, `-3`, so a
     // second session for the same work item (or two bulk items with the same name) still gets its own worktree.
-    let branch: string | null = inPlace || extra.isolatedRepo ? wanted : await this.freeBranch(workspace.rootPath, workspace.id, worktreesDir, wanted);
+    let branch: string | null = inPlace || extra.isolatedRepo ? wanted : await this.freeBranch(workspace.rootPath, workspace.id, worktreesDir, wanted, linkTargets);
     let worktreePath = join(worktreesDir, branch.slice('agent/'.length));
     if (extra.isolatedRepo) {
       // HI-16: an isolated copy is its own one-commit repository outside the repository folder; the session works in it.
@@ -638,6 +649,9 @@ export class SessionService {
     this.repos.sessions.insert(session);
     this.append(id, { type: 'session.state_changed', from: null, to: state, reason: state === 'queued' ? 'Waiting for a free slot' : null });
     this.append(id, { type: 'session.identity', shape: session.identity!.shape, fill: session.identity!.fill, name: null, by: 'auto' });
+    // ST-12: recorded before the start, so every later step (worktrees, agent, review, discard) reads the same list.
+    const linked = linkTargets.length ? planLinkedWorktrees(branch!, linkTargets, join) : [];
+    if (linked.length) this.append(id, { type: 'links.set', repos: linked });
     // GN-01: a reasoned first prompt is not queued: it is reasoned about once the agent is ready, then sent.
     // ED-05: standing notes go after the user's own words, in a block of their own.
     // SR-10: a continued conversation started without a message gets no notes either: nothing is sent until the user writes.
@@ -656,7 +670,7 @@ export class SessionService {
     };
     this.bootOptions.set(id, boot);
     if (state === 'queued') this.repos.settings.set(bootKey(id), boot);
-    this.audit(session, 'session.created', { agent: input.agentId, profile: input.permissionProfile, baseCommit, branch: session.branch, containment, inPlace, ...(fullAccess ? { fullAccess: true } : {}), ...(input.continueFrom ? { continuedFrom: input.continueFrom } : {}), ...(notes ? { lessons: notes.ids } : {}) });
+    this.audit(session, 'session.created', { agent: input.agentId, profile: input.permissionProfile, baseCommit, branch: session.branch, containment, inPlace, ...(fullAccess ? { fullAccess: true } : {}), ...(input.continueFrom ? { continuedFrom: input.continueFrom } : {}), ...(notes ? { lessons: notes.ids } : {}), ...(linked.length ? { linked: linked.map((l) => ({ name: l.name, root: l.rootPath, worktree: l.worktreePath })) } : {}) });
     this.bus.emit('session.changed', { workspaceId: workspace.id, session });
     if (state === 'starting') void this.boot(id);
     if (this.onCreated) this.inBackground(this.onCreated(session));
@@ -664,18 +678,62 @@ export class SessionService {
   }
 
   /** CO-03 / CO-15: `wanted`, or `wanted-2`, `wanted-3`, ... when a branch, a session or a worktree folder has it. */
-  private async freeBranch(repoRoot: string, workspaceId: string, worktreesDir: string, wanted: string): Promise<string> {
-    const refs = await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/agent/'], { cwd: repoRoot }).catch(() => '');
+  private async freeBranch(repoRoot: string, workspaceId: string, worktreesDir: string, wanted: string, linked: readonly LinkPlanInput[] = []): Promise<string> {
+    const refsOf = async (root: string) => (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads/agent/'], { cwd: root }).catch(() => '')).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const taken = new Set([
-      ...refs.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
+      ...(await refsOf(repoRoot)),
       ...this.repos.sessions.list(workspaceId).filter((s) => !isTerminal(s.state) && s.branch).map((s) => s.branch!),
+      // ST-12: the name must be free in every linked repository too, which gets the same branch.
+      ...(await Promise.all(linked.map((l) => refsOf(l.rootPath)))).flat(),
+      ...linked.flatMap((l) => this.repos.sessions.list(l.workspaceId).filter((s) => !isTerminal(s.state) && s.branch).map((s) => s.branch!)),
     ]);
-    const free = (name: string) => !taken.has(name) && !existsSync(join(worktreesDir, name.slice('agent/'.length)));
+    const dirs = [worktreesDir, ...linked.map((l) => l.worktreesDir)];
+    const free = (name: string) => !taken.has(name) && !dirs.some((d) => existsSync(join(d, name.slice('agent/'.length))));
     for (let n = 1; n < 1000; n++) {
       const candidate = n === 1 ? wanted : `${wanted}-${n}`;
       if (free(candidate)) return candidate;
     }
     throw new RpcError('branch_taken', `Every name like ${wanted} is taken.`);
+  }
+
+  /** ST-12: the session's linked repositories (none for most sessions), from its `links.set` event. */
+  linkedRepos(sessionId: string): LinkedRepo[] {
+    return linkedReposOf(this.repos.events.listOfTypes(sessionId, ['links.set']));
+  }
+
+  /**
+   * ST-12: checks the chosen linked repositories and reads each one's HEAD. Only a plain session in a worktree may link:
+   * not compare, bench, in place, remote, fenced, or on top of a session that has links (stacking).
+   */
+  private async linkTargets(input: CreateSessionInput, workspace: Workspace, inPlace: boolean, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string }): Promise<LinkPlanInput[]> {
+    const baseRef = input.baseRef?.trim();
+    // Stacking: a session started on a linked session's branch would see only one of its repositories.
+    if (baseRef && this.repos.sessions.list(workspace.id).some((s) => s.branch === baseRef && this.linkedRepos(s.id).length)) throw new RpcError('linked', `${LINKED_REFUSED} Start from another branch.`);
+    const ids = input.linkedWorkspaceIds ?? [];
+    if (!ids.length) return [];
+    if (extra.compareGroup || extra.benchRunId) throw new RpcError('linked', LINKED_REFUSED);
+    const known = new Map(this.repos.workspaces.list().map((w) => [w.id, { id: w.id, name: w.name, rootPath: w.rootPath, remote: !!w.remote, missing: !w.remote && !existsSync(w.rootPath) }]));
+    const problem = linkProblem(ids, known, { primaryId: workspace.id, primaryRemote: !!workspace.remote, inPlace, fenced: !!input.fence?.length, isolated: !!extra.isolatedRepo });
+    if (problem) throw new RpcError('linked', problem);
+    const out: LinkPlanInput[] = [];
+    for (const id of ids) {
+      const w = known.get(id)!;
+      const baseCommit = await revParse(w.rootPath, 'HEAD').catch(() => null);
+      if (!baseCommit) throw new RpcError('no_commit', `${w.name} needs at least one commit before it can be linked.`);
+      out.push({ workspaceId: w.id, name: w.name, rootPath: w.rootPath, baseCommit, worktreesDir: join(this.paths.worktrees, `${slugify(w.name, 20)}-${w.id.slice(0, 6)}`) });
+    }
+    return out;
+  }
+
+  /** ST-12: makes each linked worktree that is not there yet (on a retry its branch is reused). */
+  private async makeLinkedWorktrees(session: Session): Promise<void> {
+    for (const l of this.linkedRepos(session.id)) {
+      if (existsSync(join(l.worktreePath, '.git'))) continue;
+      const spec = { repo: l.rootPath, baseCommit: l.baseCommit, branch: l.branch, path: l.worktreePath, relativePaths: session.containment === 'wsl' };
+      await restoreWorktree(spec).catch((err: Error) => {
+        throw new Error(`The worktree of the linked repository ${l.name} could not be made: ${err.message}`);
+      });
+    }
   }
 
   /** CN-07: which sandbox the new session runs in. Left out, the platform default applies. */
@@ -815,6 +873,7 @@ export class SessionService {
         }
         this.append(sessionId, { type: 'setup.finished', ok: true });
       }
+      await this.makeLinkedWorktrees(session); // ST-12
       await this.startAgent(sessionId, resume);
       if (opts.modeId) await this.setMode(sessionId, opts.modeId).catch(() => undefined);
       if (opts.modelId) {
@@ -1012,7 +1071,9 @@ export class SessionService {
       wrapper = this.remote.wrapper(workspace);
     } else if (session.containment !== 'none') {
       if (!this.sandbox) throw new Error('The host sandbox is not available; the session will not start without it.');
-      wrapper = await this.sandbox.wrapperFor(session, isIsolatedCopy(session) ? session.worktreePath! : workspace.rootPath, [this.paths.fakeAgentState]);
+      // ST-12: every linked worktree, and its repository's Git folder (worktree commits write there), is writable too.
+      const linkedWritable = (await Promise.all(this.linkedRepos(sessionId).map(async (l) => [l.worktreePath, await gitCommonDir(l.rootPath)]))).flat();
+      wrapper = await this.sandbox.wrapperFor(session, isIsolatedCopy(session) ? session.worktreePath! : workspace.rootPath, [this.paths.fakeAgentState, ...linkedWritable]);
     }
     const mcpServers = await this.mcpServersFor(session.workspaceId, sessionId);
     // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
@@ -1029,12 +1090,14 @@ export class SessionService {
           })
         : () => undefined;
     const extraEnv = session.startedBy === 'sentinel' ? await neverMergeEnv(session.worktreePath!) : undefined; // CO-17
+    const linked = this.linkedRepos(sessionId); // ST-12
     const launch = (resumeSessionId: string | null) =>
       runtime.start({
         ...(extraEnv ? { extraEnv } : {}),
         signal: abort.signal,
         ...(wrapper ? { wrapper } : {}),
         cwd: session.worktreePath!,
+        ...(linked.length ? { additionalDirectories: linked.map((l) => l.worktreePath) } : {}),
         permissionProfile: session.permissionProfile,
         mcpServers,
         ...(resumeSessionId ? { resumeSessionId } : {}),
@@ -1075,6 +1138,13 @@ export class SessionService {
     this.rememberAgentSession(sessionId, agent.agentSessionId);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
     this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false, images: agent.capabilities.promptImage });
+    if (linked.length) {
+      // ST-12: an agent that takes extra workspace roots got them on session/new; any other is told in the next prompt
+      // of a new conversation, and the header says that nothing enforces it.
+      const how = agent.capabilities.additionalDirectories ? 'agent' : 'prompt';
+      this.append(sessionId, { type: 'links.directories', how });
+      live.linkNote = how === 'prompt' && (!reloaded || resume === 'cli');
+    }
     // HI-02: the audit log records which agent and which version of it ran, each time it starts (a version can change
     // between a session's start and its continuation).
     this.audit(session, 'agent.started', { agent: session.agentId, version: agent.capabilities.agentVersion ?? null, resumed: !!resume });
@@ -1226,7 +1296,7 @@ export class SessionService {
     // AP-01: Read-only wins over an "allow" rule; a "deny" rule holds in every profile.
     const ruled = isPlanRequest(info) ? null : ruleAnswer(this.rules(session.workspaceId), info);
     const byRule = ruled && (ruled.rule.decision === 'deny' || ruleMayAllow(session.permissionProfile, info.kind)) ? ruled : null;
-    const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info, { outsideWorktree: namesOutside(session.worktreePath, info.locations) });
+    const auto = byRule ?? this.policy.autoAnswer(session.permissionProfile, info, { outsideWorktree: namesOutside(session.worktreePath, info.locations, this.linkedRepos(sessionId).map((l) => l.worktreePath)) });
     if (auto) {
       this.recordDecision(sessionId, info.requestId, auto.decision, auto.decidedBy, byRule ? `Workspace rule: ${byRule.rule.decision} "${byRule.rule.pattern}"` : null);
       this.audit(
@@ -1489,6 +1559,11 @@ export class SessionService {
     session = this.repos.sessions.require(sessionId);
 
     const index = this.repos.turns.list(sessionId).length;
+    if (live.linkNote) {
+      // ST-12: the agent does not take extra workspace roots, so this conversation's first prompt names the folders.
+      content = [...content, { type: 'text', text: linkedPromptNote(session.worktreePath!, this.linkedRepos(sessionId)) }];
+      live.linkNote = false;
+    }
     // In-place sessions take raw snapshots so the user's line endings survive undo and discard (CN-08).
     const startCommit = await snapshot(session.worktreePath!, checkpointRefName(sessionId, index, 'start'), `ADE turn ${index} start`, session.inPlace).catch(() => null);
     // The agent ended while the checkpoint was taken: no turn begins, and the message goes back to the queue.
@@ -1719,6 +1794,7 @@ export class SessionService {
 
   /** PL-03: one prompt to two or three agents, each in its own worktree, grouped for side-by-side review. */
   async compare(input: Omit<CreateSessionInput, 'agentId'> & { agentIds: AgentId[] }): Promise<Session[]> {
+    if (input.linkedWorkspaceIds?.length) throw new RpcError('linked', LINKED_REFUSED); // ST-12
     const ids = [...new Set(input.agentIds)];
     if (ids.length < 2) throw new RpcError('invalid', 'Choose two or three different agents to compare.');
     const compareGroup = randomUUID();

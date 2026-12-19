@@ -24,6 +24,8 @@ import {
   type RunConfig,
   type Session,
 } from '@ade/contracts';
+import { LINKED_REFUSED } from '@ade/contracts'; // ST-12
+import { hasLinks } from './linked-repos.ts'; // ST-12
 import { copyFiles, deleteRefs, git } from '@ade/git';
 import {
   attemptDone,
@@ -223,6 +225,7 @@ export class BenchService {
       const usage = session ? usageTotals(usageTurns({ id: session.id, agentId: session.agentId, events: this.deps.repos.events.listOfTypes(session.id, USAGE_EVENTS) })) : null;
       let reason: string | null = null;
       if (!session) reason = 'The session was deleted from history, so its prompt is gone.';
+      else if (hasLinks(this.deps.repos, session.id)) reason = LINKED_REFUSED; // ST-12
       else if (r.kind === 'keep' || session.inPlace) reason = 'It ran in your checkout (CN-08), so there is no base commit to replay from.';
       else if (r.kind === 'legacy') reason = 'It landed before ADE kept landed patches.';
       else if (!patchKept) reason = 'Its landed patch is no longer kept.';

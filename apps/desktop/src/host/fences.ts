@@ -15,6 +15,7 @@ import {
   type ToolKind,
   type Turn,
 } from '@ade/contracts';
+import { LINKED_REFUSED } from '@ade/contracts'; // ST-12
 import type { changedFiles, restorePaths, snapshot } from '@ade/git';
 import { givenTitle, fenceFrom, fenceMessage, fencePath, fencesOverlap, isTerminal, nameList, outside, repoPath, suggestFence } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
@@ -51,6 +52,8 @@ export interface FenceDeps {
   audit(entry: { workspaceId: string; sessionId: string; actor: string; action: string; detail: Record<string, unknown> }): void;
   /** True on Windows: patterns ignore case there. */
   caseInsensitive: boolean;
+  /** ST-12: the session has linked repositories; a fence covers one repository, so it is refused. */
+  linked?(sessionId: string): boolean;
 }
 
 interface TurnWatch {
@@ -121,6 +124,7 @@ export class FenceService {
   async set(sessionId: string, globs: string[], tellAgent: boolean): Promise<FenceView> {
     const session = this.require(sessionId);
     if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
+    if (globs.length && this.deps.linked?.(sessionId)) throw new RpcError('linked', LINKED_REFUSED); // ST-12
     const unique = globs.map((g) => fencePath(g)).filter((g, i, all) => g && all.indexOf(g) === i);
     this.deps.record(sessionId, { type: 'fence.set', globs: unique });
     this.globs.set(sessionId, unique);

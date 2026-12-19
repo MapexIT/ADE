@@ -8,6 +8,7 @@ import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
 import { Repositories } from './repositories.ts';
 import { ReviewService } from './review-service.ts';
+import { hasLinks, LinkedRepos } from './linked-repos.ts'; // ST-12
 import { sweepTrash } from './trash.ts';
 import { TraceService } from './trace.ts';
 import { SensitiveService } from './sensitive.ts';
@@ -231,6 +232,17 @@ export function createHost(config: HostConfig) {
   // RV-26: Try in checkout. Only a press writes to the checkout; Land, Discard and Undo turn wait for Stop trying.
   const trial = new TrialService({ repos, bus, record: (sessionId, event) => void sessions.record(sessionId, event), hasActiveTurn: (sessionId) => sessions.hasActiveTurn(sessionId) });
   review.trialGuard = { session: (sessionId) => trial.guardSession(sessionId), checkout: (workspaceId) => trial.guardCheckout(workspaceId) };
+  // ST-12: linked repositories in Review: their changes, landing one at a time or all after a check, and Discard.
+  const linked = new LinkedRepos({
+    repos,
+    sessions,
+    paths,
+    trial: { session: (sessionId) => trial.guardSession(sessionId), checkout: (workspaceId) => trial.guardCheckout(workspaceId) },
+    landPrimary: (sessionId, mode, files, message) => review.land(sessionId, mode, files, message),
+    primaryChanges: (sessionId) => review.changes(sessionId, null),
+    onLanded: (s, action, detail) => review.onLanded?.(s, action, detail) ?? Promise.resolve(),
+  });
+  review.linked = linked;
   sessions.trialBlocks = (workspaceId) => trial.inPlaceBlock(workspaceId);
   trial.recover();
   // HI-18
@@ -337,6 +349,7 @@ export function createHost(config: HostConfig) {
     onCurrentBase: (s, checkpoint, at) => onCurrentBase(repos, s as Session & { worktreePath: string; baseCommit: string }, checkpoint, at),
     audit: (entry) => repos.audit.append(entry),
     caseInsensitive: process.platform === 'win32',
+    linked: (sessionId) => hasLinks(repos, sessionId), // ST-12
   });
   // CO-16: crosstalk, ADE's MCP server for workspace awareness; notes reach another agent only when the user delivers.
   const crosstalk = new CrosstalkService({
@@ -1187,7 +1200,11 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'sessions.setIdentity': async (input) => sessions.setIdentity(input),
-    'sessions.changes': ({ sessionId, turnIndex }) => review.changes(sessionId, turnIndex),
+    'sessions.changes': ({ sessionId, turnIndex, repo }) => {
+      if (repo === undefined) return review.changes(sessionId, turnIndex);
+      if (turnIndex !== null) throw new RpcError('invalid', 'A linked repository is reviewed across all turns.');
+      return linked.changes(sessionId, repo);
+    },
     'subagents.cliTranscript': ({ cwd }) => {
       knownFolder(cwd);
       return readCliTranscript(cwd);
@@ -1211,16 +1228,23 @@ export function createHost(config: HostConfig) {
       if (!outputReadable(task.outputPath, worktree)) return { status: 'none' as const, reason: 'The output file is outside the temp folder and the worktree, so ADE does not read it.' };
       return readTaskOutput(task.outputPath);
     },
-    'sessions.diff': ({ sessionId, path, turnIndex }) => review.diff(sessionId, path, turnIndex),
+    'sessions.diff': ({ sessionId, path, turnIndex, repo }) => {
+      if (repo === undefined) return review.diff(sessionId, path, turnIndex);
+      if (turnIndex !== null) throw new RpcError('invalid', 'A linked repository is reviewed across all turns.');
+      return linked.diff(sessionId, repo, path);
+    },
     'sessions.undoTurn': async ({ sessionId, turnIndex }) => {
       await review.undoTurn(sessionId, turnIndex);
       return { ok: true };
     },
-    'sessions.land': async ({ sessionId, mode, files: selected, message }) => {
-      const how = await review.land(sessionId, mode, selected, message);
+    'sessions.land': async ({ sessionId, mode, files: selected, message, repo }) => {
+      const how = repo === undefined ? await review.land(sessionId, mode, selected, message) : await linked.land(sessionId, repo, mode, selected, message);
       return { ok: true, how };
     },
     'sessions.discard': ({ sessionId }) => endSession(sessionId),
+    'sessions.links': ({ sessionId }) => linked.view(sessionId),
+    'sessions.landAllCheck': ({ sessionId, mode }) => linked.check(sessionId, mode),
+    'sessions.landAll': ({ sessionId, mode, message }) => linked.landAll(sessionId, mode, message),
     'sessions.close': ({ sessionId }) => endSession(sessionId),
     'sessions.protocol': ({ sessionId }) => sessions.protocol(sessionId),
     'sessions.compare': (input) => sessions.compare(input),
