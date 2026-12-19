@@ -2,6 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { ADE_CLIENT_INFO, createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
+import { ATTENTION_WINDOW_SETTING, readAttentionWindow } from '@ade/contracts'; // AP-17
+import { AttentionWindows } from './attention-service.ts'; // AP-17
 import { GITHUB_CHECK_SETTING, gitHubOpenUrl, NOTIFICATIONS_MUTED_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { EventBus } from './bus.ts';
@@ -43,6 +45,7 @@ import { ScratchService } from './scratch.ts';
 import { instructionStatus } from './instruction-files.ts';
 import { LessonService } from './lessons.ts';
 import { exportAudit, searchSessions } from './history-search.ts';
+import { sessionDigest } from './digest.ts'; // HI-21
 import { LspService } from './lsp.ts';
 import { PreviewMcp, type PreviewDriver } from './preview-mcp.ts';
 // CO-16
@@ -85,10 +88,12 @@ import { UsageService } from './usage.ts';
 import { CliLimitsService, RealCliLimitsReader, type CliLimitsReader } from './cli-limits.ts';
 // PL-12
 import { DriftService } from './drift.ts';
+import { ReviewBudgetService } from './review-budget.ts'; // PL-21
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
 import { givenTitle, isTerminal, maybeTitle, deriveBackground, DRIFT_WORDS } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 import { WorktreesService } from './worktrees.ts';
+import { WarmWorktrees } from './warm-worktrees.ts'; // CN-14
 import { BulkStartService } from './bulk-start.ts';
 // RV-22
 import { LandingsService } from './landings.ts';
@@ -101,6 +106,7 @@ import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
 import { AcceptanceService } from './acceptance.ts'; // RV-24
 import { CoverageService } from './coverage.ts'; // RV-25
+import { TourService } from './tour.ts'; // RV-27
 import { RemoteService } from './remote.ts'; // HI-17
 import { GitHubGraph } from './github-graph.ts'; // CO-17
 import { SentinelService } from './sentinel/service.ts'; // CO-17
@@ -151,6 +157,8 @@ export interface HostConfig {
   fakeStandIns?: AgentId[];
   /** CN-11: what the system says about processes and ports; tests and end-to-end runs pass a fake. */
   systemProbe?: SystemProbe;
+  /** CN-14: how often ADE looks whether a warm worktree is missing (tests only; default 30 s). */
+  warmTickMs?: number;
   /** ST-09: how each CLI is asked for its plan limits; end-to-end runs pass answers from a file, never the real CLIs. */
   cliLimits?: CliLimitsReader;
   /**
@@ -292,7 +300,7 @@ export function createHost(config: HostConfig) {
   sessions.inboxSources.push(() => workflows.inbox());
   // CO-15: bulk start goes through the same start paths as one session or one workflow run.
   const bulk = new BulkStartService(repos, bus, {
-    createSession: (input) => sessions.create(input),
+    createSession: (input) => sessions.create(input, { reviewHold: true }), // PL-21: new sessions the user starts
     startWorkflow: (input) => workflows.start(input),
     workflowName: async (workspaceId, workflowId) => (await workflows.detail(workspaceId, workflowId)).summary.name,
     cancelQueued: (sessionId) => sessions.cancelQueued(sessionId),
@@ -497,7 +505,7 @@ export function createHost(config: HostConfig) {
     onStatus: (status) => bus.emit('github.watchStatus', status),
     notify: (title, body, reviewUrl, openUrl) => {
       const link = gitHubOpenUrl(openUrl); // AP-16: only a GitHub page, never a review request
-      bus.emit('notify', { sessionId: '', title, body, target: 'inbox', ...(reviewUrl ? { reviewUrl } : {}), ...(link ? { openUrl: link } : {}) });
+      bus.emit('notify', { sessionId: '', kind: reviewUrl ? 'review-request' : 'pull-request', title, body, target: 'inbox', ...(reviewUrl ? { reviewUrl } : {}), ...(link ? { openUrl: link } : {}) });
     },
     settings: repos.settings,
     audit: (entry) => repos.audit.append(entry),
@@ -520,8 +528,29 @@ export function createHost(config: HostConfig) {
   noticePrune.unref?.();
   // Set once the host shuts down: a watch can still report after the database is closed.
   let disposed = false;
+  // AP-17: attention windows hold what does not block an agent until the next boundary; the rest goes on at once.
+  const attention = new AttentionWindows({
+    db,
+    minutes: () => readAttentionWindow(repos.settings.raw(ATTENTION_WINDOW_SETTING)),
+    deliver: (items, summary) => {
+      if (disposed) return;
+      // Each held item goes to the drawer as new; the desktop and Telegram get the one summary.
+      for (const { at, notice: n } of items) notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null, openUrl: n.openUrl ?? null, seen: false }, at);
+      noticesChanged();
+      bus.emit('notify.deliver', { sessionId: '', title: summary.title, body: summary.body, target: 'notices', summary: true });
+    },
+    onChange: (status) => {
+      if (!disposed) bus.emit('attention.changed', status);
+    },
+  });
   bus.on('notify', (n) => {
     if (disposed) return;
+    if (!attention.hold(n)) bus.emit('notify.deliver', n);
+  });
+  attention.start();
+  bus.on('notify.deliver', (n) => {
+    // AP-17: a summary stands for items that went to the drawer on their own.
+    if (disposed || n.summary) return;
     // AP-12: unmuted, the host sends it to the desktop (host/index.ts reads the same setting), so it is seen already.
     const seen = repos.settings.get<boolean>(NOTIFICATIONS_MUTED_SETTING, false) !== true;
     notices.add({ title: n.title, body: n.body, sessionId: n.sessionId, reviewUrl: n.reviewUrl ?? null, openUrl: n.openUrl ?? null, seen });
@@ -647,6 +676,14 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'coverage-tmp'),
   });
   review.coverageWarnings = (sessionId) => coverage.landWarning(sessionId);
+  // RV-27: the review tour, built on demand from the trace, events, sensitive changes and coverage; only `tour.reviewed` is stored.
+  const tour = new TourService({
+    repos,
+    files: (sessionId) => trace.tourFiles(sessionId),
+    sensitive: (sessionId) => sensitive.list(sessionId),
+    coverage: (sessionId) => coverage.get(sessionId),
+    record: (sessionId, event) => sessions.record(sessionId, event),
+  });
   void coverage.recover();
   // RV-22: Landings. Try without runs checks in temporary detached worktrees, removed after every run and at start-up.
   mkdirSync(join(config.userData, 'landings-tmp'), { recursive: true });
@@ -703,6 +740,27 @@ export function createHost(config: HostConfig) {
     tmpRoot: join(config.userData, 'turn-search-tmp'),
   });
   void turnSearch.recover();
+  // CN-14: warm worktrees. Spares live in `<worktrees>/.warm`; a session's first start and ADE's own checks take one
+  // when it is ready. They are made only while no agent starts or works and not on battery (main says which).
+  const warm = new WarmWorktrees({
+    repos,
+    worktreesRoot: paths.worktrees,
+    resolveCommand,
+    sandbox: () => sessions.sandbox,
+    busy: () => repos.sessions.inStates(['starting', 'working']).length > 0,
+    emit: (workspaceId) => {
+      if (!disposed) bus.emit('worktrees.changed', { workspaceId });
+    },
+    ...(config.warmTickMs ? { tickMs: config.warmTickMs } : {}),
+  });
+  sessions.warm = warm;
+  const borrowWarm = (workspaceId: string, commit: string, path: string) => warm.borrow(workspaceId, commit, path);
+  baseline.borrowWarm = borrowWarm;
+  integrate.borrowWarm = borrowWarm;
+  landings.borrowWarm = borrowWarm;
+  turnSearch.borrowWarm = borrowWarm;
+  bus.on('session.changed', () => warm.sessionsChanged());
+  warm.start();
   // ChecksService holds one listener; the receipts and the baseline both hear every finished run of the checks.
   // PL-10: files each agent read that changed elsewhere; finds and Seen answers are `stale.*` session events.
   const staleReads = new StaleReadsService({
@@ -714,6 +772,15 @@ export function createHost(config: HostConfig) {
   review.staleWarnings = (sessionId) => staleReads.landWarnings(sessionId);
   // PL-12: what live sessions added, compared with each other and the repository; finds and Intended are `drift.*` events.
   const drift = new DriftService({ repos, bus, record: (sessionId, event) => sessions.record(sessionId, event) });
+  // PL-21: the review waiting per workspace; in Hold mode over the budget, new sessions the user starts wait as Queued.
+  const reviewBudget = new ReviewBudgetService({
+    repos,
+    bus,
+    dequeue: () => sessions.capChanged(),
+    notice: (sessionId, text) => void sessions.record(sessionId, { type: 'notice', level: 'info', text }),
+  });
+  sessions.reviewHold = (workspaceId, sessionId) => reviewBudget.holdNew(workspaceId, sessionId);
+  sessions.isReviewHeld = (sessionId) => reviewBudget.isHeld(sessionId);
   // PL12-T06: the land audit entry lists the session's open drift findings.
   review.driftWarnings = async (sessionId) =>
     (await drift.forSession(sessionId)).findings.filter((f) => f.state !== 'intended').map((f) => `${DRIFT_WORDS.kinds[f.kind]}: ${f.a.path}${f.b.path !== f.a.path ? ` and ${f.b.path}` : ''}${f.name ? ` (${f.name})` : ''}`);
@@ -734,7 +801,7 @@ export function createHost(config: HostConfig) {
     setEnabled: (on) => repos.settings.set('telegram.enabled', on),
     onStatus: (status) => bus.emit('telegram.status', status),
   });
-  bus.on('notify', ({ sessionId, title, body }) => {
+  bus.on('notify.deliver', ({ sessionId, title, body }) => {
     // A watch can still report while the host shuts down, after the database is closed.
     if (disposed) return;
     const session = repos.sessions.get(sessionId);
@@ -979,7 +1046,7 @@ export function createHost(config: HostConfig) {
     },
     'settings.get': ({ key }) => ({ value: repos.settings.raw(key) }),
     'settings.set': ({ key, value }) => {
-      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings|bench)\./.test(key) || key === 'pullRequests' || key === REVIEW_SESSIONS_KEY) throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
+      if (/^(rules|commands|checks|sync|board|mcp|envsets|lessons|sensitive|baseline|turnSearch|bulk|landings|bench|reviewBudget)\./.test(key) || key === 'pullRequests' || key === REVIEW_SESSIONS_KEY) throw new RpcError('invalid', 'This setting has its own request (rules.save or commands.save).');
       // PL-16: the stay-awake setting is checked like every IPC payload; main re-decides the hold at once.
       if (key === STAY_AWAKE_SETTING) {
         const parsed = StayAwakeSettings.safeParse(value);
@@ -996,6 +1063,7 @@ export function createHost(config: HostConfig) {
       if (key.startsWith('sandbox.')) void containment.status(true);
       if (key.startsWith('remote.')) remote.settingsChanged(); // HI-17: a shorter maximum wait applies now
       if (key === GITHUB_CHECK_SETTING) reviewRequests.settingsChanged(); // AP-16: the new check period applies now
+      if (key === ATTENTION_WINDOW_SETTING) attention.settingChanged(); // AP-17: off delivers what is held; a new period times from now
       return { ok: true };
     },
     'agents.status': ({ refresh }) => agents.status(refresh),
@@ -1127,7 +1195,7 @@ export function createHost(config: HostConfig) {
       return { sessions: all, problems: results.flatMap((r) => (r.problem ? [r.problem] : [])) };
     },
     'sessions.create': async (input) => {
-      const session = await sessions.create(input);
+      const session = await sessions.create(input, { reviewHold: true }); // PL-21: the review budget may hold it
       // PL-15: Territory's "Start session here" fences the new session to the forecast's patterns.
       if (input.fence?.length) await fences.set(session.id, input.fence, false);
       // The composer keeps the method the session started with.
@@ -1367,6 +1435,8 @@ export function createHost(config: HostConfig) {
     'sessions.trace': ({ sessionId, path }) => trace.trace(sessionId, path),
     'sessions.traceDetail': ({ sessionId, turnIndex, toolCallId }) => trace.detail(sessionId, turnIndex, toolCallId),
     'sessions.changesByPrompt': ({ sessionId }) => trace.changesByPrompt(sessionId),
+    // HI-21
+    'sessions.digest': ({ sessionId }) => sessionDigest({ repos, trace, userData: config.userData }, sessionId),
     'checks.settings': ({ workspaceId }) => {
       workspaceRoot(workspaceId);
       return checks.settings(workspaceId);
@@ -1598,6 +1668,9 @@ export function createHost(config: HostConfig) {
       noticesChanged();
       return { ok: true as const };
     },
+    // AP-17
+    'attention.status': () => attention.status(),
+    'attention.deliver': () => attention.deliverNow(),
     'github.reviewPull': ({ url }) => reviewStart.pull(url),
     'github.prepareReview': ({ url, workspaceId, headSha, base }) => reviewStart.prepare(url, workspaceId, headSha, base),
     'files.list': ({ root }) => files.list(root),
@@ -1725,7 +1798,12 @@ export function createHost(config: HostConfig) {
     'baseline.prompt': ({ sessionId }) => baseline.prompt(sessionId),
     'baseline.settings.get': ({ workspaceId }) => baseline.settings(workspaceId),
     'baseline.settings.set': ({ workspaceId, settings }) => baseline.saveSettings(workspaceId, settings),
-    'worktrees.view': ({ workspaceId, terminals }) => worktrees.view(workspaceId, terminals),
+    'worktrees.view': async ({ workspaceId, terminals }) => ({ ...(await worktrees.view(workspaceId, terminals)), warm: await warm.view(workspaceId).catch(() => null) }),
+    'worktrees.warm.set': ({ workspaceId, count }) => warm.set(workspaceId, count),
+    'worktrees.warm.remove': async ({ workspaceId, id }) => {
+      await warm.remove(workspaceId, id);
+      return { ok: true as const };
+    },
     'worktrees.live': ({ workspaceId, terminals }) => worktrees.live(workspaceId, terminals),
     'worktrees.attention': async ({ workspaceId }) => ({ attention: await worktrees.attention(workspaceId) }),
     'worktrees.measure': ({ workspaceId, paths: targets }) => {
@@ -1921,8 +1999,14 @@ export function createHost(config: HostConfig) {
     'coverage.run': ({ sessionId, mode }) => coverage.run(sessionId, mode),
     'coverage.cancel': ({ sessionId }) => coverage.cancel(sessionId),
     'coverage.prompt': ({ sessionId }) => coverage.prompt(sessionId),
+    'tour.get': ({ sessionId }) => tour.get(sessionId), // RV-27
+    'tour.mark': ({ sessionId, keys, on }) => tour.mark(sessionId, keys, on),
     // CO-16
     'crosstalk.deliver': ({ noteId, text }) => crosstalk.deliver(noteId, text),
+    // PL-21
+    'reviewBudget.get': ({ workspaceId }) => reviewBudget.get(workspaceId),
+    'reviewBudget.reading': ({ sessionId, seconds, start }) => reviewBudget.readingReport(sessionId, seconds, start),
+    'reviewBudget.startAnyway': ({ sessionId }) => reviewBudget.startAnyway(sessionId),
     'crosstalk.drop': ({ noteId }) => {
       crosstalk.drop(noteId);
       return { ok: true as const };
@@ -2007,6 +2091,7 @@ export function createHost(config: HostConfig) {
     integrate,
     baseline,
     worktrees,
+    warm, // CN-14
     turnSearch,
     staleReads,
     bulk,
@@ -2016,6 +2101,7 @@ export function createHost(config: HostConfig) {
     territory, // PL-15
     // PL-12
     drift,
+    reviewBudget, // PL-21
     asides, // SR-12
     fences,
     crosstalk, // CO-16
@@ -2047,10 +2133,12 @@ export function createHost(config: HostConfig) {
       const ending = [workflows.dispose(), reasoning.dispose()]; // GN-01
       await sessions.shutdown();
       await Promise.all(ending);
+      await warm.dispose(); // CN-14
       clearInterval(mergeTimer);
       backgroundWatch.dispose();
       conversations.dispose(); // WA-01
       clearInterval(noticePrune); // AP-15
+      attention.dispose(); // AP-17
       reviewRequests.dispose();
       await sentinel.dispose(); // CO-17
       await installer.dispose();
@@ -2066,6 +2154,7 @@ export function createHost(config: HostConfig) {
       bulk.dispose();
       // PL-12
       drift.dispose();
+      reviewBudget.dispose(); // PL-21
       await asides.dispose(); // SR-12
       plans.dispose();
       territory.dispose(); // PL-15

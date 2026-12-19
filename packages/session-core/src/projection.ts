@@ -777,6 +777,7 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
     case 'session.discarded':
     case 'session.identity':
     case 'repeats.reviewed': // RV-23
+    case 'tour.reviewed': // RV-27
       return v;
     // PL-12: the first find of each finding joins the turn's card; Intended changes nothing in the timeline.
     case 'drift.found': {

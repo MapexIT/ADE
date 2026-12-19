@@ -23,6 +23,7 @@ export * from './baseline.ts';
 export * from './turn-search.ts';
 export * from './trajectory.ts';
 export * from './worktrees.ts';
+export * from './warm.ts';
 export * from './stale-reads.ts';
 export * from './session-mark.ts';
 export * from './send-guard.ts';
@@ -59,5 +60,12 @@ export * from './sentinel.ts';
 export * from './sentinel-guard.ts';
 export * from './handover.ts';
 export * from './stop-reasons.ts';
+// PL-21
+export * from './review-budget.ts';
+// RV-27
+export * from './tour.ts';
+// HI-07, HI-21
+export * from './redact.ts';
+export * from './digest.ts';
 // ST-12
 export * from './linked.ts';

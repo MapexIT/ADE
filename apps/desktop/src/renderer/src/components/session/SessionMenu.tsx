@@ -3,6 +3,7 @@ import * as Menu from '@radix-ui/react-dropdown-menu';
 import type { Session } from '@ade/contracts';
 import { useState } from 'react';
 import { sessionTools, TOOL_GROUPS } from '../../lib/session-tools.ts';
+import { DigestDialog } from './DigestDialog.tsx';
 import { HeaderAction } from './HeaderAction.tsx';
 
 /**
@@ -12,21 +13,30 @@ import { HeaderAction } from './HeaderAction.tsx';
 export function SessionMenu({ session }: { session: Session }) {
   const [open, setOpen] = useState(false);
   return (
-    <Menu.Root open={open} onOpenChange={setOpen}>
-      <Menu.Trigger asChild>
-        <HeaderAction tip={!open} label="Session menu" description="Everything the agent's CLI can do, and more" icon={<EllipsisVertical className="size-4" aria-hidden="true" />} />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content
-          align="end"
-          sideOffset={6}
-          collisionPadding={12}
-          className="ade-pop z-50 grid max-h-[var(--radix-dropdown-menu-content-available-height)] w-[46rem] max-w-[calc(100vw-24px)] gap-x-2 overflow-auto rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-2 shadow-[var(--shadow-pop)] backdrop-blur-xl sm:grid-cols-2"
-        >
-          {open ? <Groups session={session} /> : null}
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
+    <>
+      <Menu.Root open={open} onOpenChange={setOpen}>
+        <Menu.Trigger asChild>
+          <HeaderAction
+            tip={!open}
+            label="Session menu"
+            description="Everything the agent's CLI can do, and more"
+            icon={<EllipsisVertical className="size-4" aria-hidden="true" />}
+          />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content
+            align="end"
+            sideOffset={6}
+            collisionPadding={12}
+            className="ade-pop z-50 grid max-h-[var(--radix-dropdown-menu-content-available-height)] w-[46rem] max-w-[calc(100vw-24px)] gap-x-2 overflow-auto rounded-[var(--radius)] border border-line bg-[var(--surface-glass)] p-2 shadow-[var(--shadow-pop)] backdrop-blur-xl sm:grid-cols-2"
+          >
+            {open ? <Groups session={session} /> : null}
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+      {/* HI-21: opened from the menu entry or `/digest`. */}
+      <DigestDialog sessionId={session.id} />
+    </>
   );
 }
 
@@ -35,7 +45,9 @@ function Groups({ session }: { session: Session }) {
   const [tools] = useState(() => sessionTools(session));
   return TOOL_GROUPS.map((group) => (
     <Menu.Group key={group} className="flex flex-col pb-1.5">
-      <Menu.Label className="px-2.5 pb-1 pt-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{group}</Menu.Label>
+      <Menu.Label className="px-2.5 pb-1 pt-1.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+        {group}
+      </Menu.Label>
       {tools
         .filter((t) => t.group === group)
         .map((t) => (

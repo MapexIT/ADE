@@ -164,7 +164,7 @@ Default to three visible regions at most. Everything else opens on demand and re
 | 10 | Scorecard | Per-agent outcomes in this repository (sessions, landed out of ended with a thin violet bar, the steering each needed), agent by area matrix in violet shades, compare runs, the sessions that needed the most steering, and an evidence panel on the right listing the sessions behind a number |
 | 11 | Plan | Plans in `.ade/plans/` on the left (New plan, Draft with an agent); the tasks in waves or as a list in the middle, with the header line ("3 of 9 landed · 2 working · 1 needs you · 3 blocked"), Save, Start wave per wave and the collision forecast on each card ("Shares 4 files with T3", Run T3 first, Show files); the selected task on the right with Start task, its attempts, its evidence (each check as Passes, Fails, Out of date, Not run or Check not found) and its fields (PL-08) |
 | 12 | Pull requests | A header with "Checked 2 minutes ago" (or "Could not reach GitHub · last checked 14:02"), Check now and, with two or more, "Send failing checks to their sessions (3)"; "From your sessions": one row per pull request with the title and number (a button that opens the session in Review), its state, "Stacked on #12", the session and agent, `branch -> base`, "Checks: 5 pass · 1 fails · 2 running", the review ("Approved by alice", "No review yet (3 days)"), each failing check with "Fails on main too", "New in this pull request" or "Not compared" (and "Sent in turn 6"), and "Next:" with the one next step and its button, then Open session, Open in Review and Open on GitHub; a "Finished" fold; "Waiting for your review" and "Your pull requests with a review" below (RV-19) |
-| 13 | Worktrees | The page header (Measure all, Refresh, Cancel measuring while one runs), then the totals line ("7 worktrees · 14.2 GB, of which 11.8 GB can be rebuilt · 38 GB free on this drive · 9 processes · 3 ports", a polite live region), Warn below (the low-space threshold in GB, per machine), Show (All, Idle for 7 days, Ended, With processes) and Sort by (Size, Idle time, Name); the reasons for the attention dot in words on the attention tint; "2 selected" with Slim selected, Measure selected and Clear selection; then two panes in `SplitPane`: the table of worktrees on the left (Your checkout first and read-only, then one row per session: tick box, title with the agent and branch and its state in words, the size with a 4 px bar, processes and port chips, what removing it would lose, "Idle 3 days", and Slim, Remove and a menu with Open in Sessions, Open terminal here and Peek), Left behind folded under it; the selected row on the right in four sections: What would be lost, Folders, Processes (Stop, Stop all) and Ports (the wrong-server lines with Tell the agent) (CN-11) |
+| 13 | Worktrees | The page header (Measure all, Refresh, Cancel measuring while one runs), then the totals line ("7 worktrees · 14.2 GB, of which 11.8 GB can be rebuilt · 38 GB free on this drive · 9 processes · 3 ports", a polite live region), Warn below (the low-space threshold in GB, per machine), Show (All, Idle for 7 days, Ended, With processes) and Sort by (Size, Idle time, Name); the reasons for the attention dot in words on the attention tint; "2 selected" with Slim selected, Measure selected and Clear selection; then two panes in `SplitPane`: the table of worktrees on the left (Your checkout first and read-only, then one row per session: tick box, title with the agent and branch and its state in words, the size with a 4 px bar, processes and port chips, what removing it would lose, "Idle 3 days", and Slim, Remove and a menu with Open in Sessions, Open terminal here and Peek), Left behind folded under it; the selected row on the right in four sections: What would be lost, Folders, Processes (Stop, Stop all) and Ports (the wrong-server lines with Tell the agent) (CN-11); Warm worktrees above Left behind: Spare worktrees (None, 1, 2, 3; disabled for remote workspaces with the reason), a hint, why none is being made in words, and one line per spare with its fingerprint state, path, size, age and commit, and Remove (CN-14) |
 | 14 | Landings | The page header, then the summary strip ("31 changed files in your checkout: 23 as landed, 3 changed since, 5 from no session." and "On `main`"; Keep patches for 7, 30 or 90 days; Which landing broke it?, off with the reason in words when there is no uncommitted landing or no check; Refresh); then two panes in `SplitPane`: the ledger on the left (virtualised, newest first, groups Not committed, Committed in a1b2c3d · subject, Taken back, On their own branches, Read only; each 56 px row a real button with a tick box for Try without, the session mark and name, title, agent, relative time, "6 files · +120 −14" and the state sentence; the selected row on `--accent-tint`; Up and Down move, Space ticks, Enter moves focus to the detail), the detail on the right (title, "Landed 14:02 from Kestrel (Codex) · Applied cleanly", the state sentence, the branch it landed on when it differs, the read-only reason; Take back or Land again (primary), Try without, Open diff, Open session and a menu with Copy patch and Copy summary; the Try without panel with "typecheck · With it: Fails (3) · Without it: Passes", each failure as Gone without it, Still there or New without it, Sandboxed or Not sandboxed, and the verdict in a polite live region; Carried; the file table with each file's state now). The Take back dialog lists every file as Clean (ticked), Changed since (unticked, with the three-way note) or Already taken back (disabled). A row's sentence cross-fades (160 ms); the panel and dialogs use the motion presets; nothing moves under reduced motion (RV-22) |
 | 15 | Bench | The page header (New bench, Run again, Stop while one runs, Copy as Markdown, Delete with a second press within 4 seconds); the runs on the left (title, "Running · 2 of 4 done · 3 Dec, 14:02", the selected run on `--accent-tint`); the chosen run in the middle: the summary in a polite live region ("1 task, 2 configurations, 2 attempts: 2 done. Few tasks."), a line with where and how the attempts ran and the agent versions, "Configurations are not ranked.", a Matrix and Table toggle; the matrix is tasks by configurations (grid pattern: one tab stop, arrows, Home and End), each cell a real button with its words ("Passes checks · held-out 4 of 4 · 2 of 3 runs") and a 4 px violet bar for the held-out share; the table has one row per attempt. The evidence panel on the right (380 px, slides in over 160 ms) shows how often each outcome happened, then each attempt: checks, held-out tests, closeness, size, steering, receipt items, sensitive findings, files outside the landed paths, time, tokens and cost ("Not reported"), "Looked at later history"; Open, Compare with landed (a wide dialog with both patches), Fork as a session (a prompt box); Land and Pull request shown off with the reason. The New bench dialog: landed sessions with tick boxes, PL-11 marks and the reason a row cannot be chosen; Replay my follow-ups too; configuration rows (agent, model, mode, lessons, runs) with "Not supported" in words; Worktree or Isolated copy with a sentence each; permission profile, Refuse what no rule answers, minutes, cost limit (reported cost only), checks, Keep worktrees; the plan sentence and "Start N attempts". Nothing moves under reduced motion (HI-16) |
 | 16 | Territory | The page header (Refresh); the summary strip ("5 tracked files · 1.2 MB · 3 live sessions" or "No agents at work", a polite live region), the layer toggles Changed, Read, Fences, Planned and Landed (real buttons with `aria-pressed`, on as accent outline on the accent tint; default Changed, Fences and Planned; kept in `localStorage` as `ade.territory.layers`) and a Map and Table toggle; a row with Up and the breadcrumb (`nav` "Folder path", the current folder with `aria-current="location"`); then the map: a squarified treemap of the current folder's subfolders by tracked bytes plus a "Files here" cell, each cell a row of an ARIA `treegrid` (one tab stop; Up and Down move, Right or Enter opens a folder, Left or Backspace goes up, Home and End), filled with one of five violet mixes into `--surface` by how busy it is (changed lines plus claimed files, relative to the busiest cell shown), with the folder name, files, "Contested: 2 sessions" on a dark label over a violet hatch, the PL-11 marks with "+12 −3", a dashed `--accent-soft` outline for a fence and "Fenced · Planned" in words; every cell's accessible name and tooltip say all of it, including the activity word. The Table shows the same cells in the same order with the same words (folder, size, sessions changing with marks, what happens here, state). The right panel (340 px): Forecast (a fence pattern box, the live result in a polite region: each session, plan task or landing with "Changing files there and fenced there: src/b", or "Free ground"; Start session here, primary), "No agents at work" when no session is live, then the selected cell: path, size, the contest label on the attention tint, and each owner as a card (mark and name, Session, Plan task or Landing and the agent, one line per thing it does, its paths in a fold, Peek and Open), and "Reads not reported" for agents that do not say what they read. Loading shows the waiting dots (WA-11). The map fades in when the folder changes; cells ease their fill and border in 160 ms; nothing moves under reduced motion (PL-15) |
@@ -513,6 +513,9 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   sentence>" with the copy icon. Only black, white and violet; no new shortcut; rows fade in with `ade-item-in`; nothing
   moves under reduced motion.
 
+- Warm worktrees (CN-14): a violet flame beside the heading; each spare's state is a word (Setup matches the checkout,
+  Setup out of date: the lockfile changed, Preparing: running the workspace setup); an out-of-date spare is semibold
+  ink, never a colour alone. Nothing animates. Remove takes one press: a spare holds nobody's work.
 - Worktrees (CN-11): every state is a word with an icon, never colour alone: Not measured, Measuring (a violet
   `Spinner`), Waiting to be measured, Measured 4 min ago, Not available; Nothing to lose (a muted check), Kept elsewhere
   (a cloud), Only here (an archive box, semibold ink), Never removed for the checkout; Started by ADE, Runs from this
@@ -593,6 +596,18 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   the aside box and the composer's controls, and keeps the row with the message box, Send (or the busy-turn buttons)
   and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`
   (`ade.session.fold`) and applies to every session.
+
+## Attention windows (AP-17)
+
+- Settings, General: "Attention windows", a select with Off, Every 15 minutes, Every 30 minutes, Every hour and Every
+  2 hours, with a hint that says what waits, what still comes at once and that it is separate from muting.
+- Top bar, after the stay-awake chip, only while on: a ghost chip with an hourglass and "Next delivery 14:30, 6 held"
+  (its name and tooltip say the same; where the words do not fit, a small violet count sits on the hourglass). Clicking
+  it opens the notifications drawer. A secondary Deliver now button with a send icon follows it while something is held;
+  its tooltip is the summary that would be delivered.
+- The notifications drawer shows the same line under its header with Deliver now. While on, the Notifications button
+  and the drawer are in use even unmuted, because delivered items land there; the desktop shows one summary.
+- No new shortcut and no motion of its own.
 
 ## Errors in ADE (HI-20)
 
@@ -864,6 +879,26 @@ agent of the workspace did, oldest at the top, newest at the bottom.
 - An RV-24 criterion whose cited code never ran shows "Not run by tests: All 6 of these lines never ran in the coverage
   run." in a dashed violet outline under its finding. The land confirmation adds one sentence ("6 added lines never ran
   in the coverage run."). Only black, white and violet; every state is also said in words. No new shortcut.
+## Review tour (RV-27)
+
+- In Review (all turns), the switch above the changed files reads Files, Prompts and Tour. Tour replaces the list with
+  "Review tour": a muted progress line ("12 stops · 3 reviewed · 1 changed since you reviewed"), any notes, and one
+  bordered section per group ("Turn 3" with its prompt cut to three lines, "Your edits", "Turn unknown", "Skim"). Each
+  stop is a numbered button with the file in mono (Skim: "Skim · 4 files"), a small violet shield for sensitive stops,
+  and a badge with its state in words when it is not "Not reviewed": "Reviewed" (violet, with a tick) or "Changed since
+  you reviewed" (white, dashed). The open stop has the 2 px violet border and tint.
+- Above the diff, the stop card (violet border): a footprints icon and "Stop 3 of 12 · 3 reviewed · Turn 3", the state
+  badge, and the buttons Previous, Mark stop as reviewed (primary; Mark stop as not reviewed when reviewed), Next and
+  Next not reviewed (ghost). Below: "Changed since you reviewed: a later turn changed these lines. Look again, then
+  mark the stop." when it applies; the stop's files as buttons that open the diff at the first changed line (Skim adds
+  a badge with the reason: Lockfile, Generated, Renamed, no edits, Formatting only, Binary, Mode change only, Empty
+  file); badges "Tests src/util.ts", "Edited in turns 1, 3", "Some lines not reported as an edit", "Uses src/util.ts,
+  shown earlier"; for sensitive stops "Sensitive, so it comes first" with each finding's weight in words; and the
+  evidence as a definition list: Approval, Checks (one line per kind) and Coverage ("2 lines no test ran: 14-15." or
+  "No coverage data.").
+- Marking moves to the next stop not reviewed; when none is left a toast says "Every stop of the tour is reviewed.".
+  No new shortcut; every control is a button. Only black, white and violet; every state is said in words.
+
 ## Crosstalk (CO-16)
 
 - **MCP servers dialog**: `ade-crosstalk` is a built-in HTTP row with a "This workspace" badge; its switch reads "Pass
@@ -905,6 +940,34 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   range shows an alert in words and is not saved.
 - Only black, white and violet; every state is said in words. Motion only on the connecting icon, and only without
   `prefers-reduced-motion`.
+
+## Review budget (PL-21)
+
+- **Sessions list**: under Catch up, a Review waiting card: the state in words on the right ("Within budget · 25 of 60
+  min", "Over budget · 75 of 60 min · new sessions wait"; Off reads "12 min of review waiting · no budget set" and hides
+  when nothing waits), a thin meter (violet fill, the attention tone when over, full when over) whose tooltip says how the
+  estimate is made ("Estimated at your reading rate, 14 lines a minute (learnt from 3 review stretches on this
+  computer)"), Review next (primary when over) with a line under it naming the session and why ("Next: Fix login ·
+  Largest share of the waiting review (75%)"), and each held session with Start anyway.
+- A held session's card reads "Held · review budget" instead of "Queued".
+- **Settings, Agent limits**: a Review budget section with three radios (Off, Warn, Hold new sessions, each with a hint)
+  and "Review budget (minutes)", 5 to 600; a value out of range is not saved and the toast says why.
+- No new shortcut. Only black, white and violet; the meter's width moves in 200 ms ease-out, not with
+  `prefers-reduced-motion`.
+
+## Session digest (HI-21)
+
+- **Session menu**, Conversation group: "Save session digest" ("One offline file to send someone: answers, checks and
+  the diff, redacted", `/digest`), unavailable with "Nothing said yet" before the first message. No shortcut.
+- **Dialog** "Save session digest": a sentence on what the file holds and what it never holds; a violet-edged status line
+  with the redaction count in bold ("12 secrets and 40 paths redacted.", or "Preparing the digest and redacting it…"
+  while the host builds it); Format radios, Web page (HTML) (default) and Markdown, each with a hint; Cancel and Save…
+  (primary, enabled once the digest is ready). Save opens the system save dialog; a saved file closes the dialog with the
+  toast "Session digest saved to <path>.".
+- **The HTML file**: the tokens of this file inlined (`--bg`, `--surface`, `--line`, `--ink`, `--ink-muted`, violet
+  accent), system fonts only, facts as a definition list, one card per prompt, tables for approvals, checks and changes
+  by prompt, and one open `<details>` per changed file with added lines in violet on the accent tint and removed lines
+  struck through on the danger tint (said by the `+` and `-` too). For print: black on white.
 
 ## Linked repositories (ST-12)
 

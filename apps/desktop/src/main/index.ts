@@ -26,6 +26,12 @@ import { guardProcess } from './process-guard.ts';
 // Tests and screenshots can point ADE at a throwaway profile.
 if (process.env.ADE_USER_DATA_DIR) app.setPath('userData', process.env.ADE_USER_DATA_DIR);
 const userData = app.getPath('userData');
+/** The save dialog's file type for each `main.saveText` format. */
+const SAVE_FILTERS: Record<'json' | 'html' | 'markdown', { name: string; extensions: string[] }> = {
+  json: { name: 'JSON', extensions: ['json'] },
+  html: { name: 'Web page', extensions: ['html'] },
+  markdown: { name: 'Markdown', extensions: ['md'] },
+};
 
 /**
  * HI-20: errors ADE caught in itself, from every process. Until the window is up (`started`), going on would leave a
@@ -106,7 +112,7 @@ const smokeChecks = (m: unknown): SmokeCheck[] | null => {
   return msg?.type === 'smoke-result' && Array.isArray(msg.checks) ? msg.checks : null;
 };
 
-const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'awake.changed' | 'updates.changed' | 'unsaved.confirm' | 'errors.changed', payload: unknown) => {
+const publish = (topic: 'process.status' | 'focus.session' | 'focus.inbox' | 'focus.notices' | 'awake.changed' | 'updates.changed' | 'unsaved.confirm' | 'errors.changed', payload: unknown) => {
   if (window && !window.isDestroyed()) window.webContents.send('ade:main-event', { topic, payload });
 };
 
@@ -120,6 +126,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     onStatus: (status, reason, damaged) => publish('process.status', { which: 'host', status, ...(reason ? { reason } : {}), ...(damaged ? { damaged } : {}) }),
     onReady: () => {
       void sendCredentials();
+      sendBattery(true);
       supervisors.host.post({ type: 'background-query' });
       smoke?.markReady('host');
     },
@@ -142,6 +149,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
       }
       if (m.type === 'notify' && m.sessionId) notify(m.title ?? 'ADE', m.body ?? '', m.sessionId);
       else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true, m.reviewUrl, m.openUrl);
+      else if (m.type === 'notify' && m.target === 'notices') notify(m.title ?? 'ADE', m.body ?? '', undefined, false, undefined, undefined, true); // AP-17
       if (m.type === 'background') {
         background = { live: m.live ?? 0, keepRunning: m.keepRunning !== false, alwaysOn: m.alwaysOn === true, muted: m.muted === true };
         const awakeInput = AwakeInput.safeParse((msg as { awake?: unknown }).awake);
@@ -166,6 +174,29 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     },
   }),
 };
+
+/**
+ * CN-14: the host makes warm worktrees only on mains power. Electron's powerMonitor gives `isOnBatteryPower()` on every
+ * platform but sends `on-ac`/`on-battery` only on macOS and Windows, so the state is also polled every 30 s. Sent on
+ * every host (re)start and on every change. End-to-end runs with `ADE_POWER_TEST=1` read the stand-in.
+ */
+let lastBattery: boolean | null = null;
+let batteryWatched = false;
+function sendBattery(always = false) {
+  const onBattery = powerTest ? powerTest.onBattery() : powerMonitor.isOnBatteryPower();
+  if (!always && onBattery === lastBattery) return;
+  lastBattery = onBattery;
+  supervisors.host.post({ type: 'battery', onBattery });
+  if (batteryWatched) return;
+  batteryWatched = true;
+  const changed = () => sendBattery();
+  if (powerTest) powerTest.on('battery', changed);
+  else {
+    powerMonitor.on('on-ac', changed);
+    powerMonitor.on('on-battery', changed);
+  }
+  setInterval(changed, 30_000).unref();
+}
 
 /** Connector tokens go to the host in memory on every (re)start and after every change; never to disk unencrypted. */
 async function sendCredentials() {
@@ -231,7 +262,7 @@ function updateTray() {
  * AP-05: a desktop notification; clicking it focuses that session, or opens the inbox. With `openUrl` (AP-16) it opens
  * that page in the browser instead, and only a GitHub page.
  */
-function notify(title: string, body: string, sessionId?: string, inbox = false, reviewUrl?: string, openUrl?: string) {
+function notify(title: string, body: string, sessionId?: string, inbox = false, reviewUrl?: string, openUrl?: string, drawer = false) {
   // AP-12: muted, nothing reaches the desktop, whichever process says it (the window's notifications drawer shows it).
   // AP-15: unmuted, the desktop shows it even while ADE has focus: that is where the user looks for notifications.
   if (quiet || background.muted || !Notification.isSupported()) return;
@@ -242,6 +273,7 @@ function notify(title: string, body: string, sessionId?: string, inbox = false, 
     showWindow();
     if (sessionId) publish('focus.session', { sessionId });
     else if (inbox) publish('focus.inbox', reviewUrl ? { reviewUrl } : {});
+    else if (drawer) publish('focus.notices', {}); // AP-17: an attention window's summary
   });
   n.show();
 }
@@ -416,8 +448,8 @@ const handlers: Handlers<MainApi> = {
     }
     return out;
   },
-  'main.saveText': async ({ title, defaultName, content }) => {
-    const res = await dialog.showSaveDialog(window!, { title, defaultPath: defaultName, filters: [{ name: 'JSON', extensions: ['json'] }] });
+  'main.saveText': async ({ title, defaultName, content, format }) => {
+    const res = await dialog.showSaveDialog(window!, { title, defaultPath: defaultName, filters: [SAVE_FILTERS[format]] });
     if (res.canceled || !res.filePath) return { path: null };
     await writeFile(res.filePath, content, 'utf8');
     return { path: res.filePath };

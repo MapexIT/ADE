@@ -270,7 +270,7 @@ export class FenceService {
     this.changeCache.delete(session.id);
     if (!watch.notified) {
       watch.notified = true;
-      this.deps.bus.emit('notify', { sessionId: session.id, title: `${this.deps.name?.(session) ?? session.title} changed files outside its fence`, body: nameList(fresh) });
+      this.deps.bus.emit('notify', { sessionId: session.id, kind: 'fence-breach', title: `${this.deps.name?.(session) ?? session.title} changed files outside its fence`, body: nameList(fresh) });
     }
   }
 
