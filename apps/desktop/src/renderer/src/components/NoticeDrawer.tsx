@@ -10,6 +10,8 @@ import { openSession } from '../lib/open-session.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { DURATION, EASE_OUT } from '../lib/motion.ts';
 import { SideFlyout } from './SideFlyout.tsx';
+import { AttentionChip } from './attention/AttentionChip.tsx'; // AP-17
+import { useAttentionOn } from '../lib/attention.ts'; // AP-17
 import { Tooltip } from './Tooltip.tsx';
 
 /**
@@ -25,8 +27,10 @@ export function NoticeDrawer() {
   const [focusIn, setFocusIn] = useState(false);
   const held = pointerIn || focusIn;
   const reduce = !!useReducedMotion();
-  // Unmuted, the desktop shows notifications and the drawer is not used.
-  const shown = open && muted;
+  // Unmuted, the desktop shows notifications and the drawer is not used, unless attention windows are on (AP-17):
+  // then the held items are delivered here, with one summary on the desktop.
+  const attentionOn = useAttentionOn();
+  const shown = open && (muted || attentionOn);
 
   // Slid in by a notification: it goes again after a while, unless the user is in it.
   useEffect(() => {
@@ -85,6 +89,7 @@ export function NoticeDrawer() {
                 </Button>
               </Tooltip>
             </div>
+            <AttentionChip inDrawer /> {/* AP-17 */}
             {/* A slide-in says how long it stays, and that pointing at it keeps it. */}
             {arrived ? (
               <div className="h-0.5 w-full bg-line" aria-hidden="true">

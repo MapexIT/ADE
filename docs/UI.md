@@ -594,6 +594,18 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`
   (`ade.session.fold`) and applies to every session.
 
+## Attention windows (AP-17)
+
+- Settings, General: "Attention windows", a select with Off, Every 15 minutes, Every 30 minutes, Every hour and Every
+  2 hours, with a hint that says what waits, what still comes at once and that it is separate from muting.
+- Top bar, after the stay-awake chip, only while on: a ghost chip with an hourglass and "Next delivery 14:30, 6 held"
+  (its name and tooltip say the same; where the words do not fit, a small violet count sits on the hourglass). Clicking
+  it opens the notifications drawer. A secondary Deliver now button with a send icon follows it while something is held;
+  its tooltip is the summary that would be delivered.
+- The notifications drawer shows the same line under its header with Deliver now. While on, the Notifications button
+  and the drawer are in use even unmuted, because delivered items land there; the desktop shows one summary.
+- No new shortcut and no motion of its own.
+
 ## Errors in ADE (HI-20)
 
 - Top bar: a warning icon with the number of new errors, violet like Needs you while there are new ones, plain once

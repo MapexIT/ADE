@@ -48,6 +48,8 @@ import { CliRefreshSetting } from './CliRefreshSetting.tsx'; // ST-09
 import { HomePageSetting } from './HomePageSetting.tsx'; // PL-20
 import { setHomePage, useHomeKey } from '../lib/home-page.ts';
 import { AlwaysOnSetting } from './AlwaysOnSetting.tsx'; // PL-18
+import { AttentionWindowSetting } from './attention/AttentionWindowSetting.tsx'; // AP-17
+import { ATTENTION_WINDOW_SETTING, readAttentionWindow } from '@ade/contracts'; // AP-17
 import { readSentinelSettings, SentinelSettingsSection } from './sentinel/SentinelSettings.tsx'; // CO-17
 import { WatchPullButton } from './sentinel/WatchPullButton.tsx'; // CO-17
 import { MergeOnGitHub } from './sentinel/MergeOnGitHub.tsx'; // CO-17
@@ -551,6 +553,7 @@ export function SettingsDialog() {
   const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
   const [sentinel, setSentinel] = useState(() => readSentinelSettings(null)); // CO-17
   const [alwaysOn, setAlwaysOn] = useState(false); // PL-18
+  const [attentionWindow, setAttentionWindow] = useState(0); // AP-17
   const [reviewBudget, setReviewBudget] = useState<ReviewBudgetDraft>(() => { const d = readReviewBudget(null); return { mode: d.mode, minutes: String(d.minutes) }; }); // PL-21
   const [githubCheck, setGithubCheck] = useState(DEFAULT_GITHUB_CHECK_MINUTES); // AP-16
   // AP-16: chosen before the stored value arrived: the choice stays.
@@ -634,6 +637,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => keep(STAY_AWAKE_SETTING, setStayAwake)(parseStayAwake(v.value))); // PL-16
     void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => keep(SENTINEL_SETTING, setSentinel)(readSentinelSettings(v.value))); // CO-17
     void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => keep(ALWAYS_ON_SETTING, setAlwaysOn)(v.value === true)); // PL-18
+    void host.call('settings.get', { key: ATTENTION_WINDOW_SETTING }).then((v) => keep(ATTENTION_WINDOW_SETTING, setAttentionWindow)(readAttentionWindow(v.value))); // AP-17
     void host.call('settings.get', { key: REVIEW_BUDGET_SETTING }).then((v) => {
       const b = readReviewBudget(v.value);
       keep(REVIEW_BUDGET_SETTING, setReviewBudget)({ mode: b.mode, minutes: String(b.minutes) });
@@ -748,6 +752,7 @@ export function SettingsDialog() {
     await store(STAY_AWAKE_SETTING, stayAwake); // PL-16
     await store(SENTINEL_SETTING, sentinel); // CO-17
     await store(ALWAYS_ON_SETTING, alwaysOn); // PL-18
+    await store(ATTENTION_WINDOW_SETTING, attentionWindow); // AP-17
     // PL-21: a budget out of range is not saved, and says why.
     const budget = ReviewBudgetSettings.safeParse({ mode: reviewBudget.mode, minutes: reviewBudget.minutes.trim() === '' ? Number.NaN : Number(reviewBudget.minutes) });
     if (budget.success) await store(REVIEW_BUDGET_SETTING, budget.data);
@@ -832,6 +837,7 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={mine(STAY_AWAKE_SETTING, setStayAwake)} />
           <AlwaysOnSetting value={alwaysOn} onChange={mine(ALWAYS_ON_SETTING, setAlwaysOn)} />
+          <AttentionWindowSetting value={attentionWindow} onChange={mine(ATTENTION_WINDOW_SETTING, setAttentionWindow)} />
           <HomePageSetting
             value={home}
             onChange={(k) => {

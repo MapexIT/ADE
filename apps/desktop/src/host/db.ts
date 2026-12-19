@@ -370,6 +370,15 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE notices ADD COLUMN open_url TEXT;
   `,
+  // AP-17: notifications held for the next attention window; delivered (and deleted) at its boundary.
+  `
+  CREATE TABLE IF NOT EXISTS held_notices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    notice_json TEXT NOT NULL
+  );
+  `,
 ];
 
 export function migrate(db: Database): number {

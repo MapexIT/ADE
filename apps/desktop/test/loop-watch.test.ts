@@ -83,7 +83,7 @@ describe('WA-10 loop watch with the fake agent', () => {
     expect(items).toContainEqual(expect.objectContaining({ id: `loop:${session.id}`, kind: 'loop', title: 'Repeated the same step 4 times: Read README.md' }));
     expect(inbox.some((i) => i.kind === 'loop')).toBe(true);
     expect(notes.filter((n) => n.title === 'An agent may be going round in circles')).toEqual([
-      { sessionId: session.id, title: 'An agent may be going round in circles', body: expect.stringContaining('Repeated the same step 4 times: Read README.md') },
+      { sessionId: session.id, kind: 'loop-suspected', title: 'An agent may be going round in circles', body: expect.stringContaining('Repeated the same step 4 times: Read README.md') },
     ]);
 
     await waitFor(() => turnEnded(session.id));
