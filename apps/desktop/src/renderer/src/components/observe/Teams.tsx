@@ -245,12 +245,3 @@ export function AgentPulse() {
   );
 }
 
-/** WA-08: a thin wave under a session's header while it works; it runs faster the busier the agent is. */
-export function ActivityWave({ level, active }: { level: number; active: boolean }) {
-  const m = motionFor(level);
-  return (
-    <div aria-hidden="true" className="h-0.5 w-full overflow-hidden bg-transparent">
-      {active ? <div className="ade-wave h-full w-full transition-opacity duration-[var(--motion-slow)]" style={vars({ '--wave': `${Math.max(0.6, m.flow)}s`, opacity: m.glow })} /> : null}
-    </div>
-  );
-}

@@ -33,17 +33,17 @@ test('GN-01 + WA-08: a session starts with a generation method; its reasoning ag
   await expect(reasoning.getByRole('img', { name: /^Graph of Thought: \d+ agents?, \d+% busy$/ })).toBeVisible();
   if (process.env.ADE_SHOTS) await page.screenshot({ path: `${process.env.ADE_SHOTS}/teams.png` });
 
-  // The session is in "Your sessions"; while its reasoning agents work, its header shows the activity wave.
+  // The session is in "Your sessions"; while its reasoning agents work, its header's orb says it generates.
   const yours = teams.getByRole('listitem', { name: 'Team: Your sessions' });
   await expect(yours).toBeVisible({ timeout: 40_000 });
   await expect(yours.getByRole('img', { name: /^Your sessions: 1 agent, \d+% busy$/ })).toBeVisible();
   await page.keyboard.press('Control+1');
   if (process.env.ADE_SHOTS) await page.screenshot({ path: `${process.env.ADE_SHOTS}/wave.png` });
-  await expect(page.locator('.ade-wave')).toHaveCount(1);
+  await expect(page.getByTestId('agent-orb')).toHaveAttribute('aria-label', 'Agent generating');
   await expect(page.getByRole('region', { name: 'Reasoning: Graph of Thought' }).getByText('Sent to the agent')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('Turn 1 · finished')).toBeVisible({ timeout: 30_000 });
-  // Done: no live agents, so the pulse and the wave go away.
+  // Done: no live agents, so the pulse goes away and the orb rests.
   await expect(pulse).toHaveCount(0);
-  await expect(page.locator('.ade-wave')).toHaveCount(0);
+  await expect(page.getByTestId('agent-orb')).toHaveAttribute('aria-label', 'Agent idle');
   await app.close();
 });
