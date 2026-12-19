@@ -556,15 +556,22 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - Session header (WA-04, compact): two tight rows on the session tint with the violet left edge, 6 px top and bottom.
   The agent orb (WA-08, `session/AgentOrb.tsx`) sits with the fold button in the top right corner: 34 px under it
   while the header is open, in the strip beside the facts that they never use, so it takes no width from the rows and
-  never makes them wrap; 24 px beside it when folded. Its canvas is 1.2 times the orb, with the extra taken back by a
-  negative margin, so the glow fades out inside the canvas even at full energy. It shows a soft violet halo, a
+  never makes them wrap; 24 px beside it when folded. While the agent generates it grows on a spring (about 0.3 s, no
+  jump) to 1.7 times open (34 to 58 px, from its top right corner, to the left and down) and 1.5 times folded (24 to
+  36 px, from its right edge and middle), a little more the faster the stream; it shrinks back the same way when the turn
+  ends. Grown, it is brighter (core, halo and arcs), its lines are heavier, its pulses stronger and up to half as many
+  again, and its rings turn up to 60% faster. The layout only ever sees the rest square: the canvas sits absolutely in
+  it, sized for the grown orb and its glow (the glow ends at 1.2 times the radius, inside the canvas), anchored at the
+  square's right edge. It is painted behind the header's words and chips (`-z-10`; the header is `isolate`) and takes no
+  clicks; the header is raised (`z-10`) so in a short header the grown orb may reach over the top right of the timeline.
+  It shows a soft violet halo, a
   white-to-violet core inside a rippling membrane, a fine dotted inner ring, three short arcs turning one way and two
   longer arcs on a faint outer circle turning the other. Impulses are rings leaving the core: soft violet ones at a rate
   that follows the stream, a thin white quick one for each tool call or command. Waiting for you holds a slow halo and
   nearly stills the rings; a failure dims it for about half a second; a stopped session shows it at half strength. A
   canvas with `role="img"` and the state in its name (`Agent idle`, `Agent starting`, `Agent generating`, `Agent
-  waiting for you`, `Agent stopped`). Under reduced motion or with Page animations off it is drawn still and only its
-  opacity changes with the state (200 ms). It replaces the thin activity wave under the header.
+  waiting for you`, `Agent stopped`). Under reduced motion or with Page animations off it is drawn still at its rest
+  size and only its opacity changes with the state (200 ms). It replaces the thin activity wave under the header.
   Row one: the `md` session label at 14 px, the state badge, any attention badges (May be looping, to check) and In your
   checkout in the danger style, then on the right the muted 12 px "Turn n · elapsed · usage" line (usage only when reported), four 36 px icon buttons
   (`HeaderAction.tsx`: Change mark, Background work and Asides with their count beside the icon, and the Session menu) and
