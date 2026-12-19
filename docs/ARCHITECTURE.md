@@ -272,6 +272,10 @@ deleted files, renames, binary files and CRLF line endings.
   forwards it while Telegram can send to the host's `telegram.terminalAlert`, which formats the message and sends it
   through the CO-12 notifier. The choice is saved with the terminal in its SM-13 layout (`telegram`). Like every
   CO-12 notification it ignores the AP-12 desktop mute.
+- Terminal names (TM-01): `TerminalInfo.name` (null when the user gave none; `title` stays ADE's own name) is held by
+  the pty process. `pty.rename` (zod: `TerminalName`, trimmed, 1 to 60 characters, or null) sets or clears it and
+  `pty.changed` tells every window; `pty.create` takes a restored name and the SM-13 layout saves it (`name`). The
+  renderer shows `terminalLabel` (`lib/terminal-name.ts`, pure) everywhere a terminal is named.
 - Block filters (SM-20) and comparisons (SM-21) are renderer state only, not persisted.
 - Problems (SM-18): when a smart block finishes, the renderer runs `extractProblems` from
   `@ade/shell-integration/problems` over the block's stored output, the host stores a snapshot per workspace,

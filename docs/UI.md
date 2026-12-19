@@ -290,6 +290,14 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   `aria-disabled` at 45% opacity (still focusable so its tooltip shows), named "Telegram alerts unavailable for this
   terminal" plus the reason, and the tooltip says "Set up Telegram in Settings to turn this on" or "Turn Telegram
   notifications on in Settings to turn this on". The state is always in words, never colour alone. No new shortcut.
+- Terminal names (TM-01, `components/terminal/TerminalName.tsx`): a double-click on a terminal tab's name, Rename in
+  the tab's menu, or the pencil beside the name in the Terminals page header turns the name into the same field as a
+  session's rename (`components/InlineNameField.tsx`: input with Save and Cancel icons; 12.5 px in a tab, 13 px in the
+  header). Enter, the tick or a click elsewhere saves; Escape or the cross cancels; emptied, the name ADE gives the
+  terminal comes back and shows as the placeholder; at most 60 characters. Each tab has a 24 px actions button
+  (ellipsis, "Actions for <name>") between its name and its close button: always shown on the selected tab, on the
+  others on hover, on focus and while its menu is open; a right-click on the tab opens the same menu (Rename, Close).
+  No new shortcut.
 - Continue in terminal (SM-23, `components/session/ContinueInTerminal.tsx`): a terminal icon button among the session
   actions in the header. Continue in Sessions (`components/terminal/ContinueInSessions.tsx`): a speech bubbles icon
   button, first among the actions of the terminal header and the terminal strip. Both stay focusable and say why while
