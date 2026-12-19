@@ -1104,3 +1104,35 @@ anything starts, so quitting in between loses nothing; what fails stays and is t
 
 **Answering.** On `turn.ended` ADE takes the last `<sentinel-comment>` block of that turn's messages, masks secrets, adds
 the signature and posts it. Requests are `sentinel.*`; the topic `sentinel.changed` carries the whole view.
+
+## 35. Blame after landing (RV-28)
+
+`LandedBlameService` (`apps/desktop/src/host/landed-blame.ts`) over the pure `packages/session-core/src/landed-blame.ts`;
+contracts in `packages/contracts/src/landed-blame.ts`. **Recording.** `ReviewService.land` calls the `landedBlame` hook
+(set by the composition root) for `apply` and `commit` landings after RV-22's refs and before the session ends, while the
+worktree and checkpoints still exist; a failure is swallowed and never fails or blocks a landing. The landing id is
+RV-22's. It reads, in the worktree: `git diff --no-color --no-ext-diff --no-textconv --no-renames --src-prefix=a/
+--dst-prefix=b/ -U3 from to -- <files>` piped into `git patch-id --stable`; the same diff with `-U0`, parsed by RV-23's
+`parseHunks` into the added lines; `git rev-list --max-count=50 from..commit` for a commit landing; and RV-17's
+`TraceService.traceMany(sessionId, files, to)`. `landedHunks` keeps each added line (at most 20,000) with an index into a
+short list of origins (turn, tool call, kind); each origin gets the turn's prompt (`shortPrompt`, redacted), the approval
+(`approvalText` over `traceDetail`'s permissions), the turn start and a timeline key (`tool:<id>`, or `user:<seq>` of the
+turn's prompt). A new table `landing_blame` (migration appended in `db.ts`; `LandingBlameRepo`) holds one row per landing:
+`landing_id`, `workspace_id`, `session_id`, `session_title`, `agent_id`, `mode`, `commit_sha`, `commits_json`,
+`patch_id`, `landed_at`, `hunks_json`, `origins_json`, `truncated`. Delete history (HI-13) keeps the rows and clears
+prompt, approval and focus key in `origins_json`. Nothing is written into the repository.
+
+**Blame.** `landings.blame { workspaceId, path }` returns `LandedBlame`. The host runs `git blame --porcelain -- <path>`
+in the workspace root (the checkout) through `gitOutput` (argument array, trust guard, no prompts, 60 s limit); a file
+Git does not track (`ls-files` empty) inside the root is read as all lines uncommitted. `parseBlamePorcelain` keeps
+final and original line, commit, path in the commit, author and committer time. When any landing has a patch-id, the
+blamed commits (at most 500) go through `git diff-tree --stdin --root -p` with the same flags into `git patch-id
+--stable`. `matchBlame` then ties each commit group: by commit (`commit_sha` or `commits`), by patch-id (newest landing
+with that patch made before the commit's committer time plus 120 s), else line by line by exact text among the lines of
+eligible landings in the current path or the path in the commit: one candidate names it; several are settled only by a
+landing the commit's other meaningful lines name alone, otherwise `several`; a line without a letter or digit never
+names a landing on its own. Line origins come from the landing's lines with the same text: by line number too for a
+commit match, otherwise only when every such line has the same origin. The reply lists the landings used, with
+`sessionKept` and the session's current title. The renderer's `SessionBlameButton` and `SessionBlameDialog`
+(`components/landings/SessionBlame.tsx`, wording in `lib/landed-blame.ts`) sit in the Git page's `FileDiffView` and
+`WorkingDiff` and in the editor header; opening a session sets `timelineFocus` to the origin's key.

@@ -864,6 +864,22 @@ agent of the workspace did, oldest at the top, newest at the bottom.
 - An RV-24 criterion whose cited code never ran shows "Not run by tests: All 6 of these lines never ran in the coverage
   run." in a dashed violet outline under its finding. The land confirmation adds one sentence ("6 added lines never ran
   in the coverage run."). Only black, white and violet; every state is also said in words. No new shortcut.
+## Session blame (RV-28)
+
+- A Session blame button (scan-text icon, dense) sits in the header of every file view of the Git page (the commit's
+  file diff, Compare and Uncommitted changes) and in the editor header. It is off, with the reason in its tooltip, for a
+  file of a session worktree, while the Git page works in another worktree, for a deleted file, and in the editor while
+  the file has unsaved changes. No shortcut.
+- It opens a wide dialog, "Session blame", described as the file in your checkout from ADE's own records. A muted
+  summary line ("12 of 40 lines from ADE sessions · 2 landings · 1 added by more than one landing"), then the file as a
+  virtual list in mono: a gutter that names each block of lines ("Kestrel · Claude Code · Turn 3" as a violet link
+  button, or "Not from an ADE session" and "several landings" in muted text), the line number and the text. A hairline
+  separates blocks. Hovering the gutter shows the match in words. Each line is a button; the picked line gets the violet
+  tint and a panel below lists Agent, Turn, Prompt, Approval, Landed (and how), Matched (in words: by commit, by patch-id
+  for squash, rebase or cherry-pick, by line content) and Commit, with "Open the session at turn 3". A session deleted
+  with its history cannot be opened and says so. Only black, white and violet; every state is also said in words. The
+  panel fades in (the shared 150 ms fade, none under reduced motion).
+
 ## Crosstalk (CO-16)
 
 - **MCP servers dialog**: `ade-crosstalk` is a built-in HTTP row with a "This workspace" badge; its switch reads "Pass
