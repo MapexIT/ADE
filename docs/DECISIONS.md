@@ -1009,6 +1009,33 @@ Standing notes from the user:
   "prompt ready" falls back to the 200 ms settle used for fish in zsh, and never comes in bash, so Run in other
   worktrees says "Could not start" there. Open: re-wrap the prompt from a hook that runs after the user's own.
 
+- **Warm worktrees (CN-14), decided 2026-12-19.** Choices made while building it:
+  - ~~`VERIFY` what Electron's powerMonitor offers.~~ Checked in the installed `electron.d.ts` (Electron 45.4.1):
+    `powerMonitor.isOnBatteryPower()` and the `onBatteryPower` property on every platform; the `on-ac` and
+    `on-battery` events only on macOS and Windows; `getSystemIdleState(seconds)` and `getSystemIdleTime()` for the
+    user's input idle. Main sends `isOnBatteryPower()` to the host on every host start, on `on-ac`/`on-battery`, and
+    from a 30 s poll (Linux has no event).
+  - *"While the app is idle"* means ADE is idle: no session is Starting or Working. The user's own input idle
+    (`getSystemIdleState`) is not used: a person reading a diff is a good moment to prepare a spare. A spare being made
+    is stopped (and removed) when a session starts or the computer goes on battery. Until main says, the power
+    source is taken as mains.
+  - *Same Git guard and sandbox.* Spares are linked worktrees of the workspace's repository, so the CN-13 guard covers
+    every Git call in them as in a session worktree. A session's own setup runs without a sandbox; a spare's setup
+    runs in the bubblewrap sandbox when new sessions use it by default (Linux), otherwise like a session's.
+  - *Fingerprint.* The setup commands, `.ade/workspace.yaml`, and lockfiles and package manifests (any folder except
+    `node_modules/` and `vendor/`) at the commit, by blob id. Setup commands are read from the checkout's workspace
+    file, as CN-02 does. A spare's setup runs without the copy list; a setup that needs `.env` fails in a spare, is
+    reported on the page, and is not tried again until the inputs change or the setting is saved again.
+  - *Claiming.* Only a first start claims (not Try again after a cut-off start, not a WSL-sandboxed session, which
+    needs relative worktree links, not a remote workspace). If moving or checking out fails, the spare is removed and
+    the worktree is made as before. Setup files a spare's setup left untracked stay, as they would after a session's
+    own setup.
+  - *Rebuild versus rerun.* At claim time an out-of-date spare is still used and its setup rerun (it saves the
+    checkout and keeps installed packages for an incremental install); while idle, an out-of-date spare is removed
+    and made again.
+  - *Remove* takes one press without a confirmation: a spare holds nobody's work. A spare removed while the setting
+    still asks for one is made again at the next idle moment.
+
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 
 ### Groundwork (OB-T00)

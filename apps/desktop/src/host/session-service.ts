@@ -49,6 +49,8 @@ import { commandResolver } from './executors.ts';
 import { runArgv, type ResolveCommand } from './run-command.ts';
 import { sentinelRefuses } from '@ade/session-core'; // CO-17
 import { sinceLastKnown } from '@ade/session-core'; // SM-23
+import { warmNotice } from '@ade/session-core'; // CN-14
+import type { WarmClaim } from './warm-worktrees.ts'; // CN-14
 import { CRASHED_STOP, INTERRUPTED_STOP } from '@ade/session-core';
 import { neverMergeEnv, SENTINEL_REFUSED } from './sentinel/never-merge.ts'; // CO-17
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
@@ -795,14 +797,21 @@ export class SessionService {
             text: worktreeThere ? 'The workspace setup did not finish last time, so it runs again before the agent starts.' : 'The worktree was not made before the start was cut off, so ADE makes it now from the recorded base commit, then runs the workspace setup.',
           });
         }
+        let warm: WarmClaim | null = null;
         if (!worktreeThere) {
           const spec = { repo: workspace.rootPath, baseCommit: session.baseCommit!, branch: session.branch!, path: session.worktreePath!, relativePaths: session.containment === 'wsl' };
+          // CN-14: a first start takes a spare worktree when there is one; otherwise Git makes it as before.
+          const claiming = !rerun && this.warm ? this.warm.claimForSession(session, workspace) : Promise.resolve(null);
           // Git writes every file of the repository here, which can take a while: whoever removes the folder waits for it.
-          const making = rerun ? restoreWorktree(spec) : createWorktree(spec);
+          const making = claiming.then((claim) => {
+            warm = claim;
+            return claim ? undefined : rerun ? restoreWorktree(spec) : createWorktree(spec);
+          });
           this.making.set(sessionId, making);
           await making.finally(() => this.making.delete(sessionId));
+          if (warm) this.append(sessionId, { type: 'notice', level: 'info', text: warmNotice((warm as WarmClaim).change) });
         }
-        const setup = await this.runSetup(session, workspace.rootPath, rerun);
+        const setup = await this.runSetup(session, workspace.rootPath, rerun, (warm as WarmClaim | null)?.reused === true);
         // Closed or discarded meanwhile: nothing more is started, and nobody is told that it failed.
         if (setup.stopped || this.ending.has(sessionId) || this.repos.sessions.require(sessionId).state !== 'starting') {
           this.fire(sessionId, 'crashed', 'Stopped during the workspace setup');
@@ -953,7 +962,11 @@ export class SessionService {
     return { agent: agent?.pid ?? null, commands: agent?.commandPids?.() ?? [] };
   }
 
-  private async runSetup(session: Session, repoRoot: string, rerun = false): Promise<{ ok: true; stopped?: false } | { ok: false; message: string; stopped?: boolean }> {
+  /** CN-14: set by the composition root; hands a first start a spare worktree when one is ready. */
+  warm: { claimForSession(session: Session, workspace: Workspace): Promise<WarmClaim | null> } | null = null;
+
+  /** `commandsDone`: the worktree came from a warm spare whose setup still fits (CN-14); only the copy list runs. */
+  private async runSetup(session: Session, repoRoot: string, rerun = false, commandsDone = false): Promise<{ ok: true; stopped?: false } | { ok: false; message: string; stopped?: boolean }> {
     if (this.ending.has(session.id)) return { ok: false, message: 'closed', stopped: true };
     const { config, error, exists } = await readWorkspaceConfig(repoRoot);
     if (error) {
@@ -969,7 +982,7 @@ export class SessionService {
       const copied = await copyFiles(repoRoot, session.worktreePath!, copy);
       this.append(session.id, { type: 'notice', level: 'info', text: `Copied ${copied.length} file(s) into the worktree.` });
     }
-    for (const raw of config.setup) {
+    for (const raw of commandsDone ? [] : config.setup) {
       const [cmd, ...args] = toArgv(raw);
       if (!cmd) continue;
       if (this.ending.has(session.id)) return { ok: false, message: 'closed', stopped: true };

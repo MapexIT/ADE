@@ -19,7 +19,7 @@ import { ALWAYS_ON_SETTING } from '@ade/contracts'; // PL-18
 import { KEEP_RUNNING_SETTING } from '../main/background.ts';
 import { ErrorRelay, isUnexpected, toErrorReport } from '@ade/contracts'; // HI-20
 import { guardProcess } from '../main/process-guard.ts'; // HI-20
-import { AwakeAuditMessage, PowerEventMessage, STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
+import { AwakeAuditMessage, BatteryMessage, PowerEventMessage, STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { SLEEP_RECORD_STATES } from '@ade/session-core'; // PL-16
 
 const parent = process.parentPort;
@@ -235,6 +235,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
     const power = PowerEventMessage.safeParse(msg);
     if (power.success && power.data.event === 'suspend') host.sessions.systemSuspended(power.data.at);
     else if (power.success) host.sessions.systemResumed(power.data.at, power.data.sleptMs);
+  } else if (msg?.type === 'battery') {
+    // CN-14: warm worktrees are made only on mains power.
+    const battery = BatteryMessage.safeParse(msg);
+    if (battery.success) host.warm.setOnBattery(battery.data.onBattery);
   } else if (msg?.type === 'awake-audit') {
     // PL-16: hold start and end go to the local audit log only.
     const audit = AwakeAuditMessage.safeParse(msg);

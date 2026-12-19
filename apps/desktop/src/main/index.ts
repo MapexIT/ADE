@@ -120,6 +120,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     onStatus: (status, reason, damaged) => publish('process.status', { which: 'host', status, ...(reason ? { reason } : {}), ...(damaged ? { damaged } : {}) }),
     onReady: () => {
       void sendCredentials();
+      sendBattery(true);
       supervisors.host.post({ type: 'background-query' });
       smoke?.markReady('host');
     },
@@ -167,6 +168,29 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
     },
   }),
 };
+
+/**
+ * CN-14: the host makes warm worktrees only on mains power. Electron's powerMonitor gives `isOnBatteryPower()` on every
+ * platform but sends `on-ac`/`on-battery` only on macOS and Windows, so the state is also polled every 30 s. Sent on
+ * every host (re)start and on every change. End-to-end runs with `ADE_POWER_TEST=1` read the stand-in.
+ */
+let lastBattery: boolean | null = null;
+let batteryWatched = false;
+function sendBattery(always = false) {
+  const onBattery = powerTest ? powerTest.onBattery() : powerMonitor.isOnBatteryPower();
+  if (!always && onBattery === lastBattery) return;
+  lastBattery = onBattery;
+  supervisors.host.post({ type: 'battery', onBattery });
+  if (batteryWatched) return;
+  batteryWatched = true;
+  const changed = () => sendBattery();
+  if (powerTest) powerTest.on('battery', changed);
+  else {
+    powerMonitor.on('on-ac', changed);
+    powerMonitor.on('on-battery', changed);
+  }
+  setInterval(changed, 30_000).unref();
+}
 
 /** Connector tokens go to the host in memory on every (re)start and after every change; never to disk unencrypted. */
 async function sendCredentials() {

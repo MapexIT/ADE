@@ -41,7 +41,7 @@ import { UsageInputs, UsageView } from './usage.ts';
 import { CliLimits, CliLimitsInputs } from './cli-limits.ts';
 import { BaselineChanged, BaselineInputs, BaselineSettings, BaselineView } from './baseline.ts';
 // CN-11
-import { SlimPreview, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
+import { SlimPreview, WarmView, WorktreeSettings, WorktreesChanged, WorktreesInputs, WorktreesLive, WorktreesView } from './worktrees.ts';
 import { TurnCard, TurnSearchChanged, TurnSearchInputs, TurnSearchSettings, TurnSearchView } from './turn-search.ts';
 import { StaleDiff, StalePrompt, StaleReadsChanged, StaleReadsInputs, StaleReadsView } from './stale-reads.ts';
 import { SetSessionIdentity } from './session-identity.ts';
@@ -1428,6 +1428,9 @@ export const hostApi = defineApi({
   'worktrees.prune': method(WorktreesInputs.prune, z.object({ pruned: z.number().int().nonnegative() })),
   'worktrees.settings.get': method(WorktreesInputs.settingsGet, WorktreeSettings),
   'worktrees.settings.set': method(WorktreesInputs.settingsSet, WorktreeSettings),
+  // CN-14: warm worktrees.
+  'worktrees.warm.set': method(WorktreesInputs.warmSet, WarmView),
+  'worktrees.warm.remove': method(WorktreesInputs.warmRemove, Ok),
   /** RV-21: Find the turn: the search over a session's turn checkpoints for one failed check. */
   'turnSearch.get': method(TurnSearchInputs.get, TurnSearchView),
   'turnSearch.estimate': method(TurnSearchInputs.estimate, TurnSearchView),

@@ -140,6 +140,9 @@ export class IntegrateService {
   private readonly pending = new Set<Promise<unknown>>();
   private readonly off: () => void;
 
+  /** CN-14: a warm spare worktree for a temporary worktree, when one is ready; set by the composition root. */
+  borrowWarm: (workspaceId: string, commit: string, path: string) => Promise<{ reused: boolean } | null> = async () => null;
+
   constructor(private readonly deps: IntegrateDeps) {
     this.trials = new TrialRepo(deps.repos.db);
     // A session that ends takes its trials' refs with it (the rows stay, marked out of date).
@@ -381,7 +384,9 @@ export class IntegrateService {
     signal: AbortSignal,
   ): Promise<IntegrateCheck[]> {
     const path = join(this.deps.tmpRoot, row.id.slice(0, 8));
-    await git(['worktree', 'add', '--detach', path, commit], { cwd: root });
+    // CN-14: a warm spare when one is ready, else a new worktree.
+    const warm = await this.borrowWarm(row.workspaceId, commit, path).catch(() => null);
+    if (!warm) await git(['worktree', 'add', '--detach', path, commit], { cwd: root });
     try {
       // The combined checks borrow the first member's sandbox, so they are contained exactly when it is.
       const first = members[0]!;
@@ -391,7 +396,7 @@ export class IntegrateService {
       if (error) throw new Error(`.ade/workspace.yaml is invalid: ${error}`);
       if (exists) {
         if (config.copy.length) await copyFiles(root, path, config.copy);
-        for (const raw of config.setup) {
+        for (const raw of warm?.reused ? [] : config.setup) {
           const argv = toArgv(raw);
           if (!argv.length) continue;
           const res = await runArgv(argv, { cwd: path, resolve: this.deps.resolveCommand, wrapper, signal: AbortSignal.any([signal, AbortSignal.timeout(config.setupTimeoutSeconds * 1000)]) });

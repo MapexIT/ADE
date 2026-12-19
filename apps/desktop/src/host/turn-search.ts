@@ -119,6 +119,9 @@ export class TurnSearchService {
 
   constructor(private readonly deps: TurnSearchDeps) {}
 
+  /** CN-14: a warm spare worktree for the copy, when one is ready; set by the composition root. */
+  borrowWarm: (workspaceId: string, commit: string, path: string) => Promise<{ reused: boolean } | null> = async () => null;
+
   // ------------------------------------------------------------------ settings
 
   settings(workspaceId: string): TurnSearchSettings {
@@ -578,7 +581,7 @@ export class TurnSearchService {
   // ------------------------------------------------------------------ the copy
 
   /** The workspace's search copy at `commit`: created on first use, else checked out there and cleaned. */
-  async checkout(workspaceId: string, root: string, commit: string): Promise<{ path: string; created: boolean; previous: string | null }> {
+  async checkout(workspaceId: string, root: string, commit: string): Promise<{ path: string; created: boolean; previous: string | null; setupReused?: boolean }> {
     const copy = this.copies.get(workspaceId);
     if (copy && existsSync(copy.path)) {
       if (copy.timer) clearTimeout(copy.timer);
@@ -596,9 +599,10 @@ export class TurnSearchService {
     const path = join(this.deps.tmpRoot, id);
     const fresh: Copy = { path, commit: null, timer: null };
     this.copies.set(workspaceId, fresh);
-    await git(['worktree', 'add', '--detach', path, commit], { cwd: root });
+    const warm = await this.borrowWarm(workspaceId, commit, path).catch(() => null);
+    if (!warm) await git(['worktree', 'add', '--detach', path, commit], { cwd: root });
     fresh.commit = commit;
-    return { path, created: true, previous: null };
+    return { path, created: true, previous: null, setupReused: warm?.reused === true };
   }
 
   /** Done for now: the copy is removed after 30 minutes without use. */
@@ -681,7 +685,7 @@ class Runner {
 
   async probe(point: TurnPoint, targets: readonly (BaselineProblem | null)[]): Promise<TurnProbe> {
     const started = Date.now();
-    const { path, created, previous } = await this.svc.checkout(this.job.workspaceId, this.root, point.commit);
+    const { path, created, previous, setupReused } = await this.svc.checkout(this.job.workspaceId, this.root, point.commit);
     if (this.job.ac.signal.aborted) throw new Cancelled();
     const from = this.lastCommit ?? previous;
     this.lastCommit = point.commit;
@@ -693,7 +697,7 @@ class Runner {
     const wrapper = await this.svc.wrapperFor(this.session, path, this.root);
     if (needSetup) {
       this.setupDone = false;
-      const failure = await this.setup(path, wrapper);
+      const failure = await this.setup(path, wrapper, created && setupReused === true);
       if (failure) return this.couldNot(point, failure, Date.now() - started);
       this.setupDone = true;
     }
@@ -746,12 +750,13 @@ class Runner {
   }
 
   /** CN-02 in the copy: the copy list, then each setup command. Returns why it failed, or null. */
-  private async setup(path: string, wrapper: Awaited<ReturnType<TurnSearchService['wrapperFor']>>): Promise<string | null> {
+  private async setup(path: string, wrapper: Awaited<ReturnType<TurnSearchService['wrapperFor']>>, commandsDone = false): Promise<string | null> {
     const { config, error, exists } = await readWorkspaceConfig(this.root);
     if (error) return `.ade/workspace.yaml is invalid: ${error}`.slice(0, 300);
     if (!exists) return null;
     if (config.copy.length) await copyFiles(this.root, path, config.copy);
-    for (const raw of config.setup) {
+    // CN-14: a warm spare's setup still fits; only the copy list was needed.
+    for (const raw of commandsDone ? [] : config.setup) {
       const argv = toArgv(raw);
       if (!argv.length) continue;
       const startedAt = new Date().toISOString();
