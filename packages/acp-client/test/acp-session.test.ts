@@ -71,6 +71,29 @@ describe('AcpAgentSession with the fake agent', () => {
     }
   });
 
+  it('ST-12: sends linked folders as additionalDirectories only to an agent that advertises them', async () => {
+    const linked = mkdtempSync(join(tmpdir(), 'ade-acp-linked-'));
+    try {
+      const said = (events: AgentEvent[]) => events.map((e) => (e.type === 'agent.message.chunk' ? e.text : '')).join('');
+      const without = await start({ additionalDirectories: [linked] });
+      expect(without.session.capabilities.additionalDirectories).toBe(false);
+      await without.session.prompt(text('dirs'));
+      expect(said(without.events)).toBe('Extra roots: none.');
+      await session?.close();
+      session = null;
+      const env = { ...process.env, ADE_FAKE_STATE_DIR: join(dir, '.state'), ADE_FAKE_ADDITIONAL_DIRS: '1' };
+      const withDirs = await start({ additionalDirectories: [linked], baseEnv: env });
+      expect(withDirs.session.capabilities.additionalDirectories).toBe(true);
+      await withDirs.session.prompt(text(['dirs', 'linkedit 1 src/api.ts export const v = 2;'].join('\n')));
+      expect(said(withDirs.events)).toBe(`Extra roots: ${linked}.`);
+      expect(readFileSync(join(linked, 'src', 'api.ts'), 'utf8')).toBe('export const v = 2;');
+    } finally {
+      await session?.close();
+      session = null;
+      rmSync(linked, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  });
+
   it('streams a message and ends the turn', async () => {
     const { session, events } = await start();
     await expect(session.prompt(text('scenario message'))).resolves.toBe('end_turn');

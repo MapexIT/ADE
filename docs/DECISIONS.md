@@ -242,8 +242,41 @@ Standing notes from the user:
 | Review tour (RV-27) | `TourService` (`host/tour.ts`) over the pure `session-core/tour.ts`; no table, no migration, no model call. Built on RV-17 (trace and its cache), RV-18 (findings), RV-16 (`applyEvidence` for commands), RV-10 checks (`receipt.checked`) and RV-25 (coverage). Progress is the quiet `tour.reviewed` event with a fingerprint of each stop's changed lines. See ARCHITECTURE section 37. |
 | Session digest (HI-21) | **Where it is built.** In the host, from stored events and Git, so a digest can be made of any session the host knows, open or ended, and the renderer gets one redacted string per format; the save itself goes through `main.saveText` (Electron 45.4.1 `electron.d.ts`: `FileFilter` is `{ name, extensions }`; the HTML filter is "Web page" `html`, Markdown `md`). **Redaction.** The audit export's path and secret redaction moved into `makeRedactor` (session-core) so both share it; it also replaces the user name in any users folder (Windows paths in any letter case, POSIX `/home/` and `/Users/` case-sensitive), which the audit export now does too. Secrets use `redactSecrets`' patterns (with the `key = value` rule, so an assignment such as `token = getToken()` in the diff is masked too: redaction errs on the side of hiding). The patch is redacted as one text, so a private key over several lines is caught. The preview count is of what the digest holds, worked out when the dialog opens; the same text is what is saved. **Content.** The final answer is the last top-level `agent.message` of a turn; sub-agent messages and thoughts are left out. Cost is the sum of `turn.ended` costs, as the Scorecard counts it. The diff has no `--binary` data (binary files say "binary"); over 5 MB it is cut at a file boundary. Ended sessions: base to the last turn's end checkpoint in the repository if Git still has it, else "no longer kept"; RV-17's by-prompt table only while the worktree exists (Trace refuses ended sessions). Times are written in UTC so the file reads the same everywhere. **HTML.** No JavaScript; files fold with `<details open>`, so printing shows everything; CSP `default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; script-src 'none'; base-uri 'none'; form-action 'none'` (the one inline style needs `unsafe-inline`; a hash would tie the policy to the stylesheet's exact bytes for no gain when no script may run). Answers are shown as escaped plain text, not rendered Markdown, so nothing the agent wrote can become markup; control characters become U+FFFD. Print turns the page black on white, which is not a light theme of the app. **Markdown.** Prompts, answers and the diff are in fenced blocks whose fence is longer than any backtick run inside; other text has Markdown and HTML characters escaped. **No audit entry**: making the digest writes nothing and the host never sees whether the user saved it. |
 
+- **Linked repositories (ST-12, 2026-12-19).** Asked for by the user. *Storage:* no table and no migration; the
+  `links.set` session event, written once when the session is created, holds each linked repository (workspace, root,
+  HEAD it started from, branch, worktree path), `links.directories` says how the agent was told at each start, and
+  `link.landed` records each repository that landed (position 0 is the own). *Choosing:* a linked repository must be an
+  open local workspace, so Choose folder opens the folder as a workspace first (which also gives it the Git guard,
+  CN-13) without switching to it. *Base:* each linked repository starts from its own HEAD; Base branch applies to the
+  own repository only. *Branch:* the session's branch name, made free across every repository together (`-2`, `-3`).
+  *Setup:* `.ade/workspace.yaml` setup and copy lists run in the own worktree only; a linked worktree gets none in this
+  version. *Telling the agent:* `additionalDirectories` where advertised; otherwise the folder list is added, visibly, to
+  the first prompt of each new conversation of the session (a start that reloads the conversation does not repeat it),
+  and the header says it is not enforced. *Permissions:* a permission request that names a file in a linked worktree
+  counts as inside the session (AP-01), and ADE answers file and terminal requests there. *Review:* a linked repository
+  is reviewed across all turns only; turn checkpoints, per-turn diffs, Undo turn, trace, review marks, checks, coverage,
+  sensitive changes and the land warnings cover the own repository. *Landing:* each repository lands once; the own
+  repository's landing keeps its warnings; the session ends when every repository with changes has landed, so a repository
+  with no changes never holds it open. Land all checks first (for Apply: no tracked uncommitted changes in the checkout,
+  `git apply --check` of the patch, no trial in that checkout) and then lands in order, own repository first, stopping
+  at the first failure and naming the rest as "Not tried". *Discard:* every linked worktree goes like the own one (patch
+  kept, worktree to the trash, branch deleted) except a branch that landed as a commit, which is kept; a linked worktree
+  that cannot be removed is named in the timeline and the rest still go. *Refused for linked sessions*
+  ("Not available for sessions with linked repositories."): Compare (PL-03), Bench (HI-16, as a task), Integrate (PL-06,
+  left out of the overview and refused in a trial), stacking (a new session whose base is a linked session's branch, and
+  pull requests, RV-12), fences (CN-10, so Territory's Start session here, PL-15, which sets one), Try in checkout
+  (RV-26), working in the checkout (CN-08), isolated copies and remote workspaces.
+
 ## Facts to verify (`VERIFY` markers in the docs)
 
+- ~~Whether ACP lets a client give a session more folders (ST-12).~~ Read on 2026-12-19 in the installed
+  `@agentclientprotocol/sdk` 2.8.0 (`dist/v1/schema/types.gen.d.ts`): `NewSessionRequest`, `LoadSessionRequest`,
+  `ResumeSessionRequest` and (unstable) `ForkSessionRequest` take `additionalDirectories?: string[]`, absolute paths that
+  "expand the session's filesystem scope without changing `cwd`". An agent advertises it with
+  `agentCapabilities.sessionCapabilities.additionalDirectories: {}` in `initialize`. Both installed adapters advertise it:
+  `@agentclientprotocol/claude-agent-acp` 0.109.0 (`dist/v1/acp-agent.js`, and it validates each path like `cwd`) and
+  `@agentclientprotocol/codex-acp` 2.8.0. OpenCode and Gemini CLI were not checked; they are told in the prompt unless
+  their `initialize` advertises it, which ADE reads at every start (rule 6).
 - ~~Whether session rows carry comparison and bulk-run ids for Same request (PL-12).~~ Partly. Checked in the code on
   2026-12-02: the `sessions` row has `compare_group` (PL-03, `Session.compareGroup`) but no bulk-run or workflow-run
   id. CO-15 keeps its runs in the settings key `bulk.runs` (the newest 30 runs, each item with its `sessionId`), and
@@ -1009,6 +1042,10 @@ Standing notes from the user:
   replace it, so OSC 133;B is lost in zsh and both 133;A and B in bash. Blocks still form from 133;C and D, but SM-21's
   "prompt ready" falls back to the 200 ms settle used for fish in zsh, and never comes in bash, so Run in other
   worktrees says "Could not start" there. Open: re-wrap the prompt from a hook that runs after the user's own.
+- **Linked repositories in the secondary features (ST-12).** Compare, Bench, Integrate, pull requests, fences,
+  Territory and Try in checkout refuse a session with linked repositories for now. Should any of them learn several
+  repositories (a pull request per repository, a fence per repository), and should linked worktrees get their own
+  repository's setup script? The simplest reading was taken: refuse clearly, and no setup in linked worktrees.
 
 - **Warm worktrees (CN-14), decided 2026-12-19.** Choices made while building it:
   - ~~`VERIFY` what Electron's powerMonitor offers.~~ Checked in the installed `electron.d.ts` (Electron 45.4.1):

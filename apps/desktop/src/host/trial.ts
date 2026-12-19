@@ -19,6 +19,8 @@ import {
   type TrialStopResult,
   type TrialView,
 } from '@ade/contracts';
+import { LINKED_REFUSED } from '@ade/contracts'; // ST-12
+import { hasLinks } from './linked-repos.ts'; // ST-12
 import { deleteRefs, git, ignoredAt, keepEditsIn, operationInProgress, snapshot, trialChanges, trialChangesWithHash, trialPreflight, trialRestore, trialWrite, TrialWriteError, type TrialPlan } from '@ade/git';
 import { isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
@@ -166,6 +168,7 @@ export class TrialService {
     if (!ws) return 'Unknown workspace.';
     if (ws.remote) return `${REMOTE_UNSUPPORTED}.`;
     if (s.inPlace) return 'This session already works in your checkout.';
+    if (hasLinks(this.deps.repos, s.id)) return LINKED_REFUSED; // ST-12
     if (s.benchRunId) return 'A bench attempt works in a copy of its own and cannot be tried in your checkout.';
     if (turnIndex === null) {
       if (s.state !== 'ready' || this.deps.hasActiveTurn(s.id)) return 'Offered when the session is ready, or for a turn that has ended.';

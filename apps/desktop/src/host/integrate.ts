@@ -17,6 +17,8 @@ import {
   type IntegrateTrialStatus,
   type Session,
 } from '@ade/contracts';
+import { LINKED_REFUSED } from '@ade/contracts'; // ST-12
+import { hasLinks } from './linked-repos.ts'; // ST-12
 import { CHECKPOINT_IDENTITY, changedFiles, copyFiles, currentBranch, deleteRefs, forgetWorktrees, git, restoreSnapshot, revParse, snapshot } from '@ade/git';
 import { givenTitle, maybeTitle, isLive, isTerminal } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
@@ -208,7 +210,8 @@ export class IntegrateService {
     const head = await revParse(root, 'HEAD');
     const branch = await currentBranch(root);
     // HI-16: bench attempts never land, so they are not offered for integration.
-    const all = this.deps.repos.sessions.list(workspaceId).filter((s) => !s.benchRunId).filter(IntegrateService.worktreeSession);
+    // ST-12: nor are sessions with linked repositories: a trial merges one repository.
+    const all = this.deps.repos.sessions.list(workspaceId).filter((s) => !s.benchRunId && !hasLinks(this.deps.repos, s.id)).filter(IntegrateService.worktreeSession);
     type Loaded = IntegrateCandidate & { commit: string; base: string };
     const loaded: Loaded[] = [];
     for (const s of all) {
@@ -295,6 +298,7 @@ export class IntegrateService {
       const s = this.deps.repos.sessions.get(id);
       if (!s || s.workspaceId !== workspaceId) throw new RpcError('not_found', 'That session is not in this workspace.');
       if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
+      if (hasLinks(this.deps.repos, s.id)) throw new RpcError('linked', `"${givenTitle(s)}": ${LINKED_REFUSED}`); // ST-12
       if (!IntegrateService.worktreeSession(s) || !IntegrateService.isReady(s)) throw new RpcError('not_ready', `"${givenTitle(s)}" is not ready to integrate.`);
       return s;
     });

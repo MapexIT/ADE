@@ -72,6 +72,7 @@ import { SentinelActivityPage, SentinelActivityQuery, SentinelHomes, SentinelIte
 import { GitBlameLine, GitComparison, GitForecast, GitHistoryEntry, GitListedCommit, GitOpResult, GitOpsInputs, GitRebasePlan, GitReflogEntry, GitState, GitTrustItem, GitWorkingDiff } from './git-ops.ts'; // HI-18
 import { TrialChanged, TrialInputs, TrialOffer, TrialPreflight, TrialStopResult, TrialView } from './trial.ts';
 import { TourInputs, TourView } from './tour.ts'; // RV-27
+import { LandAllCheck, LandAllResult, LINKED_LIMITS, LinkedInputs, LinkedView } from './linked.ts'; // ST-12
 
 const Id = z.string().min(1).max(200);
 
@@ -325,6 +326,9 @@ export type FileEntry = z.infer<typeof FileEntry>;
 export const FileContent = z.object({ path: z.string(), content: z.string(), mtimeMs: z.number(), notText: z.boolean().optional() });
 export type FileContent = z.infer<typeof FileContent>;
 
+/** ST-12: a linked repository of a session, 1 to 3. */
+const LinkedRepoPosition = z.number().int().min(1).max(LINKED_LIMITS.repos);
+
 export const CreateSessionInput = z.object({
   workspaceId: Id,
   agentId: AgentId,
@@ -364,6 +368,8 @@ export const CreateSessionInput = z.object({
   fence: FenceGlobs.optional(),
   /** AP-14: the pull request this session reviews, so Needs you offers it again instead of a second one. */
   reviewOf: z.string().url().max(500).optional(),
+  /** ST-12: up to three more local repositories (open workspaces) the session also works in, each in its own worktree. */
+  linkedWorkspaceIds: z.array(Id).max(LINKED_LIMITS.repos).optional(),
 });
 export type CreateSessionInput = z.input<typeof CreateSessionInput>;
 
@@ -1000,7 +1006,8 @@ export const hostApi = defineApi({
   'sessions.setOption': method(z.object({ sessionId: Id, optionId: z.string().min(1).max(200), value: z.union([z.string().max(500), z.boolean()]) }), Ok),
   /** PL-11: rename a session or change its mark. */
   'sessions.setIdentity': method(SetSessionIdentity, Session),
-  'sessions.changes': method(z.object({ sessionId: Id, turnIndex: z.number().int().nullable() }), z.array(FileChange)),
+  /** ST-12: `repo` 1 to 3 is a linked repository (all turns only); left out, the session's own repository. */
+  'sessions.changes': method(z.object({ sessionId: Id, turnIndex: z.number().int().nullable(), repo: LinkedRepoPosition.optional() }), z.array(FileChange)),
   /**
    * WA-12: the sub-agents of Claude Code running as a CLI in a terminal, from the transcripts Claude Code writes for
    * that folder. `cwd` must be an open workspace or a session worktree.
@@ -1028,16 +1035,22 @@ export const hostApi = defineApi({
     ]),
   ),
   'sessions.diff': method(
-    z.object({ sessionId: Id, path: z.string().min(1), turnIndex: z.number().int().nullable() }),
+    z.object({ sessionId: Id, path: z.string().min(1), turnIndex: z.number().int().nullable(), repo: LinkedRepoPosition.optional() }),
     DiffText,
   ),
   'sessions.undoTurn': method(z.object({ sessionId: Id, turnIndex: z.number().int().nonnegative() }), Ok),
   'sessions.land': method(
-    z.object({ sessionId: Id, mode: z.enum(['apply', 'commit']), files: z.array(z.string()).min(1), message: z.string().optional() }),
+    z.object({ sessionId: Id, mode: z.enum(['apply', 'commit']), files: z.array(z.string()).min(1), message: z.string().optional(), /** ST-12: a linked repository (1 to 3); left out, the session's own. */ repo: LinkedRepoPosition.optional() }),
     // RV-22: how an apply went; a three-way apply leaves Git's merged files staged.
     Ok.extend({ how: z.enum(['clean', 'three-way']).nullable().optional() }),
   ),
   'sessions.discard': method(z.object({ sessionId: Id }), z.object({ patchPath: z.string().nullable() })),
+  /** ST-12: the session's own and linked repositories, and how the agent was told about the linked folders. */
+  'sessions.links': method(LinkedInputs.view, LinkedView),
+  /** ST-12: checks every repository that has not landed (clean target, no conflicts) without changing anything. */
+  'sessions.landAllCheck': method(LinkedInputs.landAllCheck, LandAllCheck),
+  /** ST-12: checks again, then lands every repository in order; only when every check passes. Names what landed. */
+  'sessions.landAll': method(LinkedInputs.landAll, LandAllResult),
   /**
    * PL-13: closes a session from any state that has not ended: drops its queued messages, cancels a running turn (or
    * stops the agent), then discards it as RV-08 does (worktree removed, final patch kept 30 days).

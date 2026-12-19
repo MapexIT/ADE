@@ -843,3 +843,9 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **RV-27-T01** Contracts and the pure tour builder. Done when `packages/session-core/test/tour.test.ts` passes.
 - [x] **RV-27-T02** `TourService`, `tour.get` and `tour.mark`. Done when `apps/desktop/test/tour.test.ts` passes.
 - [x] **RV-27-T03** The Tour switch, list and stop card in Review. Done when `e2e/rv27-review-tour.spec.ts` passes.
+
+## Linked repositories (2026-12-19)
+
+- [x] **ST-12-T01** Linked repositories: worktrees, telling the agent, review, Land all and Discard. Done when
+  `packages/session-core/test/linked.test.ts`, `apps/desktop/test/linked-repos.test.ts`,
+  `apps/desktop/test/linked-lib.test.ts` and `e2e/linked-repos.spec.ts` pass.

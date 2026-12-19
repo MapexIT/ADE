@@ -34,6 +34,8 @@
  *   whichmodel                      say which model the session uses
  *   run <command> [args...]         run a command through the client's terminal (`terminal/create`) and report it
  *   meta                            say the `_meta` the client sent on session/new, session/load or session/fork
+ *   dirs                            say the `additionalDirectories` the client sent (ST-12; needs ADE_FAKE_ADDITIONAL_DIRS=1)
+ *   linkedit <n> <path> <content>   write a file in the n-th of those folders and report a diff tool call
  *   agent <type> | <task> | <prompt>  start a sub-agent; later steps run inside it until `endagent`/`failagent`
  *   endagent <result>               the innermost sub-agent finishes with this report
  *   failagent <error>               the innermost sub-agent fails with this error
@@ -121,6 +123,10 @@ type StepBody =
   | { op: 'run'; command: string; args: string[] }
   /** CN-04: replies with the session `_meta` as JSON. */
   | { op: 'meta' }
+  /** ST-12: say the extra workspace roots the client passed. */
+  | { op: 'dirs' }
+  /** ST-12: write a file in the n-th extra workspace root (1-based) and report it. */
+  | { op: 'linkedit'; index: number; path: string; content: string }
   /** WA-12: sub-agents, nested by order. */
   | { op: 'agent'; agentType: string; description: string; prompt: string }
   | { op: 'endagent'; result: string }
@@ -304,6 +310,14 @@ export function parseScript(text: string): Step[] {
       case 'meta':
         steps.push({ op: 'meta' });
         break;
+      case 'dirs':
+        steps.push({ op: 'dirs' });
+        break;
+      case 'linkedit': {
+        const m = /^(\d+)\s+(\S+)\s+([\s\S]*)$/.exec(arg);
+        if (m) steps.push({ op: 'linkedit', index: Number(m[1]), path: m[2]!, content: m[3]! });
+        break;
+      }
       case 'usage': {
         const [used, size] = arg ? arg.split(/\s+/).map(Number) : [];
         steps.push(used !== undefined && size !== undefined && Number.isFinite(used) && Number.isFinite(size) ? { op: 'usage', used, size } : { op: 'usage' });

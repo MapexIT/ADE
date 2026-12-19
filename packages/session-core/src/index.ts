@@ -67,3 +67,5 @@ export * from './tour.ts';
 // HI-07, HI-21
 export * from './redact.ts';
 export * from './digest.ts';
+// ST-12
+export * from './linked.ts';

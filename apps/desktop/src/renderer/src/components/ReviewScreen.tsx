@@ -43,6 +43,8 @@ import { Tooltip } from './Tooltip.tsx';
 import { PageFrame } from './PageFrame.tsx';
 import { PageEmblem } from './ambient/PageEmblem.tsx';
 import { useReadingClock } from '../lib/review-budget.ts'; // PL-21
+// ST-12
+import { LinkedRepoReview, LinkedReviewBar, PrimaryLandedNote, useLinked } from './session/LinkedRepos.tsx';
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -83,6 +85,12 @@ export function ReviewScreen() {
   const sessionId = session?.id ?? null;
   // PL-21: time spent here teaches ADE the user's reading rate (with the lines marked reviewed); it stays on this computer.
   useReadingClock(session && session.state !== 'landed' && session.state !== 'discarded' ? session.id : null);
+  // ST-12: a session with linked repositories reviews one repository at a time; 0 is its own.
+  const linkedView = useLinked(sessionId);
+  const [repoPos, setRepoPos] = useState(0);
+  useEffect(() => setRepoPos(0), [sessionId]);
+  const linkedOn = linkedView.repos.length > 0;
+  const primaryLanded = !!linkedView.repos.find((r) => r.position === 0)?.landed;
   // RV-15: review state across all turns, reloaded with the changes list.
   const { progress, setProgress } = useReviewProgress(sessionId, changes);
   const { open: receiptOpen } = useReceipts(sessionId);
@@ -411,7 +419,9 @@ export function ReviewScreen() {
   const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
   // One turn's list is only part of what the session changed; landing from it would silently leave the rest behind.
-  const cannotLand = busy || turnIndex !== null || !files.length || !!session.benchRunId;
+  const cannotLand = busy || turnIndex !== null || !files.length || !!session.benchRunId || primaryLanded;
+  /** ST-12: with linked repositories the session ends with the last one that lands. */
+  const thenEnds = linkedOn ? 'The session goes on until every repository with changes has landed.' : 'The session then ends';
   const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? []), driftLandWarning(driftOpen), acceptanceLandWarning(acceptance), coverageLandWarning(coverageView)].filter(Boolean).join(' ');
   const withWarning = (body: string) => (warning ? `${body} ${warning}` : body);
 
@@ -462,8 +472,8 @@ export function ReviewScreen() {
       sessionId: session.id,
       body: withWarning(
         mode === 'apply'
-          ? 'The selected changes are written into your checkout as uncommitted changes. The session then ends and its worktree stays until you discard it.'
-          : 'The selected files are committed on the session branch with your Git identity. The session then ends.',
+          ? `The selected changes are written into your checkout as uncommitted changes. ${linkedOn ? thenEnds : `${thenEnds} and its worktree stays until you discard it.`}`
+          : `The selected files are committed on the session branch with your Git identity. ${linkedOn ? thenEnds : `${thenEnds}.`}`,
       ),
       confirmLabel: mode === 'apply' ? 'Apply to my checkout' : 'Commit to branch',
       onConfirm: () =>
@@ -489,7 +499,11 @@ export function ReviewScreen() {
         }
       />
       {!ended ? <BaseBanner session={session} /> : null}
-      {ended ? (
+      {!ended && linkedOn ? <LinkedReviewBar session={session} view={linkedView} position={repoPos} onPosition={setRepoPos} message={commitMessage} /> : null}
+      {!ended && linkedOn && repoPos === 0 ? <PrimaryLandedNote view={linkedView} /> : null}
+      {!ended && linkedOn && repoPos > 0 ? (
+        <LinkedRepoReview session={session} view={linkedView} position={repoPos} />
+      ) : ended ? (
         <EmptyState icon={<Archive className="size-5" />} title={`This session has ${session.state === 'landed' ? 'landed' : 'been discarded'}`} body="Its worktree is gone. The audit log records what landed and who decided." />
       ) : (
         <div className="flex min-h-0 flex-1 flex-wrap">
@@ -749,7 +763,7 @@ export function ReviewScreen() {
               <span className="font-semibold">
                 Land {files.length} of {changes.length} files
               </span>
-              <span className="text-ink-muted" data-testid="land-note">{session.benchRunId ? BENCH_NO_LAND : busy ? 'Wait for the turn to finish before landing.' : turnIndex !== null ? 'You are looking at one turn. Choose All turns to land.' : 'Nothing lands without one of these actions.'}</span>
+              <span className="text-ink-muted" data-testid="land-note">{session.benchRunId ? BENCH_NO_LAND : primaryLanded ? 'This repository has landed. Land the linked repositories that are left.' : busy ? 'Wait for the turn to finish before landing.' : turnIndex !== null ? 'You are looking at one turn. Choose All turns to land.' : 'Nothing lands without one of these actions.'}</span>
               {session.inPlace ? null : (
                 <>
                   <label htmlFor="commit-msg" className="sr-only">
@@ -772,7 +786,9 @@ export function ReviewScreen() {
                       sessionId: session.id,
                       body: session.inPlace
                         ? 'Every file in your checkout goes back to the snapshot taken when the session started, and the agent is stopped. The final patch is kept for 30 days in the app data folder.'
-                        : 'The worktree and the branch are deleted and the agent is stopped. The final patch is kept for 30 days in the app data folder.',
+                        : linkedOn
+                          ? `The worktrees of all ${linkedView.repos.length} repositories and their branches are deleted (a branch that already landed as a commit is kept) and the agent is stopped. The final patches are kept for 30 days in the app data folder.`
+                          : 'The worktree and the branch are deleted and the agent is stopped. The final patch is kept for 30 days in the app data folder.',
                       confirmLabel: 'Discard session',
                       danger: true,
                       onConfirm: () => void attempt(() => host.call('sessions.discard', { sessionId: session.id })),

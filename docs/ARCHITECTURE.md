@@ -1213,3 +1213,27 @@ file boundary. Request: `sessions.digest` `{ sessionId }` returns `SessionDigest
 renderer's `DigestDialog` (`components/session/DigestDialog.tsx`, opened from the session menu entry in
 `lib/session-tools.ts`) passes the chosen text to `main.saveText`, which now takes `format` (`json`, `html`,
 `markdown`) for the save dialog's file type.
+
+## 39. Linked repositories (ST-12)
+
+Contracts in `packages/contracts/src/linked.ts`; pure helpers (`linkProblem`, `planLinkedWorktrees`, `landAllVerdict`,
+`landAllSummary`, `leftToLand`, `linkedPromptNote`) in `packages/session-core/src/linked.ts`. No table and no
+migration: the session events `links.set` (the linked repositories, once at creation), `links.directories` (`agent` or
+`prompt`, at each agent start) and `link.landed` (one per repository that landed; position 0 is the session's own) are
+the record. `CreateSessionInput.linkedWorkspaceIds` (at most 3 open local workspaces) is checked in
+`SessionService.create` (`linkTargets`), which also makes the branch name free in every repository. `boot` makes the
+linked worktrees (`restoreWorktree`, so a retry reuses the branch) before the agent starts; `startAgent` adds each linked
+worktree and its repository's common Git folder to the sandbox's writable paths and passes the worktrees as
+`StartOptions.additionalDirectories`. `AcpAgentSession` sends them as `additionalDirectories` on `session/new`,
+`session/load` and `session/fork` only when `initialize` advertised `sessionCapabilities.additionalDirectories`
+(`AgentCapabilities.additionalDirectories`), and accepts absolute paths inside them in its file and terminal requests.
+Otherwise `LiveSession.linkNote` makes `runTurn` add the folder list to the first prompt of the conversation.
+`namesOutside` counts the linked worktrees as inside. Review: `LinkedRepos` (`apps/desktop/src/host/linked-repos.ts`)
+answers `sessions.changes`, `sessions.diff` and `sessions.land` with `repo` 1 to 3, `sessions.links`,
+`sessions.landAllCheck` and `sessions.landAll`, and implements `ReviewService.linked` (`LinkedLandingHooks`): the own
+repository lands once, `recordLanding` ends the session only when `leftToLand` is empty, Discard keeps a branch that
+landed as a commit and removes every linked worktree (`discardWorktree`, patch `<session>-linked-<n>.patch`).
+`commitChosen` is the commit landing shared by both. `hasLinks` is the refusal check used by Bench, Integrate, pull
+requests, Try in checkout and fences; Compare and stacking are refused in `SessionService`. Worktrees (CN-11) counts
+linked worktrees as owned and removes them with a landed session. Renderer: `components/session/LinkedRepos.tsx`
+(picker, header chip, Review bar and per-repository review) and `lib/linked.ts` (pure text and option helpers).

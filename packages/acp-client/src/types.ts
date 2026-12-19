@@ -85,6 +85,12 @@ export type McpServerSpec =
 export interface StartOptions {
   /** Absolute path of the session worktree. Every agent process runs here. */
   cwd: string;
+  /**
+   * ST-12: worktrees of linked repositories (host paths). Sent as ACP `additionalDirectories` on session/new, load and
+   * fork when the agent advertises `sessionCapabilities.additionalDirectories`; ADE answers the agent's file and
+   * terminal requests inside them too.
+   */
+  additionalDirectories?: string[];
   permissionProfile: PermissionProfile;
   mcpServers?: McpServerSpec[];
   /** Resume an earlier agent session with `session/load` when the agent supports it. */

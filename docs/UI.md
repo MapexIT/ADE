@@ -968,3 +968,26 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   accent), system fonts only, facts as a definition list, one card per prompt, tables for approvals, checks and changes
   by prompt, and one open `<details>` per changed file with added lines in violet on the accent tint and removed lines
   struck through on the danger tint (said by the `+` and `-` too). For print: black on white.
+
+## Linked repositories (ST-12)
+
+- **New session** (One agent only): under "Work in my checkout", a fieldset "Linked repositories (optional, up to 3)".
+  Each chosen repository is a row with the accent border and tint, a folder-git icon, its name, its path in muted mono
+  and a ghost Remove button (X, with a tooltip). Below: a select "Add an open repository…" (open workspaces other than
+  this one; remote and missing ones are listed disabled with the reason in brackets) and "Choose folder…" (opens the
+  folder as a workspace without switching to it). A muted hint says each gets its own worktree on this session's branch,
+  writable by the agent like the session's own, and "Remote workspaces cannot be linked in this version." When linking
+  is not possible (in the checkout, a remote workspace, a fence) the reason replaces the controls.
+- **Session header facts**: an accent badge with the layers icon, "Linked: api, web", whose tooltip lists each folder.
+  Beside it, once the agent started, how it was told in words: "Linked folders passed to the agent as extra workspace
+  roots" (neutral), or "Linked folders passed in the prompt, not enforced by the agent" (attention style).
+- **Review**: a bar under the base banner with a repository switcher (toggle buttons: the own repository marked "this
+  repository", each linked one with its state: Not landed, Landed: applied, Landed: committed, Worktree missing) and, on
+  the right, Apply all (secondary) and Commit all (primary) with tooltips that say every repository is checked first.
+  Land all first checks; a failed check shows a danger toast naming each blocked repository and its reason ("Nothing
+  lands: api (The checkout has uncommitted changes)."), otherwise a confirmation with the check's sentence. The result is
+  a toast that names what landed and what did not. Choosing a linked repository replaces the file list and diff with
+  that repository's: files across all turns, a side-by-side diff, and its own land box (Apply to its checkout, Commit to
+  branch, a commit message). The own repository keeps the full Review; once it landed a status line says so and names
+  the repositories still to land, and its land buttons are off.
+- Only black, white and violet; every state is said in words; no motion of its own.
