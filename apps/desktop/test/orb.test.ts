@@ -1,6 +1,6 @@
 import type { SessionEvent } from '@ade/contracts';
 import { describe, expect, it } from 'vitest';
-import { breath, ease, emptyOrb, energyOf, isLively, ORB, ORB_LABEL, orbMode, pulseShape, spring, stepOrb, targetLevel, type OrbInput, type OrbMode, type OrbState } from '../src/renderer/src/lib/orb.ts';
+import { breath, ease, emptyOrb, grownScale, energyOf, isLively, ORB, ORB_LABEL, orbMode, pulseShape, spring, stepOrb, targetLevel, type OrbInput, type OrbMode, type OrbState } from '../src/renderer/src/lib/orb.ts';
 import { feedOrb, listenOrb, WHOLE_MESSAGE_CAP } from '../src/renderer/src/lib/orb-feed.ts';
 
 const NONE: OrbInput = { chars: 0, tools: 0, errors: 0 };
@@ -95,6 +95,37 @@ describe('WA-08 orb signal', () => {
     expect(born(busy)).toBeGreaterThan(born(frames) * 4);
   });
 
+  it('grows smoothly while generating, more with more stream, and shrinks back after', () => {
+    const quiet = run(emptyOrb(), 'generating', 3);
+    expect(last(quiet).grow).toBeCloseTo(ORB.GROW_MIN + (1 - ORB.GROW_MIN) * ORB.BUSY_FLOOR, 2);
+    const busy = run(emptyOrb(), 'generating', 3, () => ({ chars: 10, tools: 0, errors: 0 }));
+    expect(last(busy).grow).toBeGreaterThan(last(quiet).grow);
+    expect(last(busy).grow).toBeLessThanOrEqual(1);
+    // No jump: at most a small step per frame, and no overshoot past full size.
+    const steps = busy.slice(1).map((f, i) => Math.abs(f.grow - busy[i]!.grow));
+    expect(Math.max(...steps)).toBeLessThan(0.05);
+    expect(Math.max(...busy.map((f) => f.grow))).toBeLessThanOrEqual(1);
+    const after = run(last(busy), 'idle', 3);
+    expect(last(after).grow).toBeLessThan(0.01);
+    expect(Math.min(...after.map((f) => f.grow))).toBeGreaterThanOrEqual(0);
+    for (const mode of ['idle', 'waiting', 'starting', 'stopped'] as const) expect(last(run(emptyOrb(), mode, 2)).grow).toBe(0);
+  });
+
+  it('grown, it turns faster and pulses more often than at the same energy small', () => {
+    const grown = { ...emptyOrb(), grow: 1 };
+    expect(stepOrb(grown, NONE, 'idle', 0.05).spin).toBeGreaterThan(stepOrb(emptyOrb(), NONE, 'idle', 0.05).spin);
+    const due = (from: OrbState) => stepOrb({ ...from, due: 0 }, NONE, 'idle', 0.05).due;
+    expect(due(grown)).toBeCloseTo(due(emptyOrb()) * (1 + ORB.GROWN_PULSE_BOOST));
+  });
+
+  it('grown scale goes from 1 to the maximum', () => {
+    expect(grownScale(0, 1.7)).toBe(1);
+    expect(grownScale(1, 1.7)).toBeCloseTo(1.7);
+    expect(grownScale(0.5, 1.7)).toBeCloseTo(1.35);
+    expect(grownScale(2, 1.7)).toBeCloseTo(1.7);
+    expect(grownScale(1, 0.5)).toBe(1);
+  });
+
   it('a tool call sends one sharp pulse at once', () => {
     const s = stepOrb(emptyOrb(), { chars: 0, tools: 1, errors: 0 }, 'generating', FRAME);
     expect(s.pulses.filter((p) => p.sharp)).toHaveLength(1);
@@ -145,6 +176,7 @@ describe('WA-08 orb signal', () => {
     expect(isLively({ ...emptyOrb(), level: 0.5 })).toBe(true);
     expect(isLively({ ...emptyOrb(), dim: 0.5 })).toBe(true);
     expect(isLively({ ...emptyOrb(), hold: 1 })).toBe(false);
+    expect(isLively({ ...emptyOrb(), grow: 0.5 })).toBe(true);
   });
 });
 
