@@ -12,6 +12,7 @@ import { SafeDiffEditor as DiffEditor } from '../SafeDiffEditor.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 import { commitEntries, commitFileEntries } from './actions.ts';
 import { MenuButton, openMenu, type MenuEntry } from './GitMenu.tsx';
+import { GitSessionBlame } from '../landings/SessionBlame.tsx';
 
 export const STATUS_LETTER: Record<FileChange['status'], string> = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', binary: 'B' };
 
@@ -191,6 +192,7 @@ export function FileDiffView({ file, load, loadKey }: { file: FileChange | null;
           <input type="checkbox" checked={inline} onChange={(e) => setInline(e.target.checked)} className="size-4 accent-[var(--accent)]" />
           Inline
         </label>
+        <GitSessionBlame path={file.status === 'deleted' ? null : file.path} />
       </div>
       {/* Monaco needs a box with a real size: the editor fills this relative box absolutely. */}
       <div role="region" aria-label={`Diff of ${file.path}`} className="relative min-h-24 flex-1 overflow-hidden rounded-[var(--radius)] border border-line">

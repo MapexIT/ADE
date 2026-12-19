@@ -11,6 +11,7 @@ import { discardForm, identityForm } from './forms.ts';
 import { checkClass } from './GitFormDialog.tsx';
 import { MenuButton, openMenu } from './GitMenu.tsx';
 import { LineDiff } from './LineDiff.tsx';
+import { GitSessionBlame } from '../landings/SessionBlame.tsx';
 
 const WORDS: Record<string, string> = { A: 'new', M: 'changed', D: 'deleted', R: 'renamed', C: 'copied', T: 'type changed', '?': 'new' };
 type Side = 'staged' | 'unstaged';
@@ -170,7 +171,13 @@ function WorkingDiff({ file, side, off }: { file: GitFileStatus; side: Side; off
   const now = loaded?.key === key ? loaded : null;
   const pick = !off && !file.conflict && !file.submodule && file.unstaged !== '?' && !(side === 'staged' && file.staged === 'R');
   return (
-    <section aria-label="File diff" className="flex min-h-24 min-w-0 flex-1 flex-col">
+    <section aria-label="File diff" className="flex min-h-24 min-w-0 flex-1 flex-col gap-2">
+      <div className="flex items-center gap-2 text-[12px]">
+        <Tooltip label={file.path}>
+          <span className="min-w-0 flex-1 truncate font-mono">{file.path}</span>
+        </Tooltip>
+        <GitSessionBlame path={file.unstaged === 'D' || file.staged === 'D' ? null : file.path} />
+      </div>
       <div role="region" aria-label={`Diff of ${file.path}`} className="flex min-h-0 flex-1 flex-col">
         {!now ? (
           <Waiting className="m-3">Loading the diff…</Waiting>
