@@ -262,6 +262,7 @@ function useShortcuts() {
 }
 
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
+import { SignInDialog } from './components/remote/SignInDialog.tsx';
 import { UpdateBar } from './components/Updates.tsx';
 import { useUpdateWatch } from './lib/updates.ts';
 import { openHomeAtStart } from './lib/home-page.ts'; // PL-20
@@ -271,7 +272,7 @@ import { followNotices, useNotices } from './lib/notices.ts'; // AP-15
 import { followAttention } from './lib/attention.ts'; // AP-17
 import { NoticeDrawer } from './components/NoticeDrawer.tsx';
 import { REMOTE_GATED_TABS, RemoteBanner, RemoteUnsupported } from './components/remote/RemoteMarker.tsx';
-import { followRemote, useRemote } from './lib/remote.ts';
+import { cancelSignIns, followRemote, useRemote } from './lib/remote.ts';
 import { peek } from './lib/peek.ts';
 import { useOwnPages } from './lib/own-pages.ts';
 import { useUsage } from './lib/usage.ts';
@@ -288,6 +289,8 @@ const OVERLAYS: [where: string, Overlay: () => ReactNode, close?: () => void][] 
   ['Start several sessions', BulkStartDialog, shut({ bulkStart: null })],
   ['Continue a CLI session', ContinueCliDialog, shut({ cliSessionsOpen: false })],
   ['Add remote workspace', AddRemoteWorkspaceDialog, () => useRemote.getState().setDialogOpen(false)],
+  // HI-17: after the Add dialog, so a sign-in prompt opens over it.
+  ['Sign in to a remote computer', SignInDialog, cancelSignIns],
   ['Compare', CompareDialog, shut({ compareGroup: null })],
   ['Search sessions', SessionSearchDialog, shut({ sessionSearchOpen: false })],
   ['Hand off', HandOffDialog, shut({ handOffSessionId: null })],

@@ -1,8 +1,8 @@
-import { Plug, RefreshCw, Server, SquareTerminal } from 'lucide-react';
+import { KeyRound, Plug, RefreshCw, Server } from 'lucide-react';
 import { Button, cx, EmptyState } from '@ade/ui';
 import { REMOTE_UNSUPPORTED, type Session, type Workspace } from '@ade/contracts';
 import { host } from '../../lib/bridge.ts';
-import { openRemoteTerminal, useRemote } from '../../lib/remote.ts';
+import { signInRemote, useRemote } from '../../lib/remote.ts';
 import { connectionText, useCountdown } from './RemoteConnection.tsx';
 import { currentWorkspace, useStore, type Tab } from '../../lib/store.ts';
 
@@ -37,8 +37,9 @@ export function useSessionRemote(session: Pick<Session, 'workspaceId'>): { host:
 
 /**
  * HI-17: the connection of the current remote workspace, when it is not simply connected: reconnecting (with
- * Reconnect now), disconnected by the user (with Connect), or failed with what helps (try again, or a terminal
- * running ssh to trust the host or sign in). The top bar's connection control has every action at any time.
+ * Reconnect now), disconnected by the user (with Connect), or failed with what helps: Sign in when ssh needs a
+ * password, passphrase, code or host key decision (asked in ADE's sign-in dialog), otherwise Try again. The top bar's
+ * connection control has every action at any time.
  */
 export function RemoteBanner() {
   const ws = useStore(currentWorkspace);
@@ -46,7 +47,7 @@ export function RemoteBanner() {
   const status = useRemote((s) => (remoteHost ? s.statuses[remoteHost] : undefined));
   const remaining = useCountdown(status?.kind === 'waiting' ? status.retryAt : null);
   if (!remoteHost || !status || status.kind === 'connected' || status.kind === 'idle') return null;
-  const showTerminal = status.action === 'trust-host' || status.action === 'sign-in';
+  const needsSignIn = status.action === 'trust-host' || status.action === 'sign-in';
   return (
     <div role="status" className="flex flex-wrap items-center gap-3 border-b border-line bg-accent-tint px-4 py-2">
       <Server className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />
@@ -62,14 +63,15 @@ export function RemoteBanner() {
       ) : null}
       {status.kind === 'failed' ? (
         <>
-          {showTerminal ? (
-            <Button size="dense" onClick={() => void openRemoteTerminal(remoteHost).catch((err: Error) => useStore.getState().toast(err.message, 'danger'))} icon={<SquareTerminal className="size-4" aria-hidden="true" />}>
-              Open a terminal running ssh {remoteHost}
+          {needsSignIn ? (
+            <Button size="dense" variant="primary" onClick={() => void signInRemote(remoteHost).catch((err: Error) => useStore.getState().toast(err.message, 'danger'))} icon={<KeyRound className="size-4" aria-hidden="true" />}>
+              Sign in
             </Button>
-          ) : null}
-          <Button size="dense" onClick={() => void host.call('remote.retry', { host: remoteHost }).catch((err: Error) => useStore.getState().toast(err.message, 'danger'))} icon={<RefreshCw className="size-4" aria-hidden="true" />}>
-            Try again
-          </Button>
+          ) : (
+            <Button size="dense" onClick={() => void host.call('remote.retry', { host: remoteHost }).catch((err: Error) => useStore.getState().toast(err.message, 'danger'))} icon={<RefreshCw className="size-4" aria-hidden="true" />}>
+              Try again
+            </Button>
+          )}
         </>
       ) : null}
     </div>
