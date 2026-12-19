@@ -954,3 +954,17 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   and "Review budget (minutes)", 5 to 600; a value out of range is not saved and the toast says why.
 - No new shortcut. Only black, white and violet; the meter's width moves in 200 ms ease-out, not with
   `prefers-reduced-motion`.
+
+## Session digest (HI-21)
+
+- **Session menu**, Conversation group: "Save session digest" ("One offline file to send someone: answers, checks and
+  the diff, redacted", `/digest`), unavailable with "Nothing said yet" before the first message. No shortcut.
+- **Dialog** "Save session digest": a sentence on what the file holds and what it never holds; a violet-edged status line
+  with the redaction count in bold ("12 secrets and 40 paths redacted.", or "Preparing the digest and redacting it…"
+  while the host builds it); Format radios, Web page (HTML) (default) and Markdown, each with a hint; Cancel and Save…
+  (primary, enabled once the digest is ready). Save opens the system save dialog; a saved file closes the dialog with the
+  toast "Session digest saved to <path>.".
+- **The HTML file**: the tokens of this file inlined (`--bg`, `--surface`, `--line`, `--ink`, `--ink-muted`, violet
+  accent), system fonts only, facts as a definition list, one card per prompt, tables for approvals, checks and changes
+  by prompt, and one open `<details>` per changed file with added lines in violet on the accent tint and removed lines
+  struck through on the danger tint (said by the `+` and `-` too). For print: black on white.

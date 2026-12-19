@@ -1192,3 +1192,24 @@ Reviewed, another is Changed since you reviewed, and a stop without a mark whose
 longer exists is Changed too; marking settles such stale marks of the same files. Requests: `tour.get` and `tour.mark`; no topic (the renderer refetches with the changes list). Renderer:
 `components/ReviewTour.tsx` (`useTour`, `TourList` in the rail, `TourStopCard` above the diff), switched on by the Tour
 button next to Files and Prompts in `ReviewScreen.tsx`.
+
+## 38. Session digest (HI-21)
+
+The pure `packages/session-core/src/digest.ts` builds the digest: `digestModel` reads the session's events (prompts
+through `turnsOf`, the last top-level `agent.message` of each turn, top-level `tool.call` count, `turn.ended` stop
+reason and cost, the latest `plan.updated`, `permission.requested`/`decided` pairs, `receipt.issued` and
+`receipt.checked`), `buildDigest` runs every string of the model through a `Redactor` and renders `digestHtml` and
+`digestMarkdown`; `parseDigestPatch` splits the patch by file. The redactor (`packages/session-core/src/redact.ts`,
+`makeRedactor`) is the one the audit export (HI-07, `exportAudit`) now uses too: local paths to placeholders, user names
+in users folders to `<user>`, then `redactSecretsCounted` (`packages/contracts/src/secrets.ts`); it counts what it
+replaced, so only what the digest holds is counted.
+
+The host's `sessionDigest` (`apps/desktop/src/host/digest.ts`) gathers the input: the session, its workspace name and
+events, and the changes: with a live worktree a fresh snapshot (as RV-17 takes one) and `git diff` from the base commit
+(`PATCH_FLAGS`, `-M`, `core.quotePath=false`, no `--binary`) plus `TraceService.changesByPrompt`; once the worktree is
+gone, the base to the last turn's end checkpoint in the repository if Git still has it. The patch is cut at 5 MB on a
+file boundary. Request: `sessions.digest` `{ sessionId }` returns `SessionDigest` (`html`, `markdown`, `htmlName`,
+`markdownName`, `redacted`). Nothing is stored, no event or audit entry is written, and the host writes no file: the
+renderer's `DigestDialog` (`components/session/DigestDialog.tsx`, opened from the session menu entry in
+`lib/session-tools.ts`) passes the chosen text to `main.saveText`, which now takes `format` (`json`, `html`,
+`markdown`) for the save dialog's file type.

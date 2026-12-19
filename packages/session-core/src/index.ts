@@ -64,3 +64,6 @@ export * from './stop-reasons.ts';
 export * from './review-budget.ts';
 // RV-27
 export * from './tour.ts';
+// HI-07, HI-21
+export * from './redact.ts';
+export * from './digest.ts';
