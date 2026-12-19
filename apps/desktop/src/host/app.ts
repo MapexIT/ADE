@@ -42,6 +42,7 @@ import { ScratchService } from './scratch.ts';
 import { instructionStatus } from './instruction-files.ts';
 import { LessonService } from './lessons.ts';
 import { exportAudit, searchSessions } from './history-search.ts';
+import { sessionDigest } from './digest.ts'; // HI-21
 import { LspService } from './lsp.ts';
 import { PreviewMcp, type PreviewDriver } from './preview-mcp.ts';
 // CO-16
@@ -1353,6 +1354,8 @@ export function createHost(config: HostConfig) {
     'sessions.trace': ({ sessionId, path }) => trace.trace(sessionId, path),
     'sessions.traceDetail': ({ sessionId, turnIndex, toolCallId }) => trace.detail(sessionId, turnIndex, toolCallId),
     'sessions.changesByPrompt': ({ sessionId }) => trace.changesByPrompt(sessionId),
+    // HI-21
+    'sessions.digest': ({ sessionId }) => sessionDigest({ repos, trace, userData: config.userData }, sessionId),
     'checks.settings': ({ workspaceId }) => {
       workspaceRoot(workspaceId);
       return checks.settings(workspaceId);

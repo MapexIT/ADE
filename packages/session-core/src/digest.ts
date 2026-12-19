@@ -205,7 +205,7 @@ export function digestModel(input: DigestInput): DigestModel {
 }
 
 /** Splits a `git diff` into its files, counting added and removed lines. Pure. */
-export function parsePatch(patch: string): DigestFile[] {
+export function parseDigestPatch(patch: string): DigestFile[] {
   const files: DigestFile[] = [];
   let cur: DigestFile | null = null;
   let inHunk = false;
@@ -417,7 +417,7 @@ export function digestHtml(m: DigestModel, redacted: { secrets: number; paths: n
   out.push('<h2>Changes</h2>');
   if (m.changes.kind === 'none') out.push(`<p class="muted">${e(m.changes.reason)}</p>`);
   else {
-    const files = parsePatch(m.changes.patch);
+    const files = parseDigestPatch(m.changes.patch);
     const add = files.reduce((n, f) => n + f.additions, 0);
     const del = files.reduce((n, f) => n + f.deletions, 0);
     out.push(`<p>${e(plural(files.length, 'file'))} changed, ${add} added and ${del} removed lines.</p>`);
@@ -514,7 +514,7 @@ export function digestMarkdown(m: DigestModel, redacted: { secrets: number; path
   out.push('## Changes', '');
   if (m.changes.kind === 'none') out.push(m.changes.reason, '');
   else {
-    const files = parsePatch(m.changes.patch);
+    const files = parseDigestPatch(m.changes.patch);
     const add = files.reduce((n, f) => n + f.additions, 0);
     const del = files.reduce((n, f) => n + f.deletions, 0);
     out.push(`${plural(files.length, 'file')} changed, ${add} added and ${del} removed lines.`, '');

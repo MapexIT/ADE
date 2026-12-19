@@ -10,7 +10,7 @@ import {
   digestTime,
   escapeHtml,
   fenceFor,
-  parsePatch,
+  parseDigestPatch,
   redactedSentence,
   type DigestChanges,
   type DigestInput,
@@ -181,7 +181,7 @@ describe('HI-21 words', () => {
 });
 
 describe('HI-21 patch parsing', () => {
-  const files = parsePatch(PATCH);
+  const files = parseDigestPatch(PATCH);
 
   it('splits the patch into files with their line counts', () => {
     expect(files.map((f) => [f.path, f.additions, f.deletions, f.binary])).toEqual([
@@ -199,15 +199,15 @@ describe('HI-21 patch parsing', () => {
   });
 
   it('reads CRLF patches, renames and quoted paths', () => {
-    const crlf = parsePatch('diff --git a/x b/x\r\n--- a/x\r\n+++ b/x\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n');
+    const crlf = parseDigestPatch('diff --git a/x b/x\r\n--- a/x\r\n+++ b/x\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n');
     expect(crlf[0]).toMatchObject({ path: 'x', additions: 1, deletions: 1 });
     expect(crlf[0]!.lines.some((l) => l.endsWith('\r'))).toBe(false);
-    expect(parsePatch('diff --git a/old b/new\nsimilarity index 100%\nrename from old\nrename to new\n')[0]!.path).toBe('new');
-    expect(parsePatch('diff --git "a/sp\\tace" "b/sp\\tace"\n--- "a/sp\\tace"\n+++ "b/sp\\tace"\n')[0]!.path).toBe('sp\tace');
+    expect(parseDigestPatch('diff --git a/old b/new\nsimilarity index 100%\nrename from old\nrename to new\n')[0]!.path).toBe('new');
+    expect(parseDigestPatch('diff --git "a/sp\\tace" "b/sp\\tace"\n--- "a/sp\\tace"\n+++ "b/sp\\tace"\n')[0]!.path).toBe('sp\tace');
   });
 
   it('returns nothing for an empty patch', () => {
-    expect(parsePatch('')).toEqual([]);
+    expect(parseDigestPatch('')).toEqual([]);
   });
 });
 

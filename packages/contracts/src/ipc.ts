@@ -779,6 +779,16 @@ export const ChangesByPrompt = z.object({
 });
 export type ChangesByPrompt = z.infer<typeof ChangesByPrompt>;
 
+/** HI-21: a session's digest in both formats, already redacted, with what was redacted and a file name for each. */
+export const SessionDigest = z.object({
+  html: z.string(),
+  markdown: z.string(),
+  htmlName: z.string().max(200),
+  markdownName: z.string().max(200),
+  redacted: z.object({ secrets: z.number().int().nonnegative(), paths: z.number().int().nonnegative() }),
+});
+export type SessionDigest = z.infer<typeof SessionDigest>;
+
 export const ProtocolMessage = z.object({
   ts: z.string(),
   direction: z.enum(['in', 'out']),
@@ -1077,6 +1087,8 @@ export const hostApi = defineApi({
   'sessions.traceDetail': method(z.object({ sessionId: Id, turnIndex: z.number().int().nonnegative(), toolCallId: z.string().max(200).nullable() }), TraceDetail),
   /** RV-17: every hunk of the session grouped by the prompt whose turn wrote it. */
   'sessions.changesByPrompt': method(z.object({ sessionId: Id }), ChangesByPrompt),
+  /** HI-21: the session digest to save, built and redacted in the host; nothing is written or sent. */
+  'sessions.digest': method(z.object({ sessionId: Id }), SessionDigest),
   'sessions.pullRequestStatus': method(z.object({ sessionId: Id }), PullRequestStatus.nullable()),
   /** RV-12: commits what changed since and pushes it to the open pull request's branch. */
   'sessions.pushUpdate': method(z.object({ sessionId: Id, message: z.string().trim().min(1).max(10_000) }), Ok),
@@ -1742,7 +1754,11 @@ export const mainApi = defineApi({
   /** CR-10: opens a local web app in an isolated preview window (localhost only). */
   'main.openPreview': method(z.object({ url: z.url({ protocol: /^https?$/ }) }), Ok),
   /** HI-07: asks where to save a text file, then writes it. */
-  'main.saveText': method(z.object({ title: z.string().max(200), defaultName: z.string().max(200), content: z.string() }), z.object({ path: z.string().nullable() })),
+  /** HI-07, HI-15, HI-21: saves text to a file the user picks; `format` sets the dialog's file type. */
+  'main.saveText': method(
+    z.object({ title: z.string().max(200), defaultName: z.string().max(200), content: z.string(), format: z.enum(['json', 'html', 'markdown']).default('json') }),
+    z.object({ path: z.string().nullable() }),
+  ),
   /** PL-05: what the window would lose on close or quit (file names, plan titles); empty when nothing is unsaved. */
   'main.unsaved.set': method(z.object({ items: z.array(z.string().max(300)).max(50) }), Ok),
   /** PL-05: the user chose Save all or Discard in the unsaved-changes dialog; main finishes the close or quit. */

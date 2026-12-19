@@ -26,6 +26,12 @@ import { guardProcess } from './process-guard.ts';
 // Tests and screenshots can point ADE at a throwaway profile.
 if (process.env.ADE_USER_DATA_DIR) app.setPath('userData', process.env.ADE_USER_DATA_DIR);
 const userData = app.getPath('userData');
+/** The save dialog's file type for each `main.saveText` format. */
+const SAVE_FILTERS: Record<'json' | 'html' | 'markdown', { name: string; extensions: string[] }> = {
+  json: { name: 'JSON', extensions: ['json'] },
+  html: { name: 'Web page', extensions: ['html'] },
+  markdown: { name: 'Markdown', extensions: ['md'] },
+};
 
 /**
  * HI-20: errors ADE caught in itself, from every process. Until the window is up (`started`), going on would leave a
@@ -416,8 +422,8 @@ const handlers: Handlers<MainApi> = {
     }
     return out;
   },
-  'main.saveText': async ({ title, defaultName, content }) => {
-    const res = await dialog.showSaveDialog(window!, { title, defaultPath: defaultName, filters: [{ name: 'JSON', extensions: ['json'] }] });
+  'main.saveText': async ({ title, defaultName, content, format }) => {
+    const res = await dialog.showSaveDialog(window!, { title, defaultPath: defaultName, filters: [SAVE_FILTERS[format]] });
     if (res.canceled || !res.filePath) return { path: null };
     await writeFile(res.filePath, content, 'utf8');
     return { path: res.filePath };
