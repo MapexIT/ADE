@@ -33,6 +33,8 @@ interface FakeSession {
   http: HttpMcpServer[];
   /** The `_meta` the client passed on session/new or session/load. */
   meta: unknown;
+  /** ST-12: the `additionalDirectories` the client passed (only when the agent advertised them). */
+  dirs?: string[];
   /** WA-12: the tool call ids of the sub-agents running now, innermost last. */
   agents: string[];
   /** WA-12: background commands by task id: their tool call, command and timers. */
@@ -82,6 +84,8 @@ export interface FakeAgentOptions {
   fork?: boolean;
   /** CO-16: advertise HTTP MCP (`mcpCapabilities.http`), so the client passes HTTP servers and `mcptool` can call them. */
   mcpHttp?: boolean;
+  /** ST-12: advertise `sessionCapabilities.additionalDirectories` and keep the extra roots the client passes. */
+  additionalDirectories?: boolean;
   /** Hostile steps: ends the process (`crash`) and writes raw bytes to the protocol stream (`garbage`). */
   exit?: (code: number) => void;
   writeRaw?: (line: string) => void;
@@ -139,9 +143,12 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
 
   const inside = (s: FakeSession, p: string) => {
     const full = isAbsolute(p) ? p : resolve(s.cwd, p);
-    const rel = relative(s.cwd, full);
-    if (rel.startsWith('..') || isAbsolute(rel)) throw new RequestError(-32602, `Path outside the session: ${p}`);
-    return full;
+    // ST-12: an extra workspace root the client passed counts as inside too.
+    for (const root of [s.cwd, ...(s.dirs ?? [])]) {
+      const rel = relative(root, full);
+      if (!rel.startsWith('..') && !isAbsolute(rel)) return full;
+    }
+    throw new RequestError(-32602, `Path outside the session: ${p}`);
   };
 
   /** `messageId`: a fresh one by default; null sends none (ACP makes it optional). */
@@ -380,6 +387,22 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         case 'meta':
           await stream(client, s, 'agent_message_chunk', `Meta: ${JSON.stringify(s.meta ?? null)}`);
           break;
+        case 'dirs':
+          await stream(client, s, 'agent_message_chunk', `Extra roots: ${s.dirs?.length ? s.dirs.join(' | ') : 'none'}.`);
+          break;
+        case 'linkedit': {
+          // ST-12: write into the n-th extra workspace root, as an agent working across repositories does.
+          const root = s.dirs?.[step.index - 1];
+          if (!root) throw new RequestError(-32602, `No extra workspace root ${step.index}`);
+          const full = inside(s, join(root, step.path));
+          const toolCallId = randomUUID();
+          const oldText = existsSync(full) ? readFileSync(full, 'utf8') : null;
+          await send(client, s, { sessionUpdate: 'tool_call', toolCallId, title: `Edit ${full}`, kind: 'edit', status: 'in_progress', locations: [{ path: full }] });
+          mkdirSync(dirname(full), { recursive: true });
+          writeFileSync(full, step.content);
+          await send(client, s, { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', content: [{ type: 'diff', path: full, oldText, newText: step.content }] });
+          break;
+        }
         case 'escape': {
           let result: string;
           try {
@@ -584,7 +607,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         // WA-12: claude-agent-acp answers with a `claudeCode` _meta namespace; ADE reads it as "reports sub-agents".
         _meta: { claudeCode: {} },
         loadSession: Boolean(options.stateDir),
-        ...(options.stateDir || options.fork ? { sessionCapabilities: { ...(options.stateDir ? { list: {} } : {}), ...(options.fork ? { fork: {} } : {}) } } : {}),
+        ...(options.stateDir || options.fork || options.additionalDirectories ? { sessionCapabilities: { ...(options.stateDir ? { list: {} } : {}), ...(options.fork ? { fork: {} } : {}), ...(options.additionalDirectories ? { additionalDirectories: {} } : {}) } } : {}),
         promptCapabilities: { image: false, audio: false, embeddedContext: true },
         mcpCapabilities: { http: options.mcpHttp === true, sse: false },
       },
@@ -594,7 +617,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     })
     .onRequest('authenticate', () => ({}))
     .onRequest('session/new', async ({ params, client }) => {
-      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
+      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map(), ...(options.additionalDirectories && params.additionalDirectories?.length ? { dirs: params.additionalDirectories } : {}) };
       sessions.set(s.id, s);
       setTimeout(() => {
         void client.notify('session/update', {
@@ -608,7 +631,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const p = transcriptPath(params.sessionId);
       if (!p || !existsSync(p)) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
       const saved = JSON.parse(readFileSync(p, 'utf8')) as { cwd: string; modeId: string; history: SessionUpdate[] };
-      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
+      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map(), ...(options.additionalDirectories && params.additionalDirectories?.length ? { dirs: params.additionalDirectories } : {}) };
       sessions.set(s.id, s);
       for (const update of saved.history) await send(client, s, update);
       return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
