@@ -523,3 +523,23 @@ describe('TerminalManager: programs given by a path', () => {
     expect(() => manager.resize(info.id, 100, 30)).not.toThrow();
   });
 });
+
+describe('TerminalManager: names (TM-01)', () => {
+  it('names any terminal, tells the renderer, keeps ADE’s title, and goes back to it when cleared', () => {
+    const { manager, changed } = setup();
+    const info = smart(manager);
+    expect(info.name).toBeNull();
+    manager.rename(info.id, 'API server');
+    expect(changed.at(-1)).toMatchObject({ id: info.id, name: 'API server', title: info.title });
+    const count = changed.length;
+    manager.rename(info.id, 'API server');
+    expect(changed).toHaveLength(count);
+    manager.rename(info.id, null);
+    expect(changed.at(-1)?.name).toBeNull();
+    const ui = manager.create({ kind: 'agent-ui', cwd: '/repo', cols: 80, rows: 24, sessionId: 's1', command: ['node'], title: 'Claude Code UI' });
+    manager.rename(ui.id, 'Reviewer');
+    expect(changed.at(-1)).toMatchObject({ id: ui.id, name: 'Reviewer' });
+    expect(manager.create({ kind: 'plain', shell: 'bash', cwd: '/repo', cols: 80, rows: 24, sessionId: null, name: 'Logs' }).name).toBe('Logs');
+    expect(() => manager.rename('gone', 'x')).toThrow('closed');
+  });
+});
