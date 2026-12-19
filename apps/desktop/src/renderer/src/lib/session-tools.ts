@@ -7,6 +7,7 @@ import {
   Columns2,
   Copy,
   FileDown,
+  FileOutput,
   GitCompareArrows,
   GitFork,
   History,
@@ -65,6 +66,13 @@ export interface SessionTool {
 export const useAgentSettingsUi = create<{ open: string | null; setOpen(sessionId: string | null): void }>((set) => ({
   open: null,
   setOpen: (open) => set({ open }),
+}));
+
+/** HI-21: which session's digest dialog is open. */
+export const useDigestUi = create<{ sessionId: string | null; open(sessionId: string): void; close(): void }>((set) => ({
+  sessionId: null,
+  open: (sessionId) => set({ sessionId }),
+  close: () => set({ sessionId: null }),
 }));
 
 const BUSY = 'Wait for the turn to finish';
@@ -141,6 +149,12 @@ export function sessionTools(session: Session): SessionTool[] {
       id: 'export', command: 'export', group: 'Conversation', icon: FileDown, title: 'Copy the conversation', description: 'Everything said here, as Markdown',
       ...block(items.length ? undefined : 'Nothing said yet'),
       run: () => void copyText(transcriptMarkdown(givenTitle(session), agent, items), 'Conversation copied.'),
+    },
+    {
+      id: 'digest', command: 'digest', group: 'Conversation', icon: FileOutput, title: 'Save session digest',
+      description: 'One offline file to send someone: answers, checks and the diff, redacted',
+      ...block(items.length ? undefined : 'Nothing said yet'),
+      run: () => useDigestUi.getState().open(session.id),
     },
     {
       id: 'rename', command: 'rename', group: 'Conversation', icon: PencilLine, title: 'Rename', description: 'The name this session shows everywhere',
