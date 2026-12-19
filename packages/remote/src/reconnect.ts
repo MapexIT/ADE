@@ -5,9 +5,11 @@ import { remoteWaitWords as waitWords } from '@ade/contracts';
  * carries out the effects it returns (start `ssh`, arm or cancel the retry timer, stop the connection).
  */
 export type FailureAction =
-  /** The host key is new or changed: the user trusts it in `ssh`'s own prompt, in an ADE terminal. */
+  /** The host key is not known yet: the user checks its fingerprint in ADE's sign-in dialog (Sign in). */
   | 'trust-host'
-  /** `ssh` needs a password, a passphrase or a key the agent does not hold: the user signs in in a terminal. */
+  /** The host key differs from the one ssh knows: ADE never accepts it; the user checks it outside ADE. */
+  | 'host-changed'
+  /** `ssh` needs a password, a passphrase, a one-time code or a key the agent does not hold: Sign in asks in ADE. */
   | 'sign-in'
   /** No `node` on the remote machine. */
   | 'install-node'
@@ -161,6 +163,7 @@ export function connectionWords(state: ConnectionState, host: string): string {
     case 'waiting':
       return `${state.wasConnected ? 'Connection lost' : 'Could not connect'} — reconnecting in ${waitWords(state.delayMs)} (attempt ${state.attempt}). ${state.reason}`;
     case 'failed':
+      if (state.action === 'sign-in') return `Needs your password: ${host} asks you to sign in. ${state.reason} ${ACTION_WORDS[state.action]}`;
       return `Could not connect to ${host}. ${state.reason} ${ACTION_WORDS[state.action]}`;
     case 'disconnected':
       return `Disconnected from ${host} by you. ADE does not reconnect until you press Connect.`;
@@ -168,8 +171,10 @@ export function connectionWords(state: ConnectionState, host: string): string {
 }
 
 export const ACTION_WORDS: Record<FailureAction, string> = {
-  'trust-host': 'Open a terminal to check and trust the host key in ssh, then try again.',
-  'sign-in': 'Open a terminal to sign in with ssh (or add your key to ssh-agent), then try again.',
+  'trust-host': 'Press Sign in to check the host key fingerprint in ADE and trust it.',
+  'host-changed':
+    'ADE never accepts a changed host key, because it can mean someone is intercepting the connection. If the machine was reinstalled or its key replaced on purpose, check the new fingerprint with whoever runs it, remove the old key with ssh-keygen -R and the host name, then try again.',
+  'sign-in': 'Press Sign in to type your password, passphrase or code in ADE. Signing in with a key held by ssh-agent needs no prompt at all.',
   'install-node': 'Install Node.js 18 or newer on the remote machine, on the PATH of a non-interactive shell, then try again.',
   'update-node': 'Update Node.js on the remote machine to version 18 or newer, then try again.',
   'check-host': 'Check the host name, or its entry in your SSH config, then try again.',
@@ -178,14 +183,18 @@ export const ACTION_WORDS: Record<FailureAction, string> = {
 
 /**
  * Reads why `ssh` failed from what it printed (OpenSSH's messages, the same on Windows and Linux). Returns the
- * action that helps, or null when retrying might. Pure.
+ * action that helps, or null when retrying might. `interactive`: the attempt could ask through ADE's sign-in dialog,
+ * so a refusal means what was typed was not accepted. Pure.
  */
-export function classifySshFailure(stderr: string): { reason: string; fatal: FailureAction | null } {
+export function classifySshFailure(stderr: string, interactive = false): { reason: string; fatal: FailureAction | null } {
   const text = stderr.trim();
   const last = text.split(/\r?\n/).filter(Boolean).pop() ?? '';
-  if (/Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|No (?:ED25519|RSA|ECDSA)? ?host key is known/i.test(text))
-    return { reason: 'ssh could not verify the host key.', fatal: 'trust-host' };
-  if (/Permission denied|Too many authentication failures|no such identity/i.test(text)) return { reason: 'ssh could not sign in without a prompt.', fatal: 'sign-in' };
+  if (/REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for \S+ has changed|HOST KEY HAS CHANGED/i.test(text))
+    return { reason: 'The host key is not the one ssh knows for this machine.', fatal: 'host-changed' };
+  if (/Host key verification failed|No (?:ED25519|RSA|ECDSA)? ?host key is known/i.test(text))
+    return { reason: interactive ? 'ssh could not verify the host key.' : 'ssh does not know this host key yet.', fatal: 'trust-host' };
+  if (/Permission denied|Too many authentication failures|no such identity/i.test(text))
+    return { reason: interactive ? 'The server did not accept the sign-in.' : 'ssh could not sign in without asking you.', fatal: 'sign-in' };
   if (/Could not resolve hostname|Name or service not known|nodename nor servname|Bad port|Bad owner or permissions/i.test(text))
     return { reason: last || 'ssh could not use that destination.', fatal: 'check-host' };
   if (/Connection refused|timed out|No route to host|Network is unreachable|Connection reset|Connection closed|kex_exchange_identification/i.test(text))

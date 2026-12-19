@@ -35,8 +35,17 @@ describe('sshArgs (HI-17)', () => {
 
   it('terminals get a forced tty, no BatchMode (ssh may ask there) and no port flag for an alias', () => {
     const args = sshArgs({ destination: { target: 'devbox', port: null }, batch: false, tty: true });
-    expect(args).toEqual(['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-tt', '--', 'devbox']);
+    expect(args).toEqual(['-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-tt', '--', 'devbox']);
     expect(args).not.toContain('BatchMode=yes');
+  });
+
+  it('shares one connection per host when given a control socket (Linux), before the destination', () => {
+    const args = sshArgs({ destination: { target: 'devbox', port: null }, batch: false, tty: false, command: 'exit 0', control: '/run/user/1000/ade-1/cm-%C' });
+    expect(args).toEqual([
+      '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
+      '-o', 'ControlMaster=auto', '-o', 'ControlPath=/run/user/1000/ade-1/cm-%C', '-o', 'ControlPersist=10m',
+      '-T', '--', 'devbox', 'exit 0',
+    ]);
   });
 
   it('the helper command reads one line and evaluates it in sh', () => {

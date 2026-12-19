@@ -27,8 +27,9 @@ export default tseslint.config(
     },
   },
   {
-    // HI-17: the remote helper is plain CommonJS that runs with the remote machine's own Node.
-    files: ['packages/remote/helper/**/*.cjs', 'apps/desktop/resources/*.cjs'],
+    // HI-17: the remote helper is plain CommonJS that runs with the remote machine's own Node; the askpass program
+    // and the stand-in ssh run with a local Node.
+    files: ['packages/remote/helper/**/*.cjs', 'packages/remote/askpass/**/*.cjs', 'packages/remote/test/fixtures/**/*.cjs', 'apps/desktop/resources/*.cjs'],
     languageOptions: { sourceType: 'commonjs' },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },

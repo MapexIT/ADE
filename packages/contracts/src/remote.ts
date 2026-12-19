@@ -2,8 +2,9 @@ import { z } from 'zod';
 
 /**
  * HI-17: remote workspaces over SSH. The repository, its worktrees, Git, the agents and terminals live on another
- * machine; ADE reaches it with the system `ssh` and the user's own config, keys and agent. ADE never sees a key or
- * a password.
+ * machine; ADE reaches it with the system `ssh` and the user's own config, keys and agent. ADE never reads a key.
+ * When ssh asks for a password, passphrase or code on a connection the user started, ADE shows ssh's prompt in its
+ * sign-in dialog and passes the answer to ssh; the answer is kept nowhere.
  */
 
 /** `alias`, `host`, `user@host` or either with `:port` (checked again by `parseDestination` in the host). */
@@ -25,7 +26,7 @@ export type RemoteLocation = z.infer<typeof RemoteLocation>;
 /** `disconnected`: the user pressed Disconnect, and ADE does not reconnect until they press Connect. */
 export const RemoteConnectionKind = z.enum(['idle', 'connecting', 'connected', 'waiting', 'failed', 'disconnected']);
 export type RemoteConnectionKind = z.infer<typeof RemoteConnectionKind>;
-export const RemoteFailureAction = z.enum(['trust-host', 'sign-in', 'install-node', 'update-node', 'check-host', 'retry']);
+export const RemoteFailureAction = z.enum(['trust-host', 'host-changed', 'sign-in', 'install-node', 'update-node', 'check-host', 'retry']);
 export type RemoteFailureAction = z.infer<typeof RemoteFailureAction>;
 
 /** One host's connection, in words (the marker, banners and the dialog read it). */
@@ -78,6 +79,24 @@ export const RemoteFolder = z.object({
 });
 export type RemoteFolder = z.infer<typeof RemoteFolder>;
 
+/** What ssh asks in ADE's sign-in dialog (see `parseAskpassPrompt` in @ade/remote). */
+export const RemotePromptKind = z.enum(['password', 'passphrase', 'code', 'host-key', 'confirm', 'notice', 'secret']);
+export type RemotePromptKind = z.infer<typeof RemotePromptKind>;
+
+/** HI-17: a sign-in prompt from ssh, shown in ADE's dialog. Only what was asked: answers never travel this way. */
+export const RemoteSignInPrompt = z.object({
+  id: z.string(),
+  host: z.string(),
+  kind: RemotePromptKind,
+  /** ssh's prompt, word for word (control characters made visible). */
+  text: z.string(),
+  /** For a host key question: the fingerprint ssh shows. */
+  fingerprint: z.string().nullable(),
+  /** The same was asked before in this attempt: the last answer was not accepted. */
+  repeat: z.boolean(),
+});
+export type RemoteSignInPrompt = z.infer<typeof RemoteSignInPrompt>;
+
 export const remoteRequests = {
   hosts: z.object({}),
   test: z.object({ host: RemoteHost, path: RemotePath.nullable() }),
@@ -92,6 +111,20 @@ export const remoteRequests = {
   check: z.object({ host: RemoteHost }),
   /** A folder whose terminal runs `ssh` interactively (no BatchMode), to trust a host key or sign in there. */
   terminalFolder: z.object({ host: RemoteHost }),
+  /** The sign-in prompts waiting for an answer. */
+  prompts: z.object({}),
+  /**
+   * The user's answer to a sign-in prompt, passed straight to ssh; null is Cancel. No line breaks (ssh reads one
+   * line), at most 4096 characters.
+   */
+  answer: z.object({
+    id: z.string().min(1).max(100),
+    answer: z
+      .string()
+      .max(4096)
+      .refine((s) => !/[\r\n\0]/.test(s), 'one line')
+      .nullable(),
+  }),
 };
 
 /**

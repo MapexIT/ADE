@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
+import { controlOptions } from './askpass.ts';
 import { shJoin, shQuote } from './quote.ts';
 
 /**
@@ -58,12 +59,17 @@ export function formatDestination(d: SshDestination): string {
 
 export interface SshArgOptions {
   destination: SshDestination;
-  /** Background connections never ask: no password prompt, no host key question (`BatchMode=yes`). */
+  /**
+   * Background connections never ask: no password prompt, no host key question (`BatchMode=yes`). Connections the
+   * user started ask through ADE's sign-in dialog instead (`SSH_ASKPASS`, set in the environment, not here).
+   */
   batch: boolean;
   /** `-tt` for terminals (a pty even without a local terminal), `-T` for the helper's byte stream. */
   tty: boolean;
   /** The remote command line, already quoted for POSIX `sh`. Left out, `ssh` starts the login shell. */
   command?: string;
+  /** Linux: the shared connection's socket (`controlPath`), so one sign-in serves the helper, terminals and checks. */
+  control?: string | null;
 }
 
 /**
@@ -73,8 +79,9 @@ export interface SshArgOptions {
  */
 export function sshArgs(o: SshArgOptions): string[] {
   const args: string[] = [];
-  if (o.batch) args.push('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15');
-  args.push('-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3');
+  if (o.batch) args.push('-o', 'BatchMode=yes');
+  args.push('-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3');
+  args.push(...controlOptions(o.control ?? null));
   if (o.destination.port !== null) args.push('-p', String(o.destination.port));
   args.push(o.tty ? '-tt' : '-T');
   args.push('--', o.destination.target);

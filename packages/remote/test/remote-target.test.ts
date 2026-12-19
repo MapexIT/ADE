@@ -256,7 +256,7 @@ describe('RemoteTarget over the real helper (HI-17)', () => {
   it('reads ssh failures from stderr: an untrusted host key needs the user', async () => {
     await target.close();
     target = makeTarget(() => ({ command: process.execPath, args: ['-e', 'console.error("Host key verification failed."); process.exit(255)'] }));
-    await expect(target.ready()).rejects.toThrow(/verify the host key/);
+    await expect(target.ready()).rejects.toThrow(/does not know this host key/);
     expect(target.state).toMatchObject({ kind: 'failed', action: 'trust-host' });
   });
 

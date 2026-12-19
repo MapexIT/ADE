@@ -44,9 +44,12 @@ function parseArgs(argv) {
 }
 
 const log = [];
+function record(code) {
+  if (process.env.FAKE_SSH_LOG) fs.appendFileSync(process.env.FAKE_SSH_LOG, `${JSON.stringify({ args: process.argv.slice(2), asked: log, code })}\n`);
+}
 function finish(code, stderr) {
   if (stderr) process.stderr.write(stderr);
-  if (process.env.FAKE_SSH_LOG) fs.appendFileSync(process.env.FAKE_SSH_LOG, `${JSON.stringify({ args: process.argv.slice(2), asked: log, code })}\n`);
+  record(code);
   process.exit(code);
 }
 
@@ -95,7 +98,7 @@ function runHelper(home) {
     if (rest.length) child.stdin.write(rest);
     process.stdin.pipe(child.stdin);
     process.stdin.resume();
-    child.on('exit', (code) => finish(code ?? 1, ''));
+    child.on('exit', (code) => process.exit(code ?? 1));
   };
   process.stdin.on('data', onData);
 }
@@ -136,6 +139,7 @@ function main() {
     if (ask(`(${destination}) Verification code: `) !== code) return finish(255, `${destination}: Permission denied (keyboard-interactive).\n`);
   }
   if (command === 'exit 0' || command === undefined) return finish(0, '');
+  record('signed-in');
   runHelper(process.env.FAKE_SSH_HOME || path.join(require('node:os').tmpdir(), 'fake-ssh-home'));
 }
 

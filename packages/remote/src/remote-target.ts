@@ -1,8 +1,11 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import nodePath from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
+import { parseAskpassPrompt, type AskpassKind, type AskpassPrompt } from './askpass.ts';
+import type { AskpassServer, AskpassSession } from './askpass-server.ts';
 import { HELPER_LOADER, HELPER_SOURCE, HELPER_VERSION, MIN_NODE_MAJOR, nodeMajor } from './helper.ts';
 import { fromVirtual, hostRoot, toVirtual } from './paths.ts';
 import {
@@ -42,18 +45,57 @@ export interface TransportSpec {
   firstLine?: string;
   /** Check connection when not connected: a short run that only proves the machine answers (exit code 0). */
   probe?: { command: string; args: string[]; cwd?: string; env?: Record<string, string> };
+  /** Run when ADE closes the connection for good (Linux: ends the shared ssh connection, `ssh -O exit`). */
+  release?: { command: string; args: string[]; env?: Record<string, string> };
 }
-export type TransportFactory = () => TransportSpec;
 
-/** HI-17: the real transport: the system `ssh`, never prompting (BatchMode), running the bootstrap. */
-export function sshTransport(ssh: string, destination: SshDestination): TransportFactory {
-  return () => ({
-    command: ssh,
-    args: sshArgs({ destination, batch: true, tty: false, command: HELPER_REMOTE_COMMAND }),
-    firstLine: bootstrapLine(HELPER_VERSION, HELPER_LOADER),
-    // `exit 0` reads the same in every login shell (sh, bash, zsh, fish, csh).
-    probe: { command: ssh, args: sshArgs({ destination, batch: true, tty: false, command: 'exit 0' }) },
+/**
+ * How one attempt connects. `interactive`: the user started it (Connect, Sign in, Test connection), so ssh may ask
+ * through ADE's sign-in dialog; `env` holds the askpass variables for that. Automatic attempts never ask.
+ */
+export interface ConnectContext {
+  interactive: boolean;
+  env: Record<string, string> | null;
+}
+export type TransportFactory = (ctx?: ConnectContext) => TransportSpec;
+
+/** The ssh program: the system OpenSSH client, or (tests) a stand-in run by a local Node. */
+export interface SshProgram {
+  command: string;
+  /** Arguments before ssh's own (the stand-in's script). */
+  prefix?: string[];
+  /** Variables the program needs (tests). */
+  env?: Record<string, string>;
+}
+
+/**
+ * HI-17: the real transport: the system `ssh` running the bootstrap. Automatic attempts never prompt (BatchMode);
+ * ones the user started may ask through ADE's dialog (askpass). `control` (Linux) shares one signed-in connection
+ * between the helper, terminals and Check connection.
+ */
+export function sshTransport(ssh: string | SshProgram, destination: SshDestination, opts: { control?: string | null } = {}): TransportFactory {
+  const program: SshProgram = typeof ssh === 'string' ? { command: ssh } : ssh;
+  const control = opts.control ?? null;
+  const run = (args: string[], extra: Record<string, string> | null) => ({
+    command: program.command,
+    args: [...(program.prefix ?? []), ...args],
+    ...(program.env || extra ? { env: { ...(process.env as Record<string, string>), ...program.env, ...extra } } : {}),
   });
+  return (ctx) => ({
+    ...run(sshArgs({ destination, batch: !ctx?.interactive, tty: false, command: HELPER_REMOTE_COMMAND, control }), ctx?.interactive ? ctx.env : null),
+    firstLine: bootstrapLine(HELPER_VERSION, HELPER_LOADER),
+    // `exit 0` reads the same in every login shell (sh, bash, zsh, fish, csh). Check connection never asks.
+    probe: run(sshArgs({ destination, batch: true, tty: false, command: 'exit 0', control }), null),
+    ...(control ? { release: run(['-o', `ControlPath=${control}`, '-O', 'exit', '--', destination.target], null) } : {}),
+  });
+}
+
+/** HI-17: ssh asks the user something, through ADE's sign-in dialog. */
+export interface SignInPrompt extends AskpassPrompt {
+  id: string;
+  host: string;
+  /** The same kind was asked before in this attempt: the last answer was not accepted. */
+  repeat: boolean;
 }
 
 /**
@@ -227,6 +269,9 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 /** How often ADE pings a remote helper on its stream; the helper ends itself after three missed pings (hunt 7). */
 export const HEARTBEAT_MS = 15_000;
 
+/** What a refused sign-in attempt says, by what happened in ADE's dialog. */
+export const SIGN_IN_CANCELLED = 'Sign-in cancelled.';
+
 export class RemoteTarget extends EventEmitter {
   readonly destination: string;
   readonly root: string;
@@ -251,10 +296,17 @@ export class RemoteTarget extends EventEmitter {
 
   /** How often ADE pings the helper; the helper ends itself after three missed pings (hunt 7). */
   private readonly heartbeatMs: number;
+  /** ADE's sign-in channel; null: every attempt runs without asking (tests with the local transport). */
+  private readonly askpass: AskpassServer | null;
+  /** The next attempt was started by the user, so ssh may ask through ADE's dialog. */
+  private wantInteractive = false;
+  /** Prompts shown in ADE's dialog and not answered yet. */
+  private readonly openPrompts = new Map<string, (answer: string | null) => void>();
 
-  constructor(opts: { destination: string; base: string; transport: TransportFactory; reconnect?: () => ReconnectOptions; heartbeatMs?: number }) {
+  constructor(opts: { destination: string; base: string; transport: TransportFactory; reconnect?: () => ReconnectOptions; heartbeatMs?: number; askpass?: AskpassServer | null }) {
     super();
     this.heartbeatMs = opts.heartbeatMs ?? HEARTBEAT_MS;
+    this.askpass = opts.askpass ?? null;
     this.destination = opts.destination;
     this.root = hostRoot(opts.base, opts.destination);
     this.transport = opts.transport;
@@ -358,22 +410,48 @@ export class RemoteTarget extends EventEmitter {
     return p;
   }
 
-  /** Try again now (after the user trusted the host or signed in). Rejects when this attempt fails; automatic retries go on. */
+  /** An event the user caused: an attempt it starts may ask through ADE's sign-in dialog. */
+  private byUser(event: ConnectionEvent) {
+    this.wantInteractive = true;
+    try {
+      this.dispatch(event);
+    } finally {
+      this.wantInteractive = false;
+    }
+  }
+
+  /**
+   * Try again now, or Sign in (Test connection, Browse and Add use it too). Rejects when this attempt fails;
+   * automatic retries go on. The attempt may ask in ADE's sign-in dialog.
+   */
   retry(): Promise<void> {
     const p = new Promise<void>((resolve, reject) => this.waiters.push({ resolve, reject, once: true }));
     if (this.connState.kind === 'connected') this.settleWaiters(null);
-    else this.dispatch({ type: 'connect' });
+    else this.byUser({ type: 'connect' });
     return p;
   }
 
   /** Connect (the user's button): connects now unless already connected; also ends "disconnected by you". */
   connect(): void {
-    this.dispatch({ type: 'connect' });
+    this.byUser({ type: 'connect' });
   }
 
   /** Reconnect now: skips the wait, or drops an open connection and opens it again. */
   reconnect(): void {
-    this.dispatch({ type: 'reconnect' });
+    this.byUser({ type: 'reconnect' });
+  }
+
+  /** The sign-in prompts shown and not answered yet. */
+  get prompts(): string[] {
+    return [...this.openPrompts.keys()];
+  }
+
+  /** The user answered a sign-in prompt (null: Cancel). False when it is no longer open. */
+  answer(id: string, answer: string | null): boolean {
+    const respond = this.openPrompts.get(id);
+    if (!respond) return false;
+    respond(answer);
+    return true;
   }
 
   /**
@@ -431,6 +509,13 @@ export class RemoteTarget extends EventEmitter {
   async close(): Promise<void> {
     const child = this.child;
     this.dispatch({ type: 'close' });
+    let release: TransportSpec['release'];
+    try {
+      release = this.transport().release;
+    } catch {
+      release = undefined;
+    }
+    if (release) void runProbe(release, 5000).catch(() => undefined);
     if (child && child.exitCode === null) {
       await new Promise<void>((done) => {
         const t = setTimeout(() => {
@@ -448,10 +533,76 @@ export class RemoteTarget extends EventEmitter {
   private startConnection() {
     const gen = ++this.generation;
     this.stderrTail = '';
+    const askpass = this.wantInteractive ? this.askpass : null;
+    if (!askpass) return this.launch(gen, null);
+    // The channel listens before ssh starts, so the first prompt always finds it.
+    askpass.ready().then(
+      () => {
+        if (gen === this.generation) this.launch(gen, askpass);
+      },
+      (err: Error) => {
+        if (gen !== this.generation) return;
+        this.generation++;
+        this.dispatch({ type: 'failed', reason: `ADE could not prepare its sign-in dialog: ${err.message}`, fatal: 'sign-in' });
+      },
+    );
+  }
+
+  /** One attempt. With `askpass`, ssh may ask the user through ADE's sign-in dialog. */
+  private launch(gen: number, askpass: AskpassServer | null) {
+    let fail: (reason: string, fatal: FailureAction | null) => void = () => undefined;
+    let armTimer = () => undefined as void;
+    const signIn = { cancelled: false, declined: false };
+    const prompts = new Set<string>();
+    const seen = new Set<AskpassKind>();
+    let session: AskpassSession | null = null;
+    const endSignIn = () => {
+      session?.close();
+      session = null;
+      for (const id of [...prompts]) this.openPrompts.get(id)?.(null);
+    };
+    if (askpass) {
+      session = askpass.session(async (q) => {
+        if (gen !== this.generation) return null;
+        const parsed = parseAskpassPrompt(q.prompt, q.hint);
+        const repeat = seen.has(parsed.kind);
+        seen.add(parsed.kind);
+        const id = randomUUID();
+        // The user may take their time: the attempt's own time limit waits for them.
+        this.clearConnectTimer();
+        const answer = await new Promise<string | null>((resolve) => {
+          const done = (a: string | null) => {
+            if (!this.openPrompts.delete(id)) return;
+            prompts.delete(id);
+            q.signal.removeEventListener('abort', onAbort);
+            this.emit('prompt-closed', id);
+            resolve(a);
+          };
+          const onAbort = () => done(null);
+          q.signal.addEventListener('abort', onAbort);
+          this.openPrompts.set(id, done);
+          prompts.add(id);
+          const prompt: SignInPrompt = { ...parsed, id, host: this.destination, repeat };
+          this.emit('prompt', prompt);
+          if (this.listenerCount('prompt') === 0) done(null);
+        });
+        if (gen !== this.generation || parsed.kind === 'notice') return null;
+        if (answer === null) {
+          signIn.cancelled = true;
+          // ssh gets no answer first, then the attempt ends: it would only ask again.
+          setImmediate(() => fail(SIGN_IN_CANCELLED, 'sign-in'));
+          return null;
+        }
+        if (parsed.kind === 'host-key' && answer !== 'yes') signIn.declined = true;
+        armTimer();
+        return answer;
+      });
+    }
     let spec: TransportSpec;
     try {
-      spec = this.transport();
+      spec = this.transport({ interactive: !!session, env: session ? (session as AskpassSession).env : null });
     } catch (err) {
+      endSignIn();
       queueMicrotask(() => this.dispatch({ type: 'failed', reason: (err as Error).message, fatal: 'check-host' }));
       return;
     }
@@ -465,21 +616,27 @@ export class RemoteTarget extends EventEmitter {
         shell: false,
       });
     } catch (err) {
+      endSignIn();
       queueMicrotask(() => this.dispatch({ type: 'failed', reason: (err as Error).message, fatal: 'check-host' }));
       return;
     }
     this.child = child;
     let phase: 'loader' | 'helper' | 'open' = 'loader';
-    const fail = (reason: string, fatal: FailureAction | null) => {
+    fail = (reason: string, fatal: FailureAction | null) => {
       if (gen !== this.generation) return;
       this.generation++;
       this.clearConnectTimer();
+      endSignIn();
       killLocal(child);
       this.child = null;
       this.dropAll(reason);
       this.dispatch({ type: 'failed', reason, fatal });
     };
-    this.connectTimer = setTimeout(() => fail(`The machine did not answer in ${CONNECT_TIMEOUT_MS / 1000} s.`, null), CONNECT_TIMEOUT_MS);
+    armTimer = () => {
+      this.clearConnectTimer();
+      this.connectTimer = setTimeout(() => fail(`The machine did not answer in ${CONNECT_TIMEOUT_MS / 1000} s.`, null), CONNECT_TIMEOUT_MS);
+    };
+    armTimer();
     const decoder = new LineDecoder(
       (msg) => {
         if (gen !== this.generation) return;
@@ -514,6 +671,8 @@ export class RemoteTarget extends EventEmitter {
             (info) => {
               if (gen !== this.generation) return;
               this.clearConnectTimer();
+              // Signed in: nothing more is asked on this connection.
+              endSignIn();
               this.remoteInfo = info;
               this.latency = Math.round(performance.now() - helloStarted);
               this.dispatch({ type: 'opened' });
@@ -535,7 +694,9 @@ export class RemoteTarget extends EventEmitter {
     child.on('exit', () => {
       if (gen !== this.generation) return;
       if (phase !== 'open' || this.connState.kind !== 'connected') {
-        const why = classifySshFailure(this.stderrTail);
+        if (signIn.cancelled) return fail(SIGN_IN_CANCELLED, 'sign-in');
+        if (signIn.declined) return fail(`You did not trust the host key of ${this.destination}, so ADE did not connect.`, 'trust-host');
+        const why = classifySshFailure(this.stderrTail, !!askpass);
         return fail(why.reason, why.fatal);
       }
       this.generation++;
