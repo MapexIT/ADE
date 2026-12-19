@@ -2,7 +2,7 @@ import type { Session } from '@ade/contracts';
 import { cx, palette } from '@ade/ui';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useAnimations } from '../../lib/animations.ts';
-import { breath, emptyOrb, isLively, ORB_LABEL, orbMode, pulseShape, stepOrb, type OrbMode, type OrbState } from '../../lib/orb.ts';
+import { breath, emptyOrb, grownScale, isLively, ORB_LABEL, orbMode, pulseShape, stepOrb, type OrbMode, type OrbState } from '../../lib/orb.ts';
 import { listenOrb } from '../../lib/orb-feed.ts';
 import { useStore } from '../../lib/store.ts';
 
@@ -45,32 +45,52 @@ function stillState(mode: OrbMode): OrbState {
 }
 
 /**
- * The canvas is this much larger than the orb, so the glow fades out inside it at full energy instead of ending at
- * the canvas edge. The extra is taken back with a negative margin, so the layout sees only the orb's size.
+ * The glow reaches this far beyond the orb (as a multiple of its radius), so it fades out inside the canvas at full
+ * energy instead of ending at the canvas edge.
  */
 const GLOW_ROOM = 1.2;
 
-/** Draws one frame of the orb into a square canvas of `size` CSS pixels (the orb itself is `size / GLOW_ROOM`). */
-function draw(ctx: CanvasRenderingContext2D, size: number, s: OrbState, mode: OrbMode) {
-  const c = size / 2;
-  const R = size / 2 / GLOW_ROOM - 0.5;
+/** Where the orb is drawn in the canvas: its centre and radius, in CSS pixels. */
+interface Place {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/**
+ * Where the orb sits in a canvas of `box` pixels at `scale` times its rest diameter `size`. `top-right` keeps its top
+ * right corner where it is and grows to the left and down; `right` keeps its right edge and its middle.
+ */
+function placeOf(box: number, size: number, scale: number, anchor: OrbAnchor): Place {
+  const room = (box - (box / GLOW_ROOM)) / 2;
+  const d = size * scale;
+  const x = box - room - d / 2;
+  return { x, y: anchor === 'top-right' ? room + d / 2 : box / 2, r: d / 2 - 0.5 };
+}
+
+/** Draws one frame of the orb into a square canvas of `box` CSS pixels. `g` is how far it has grown (0..1). */
+function draw(ctx: CanvasRenderingContext2D, box: number, at: Place, s: OrbState, mode: OrbMode) {
+  const { x: cx, y: cy, r: R } = at;
+  const g = s.grow;
   const lv = s.level;
   const br = breath(s.clock, mode);
   const fade = (mode === 'stopped' ? 0.5 : 1) * (1 - 0.55 * s.dim);
-  ctx.clearRect(0, 0, size, size);
+  // Lines get a little heavier as it grows, so the bigger orb reads as more, not as thinner.
+  const weight = 1 + 0.45 * g;
+  ctx.clearRect(0, 0, box, box);
   ctx.globalAlpha = fade;
   ctx.lineCap = 'round';
 
   // The halo: a soft violet glow that grows with the energy and, while waiting, holds and breathes slowly.
-  // It reaches the canvas edge at zero, so even the brightest glow fades out inside the canvas.
-  const halo = ctx.createRadialGradient(c, c, R * 0.2, c, c, c);
-  const haloA = 0.08 + 0.1 * br + 0.32 * lv + s.hold * (0.18 + 0.2 * br);
+  // It reaches zero at GLOW_ROOM times the radius, which always lies inside the canvas.
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * GLOW_ROOM);
+  const haloA = 0.08 + 0.1 * br + 0.32 * lv + 0.22 * g + s.hold * (0.18 + 0.2 * br);
   halo.addColorStop(0, rgba(ACCENT, haloA));
   halo.addColorStop(0.35, rgba(ACCENT, haloA * 0.6));
   halo.addColorStop(0.7, rgba(ACCENT, haloA * 0.18));
   halo.addColorStop(1, rgba(ACCENT, 0));
   ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, box, box);
 
   // Impulses: rings that leave the core and fade at the edge; a tool call's is thin, white and quick.
   for (const p of s.pulses) {
@@ -78,44 +98,44 @@ function draw(ctx: CanvasRenderingContext2D, size: number, s: OrbState, mode: Or
     if (alpha <= 0.004) continue;
     const r = R * (0.3 + 0.66 * at);
     ctx.beginPath();
-    ctx.arc(c, c, r, 0, TAU);
-    ctx.lineWidth = p.sharp ? 0.9 : 0.6 + 1.1 * (1 - at);
-    ctx.strokeStyle = rgba(p.sharp ? WHITE : SOFT, alpha * (p.sharp ? 0.95 : 0.75));
+    ctx.arc(cx, cy, r, 0, TAU);
+    ctx.lineWidth = (p.sharp ? 0.9 : 0.6 + 1.1 * (1 - at)) * weight;
+    ctx.strokeStyle = rgba(p.sharp ? WHITE : SOFT, alpha * (p.sharp ? 0.95 : 0.75) * (1 + 0.3 * g));
     ctx.stroke();
   }
 
   // The rings. Outer: a faint full circle with two bright arcs. Middle: three short arcs turning the other way.
   // Inner: a fine dotted circle. Their brightness follows the energy, their turning the integrated spin.
   const outer = R * 0.9;
-  ctx.lineWidth = 0.75;
+  ctx.lineWidth = 0.75 * weight;
   ctx.strokeStyle = rgba(LINE, 0.55);
   ctx.beginPath();
-  ctx.arc(c, c, outer, 0, TAU);
+  ctx.arc(cx, cy, outer, 0, TAU);
   ctx.stroke();
-  ctx.lineWidth = 1.1;
-  ctx.strokeStyle = rgba(SOFT, 0.45 + 0.45 * lv + 0.25 * s.hold);
+  ctx.lineWidth = 1.1 * weight;
+  ctx.strokeStyle = rgba(SOFT, 0.45 + 0.45 * lv + 0.25 * s.hold + 0.2 * g);
   for (const k of [0, Math.PI]) {
     const a = s.spin + k;
     ctx.beginPath();
-    ctx.arc(c, c, outer, a, a + 0.75 + 0.5 * lv);
+    ctx.arc(cx, cy, outer, a, a + 0.75 + 0.5 * lv);
     ctx.stroke();
   }
   const middle = R * 0.7;
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = rgba(ACCENT, 0.55 + 0.4 * lv);
+  ctx.lineWidth = 1 * weight;
+  ctx.strokeStyle = rgba(ACCENT, 0.55 + 0.4 * lv + 0.2 * g);
   for (let i = 0; i < 3; i++) {
     const a = -s.spin * 1.6 + (i * TAU) / 3;
     ctx.beginPath();
-    ctx.arc(c, c, middle, a, a + 0.45 + 0.35 * lv);
+    ctx.arc(cx, cy, middle, a, a + 0.45 + 0.35 * lv);
     ctx.stroke();
   }
   const inner = R * 0.52;
-  ctx.lineWidth = 0.7;
-  ctx.setLineDash([0.6, 2.4]);
+  ctx.lineWidth = 0.7 * weight;
+  ctx.setLineDash([0.6 * weight, 2.4 * weight]);
   ctx.lineDashOffset = -s.spin * inner * 0.8;
   ctx.strokeStyle = rgba(SOFT, 0.3 + 0.35 * lv);
   ctx.beginPath();
-  ctx.arc(c, c, inner, 0, TAU);
+  ctx.arc(cx, cy, inner, 0, TAU);
   ctx.stroke();
   ctx.setLineDash([]);
 
@@ -128,28 +148,28 @@ function draw(ctx: CanvasRenderingContext2D, size: number, s: OrbState, mode: Or
     const a = (i / MEMBRANE_POINTS) * TAU;
     const wobble = Math.sin(3 * a + t * 1.3 + s.spin) * 0.55 + Math.sin(4 * a - t * 1.7) * 0.25 + Math.sin(2 * a + t * 0.7) * 0.2;
     const r = base * (1 + amp * wobble);
-    const x = c + Math.cos(a) * r;
-    const y = c + Math.sin(a) * r;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
     if (i) ctx.lineTo(x, y);
     else ctx.moveTo(x, y);
   }
   ctx.closePath();
   ctx.fillStyle = rgba(ACCENT, 0.1 + 0.18 * lv);
   ctx.fill();
-  ctx.lineWidth = 0.8;
-  ctx.strokeStyle = rgba(SOFT, 0.35 + 0.45 * lv);
+  ctx.lineWidth = 0.8 * weight;
+  ctx.strokeStyle = rgba(SOFT, 0.35 + 0.45 * lv + 0.2 * g);
   ctx.stroke();
 
   // The core: white at the heart, violet at the rim; it swells with the energy and breathes at rest.
   const coreR = R * (0.26 + 0.05 * br + 0.13 * lv + 0.04 * s.hold * br);
-  const core = ctx.createRadialGradient(c, c, 0, c, c, coreR);
-  core.addColorStop(0, rgba(WHITE, 0.55 + 0.45 * lv));
-  core.addColorStop(0.3, rgba(SOFT, 0.75 + 0.25 * lv));
-  core.addColorStop(0.7, rgba(ACCENT, 0.45 + 0.3 * lv));
+  const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+  core.addColorStop(0, rgba(WHITE, 0.55 + 0.45 * lv + 0.3 * g));
+  core.addColorStop(0.3, rgba(SOFT, 0.75 + 0.25 * lv + 0.2 * g));
+  core.addColorStop(0.7, rgba(ACCENT, 0.45 + 0.3 * lv + 0.25 * g));
   core.addColorStop(1, rgba(ACCENT, 0));
   ctx.fillStyle = core;
   ctx.beginPath();
-  ctx.arc(c, c, coreR, 0, TAU);
+  ctx.arc(cx, cy, coreR, 0, TAU);
   ctx.fill();
   ctx.globalAlpha = 1;
 }
@@ -161,14 +181,26 @@ function draw(ctx: CanvasRenderingContext2D, size: number, s: OrbState, mode: Or
  * per orb, outside React, paused while the window or the orb is hidden; still under reduced motion or with page
  * animations off, when only its brightness changes with the state. Says its state in words.
  */
-export function AgentOrb({ session, size = 36, className }: { session: Session; size?: number; className?: string }) {
+export type OrbAnchor = 'top-right' | 'right';
+
+export function AgentOrb({ session, size = 36, grow = 1, anchor = 'right', className }: {
+  session: Session;
+  /** The orb's diameter at rest; the layout gets exactly this square. */
+  size?: number;
+  /** While generating it grows to this many times `size`, into a canvas that overhangs its square (never in layout). */
+  grow?: number;
+  anchor?: OrbAnchor;
+  className?: string;
+}) {
   const mode = useStore((s) => orbMode(session.state, s.activity[session.id]?.phase ?? null, !!s.views[session.id]?.reasoningRunId));
   const reduced = useReducedMotionLive();
   const animationsOn = useAnimations((a) => a.on);
   const still = !!reduced || !animationsOn;
   const ref = useRef<HTMLCanvasElement>(null);
-  // The canvas, glow room included; `size` is what the layout gets.
-  const box = Math.round(size * GLOW_ROOM);
+  // The canvas holds the fully grown orb and its glow; `size` is what the layout gets. Still, it never grows.
+  const most = still ? 1 : Math.max(1, grow);
+  const box = Math.ceil(size * most * GLOW_ROOM);
+  const room = (box - box / GLOW_ROOM) / 2;
   // Read by the loop every frame, so a new mode needs no new loop.
   const modeRef = useRef(mode);
   useEffect(() => {
@@ -189,8 +221,9 @@ export function AgentOrb({ session, size = 36, className }: { session: Session; 
     };
     fit();
     canvas.dataset.moving = String(!still);
+    canvas.dataset.grown = 'false';
     if (still) {
-      draw(ctx, box, stillState(modeRef.current), modeRef.current);
+      draw(ctx, box, placeOf(box, size, 1, anchor), stillState(modeRef.current), modeRef.current);
       return;
     }
     const listener = listenOrb(session.id);
@@ -204,11 +237,14 @@ export function AgentOrb({ session, size = 36, className }: { session: Session; 
       const dt = last ? (now - last) / 1000 : 0;
       last = now;
       state = stepOrb(state, listener.drain(), modeRef.current, dt);
+      // Said on the element only when it crosses half way, so tests and tools can see it without a write per frame.
+      const grown = String(state.grow > 0.5);
+      if (canvas.dataset.grown !== grown) canvas.dataset.grown = grown;
       // Steps every frame so the signal stays exact; draws at half rate while calm.
       if (!isLively(state) && now - drawn < CALM_FRAME_MS) return;
       drawn = now;
       fit();
-      draw(ctx, box, state, modeRef.current);
+      draw(ctx, box, placeOf(box, size, grownScale(state.grow, most), anchor), state, modeRef.current);
     };
     const run = () => {
       cancelAnimationFrame(frame);
@@ -232,25 +268,29 @@ export function AgentOrb({ session, size = 36, className }: { session: Session; 
       document.removeEventListener('visibilitychange', run);
       listener.stop();
     };
-  }, [session.id, still, box]);
+  }, [session.id, still, box, size, most, anchor]);
 
   // Still: one frame per mode, and the change shown by a short fade of its brightness.
   useEffect(() => {
     if (!still) return;
     const ctx = ref.current?.getContext('2d');
-    if (ctx) draw(ctx, box, stillState(mode), mode);
-  }, [still, mode, box]);
+    if (ctx) draw(ctx, box, placeOf(box, size, 1, anchor), stillState(mode), mode);
+  }, [still, mode, box, size, anchor]);
 
+  // The slot is the layout's square; the canvas overhangs it, anchored at its right edge (and top, or middle), and
+  // sits behind the header's words and chips (-z-10 in the header's stacking context), taking no clicks.
   return (
-    <canvas
-      ref={ref}
-      role="img"
-      aria-label={ORB_LABEL[mode]}
-      data-testid="agent-orb"
-      data-orb-mode={mode}
-      className={cx('pointer-events-none shrink-0 transition-opacity duration-200 ease-out', className)}
-      style={{ width: box, height: box, margin: (size - box) / 2, opacity: still ? STILL_OPACITY[mode] : 1 }}
-    />
+    <span data-testid="agent-orb-slot" className={cx('pointer-events-none relative block shrink-0', className)} style={{ width: size, height: size }}>
+      <canvas
+        ref={ref}
+        role="img"
+        aria-label={ORB_LABEL[mode]}
+        data-testid="agent-orb"
+        data-orb-mode={mode}
+        className="pointer-events-none absolute -z-10 transition-opacity duration-200 ease-out"
+        style={{ width: box, height: box, right: -room, top: anchor === 'top-right' ? -room : (size - box) / 2, opacity: still ? STILL_OPACITY[mode] : 1 }}
+      />
+    </span>
   );
 }
 
