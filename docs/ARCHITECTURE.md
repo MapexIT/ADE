@@ -138,6 +138,8 @@ Event mapping (ADE event types in `packages/contracts`): `user.message`, `turn.s
 sensitive-change findings the user marked as seen; findings themselves are computed on demand and never stored),
 `repeats.reviewed` (RV-23, a repeated-changes group marked or unmarked: its place ids and the RV-15 file marks it
 made or removed; groups themselves are computed on demand and never stored),
+`tour.reviewed` (RV-27, review tour stops marked with the fingerprint seen, or unmarked; the tour itself is
+computed on demand and never stored),
 `baseline.checked` (RV-20, one run of a check at the session's base commit: status, exit code, run id and up to 200
 recognised problems), `turnsearch.probed` and `turnsearch.finished` (RV-21, one run of a check at one turn
 checkpoint in Find the turn's temporary worktree, and a finished search's placements),
@@ -1104,3 +1106,27 @@ anything starts, so quitting in between loses nothing; what fails stays and is t
 
 **Answering.** On `turn.ended` ADE takes the last `<sentinel-comment>` block of that turn's messages, masks secrets, adds
 the signature and posts it. Requests are `sentinel.*`; the topic `sentinel.changed` carries the whole view.
+
+## 35. Review tour (RV-27)
+
+`TourService` (`apps/desktop/src/host/tour.ts`) over the pure `packages/session-core/src/tour.ts`; contracts in
+`packages/contracts/src/tour.ts`. No table and no migration. On `tour.get` the service asks `TraceService.tourFiles`
+for every changed file (up to RV-17's 2 000) with its trace (RV-17's `TracedFile` and line origins, from the same
+cache) and its text now, `SensitiveService.list` for RV-18's findings (expected paths left out), and
+`CoverageService.get` for RV-25's result, then folds the session's events once (`tourFacts`: prompts, the seq of each
+tool call's last content, approvals per tool call, turn ends, the agent's check commands through RV-16's
+`applyEvidence`, ADE's checks from `receipt.checked`, and the stop marks) and calls `buildTour`. **Stops**: a file's
+traced lines are cut into pieces per turn (You and Turn unknown apart); pieces of turns that share one diff hunk are
+joined (union-find) into one stop, keyed `<path>@t<first turn>` and grouped under the last turn. **Order**: groups by
+turn, then You, Turn unknown, Skim; inside a group `orderStops` puts sensitive stops first, then the rest topologically
+by `importGraph` (regex specifiers per language resolved among the changed files only; Kahn's algorithm, path order for
+ties and cycles), and each test file (`isTestPath`, `testSubject`) right after its subject. **Skim**: `skimReason`
+(lockfile via RV-18's `lockfileEcosystem`, `isGenerated`, a rename without lines, `formattingOnly`, binary, mode change,
+empty); a file with a finding stays in its prompt. **Evidence**: `approvalSentence`, `checkSentences` after `editSeq`
+(the last content of the stop's tool calls; the turn end when a line was not reported) and `coverageSentence`.
+**Progress**: `tour.mark` records `tour.reviewed { stops: [{ key, fingerprint }], on }` (quiet in the projection);
+the fingerprint hashes the stop's path and changed lines without line numbers. `stopStates`: same fingerprint is
+Reviewed, another is Changed since you reviewed, and a stop without a mark whose file has a mark for a stop that no
+longer exists is Changed too; marking settles such stale marks of the same files. Requests: `tour.get` and `tour.mark`; no topic (the renderer refetches with the changes list). Renderer:
+`components/ReviewTour.tsx` (`useTour`, `TourList` in the rail, `TourStopCard` above the diff), switched on by the Tour
+button next to Files and Prompts in `ReviewScreen.tsx`.
