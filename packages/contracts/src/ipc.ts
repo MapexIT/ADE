@@ -64,6 +64,7 @@ import { CoverageChanged, CoverageInputs, CoveragePrompt, CoverageView } from '.
 // CO-16
 import { CrosstalkDelivered, CrosstalkInputs, PendingNote } from './crosstalk.ts';
 import { SendPlanComments } from './plan-review.ts'; // AP-13
+import { ReviewBudgetChanged, ReviewBudgetInputs, ReviewBudgetView } from './review-budget.ts'; // PL-21
 import { CommitSha, ReviewPull } from './review-start.ts'; // AP-14
 import { SentinelActivityPage, SentinelActivityQuery, SentinelHomes, SentinelItem, SentinelListInput, SentinelProject, SentinelRepo, SentinelView, SentinelWatch } from './sentinel.ts'; // CO-17
 // RV-26
@@ -1513,6 +1514,10 @@ export const hostApi = defineApi({
   // CO-16: a note one agent left for another reaches it only through these.
   'crosstalk.deliver': method(CrosstalkInputs.deliver, CrosstalkDelivered),
   'crosstalk.drop': method(CrosstalkInputs.drop, Ok),
+  // PL-21: the review waiting per workspace, the reading rate learnt here, and Start anyway for a held session.
+  'reviewBudget.get': method(ReviewBudgetInputs.get, ReviewBudgetView),
+  'reviewBudget.reading': method(ReviewBudgetInputs.reading, Ok),
+  'reviewBudget.startAnyway': method(ReviewBudgetInputs.startAnyway, Ok),
 });
 export type HostApi = typeof hostApi;
 
@@ -1561,6 +1566,7 @@ export const hostTopics = defineTopics({
   'sentinel.changed': SentinelView, // CO-17
   // PL-12
   'drift.changed': DriftChanged,
+  'reviewBudget.changed': ReviewBudgetChanged, // PL-21
   // SR-12: a running aside's answer, piece by piece (the whole answer is stored at the end).
   'aside.chunk': AsideChunk,
 });

@@ -4,6 +4,7 @@ import { ContextSettings } from './context.ts';
 import { LoopSettings, ReceiptSettings, RuleAdviceSettings } from './ipc.ts';
 import { LessonAdviceSettings } from './lessons.ts';
 import { RemoteMaxBackoffSeconds } from './remote.ts';
+import { REVIEW_BUDGET_SETTING, ReviewBudgetSettings } from './review-budget.ts'; // PL-21
 
 /** HI-04: the most a turn may run, in minutes. Beyond about 24 days `setTimeout` would fire at once. */
 export const MAX_TURN_MINUTES = 35_000;
@@ -142,6 +143,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   [GITHUB_CHECK_SETTING]: GitHubCheckMinutes, // AP-16
   [HOME_PAGE_SETTING]: HomePage, // PL-20
   [CLI_STATUS_REFRESH_SETTING]: CliStatusRefreshSeconds, // ST-09
+  [REVIEW_BUDGET_SETTING]: ReviewBudgetSettings, // PL-21
 };
 
 /**
