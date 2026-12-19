@@ -480,7 +480,7 @@ export class PlanService {
     if ((notified[path] ?? 0) >= wave) return;
     this.deps.settings.set(notifiedKey(workspaceId), { ...notified, [path]: wave });
     const ready = rows.filter((r) => r.wave === wave && r.state === 'ready').map((r) => r.task.id);
-    this.deps.bus.emit('notify', { sessionId, title: `Wave ${wave} is ready to start`, body: `${parsed.plan.title}: ${ready.join(', ')} can start. Nothing has been started.` });
+    this.deps.bus.emit('notify', { sessionId, kind: 'plan-wave-ready', title: `Wave ${wave} is ready to start`, body: `${parsed.plan.title}: ${ready.join(', ')} can start. Nothing has been started.` });
     this.deps.audit({ workspaceId, sessionId: null, actor: 'system', action: 'plan.wave_ready', detail: { plan: path, wave, tasks: ready } });
   }
 }

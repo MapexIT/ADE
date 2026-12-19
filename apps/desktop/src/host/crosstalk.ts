@@ -138,7 +138,7 @@ export class CrosstalkService implements CrosstalkPort {
     this.notes.set(noteId, { noteId, fromSessionId: sessionId, fromName, toSessionId: to.sessionId, toName: to.name, text });
     this.deps.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'agent', action: 'crosstalk.note', detail: { noteId, to: to.sessionId, chars: text.length } });
     this.deps.refreshInbox();
-    this.deps.bus.emit('notify', { sessionId, title: `Note from ${fromName} for ${to.name}`, body: 'It waits in Needs you. Nothing is delivered until you say so.', target: 'inbox' });
+    this.deps.bus.emit('notify', { sessionId, kind: 'crosstalk-note', title: `Note from ${fromName} for ${to.name}`, body: 'It waits in Needs you. Nothing is delivered until you say so.', target: 'inbox' });
   }
 
   // ------------------------------------------------------------------------------------------- user actions

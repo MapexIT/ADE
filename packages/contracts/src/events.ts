@@ -23,6 +23,7 @@ import { AwakeEventFields } from './awake.ts';
 import { PlanReviewCommentedFields } from './plan-review.ts';
 // RV-26
 import { TrialEventFields } from './trial.ts';
+import { TourEventFields } from './tour.ts'; // RV-27
 
 /** Content a user sends in a prompt. Mapped onto ACP content blocks by the agent layer. */
 export const PromptBlock = z.discriminatedUnion('type', [
@@ -656,6 +657,8 @@ export const SessionEvent = z.discriminatedUnion('type', [
    */
   z.object({ ...base, type: z.literal('setup.started'), rerun: z.boolean() }),
   z.object({ ...base, type: z.literal('setup.finished'), ok: z.boolean() }),
+  // RV-27: review tour stops marked (with the fingerprint seen) or unmarked as reviewed.
+  z.object({ ...base, type: z.literal('tour.reviewed'), ...TourEventFields.reviewed }),
 ]);
 export type SessionEvent = z.infer<typeof SessionEvent>;
 export type SessionEventType = SessionEvent['type'];

@@ -597,6 +597,18 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   and the fold button. A send confirmation and attachments still show. The choice is kept in `localStorage`
   (`ade.session.fold`) and applies to every session.
 
+## Attention windows (AP-17)
+
+- Settings, General: "Attention windows", a select with Off, Every 15 minutes, Every 30 minutes, Every hour and Every
+  2 hours, with a hint that says what waits, what still comes at once and that it is separate from muting.
+- Top bar, after the stay-awake chip, only while on: a ghost chip with an hourglass and "Next delivery 14:30, 6 held"
+  (its name and tooltip say the same; where the words do not fit, a small violet count sits on the hourglass). Clicking
+  it opens the notifications drawer. A secondary Deliver now button with a send icon follows it while something is held;
+  its tooltip is the summary that would be delivered.
+- The notifications drawer shows the same line under its header with Deliver now. While on, the Notifications button
+  and the drawer are in use even unmuted, because delivered items land there; the desktop shows one summary.
+- No new shortcut and no motion of its own.
+
 ## Errors in ADE (HI-20)
 
 - Top bar: a warning icon with the number of new errors, violet like Needs you while there are new ones, plain once
@@ -867,6 +879,26 @@ agent of the workspace did, oldest at the top, newest at the bottom.
 - An RV-24 criterion whose cited code never ran shows "Not run by tests: All 6 of these lines never ran in the coverage
   run." in a dashed violet outline under its finding. The land confirmation adds one sentence ("6 added lines never ran
   in the coverage run."). Only black, white and violet; every state is also said in words. No new shortcut.
+## Review tour (RV-27)
+
+- In Review (all turns), the switch above the changed files reads Files, Prompts and Tour. Tour replaces the list with
+  "Review tour": a muted progress line ("12 stops · 3 reviewed · 1 changed since you reviewed"), any notes, and one
+  bordered section per group ("Turn 3" with its prompt cut to three lines, "Your edits", "Turn unknown", "Skim"). Each
+  stop is a numbered button with the file in mono (Skim: "Skim · 4 files"), a small violet shield for sensitive stops,
+  and a badge with its state in words when it is not "Not reviewed": "Reviewed" (violet, with a tick) or "Changed since
+  you reviewed" (white, dashed). The open stop has the 2 px violet border and tint.
+- Above the diff, the stop card (violet border): a footprints icon and "Stop 3 of 12 · 3 reviewed · Turn 3", the state
+  badge, and the buttons Previous, Mark stop as reviewed (primary; Mark stop as not reviewed when reviewed), Next and
+  Next not reviewed (ghost). Below: "Changed since you reviewed: a later turn changed these lines. Look again, then
+  mark the stop." when it applies; the stop's files as buttons that open the diff at the first changed line (Skim adds
+  a badge with the reason: Lockfile, Generated, Renamed, no edits, Formatting only, Binary, Mode change only, Empty
+  file); badges "Tests src/util.ts", "Edited in turns 1, 3", "Some lines not reported as an edit", "Uses src/util.ts,
+  shown earlier"; for sensitive stops "Sensitive, so it comes first" with each finding's weight in words; and the
+  evidence as a definition list: Approval, Checks (one line per kind) and Coverage ("2 lines no test ran: 14-15." or
+  "No coverage data.").
+- Marking moves to the next stop not reviewed; when none is left a toast says "Every stop of the tour is reviewed.".
+  No new shortcut; every control is a button. Only black, white and violet; every state is said in words.
+
 ## Crosstalk (CO-16)
 
 - **MCP servers dialog**: `ade-crosstalk` is a built-in HTTP row with a "This workspace" badge; its switch reads "Pass
@@ -907,4 +939,18 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   between reconnect attempts (seconds)" (5 to 3600, default 300) with a hint that explains the doubling; a value out of
   range shows an alert in words and is not saved.
 - Only black, white and violet; every state is said in words. Motion only on the connecting icon, and only without
+  `prefers-reduced-motion`.
+
+## Review budget (PL-21)
+
+- **Sessions list**: under Catch up, a Review waiting card: the state in words on the right ("Within budget · 25 of 60
+  min", "Over budget · 75 of 60 min · new sessions wait"; Off reads "12 min of review waiting · no budget set" and hides
+  when nothing waits), a thin meter (violet fill, the attention tone when over, full when over) whose tooltip says how the
+  estimate is made ("Estimated at your reading rate, 14 lines a minute (learnt from 3 review stretches on this
+  computer)"), Review next (primary when over) with a line under it naming the session and why ("Next: Fix login ·
+  Largest share of the waiting review (75%)"), and each held session with Start anyway.
+- A held session's card reads "Held · review budget" instead of "Queued".
+- **Settings, Agent limits**: a Review budget section with three radios (Off, Warn, Hold new sessions, each with a hint)
+  and "Review budget (minutes)", 5 to 600; a value out of range is not saved and the toast says why.
+- No new shortcut. Only black, white and violet; the meter's width moves in 200 ms ease-out, not with
   `prefers-reduced-motion`.

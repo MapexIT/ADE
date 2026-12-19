@@ -36,9 +36,13 @@ import { useCoverage } from '../lib/coverage.ts';
 import { coverageLandWarning, fileCountLabel, fromRanges, GUTTER_LABEL, ONLY_NEW_LABEL } from '@ade/session-core';
 // RV-26
 import { TryInCheckoutButton } from './TrialBanner.tsx';
+// RV-27
+import { TourList, TourStopCard, useTour } from './ReviewTour.tsx';
+import type { TourItem } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { PageFrame } from './PageFrame.tsx';
 import { PageEmblem } from './ambient/PageEmblem.tsx';
+import { useReadingClock } from '../lib/review-budget.ts'; // PL-21
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -77,6 +81,8 @@ export function ReviewScreen() {
   const [assessment, setAssessment] = useState<ReviewAssessment | null>(null);
   const [pr, setPr] = useState<PullRequestStatus | null>(null);
   const sessionId = session?.id ?? null;
+  // PL-21: time spent here teaches ADE the user's reading rate (with the lines marked reviewed); it stays on this computer.
+  useReadingClock(session && session.state !== 'landed' && session.state !== 'discarded' ? session.id : null);
   // RV-15: review state across all turns, reloaded with the changes list.
   const { progress, setProgress } = useReviewProgress(sessionId, changes);
   const { open: receiptOpen } = useReceipts(sessionId);
@@ -159,12 +165,18 @@ export function ReviewScreen() {
   }, [session?.id]);
   const editorRef = useRef<Monaco.editor.IStandaloneDiffEditor | null>(null);
   // RV-17: Trace. The origins of the active file's changed lines, the line whose card is open, Files or Prompts.
-  const [listMode, setListMode] = useState<'files' | 'prompts'>('files');
+  const [listMode, setListMode] = useState<'files' | 'prompts' | 'tour'>('files');
   const [trace, setTrace] = useState<TraceFile | null>(null);
   const [traced, setTraced] = useState<{ path: string; line: number; side: 'new' | 'old' } | null>(null);
   const [mounted, setMounted] = useState(0);
   const reveal = useRef<{ path: string; line: number; side: 'new' | 'old' } | null>(null);
   const openTraceRef = useRef<(side: 'new' | 'old', line: number) => void>(() => undefined);
+  // RV-27: the review tour (all turns only), its open stop, and the file and line each stop opens.
+  const touring = listMode === 'tour' && turnIndex === null;
+  const { view: tour, setView: setTour, failed: tourFailed } = useTour(sessionId, changes, touring);
+  const [tourIndex, setTourIndex] = useState(0);
+  useEffect(() => setTourIndex(0), [sessionId]);
+  const tourAt = tour ? Math.min(tourIndex, Math.max(0, tour.stops.length - 1)) : 0;
 
   // RV-15: mark the active file with the fingerprint shown (AC5), then move to the next file not reviewed.
   const activeEntry = active ? progress?.files.find((f) => f.path === active) : undefined;
@@ -365,6 +377,29 @@ export function ReviewScreen() {
     editor.focus();
   }, [diff, mounted]);
 
+  const openTourItem = (item: Pick<TourItem, 'path' | 'line' | 'side'>) => {
+    setOpenGroup(null);
+    if (item.line > 0) reveal.current = { path: item.path, line: item.line, side: item.side };
+    if (item.path === active && diff?.path === item.path) setDiff({ ...diff });
+    setActive(item.path);
+  };
+  const goToStop = (index: number) => {
+    setTourIndex(index);
+    const first = tour?.stops[index]?.items[0];
+    if (first) openTourItem(first);
+  };
+  // The open stop's first file is shown when the tour opens and whenever another stop becomes the open one.
+  const openTourRef = useRef(openTourItem);
+  openTourRef.current = openTourItem;
+  const openStop = touring ? (tour?.stops[tourAt] ?? null) : null;
+  const openStopKey = openStop?.key ?? null;
+  const openStopFirst = openStop?.items[0] ?? null;
+  useEffect(() => {
+    if (openStopKey && openStopFirst) openTourRef.current(openStopFirst);
+    // Only a different stop opens its file again; a reloaded tour with the same stop leaves the diff where it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openStopKey]);
+
   if (!session)
     return (
       <PageFrame tab="review" emblem="end" icon={<GitPullRequestArrow className="size-5" />}>
@@ -520,9 +555,9 @@ export function ReviewScreen() {
             {changes.length ? <AssistantPanel session={session} onResult={onAssessment} /> : null}
             {changes.length && turnIndex === null ? (
               <div role="group" aria-label="Group changes by" className="flex gap-1.5">
-                {(['files', 'prompts'] as const).map((m) => (
+                {(['files', 'prompts', 'tour'] as const).map((m) => (
                   <ToggleButton key={m} className="flex-1" pressed={listMode === m} onClick={() => setListMode(m)}>
-                    {m === 'files' ? 'Files' : 'Prompts'}
+                    {m === 'files' ? 'Files' : m === 'prompts' ? 'Prompts' : 'Tour'}
                   </ToggleButton>
                 ))}
               </div>
@@ -538,6 +573,7 @@ export function ReviewScreen() {
                 }}
               />
             ) : null}
+            {touring && changes.length ? <TourList view={tour} failed={tourFailed} current={tourAt} onPick={goToStop} /> : null}
             {(listMode === 'files' || turnIndex !== null ? ordered : []).map((c) => (
               <div key={c.path} className={cx('flex flex-col gap-1.5 rounded-[var(--radius)] border p-2.5', active === c.path ? 'border-2 border-accent bg-accent-tint' : 'border-line')}>
                 <div className="flex items-center gap-2">
@@ -586,6 +622,7 @@ export function ReviewScreen() {
           </aside>
 
           <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-4">
+            {touring && tour?.stops.length ? <TourStopCard session={session} view={tour} index={tourAt} onIndex={goToStop} onView={setTour} onOpen={openTourItem} /> : null}
             {group ? (
               <RepeatsGroupView
                 session={session}

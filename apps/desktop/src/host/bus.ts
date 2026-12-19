@@ -3,6 +3,8 @@ import type { SentinelView } from '@ade/contracts'; // CO-17
 import type { StayAwakeSettings } from '@ade/contracts'; // PL-16
 import type { AsideChunk, GitHubWatchStatus, BenchChanged, LandingsChanged, LimitWindow, TerritoryChanged, UsageView } from '@ade/contracts';
 import type { Notice } from '@ade/contracts'; // AP-15
+import type { AttentionStatus } from '@ade/contracts'; // AP-17
+import type { NotifyKind } from './attention-windows.ts'; // AP-17
 import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, StaleReadsChanged, NeedsYouItem, PlanChanged, PrChanged, Session, SessionEvent, TelegramStatus, WorkflowRunView } from '@ade/contracts';
 
 export interface HostEvents {
@@ -18,8 +20,19 @@ export interface HostEvents {
   /** AP-07: the GitHub CLI state and what the pull request check used, after each round. */
   'github.watchStatus': GitHubWatchStatus;
   'workflow.run': WorkflowRunView;
-  /** `target: 'inbox'` for notifications without a session (pull requests): clicking opens Needs you. */
-  notify: { sessionId: string; title: string; body: string; target?: 'inbox'; reviewUrl?: string; openUrl?: string };
+  /**
+   * A notification, as an emitter gives it. `target: 'inbox'` for notifications without a session (pull requests):
+   * clicking opens Needs you. `kind` (AP-17) says whether it may wait for the next attention window; none, or one not
+   * in attention-windows.ts, never waits.
+   */
+  notify: { sessionId: string; title: string; body: string; target?: 'inbox'; reviewUrl?: string; openUrl?: string; kind?: NotifyKind };
+  /**
+   * AP-17: a notification on its way to the desktop, the drawer and Telegram, after the attention window let it
+   * through. `summary`: one that stands for held items, which went to the drawer on their own; clicking it opens it.
+   */
+  'notify.deliver': { sessionId: string; title: string; body: string; target?: 'inbox' | 'notices'; reviewUrl?: string; openUrl?: string; kind?: NotifyKind; summary?: boolean };
+  /** AP-17: the attention windows' state changed. */
+  'attention.changed': AttentionStatus;
   'telegram.status': TelegramStatus;
   'agents.install': AgentInstallState;
   /** PL-06: a trial changed; the page reloads it. */
@@ -57,6 +70,8 @@ export interface HostEvents {
   'landings.changed': LandingsChanged;
   /** PL-12: a drift pass changed the findings, or Intended was pressed. */
   'drift.changed': { workspaceId: string };
+  /** PL-21: the waiting review of a workspace may have changed; the meter reloads. */
+  'reviewBudget.changed': { workspaceId: string };
   /** HI-16: a bench run changed; `run` is null once deleted. */
   'bench.changed': BenchChanged;
   /** PL-15: the territory of a workspace may have changed; an open Territory page reloads. */

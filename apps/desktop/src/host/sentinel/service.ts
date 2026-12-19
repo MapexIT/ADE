@@ -304,7 +304,7 @@ export class SentinelService {
     }
     const what = row.state.pending.map((c) => c.summary).join('; ');
     this.log(row, 'session', `${open ? 'Sent news to the session' : 'Started a session'} for ${item.ref}${onBehalf(user, cli)}: ${what}`, { sessionId, user, agent: cli });
-    if (!open) this.deps.bus.emit('notify', { sessionId, title: 'Sentinel started a session', body: oneLine(`${item.ref} ${item.title}`) });
+    if (!open) this.deps.bus.emit('notify', { sessionId, kind: 'sentinel-started', title: 'Sentinel started a session', body: oneLine(`${item.ref} ${item.title}`) });
   }
 
   /** The session that handles an item, while it has not ended. */

@@ -48,6 +48,8 @@ import { CliRefreshSetting } from './CliRefreshSetting.tsx'; // ST-09
 import { HomePageSetting } from './HomePageSetting.tsx'; // PL-20
 import { setHomePage, useHomeKey } from '../lib/home-page.ts';
 import { AlwaysOnSetting } from './AlwaysOnSetting.tsx'; // PL-18
+import { AttentionWindowSetting } from './attention/AttentionWindowSetting.tsx'; // AP-17
+import { ATTENTION_WINDOW_SETTING, readAttentionWindow } from '@ade/contracts'; // AP-17
 import { readSentinelSettings, SentinelSettingsSection } from './sentinel/SentinelSettings.tsx'; // CO-17
 import { WatchPullButton } from './sentinel/WatchPullButton.tsx'; // CO-17
 import { MergeOnGitHub } from './sentinel/MergeOnGitHub.tsx'; // CO-17
@@ -55,6 +57,8 @@ import { useOnSentinel } from '../lib/sentinel.ts'; // CO-17
 import { defaultStayAwake, parseStayAwake, StayAwakeSettingsSection } from './awake/StayAwakeSettings.tsx'; // PL-16
 import { STAY_AWAKE_SETTING } from '@ade/contracts'; // PL-16
 import { readRemoteReconnect } from '@ade/contracts'; // HI-17
+import { readReviewBudget, REVIEW_BUDGET_SETTING, ReviewBudgetSettings } from '@ade/contracts'; // PL-21
+import { ReviewBudgetSetting, type ReviewBudgetDraft } from './ReviewBudgetSetting.tsx'; // PL-21
 import { remoteSettingsError, RemoteSettingsSection, type RemoteReconnectDraft } from './remote/RemoteSettings.tsx'; // HI-17
 
 /** CN-07: one line describing the host sandbox on this machine. */
@@ -549,6 +553,8 @@ export function SettingsDialog() {
   const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
   const [sentinel, setSentinel] = useState(() => readSentinelSettings(null)); // CO-17
   const [alwaysOn, setAlwaysOn] = useState(false); // PL-18
+  const [attentionWindow, setAttentionWindow] = useState(0); // AP-17
+  const [reviewBudget, setReviewBudget] = useState<ReviewBudgetDraft>(() => { const d = readReviewBudget(null); return { mode: d.mode, minutes: String(d.minutes) }; }); // PL-21
   const [githubCheck, setGithubCheck] = useState(DEFAULT_GITHUB_CHECK_MINUTES); // AP-16
   // AP-16: chosen before the stored value arrived: the choice stays.
   const githubCheckChosen = useRef(false);
@@ -631,6 +637,11 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => keep(STAY_AWAKE_SETTING, setStayAwake)(parseStayAwake(v.value))); // PL-16
     void host.call('settings.get', { key: SENTINEL_SETTING }).then((v) => keep(SENTINEL_SETTING, setSentinel)(readSentinelSettings(v.value))); // CO-17
     void host.call('settings.get', { key: ALWAYS_ON_SETTING }).then((v) => keep(ALWAYS_ON_SETTING, setAlwaysOn)(v.value === true)); // PL-18
+    void host.call('settings.get', { key: ATTENTION_WINDOW_SETTING }).then((v) => keep(ATTENTION_WINDOW_SETTING, setAttentionWindow)(readAttentionWindow(v.value))); // AP-17
+    void host.call('settings.get', { key: REVIEW_BUDGET_SETTING }).then((v) => {
+      const b = readReviewBudget(v.value);
+      keep(REVIEW_BUDGET_SETTING, setReviewBudget)({ mode: b.mode, minutes: String(b.minutes) });
+    }); // PL-21
     void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => !githubCheckChosen.current && setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
     void host.call('settings.get', { key: CLI_STATUS_REFRESH_SETTING }).then((v) => !cliRefreshChosen.current && setCliRefresh(readCliStatusRefresh(v.value))); // ST-09
     // HI-17: how ADE reconnects to remote workspaces.
@@ -741,6 +752,14 @@ export function SettingsDialog() {
     await store(STAY_AWAKE_SETTING, stayAwake); // PL-16
     await store(SENTINEL_SETTING, sentinel); // CO-17
     await store(ALWAYS_ON_SETTING, alwaysOn); // PL-18
+    await store(ATTENTION_WINDOW_SETTING, attentionWindow); // AP-17
+    // PL-21: a budget out of range is not saved, and says why.
+    const budget = ReviewBudgetSettings.safeParse({ mode: reviewBudget.mode, minutes: reviewBudget.minutes.trim() === '' ? Number.NaN : Number(reviewBudget.minutes) });
+    if (budget.success) await store(REVIEW_BUDGET_SETTING, budget.data);
+    else if (!unread.has(REVIEW_BUDGET_SETTING)) {
+      failed++;
+      toast(`The review budget was not saved: ${budget.error.issues[0]?.message ?? 'check the value.'}`, 'danger');
+    }
     await store(GITHUB_CHECK_SETTING, githubCheck); // AP-16
     await store(CLI_STATUS_REFRESH_SETTING, cliRefresh); // ST-09
     if (home !== homeNow && !(await setHomePage(home))) failed++; // PL-20
@@ -770,7 +789,7 @@ export function SettingsDialog() {
     { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
     { id: 'settings-sentinel', label: 'Sentinel', icon: Radar }, // CO-17
     { id: 'settings-updates', label: 'Updates', icon: Download }, // PK-03
-    { id: 'settings-agent-limits', label: 'Agent limits', icon: Gauge }, // PL-02, GN-01
+    { id: 'settings-agent-limits', label: 'Agent limits', icon: Gauge }, // PL-02, GN-01, PL-21
     { id: 'settings-sessions', label: 'Sessions and terminals', icon: MessagesSquare },
     { id: 'settings-setup', label: 'Setup and connectors', icon: Plug },
     { id: 'settings-remote', label: 'Remote workspaces', icon: Server }, // HI-17
@@ -818,6 +837,7 @@ export function SettingsDialog() {
         <SettingsPart id="settings-general">
           <StayAwakeSettingsSection value={stayAwake} onChange={mine(STAY_AWAKE_SETTING, setStayAwake)} />
           <AlwaysOnSetting value={alwaysOn} onChange={mine(ALWAYS_ON_SETTING, setAlwaysOn)} />
+          <AttentionWindowSetting value={attentionWindow} onChange={mine(ATTENTION_WINDOW_SETTING, setAttentionWindow)} />
           <HomePageSetting
             value={home}
             onChange={(k) => {
@@ -899,6 +919,7 @@ export function SettingsDialog() {
               />
             </Field>
           </section>
+          <ReviewBudgetSetting value={reviewBudget} onChange={mine(REVIEW_BUDGET_SETTING, setReviewBudget)} />
         </SettingsPart>
         <SettingsPart id="settings-sessions">
         <section className="flex flex-col gap-3">

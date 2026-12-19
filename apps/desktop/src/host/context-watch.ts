@@ -169,7 +169,7 @@ export class ContextWatch {
       else {
         this.deps.record(sessionId, { type: 'context.warned', turnId: a.turnId, used: a.used, size: a.size, percent: a.percent }, a.turnId);
         if (this.deps.settings().notify) {
-          this.deps.bus.emit('notify', { sessionId, title: 'A session is nearly out of context', body: `${this.deps.name?.(session) ?? session.title}: context ${a.percent}% full` });
+          this.deps.bus.emit('notify', { sessionId, kind: 'context-nearly-full', title: 'A session is nearly out of context', body: `${this.deps.name?.(session) ?? session.title}: context ${a.percent}% full` });
         }
       }
     }
