@@ -19,7 +19,10 @@ export function editableTerminalName(t: { name?: string | null; title: string })
  * TM-01: the name to save for what was typed, or `undefined` when nothing changes: the same name again, or ADE's own
  * name left as it was in a terminal the user never named (saving it would stop it following ADE's name).
  */
-export function renameChange(t: { name?: string | null; title: string }, typed: string): { name: string | null } | undefined {
+export function renameChange(
+  t: { name?: string | null; title: string },
+  typed: string,
+): { name: string | null } | undefined {
   const name = normaliseTerminalName(typed);
   const current = t.name ?? null;
   if (name === current) return undefined;

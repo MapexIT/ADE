@@ -1,3 +1,4 @@
+import { terminalLabel } from './terminal-name.ts';
 import { ShellKind, type CommandBlock, type TerminalInfo } from '@ade/contracts';
 import { create } from 'zustand';
 import { pty } from './bridge.ts';
@@ -132,7 +133,7 @@ export function startComparison(origin: { terminal: TerminalInfo; block: Command
   const rows: CompareRow[] = [
     {
       key: ranHere?.key ?? 'origin',
-      label: ranHere?.label ?? origin.terminal.title,
+      label: ranHere?.label ?? terminalLabel(origin.terminal),
       cwd: origin.block.cwd ?? origin.terminal.cwd,
       sessionId: origin.terminal.sessionId,
       ranHere: true,
