@@ -76,6 +76,11 @@ const host = startHost({
   ...(process.env.ADE_ENABLE_FAKE_AGENT === '1' && process.env.ADE_REMOTE_TEST_HOME
     ? { remoteTransport: () => localNodeTransport({ node: process.execPath, nodeEnv: { ELECTRON_RUN_AS_NODE: '1' }, home: process.env.ADE_REMOTE_TEST_HOME! }) }
     : {}),
+  // HI-17: end-to-end runs of sign-in replace `ssh` with a scripted stand-in (packages/remote/test/fixtures/fake-ssh.cjs)
+  // that asks through ADE's askpass like OpenSSH, then runs the helper here. Only with the fake agent.
+  ...(process.env.ADE_ENABLE_FAKE_AGENT === '1' && process.env.ADE_FAKE_SSH_ENTRY && !process.env.ADE_REMOTE_TEST_HOME
+    ? { remoteSsh: { command: process.execPath, prefix: [process.env.ADE_FAKE_SSH_ENTRY], env: { ELECTRON_RUN_AS_NODE: '1' } } }
+    : {}),
 });
 
 type Publish = ReturnType<typeof createPublisher<typeof hostTopics>>;
@@ -133,6 +138,8 @@ host.bus.on('git.changed', (e) => broadcast('git.changed', e)); // HI-18
 host.bus.on('gitTrust.changed', (e) => broadcast('gitTrust.changed', e)); // CN-13
 host.bus.on('turnSearch.changed', (e) => broadcast('turnSearch.changed', e));
 host.bus.on('remote.status', (e) => broadcast('remote.status', e)); // HI-17: the connection control and banner follow it
+host.bus.on('remote.prompt', (e) => broadcast('remote.prompt', e)); // HI-17: the sign-in dialog
+host.bus.on('remote.promptClosed', (e) => broadcast('remote.promptClosed', e));
 host.bus.on('staleReads.changed', (e) => broadcast('staleReads.changed', e));
 host.bus.on('bulk.changed', (e) => broadcast('bulk.changed', e));
 host.bus.on('landings.changed', (e) => broadcast('landings.changed', e)); // RV-22

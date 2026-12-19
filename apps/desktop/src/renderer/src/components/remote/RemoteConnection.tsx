@@ -46,6 +46,7 @@ export function connectionText(status: RemoteStatus | undefined, hostName: strin
     case 'disconnected':
       return { short: 'Disconnected by you', full: status.words };
     case 'failed':
+      if (status.action === 'sign-in') return { short: 'Needs your password', full: status.words };
       return { short: 'Failed', full: `Failed: ${status.words}` };
     case 'idle':
       return { short: 'Not connected', full: `${status.words}. ADE connects when something needs it.` };
@@ -146,7 +147,10 @@ function ConnectionPopover({ workspaceId, hostName }: { workspaceId: string; hos
             {text.full}
           </p>
           {kind === 'failed' && status?.action && status.action !== 'retry' ? (
-            <p className="m-0 text-[12px] text-ink-muted">ADE does not retry this on its own: it needs you first. The banner above the page says what helps.</p>
+            <p className="m-0 text-[12px] text-ink-muted">
+              ADE does not retry this on its own: it needs you first.{' '}
+              {status.action === 'sign-in' || status.action === 'trust-host' ? 'Connect asks in ADE, as Sign in in the banner does.' : 'The banner above the page says what helps.'}
+            </p>
           ) : null}
           <div className="grid grid-cols-2 gap-2">
             <Button size="dense" busy={busy === 'connect'} disabled={!canConnect || busy !== null} onClick={() => void run('connect')} icon={<Plug className="size-4" aria-hidden="true" />}>

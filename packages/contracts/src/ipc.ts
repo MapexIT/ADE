@@ -58,7 +58,7 @@ import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from '
 import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
 // PL-15
 import { TerritoryChanged, TerritoryInputs, TerritoryView } from './territory.ts';
-import { remoteRequests, RemoteCheckResult, RemoteFolder, RemoteStatus, RemoteTestResult } from './remote.ts'; // HI-17
+import { remoteRequests, RemoteCheckResult, RemoteFolder, RemoteSignInPrompt, RemoteStatus, RemoteTestResult } from './remote.ts'; // HI-17
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
 // RV-25
@@ -1527,6 +1527,8 @@ export const hostApi = defineApi({
   'remote.reconnect': method(remoteRequests.reconnect, RemoteStatus),
   'remote.check': method(remoteRequests.check, RemoteCheckResult),
   'remote.terminalFolder': method(remoteRequests.terminalFolder, z.object({ cwd: z.string() })),
+  'remote.prompts': method(remoteRequests.prompts, z.array(RemoteSignInPrompt)),
+  'remote.answer': method(remoteRequests.answer, z.object({ ok: z.boolean() })),
   // RV-23
   /** RV-23: hunks of the session diff that make the same edit, Left behind for a rename, and marking a group as reviewed. */
   'repeats.get': method(RepeatsInputs.get, RepeatsView),
@@ -1611,6 +1613,10 @@ export const hostTopics = defineTopics({
   // PL-15: a turn ended, a session changed state, a fence was set or something landed; an open Territory page reloads.
   'territory.changed': TerritoryChanged,
   'remote.status': RemoteStatus, // HI-17
+  /** HI-17: ssh asks something on a connection the user started; ADE's sign-in dialog shows it. */
+  'remote.prompt': RemoteSignInPrompt,
+  /** HI-17: a sign-in prompt was answered, cancelled, or ssh stopped waiting for it. */
+  'remote.promptClosed': z.object({ id: z.string() }),
   'sentinel.changed': SentinelView, // CO-17
   // PL-12
   'drift.changed': DriftChanged,

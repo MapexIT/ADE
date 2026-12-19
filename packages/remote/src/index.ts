@@ -7,3 +7,5 @@ export * from './paths.ts';
 export * from './helper.ts';
 export * from './remote-target.ts';
 export * from './registry.ts';
+export * from './askpass.ts';
+export * from './askpass-server.ts';

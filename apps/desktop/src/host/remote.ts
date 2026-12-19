@@ -2,10 +2,25 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, posix } from 'node:path';
 import { type AgentRuntime, type ChildLike, type Command, type LaunchWrapper } from '@ade/acp-client';
-import { AGENT_LABELS, readRemoteReconnect, RpcError, type AgentId, type RemoteCheck, type RemoteCheckResult, type RemoteFolder, type RemoteStatus, type RemoteTestResult, type Workspace } from '@ade/contracts';
+import {
+  AGENT_LABELS,
+  readRemoteReconnect,
+  RpcError,
+  type AgentId,
+  type RemoteCheck,
+  type RemoteCheckResult,
+  type RemoteFolder,
+  type RemoteSignInPrompt,
+  type RemoteStatus,
+  type RemoteTestResult,
+  type Workspace,
+} from '@ade/contracts';
 import { isGitRepo, repoRoot } from '@ade/git';
 import {
   ACTION_WORDS,
+  AskpassServer,
+  controlPath,
+  ensureRuntimeDir,
   findSsh,
   formatDestination,
   parseDestination,
@@ -14,10 +29,13 @@ import {
   registerRemote,
   remoteFor,
   RemoteTarget,
+  sshRuntimeDir,
   sshTransport,
   unregisterRemote,
   type ReconnectOptions,
   type RemoteProcess,
+  type SignInPrompt,
+  type SshProgram,
   type TransportFactory,
 } from '@ade/remote';
 import type { EventBus } from './bus.ts';
@@ -29,14 +47,20 @@ import type { Repositories } from './repositories.ts';
  * worktrees go on the remote machine, and whether an agent is installed there.
  *
  * ADE uses the system OpenSSH client with the user's own `~/.ssh/config`, keys and ssh-agent. It reads only the
- * `Host` names of the config file (never a key) and never sees a password: background connections use
- * `BatchMode=yes`, and trusting a host key or typing a password happens in an ADE terminal running `ssh` itself.
+ * `Host` names of the config file (never a key). Automatic connections use `BatchMode=yes` and never ask; one the
+ * user starts may ask for a password, passphrase, code or host key decision, and ADE shows ssh's own prompt in its
+ * sign-in dialog (askpass). The answer goes from the dialog to ssh and is kept nowhere.
  */
 export class RemoteService {
   readonly base: string;
   private readonly targets = new Map<string, RemoteTarget>();
   /** Hosts no workspace uses (tested or browsed in the Add dialog): closed once left alone for a while. */
   private readonly idle = new Map<string, NodeJS.Timeout>();
+  /** ADE's sign-in channel for ssh (askpass), started on the first connection the user starts. */
+  private askpass: AskpassServer | null = null;
+  /** Sign-in prompts shown and not answered yet, by id (what was asked, never an answer). */
+  private readonly prompts = new Map<string, { target: RemoteTarget; prompt: SignInPrompt }>();
+  readonly runtimeDir: string;
 
   constructor(
     private readonly deps: {
@@ -49,16 +73,21 @@ export class RemoteService {
       homeDir?: string;
       /** How long a host no workspace uses stays connected after Test or Browse (default a minute). */
       unusedIdleMs?: number;
+      /** Tests only: a stand-in for the system `ssh` (a script run with a local Node). */
+      ssh?: SshProgram;
+      /** The executable the askpass program runs with (Electron as Node; Node in tests). */
+      execPath?: string;
     },
   ) {
     this.base = join(deps.userData, REMOTE_HOSTS_FOLDER);
+    this.runtimeDir = sshRuntimeDir(deps.userData);
     // Every remote workspace's host is known before any Git call on its paths; nothing connects until used.
     for (const ws of deps.repos.workspaces.list()) if (ws.remote) this.target(ws.remote.host);
   }
 
   /** The system `ssh`: Windows' built-in OpenSSH first (it talks to the Windows ssh-agent service), then PATH. */
   sshPath(): string | null {
-    return findSsh();
+    return this.deps.ssh ? this.deps.ssh.command : findSsh();
   }
 
   private canonical(host: string): string {
@@ -76,20 +105,56 @@ export class RemoteService {
     this.idle.delete(key);
     if (t) return t;
     const transport = this.deps.transport?.(key) ?? this.sshTransportFor(key);
-    t = new RemoteTarget({ destination: key, base: this.base, transport, reconnect: () => this.reconnectOptions() });
-    t.on('state', () => this.deps.bus.emit('remote.status', this.statusOf(t!)));
+    const target = new RemoteTarget({
+      destination: key,
+      base: this.base,
+      transport,
+      reconnect: () => this.reconnectOptions(),
+      askpass: this.deps.transport ? null : this.askpassServer(),
+    });
+    t = target;
+    t.on('state', () => this.deps.bus.emit('remote.status', this.statusOf(target)));
+    t.on('prompt', (prompt: SignInPrompt) => {
+      this.prompts.set(prompt.id, { target, prompt });
+      this.deps.bus.emit('remote.prompt', prompt);
+    });
+    t.on('prompt-closed', (id: string) => {
+      if (this.prompts.delete(id)) this.deps.bus.emit('remote.promptClosed', { id });
+    });
     registerRemote(t);
     this.targets.set(key, t);
     return t;
   }
 
+  private askpassServer(): AskpassServer {
+    this.askpass ??= new AskpassServer({ dir: this.runtimeDir, execPath: this.deps.execPath ?? process.execPath });
+    return this.askpass;
+  }
+
   private sshTransportFor(host: string): TransportFactory {
     const destination = parseDestination(host)!;
-    return () => {
-      const ssh = this.sshPath();
+    return (ctx) => {
+      const ssh = this.deps.ssh ?? this.sshPath();
       if (!ssh) throw new Error('The OpenSSH client (ssh) was not found on this computer.');
-      return sshTransport(ssh, destination)();
+      const control = controlPath(this.runtimeDir);
+      if (control) ensureRuntimeDir(this.runtimeDir);
+      return sshTransport(ssh, destination, { control })(ctx);
     };
+  }
+
+  /** The sign-in prompts waiting for the user (a window that opens late shows them too). */
+  signInPrompts(): RemoteSignInPrompt[] {
+    return [...this.prompts.values()].map((p) => p.prompt);
+  }
+
+  /**
+   * The user's answer to a sign-in prompt, straight to ssh; null is Cancel. Nothing keeps it: not this service, not
+   * the event log, the audit log or a setting.
+   */
+  answer(id: string, answer: string | null): { ok: boolean } {
+    const open = this.prompts.get(id);
+    if (!open) return { ok: false };
+    return { ok: open.target.answer(id, answer) };
   }
 
   /** Settings: the longest wait between attempts and whether ADE retries at all, read at every step. */
@@ -174,8 +239,8 @@ export class RemoteService {
   }
 
   /**
-   * The stand-in of the remote machine's `/`: a terminal there runs `ssh` interactively (the pty process does it), so
-   * the host key prompt and any password are answered in ssh's own flow, never in ADE.
+   * The stand-in of the remote machine's `/`: a terminal there runs `ssh` interactively (the pty process does it).
+   * On Linux it shares the signed-in connection; otherwise ssh asks in the terminal itself.
    */
   terminalFolder(host: string): { cwd: string } {
     return { cwd: this.target(host).root };
@@ -233,7 +298,8 @@ export class RemoteService {
     }
     const info = t.info!;
     checks.push({ id: 'connection', label: 'Connection', ok: true, detail: `Connected to ${t.destination} (${info.hostname}, ${info.platform} ${info.arch}).` });
-    const windowsRemote = info.platform === 'win32' && !this.deps.transport;
+    // Tests: the stand-ins run the helper on this machine, Windows included.
+    const windowsRemote = info.platform === 'win32' && !this.deps.transport && !this.deps.ssh;
     checks.push({
       id: 'node',
       label: 'Node.js',
@@ -416,6 +482,8 @@ export class RemoteService {
       }),
     );
     this.targets.clear();
+    this.askpass?.close();
+    this.askpass = null;
   }
 }
 

@@ -210,7 +210,9 @@ describe('connectionStep (HI-17)', () => {
     expect(connectionWords({ kind: 'connected' }, 'devbox')).toBe('Connected to devbox');
     expect(connectionWords({ kind: 'waiting', attempt: 5, delayMs: 80_000, reason: 'Refused.', wasConnected: false }, 'devbox')).toBe('Could not connect — reconnecting in 1 min 20 s (attempt 5). Refused.');
     expect(connectionWords({ kind: 'disconnected' }, 'devbox')).toBe('Disconnected from devbox by you. ADE does not reconnect until you press Connect.');
-    expect(connectionWords({ kind: 'failed', reason: 'ssh could not verify the host key.', action: 'trust-host' }, 'devbox')).toMatch(/^Could not connect to devbox\. ssh could not verify the host key\. Open a terminal/);
+    expect(connectionWords({ kind: 'failed', reason: 'ssh does not know this host key yet.', action: 'trust-host' }, 'devbox')).toMatch(/^Could not connect to devbox\. ssh does not know this host key yet\. Press Sign in/);
+    expect(connectionWords({ kind: 'failed', reason: 'ssh could not sign in without asking you.', action: 'sign-in' }, 'devbox')).toMatch(/^Needs your password: devbox asks you to sign in\. ssh could not sign in without asking you\. Press Sign in/);
+    expect(connectionWords({ kind: 'failed', reason: 'x.', action: 'host-changed' }, 'devbox')).toMatch(/ADE never accepts a changed host key/);
     expect(connectionWords({ kind: 'failed', reason: 'Refused.', action: 'retry' }, 'devbox')).toBe('Could not connect to devbox. Refused. Automatic reconnect is off. Try again when the machine is reachable.');
   });
 });
@@ -218,8 +220,10 @@ describe('connectionStep (HI-17)', () => {
 describe('classifySshFailure (HI-17)', () => {
   it('tells what needs the user from what can be retried', () => {
     expect(classifySshFailure('Host key verification failed.\r\n').fatal).toBe('trust-host');
-    expect(classifySshFailure('@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@').fatal).toBe('trust-host');
-    expect(classifySshFailure('me@devbox: Permission denied (publickey,password).').fatal).toBe('sign-in');
+    expect(classifySshFailure('@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@\nHost key verification failed.').fatal).toBe('host-changed');
+    expect(classifySshFailure('Host key for devbox has changed and you have requested strict checking.').fatal).toBe('host-changed');
+    expect(classifySshFailure('me@devbox: Permission denied (publickey,password).')).toEqual({ reason: 'ssh could not sign in without asking you.', fatal: 'sign-in' });
+    expect(classifySshFailure('me@devbox: Permission denied (publickey,password).', true)).toEqual({ reason: 'The server did not accept the sign-in.', fatal: 'sign-in' });
     expect(classifySshFailure('ssh: Could not resolve hostname nope: Name or service not known').fatal).toBe('check-host');
     expect(classifySshFailure('ssh: connect to host devbox port 22: Connection refused')).toEqual({ reason: 'ssh: connect to host devbox port 22: Connection refused', fatal: null });
     expect(classifySshFailure('').fatal).toBeNull();

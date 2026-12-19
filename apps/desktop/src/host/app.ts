@@ -116,7 +116,7 @@ import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
 import { Conversations } from './conversations.ts'; // WA-01
 import { NoticeStore } from './notices.ts'; // AP-15
 import { placeIn, realPath, worktreePaths } from './cli-list.ts'; // SR-10
-import { remoteFor, type TransportFactory } from '@ade/remote';
+import { remoteFor, type SshProgram, type TransportFactory } from '@ade/remote';
 import { REMOTE_UNSUPPORTED } from '@ade/contracts';
 
 export interface HostConfig {
@@ -169,6 +169,8 @@ export interface HostConfig {
   remoteTransport?: (host: string) => TransportFactory;
   /** Tests only: how long a host no workspace uses stays connected after Test or Browse (hunt 7). */
   remoteUnusedIdleMs?: number;
+  /** HI-17 tests only: a stand-in for the system `ssh` (a script run with a local Node), sign-in prompts included. */
+  remoteSsh?: SshProgram;
 }
 
 /** TM-06: ends a session's terminals, and every terminal inside `worktree` when given; resolves once they exited. */
@@ -220,6 +222,7 @@ export function createHost(config: HostConfig) {
     ...(config.remoteTransport ? { transport: config.remoteTransport } : {}),
     ...(config.homeDir ? { homeDir: config.homeDir } : {}),
     ...(config.remoteUnusedIdleMs !== undefined ? { unusedIdleMs: config.remoteUnusedIdleMs } : {}),
+    ...(config.remoteSsh ? { ssh: config.remoteSsh } : {}),
   });
   sessions.remote = remote;
   const isRemoteSession = (sessionId: string) => {
@@ -1035,6 +1038,8 @@ export function createHost(config: HostConfig) {
     'remote.reconnect': ({ host }) => remote.reconnect(host),
     'remote.check': ({ host }) => remote.check(host),
     'remote.terminalFolder': ({ host }) => remote.terminalFolder(host),
+    'remote.prompts': () => remote.signInPrompts(),
+    'remote.answer': ({ id, answer }) => remote.answer(id, answer),
     'workspace.list': () => workspaces.list(),
     'workspace.open': ({ path }) => workspaces.open(path),
     'workspace.relocate': ({ workspaceId, path }) => workspaces.relocate(workspaceId, path),

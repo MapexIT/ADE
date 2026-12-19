@@ -1,4 +1,4 @@
-import type { RemoteStatus, Workspace } from '@ade/contracts';
+import type { RemoteSignInPrompt, RemoteStatus, Workspace } from '@ade/contracts';
 import { create } from 'zustand';
 import { host } from './bridge.ts';
 import { useStore } from './store.ts';
@@ -11,24 +11,47 @@ import { useTerminals } from './terminals.ts';
 interface RemoteState {
   dialogOpen: boolean;
   statuses: Record<string, RemoteStatus>;
+  /** Sign-in prompts from ssh waiting for the user, oldest first: what was asked only, never an answer. */
+  prompts: RemoteSignInPrompt[];
   setDialogOpen(open: boolean): void;
 }
 
 export const useRemote = create<RemoteState>((set) => ({
   dialogOpen: false,
   statuses: {},
+  prompts: [],
   setDialogOpen(open) {
     set({ dialogOpen: open });
   },
 }));
 
-/** Starts following connection changes; returns the unsubscribe. */
+/** Starts following connection changes and sign-in prompts; returns the unsubscribe. */
 export function followRemote(): () => void {
   void host.call('remote.status', {}).then(
     (list) => useRemote.setState({ statuses: Object.fromEntries(list.map((s) => [s.host, s])) }),
     () => undefined,
   );
-  return host.on('remote.status', (s) => useRemote.setState((st) => ({ statuses: { ...st.statuses, [s.host]: s } })));
+  void host.call('remote.prompts', {}).then(
+    (list) => useRemote.setState((st) => ({ prompts: [...list, ...st.prompts.filter((p) => !list.some((q) => q.id === p.id))] })),
+    () => undefined,
+  );
+  const offs = [
+    host.on('remote.status', (s) => useRemote.setState((st) => ({ statuses: { ...st.statuses, [s.host]: s } }))),
+    host.on('remote.prompt', (p) => useRemote.setState((st) => ({ prompts: [...st.prompts.filter((q) => q.id !== p.id), p] }))),
+    host.on('remote.promptClosed', ({ id }) => useRemote.setState((st) => ({ prompts: st.prompts.filter((q) => q.id !== id) }))),
+  ];
+  return () => offs.forEach((off) => off());
+}
+
+/** Cancels every sign-in prompt shown (the dialog failed to draw): ssh gets no answer and the attempts end in words. */
+export function cancelSignIns(): void {
+  for (const p of useRemote.getState().prompts) void host.call('remote.answer', { id: p.id, answer: null }).catch(() => undefined);
+  useRemote.setState({ prompts: [] });
+}
+
+/** Sign in (or trust the host): a connection the user starts, so ssh may ask in ADE's sign-in dialog. */
+export function signInRemote(hostName: string): Promise<RemoteStatus> {
+  return host.call('remote.retry', { host: hostName });
 }
 
 /** Where a workspace lives, in words: `host:/path` for a remote one, the folder for a local one. */

@@ -951,7 +951,9 @@ the confirmation. The session's worktree is never touched.
 `shQuote`/`shJoin`), `ssh.ts` (`parseDestination`, `formatDestination`, `sshArgs`, `bootstrapLine`, `terminalCommand`,
 `findSsh`), `ssh-config.ts` (`Host` entries), `rpc.ts` (NDJSON framing), `reconnect.ts` (the connection state machine,
 pure, exhaustively tested), `paths.ts` (stand-in paths), `remote-target.ts` (`RemoteTarget`, `RemoteProcess`,
-`sshTransport`, `localNodeTransport`) and `registry.ts`; `helper/ade-remote-helper.cjs` is the helper itself.
+`sshTransport`, `localNodeTransport`), `askpass.ts` (prompt parsing, the askpass protocol, runtime folder and
+connection sharing paths, pure), `askpass-server.ts` (`AskpassServer`) and `registry.ts`;
+`helper/ade-remote-helper.cjs` is the helper itself and `askpass/ade-askpass.cjs` the askpass program.
 
 **Stand-in paths.** A remote path `host:/home/me/app` is known to the rest of ADE as
 `<userData>/remote-hosts/<host, ~xx-encoded>/home/me/app`, an absolute local-looking path. Everything that keys on
@@ -961,8 +963,10 @@ disk ask `remoteFor(path)` and, for a registered host, go to the remote target i
 `packages/acp-client`, the host's file service, workspace config and run configuration detection. The pty process
 parses the stand-in itself (`parseVirtual`), so it needs no registry.
 
-**Connection.** One `ssh -T -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
--- <host> exec /bin/sh -c '<read one line and eval it>'` per host. The first line ADE writes finds Node.js (PATH, then
+**Connection.** One `ssh -T [-o BatchMode=yes] -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3
+[connection sharing] -- <host> exec /bin/sh -c '<read one line and eval it>'` per host. Automatic attempts (`want`,
+`timer`) run with `BatchMode=yes`; attempts the user starts (`connect`, `reconnect`, `RemoteTarget.retry`) run without
+it and with the askpass variables (below). The first line ADE writes finds Node.js (PATH, then
 nvm, volta, Homebrew and /usr/local), prints `{"t":"no-node"}` without one, or starts a tiny loader that reports the
 cached helper; ADE uploads the helper source once per version (`~/.ade-remote/<sha256 prefix>/helper.cjs`). The helper
 answers requests `{id, m, p}` with `{id, ok|err}` and streams process output as events: `hello`, `which`, `exec`,
@@ -989,11 +993,41 @@ with its words (`ENOTCONN`) and a session start refuses before launching anythin
 (its latency is kept and shown), otherwise the transport's `probe` (`ssh -o BatchMode=yes ... <host> exit 0`, or
 `node -e 0` for the local test transport), timed, with failures read by `classifySshFailure`.
 
+**Sign-in (askpass).** OpenSSH asks for a password, passphrase, keyboard-interactive answer or host key decision
+through the program in `SSH_ASKPASS` when `SSH_ASKPASS_REQUIRE=force` (OpenSSH 8.4+). `AskpassServer`, one per ADE
+launch, created on the first user-started attempt, listens on a random named pipe (`\\.\pipe\ade-askpass-<128-bit
+hex>`) on Windows or a socket in the owner-only runtime folder (`$XDG_RUNTIME_DIR/ade-<profile hash>`, else
+`<userData>/ssh-runtime`, mode 0700) elsewhere, and writes `ade-askpass.cjs` there. Each attempt gets a session:
+`ADE_ASKPASS_SOCKET`, `ADE_ASKPASS_TOKEN` (32 random bytes per launch, compared in constant time) and
+`ADE_ASKPASS_ID` in that ssh's environment only. Linux: `SSH_ASKPASS` is a 0700 sh script running
+`ELECTRON_RUN_AS_NODE=1 <electron> ade-askpass.cjs "$@"`. Windows: `SSH_ASKPASS` is Electron's executable itself
+(a `.cmd` would hand a server-chosen prompt to cmd.exe), with `ELECTRON_RUN_AS_NODE=1` and
+`NODE_OPTIONS=--require <ade-askpass.cjs>`; the preload points Node's main module back at itself and reads the exact
+prompt from its own command line (CIM `Win32_Process.CommandLine`, split by the C runtime rules), as Node has already
+turned argv[1] into a path. The program acts only when its mode, token, session id and executable match (an inherited
+`NODE_OPTIONS` in another Node program under ssh does nothing). Protocol, one NDJSON line each way:
+`{v:1, token, id, prompt, hint}` (hint = `SSH_ASKPASS_PROMPT`), answered `{v:1, answer}` (printed with a newline,
+exit 0) or `{v:1, cancel:true}` (exit 1); an answer with a line break or over 4096 characters is refused.
+`RemoteTarget` turns each request into a `prompt` event (`parseAskpassPrompt`: password, passphrase, code, host-key
+with its fingerprint, confirm, notice, secret; `repeat` when the same kind was asked before in the attempt), pauses
+the 45 s connect timer while the user answers, and ends the attempt with "Sign-in cancelled." on Cancel or "You did
+not trust the host key" on Do not trust; a closed attempt aborts its open prompts. `classifySshFailure` tells
+`host-changed` (REMOTE HOST IDENTIFICATION HAS CHANGED; never asked) from `trust-host` and `sign-in`, worded by whether
+the attempt could ask.
+
+**Connection sharing (Linux).** `-o ControlMaster=auto -o ControlPath=<runtime>/cm-%C -o ControlPersist=10m` on the
+helper connection, the probe and remote terminals (the pty process computes the same path from `ADE_USER_DATA`), so
+one sign-in serves them all; left out when the socket path would exceed 104 bytes (with OpenSSH's 17-character
+temporary suffix). `RemoteTarget.close` runs the transport's `release` (`ssh -O exit`). Windows' OpenSSH has no
+connection sharing: the one helper connection carries everything, and a terminal's own ssh asks in the terminal.
+
 **Service.** `RemoteService` (`apps/desktop/src/host/remote.ts`)
 owns the targets, publishes `remote.status` (with `retryAt`, `attempt`, `reason`, `wasConnected` and `latencyMs`,
 broadcast to the renderer for the live countdown), answers
-`remote.hosts/test/browse/open/status/retry/connect/disconnect/reconnect/check/terminalFolder` (every payload checked by
-its zod schema in `packages/contracts/src/remote.ts`), applies a change to a `remote.*` setting at once, and
+`remote.hosts/test/browse/open/status/retry/connect/disconnect/reconnect/check/terminalFolder/prompts/answer` (every
+payload checked by its zod schema in `packages/contracts/src/remote.ts`), publishes `remote.prompt` (a
+`RemoteSignInPrompt`: id, host, kind, text, fingerprint, repeat; never an answer) and `remote.promptClosed`, passes
+`remote.answer` straight to the target without keeping it, applies a change to a `remote.*` setting at once, and
 supplies `SshWrapper`, a launch wrapper (CN-07) whose `spawn` and `killTree` start and end the agent on the remote
 computer. Only `ADE_*`, `CLAUDE_CODE_*`, `CODEX_*`, `OPENCODE_*`, `GEMINI_*` and a few display variables are passed,
 and never one whose name says key, token, secret, password, credential or auth.

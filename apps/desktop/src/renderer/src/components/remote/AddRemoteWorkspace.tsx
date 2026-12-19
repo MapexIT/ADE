@@ -1,9 +1,9 @@
-import { ArrowUp, Check, Folder, FolderGit2, Minus, PlugZap, Server, SquareTerminal, X } from 'lucide-react';
+import { ArrowUp, Check, Folder, FolderGit2, KeyRound, Minus, PlugZap, Server, X } from 'lucide-react';
 import { Button, cx, Spinner } from '@ade/ui';
 import type { RemoteFolder, RemoteTestResult } from '@ade/contracts';
 import { useEffect, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
-import { openRemoteTerminal, useRemote } from '../../lib/remote.ts';
+import { useRemote } from '../../lib/remote.ts';
 import { useStore } from '../../lib/store.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
@@ -12,8 +12,8 @@ const CHECK_WORDS = { true: 'Passed', false: 'Failed', null: 'Not checked' } as 
 
 /**
  * HI-17: add a workspace whose repository lives on another machine. ADE reaches it with the system `ssh` and the
- * user's own config, keys and agent; when a host key must be trusted or a password typed, that happens in a terminal
- * running ssh itself, never in this dialog.
+ * user's own config, keys and agent; when ssh needs a password, passphrase, code or a host key decision, ADE's
+ * sign-in dialog asks over this one, with ssh's own words.
  */
 export function AddRemoteWorkspaceDialog() {
   const open = useRemote((s) => s.dialogOpen);
@@ -87,7 +87,7 @@ export function AddRemoteWorkspaceDialog() {
     }
   };
 
-  const needsTerminal = test?.action === 'trust-host' || test?.action === 'sign-in';
+  const needsSignIn = test?.action === 'trust-host' || test?.action === 'sign-in';
 
   return (
     <Modal
@@ -115,7 +115,7 @@ export function AddRemoteWorkspaceDialog() {
             The OpenSSH client (ssh) was not found on this computer. On Windows, add the optional feature “OpenSSH Client”; on Linux, install the openssh-client package.
           </p>
         ) : null}
-        <Field label="Host" htmlFor="remote-host" hint="An SSH alias from your SSH config, or user@host. ADE uses your own ssh, keys and agent, and never sees a password.">
+        <Field label="Host" htmlFor="remote-host" hint="An SSH alias from your SSH config, or user@host. ADE uses your own ssh, keys and agent. When ssh asks for a password or code, ADE shows its question and passes your answer to ssh without keeping it.">
           <input
             id="remote-host"
             list="remote-host-list"
@@ -214,13 +214,11 @@ export function AddRemoteWorkspaceDialog() {
               <FolderGit2 className="size-4 text-accent-soft" aria-hidden="true" />
               {test.ok ? 'Ready to add.' : 'Not ready yet: see the failed checks above.'}
             </p>
-            {needsTerminal ? (
+            {needsSignIn ? (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-ink-muted">
-                  {test.action === 'trust-host' ? 'ssh needs you to confirm this computer’s host key.' : 'ssh needs you to sign in.'} Do it in a terminal, then test again.
-                </span>
-                <Button size="dense" onClick={() => void openRemoteTerminal(h).then(() => setOpen(false), (err: Error) => setError(err.message))} icon={<SquareTerminal className="size-4" aria-hidden="true" />}>
-                  Open a terminal running ssh {h}
+                <span className="text-ink-muted">{test.action === 'trust-host' ? 'ssh needs you to check this computer’s host key.' : 'ssh needs you to sign in.'}</span>
+                <Button size="dense" onClick={() => void runTest()} busy={testing} icon={<KeyRound className="size-4" aria-hidden="true" />}>
+                  Sign in again
                 </Button>
               </div>
             ) : null}

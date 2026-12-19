@@ -967,8 +967,19 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   "Automatic reconnect is on; waits double up to 5 min." (or "is off") with a ghost "Reconnect settings" button that
   opens Settings.
 - **Banner** under the top bar while the connection is not simply connected or idle: the state in words (with the
-  live countdown while waiting) and Reconnect now while waiting, Connect when disconnected by the user, and Try again
-  (plus "Open a terminal running ssh <host>" for a host key or sign-in) when failed.
+  live countdown while waiting) and Reconnect now while waiting, Connect when disconnected by the user, and when
+  failed Sign in (primary, key icon) for a password or an unknown host key ("Needs your password: <host> asks you to
+  sign in."), otherwise Try again. The connection control's short label reads "Needs your password" then.
+- **Sign-in dialog** (`role="dialog"`, the standard dark modal, opens over the Add remote workspace dialog): title by
+  what ssh asks ("Sign in to <host>", "Unlock your key for <host>", "Verification for <host>", "Check the host key of
+  <host>"), the description "ssh asks for this to connect. ADE passes your answer to ssh and keeps it nowhere.", then
+  "ssh asks" over ssh's prompt word for word in a bordered monospace block (escaped, control characters shown as
+  `^X`). A repeated prompt adds a violet-outlined alert "That password was not accepted. Try again." The field is a
+  labelled `input type="password"` (focused, no autocomplete or spell check) with a Show / Hide button
+  (`aria-pressed`); the footer has Cancel and Sign in (primary; Enter submits). The input is cleared as soon as it is
+  sent. For a host key: the fingerprint in violet monospace, what to compare it with, and "Do not trust" and "Trust
+  and connect" (primary). A muted line under a password says how to use an SSH key in ssh-agent instead. Escape is
+  Cancel (or Do not trust).
 - **Settings, Remote workspaces**: "Reconnect automatically when the connection drops" (checkbox, on) and "Longest wait
   between reconnect attempts (seconds)" (5 to 3600, default 300) with a hint that explains the doubling; a value out of
   range shows an alert in words and is not saved.

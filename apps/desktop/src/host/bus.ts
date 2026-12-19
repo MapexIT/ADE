@@ -1,4 +1,4 @@
-import type { RemoteStatus } from '@ade/contracts'; // HI-17
+import type { RemoteSignInPrompt, RemoteStatus } from '@ade/contracts'; // HI-17
 import type { SentinelView } from '@ade/contracts'; // CO-17
 import type { StayAwakeSettings } from '@ade/contracts'; // PL-16
 import type { AsideChunk, GitHubWatchStatus, BenchChanged, LandingsChanged, LimitWindow, TerritoryChanged, UsageView } from '@ade/contracts';
@@ -10,6 +10,9 @@ import type { AgentInstallState, BulkChanged, BaselineChanged, CoverageChanged, 
 export interface HostEvents {
   /** HI-17: a remote host's connection changed. */
   'remote.status': RemoteStatus;
+  /** HI-17: ssh asks something in ADE's sign-in dialog, and when that prompt closes. */
+  'remote.prompt': RemoteSignInPrompt;
+  'remote.promptClosed': { id: string };
   /** CN-13: something in a repository's Git waits for the user, or no longer does. */
   'gitTrust.changed': Record<string, never>;
   'sentinel.changed': SentinelView; // CO-17
