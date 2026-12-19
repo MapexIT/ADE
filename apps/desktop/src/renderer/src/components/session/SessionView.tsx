@@ -105,7 +105,7 @@ export function SessionHeader({ session }: { session: Session }) {
     // Two tight rows: who and what state with the actions (icons with tooltips), then the facts as small chips.
     <div data-testid="session-header" className="flex items-start gap-2 border-b border-l-[3px] border-b-accent/40 border-l-accent bg-accent-tint px-3 py-1.5">
       {/* WA-08: the agent orb, its state in words for screen readers; it moves with what the agent streams. */}
-      <AgentOrb session={session} size={open ? 40 : 28} className="-my-0.5 self-center" />
+      <AgentOrb session={session} size={open ? 40 : 28} className="-my-0.5 self-start" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {/* PL-11: the session's mark and name, the same as in the Sessions list and the composer. */}

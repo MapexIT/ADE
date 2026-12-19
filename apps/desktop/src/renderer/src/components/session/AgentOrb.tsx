@@ -1,15 +1,28 @@
 import type { Session } from '@ade/contracts';
 import { cx, palette } from '@ade/ui';
-import { useReducedMotion } from 'motion/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useAnimations } from '../../lib/animations.ts';
 import { breath, emptyOrb, isLively, ORB_LABEL, orbMode, pulseShape, stepOrb, type OrbMode, type OrbState } from '../../lib/orb.ts';
 import { listenOrb } from '../../lib/orb-feed.ts';
 import { useStore } from '../../lib/store.ts';
 
 const TAU = Math.PI * 2;
+const STILL = '(prefers-reduced-motion: reduce)';
+
+/** Follows the system setting live (Motion's hook reads it once). */
+function useReducedMotionLive(): boolean {
+  return useSyncExternalStore(
+    (change) => {
+      const q = window.matchMedia(STILL);
+      q.addEventListener('change', change);
+      return () => q.removeEventListener('change', change);
+    },
+    () => window.matchMedia(STILL).matches,
+  );
+}
 /** Frames while little changes are drawn at half rate; slow breathing looks the same and costs half. */
 const CALM_FRAME_MS = 1000 / 30 - 2;
+const MEMBRANE_POINTS = 48;
 
 function rgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
@@ -98,6 +111,27 @@ function draw(ctx: CanvasRenderingContext2D, size: number, s: OrbState, mode: Or
   ctx.stroke();
   ctx.setLineDash([]);
 
+  // The membrane: a soft closed line round the core that ripples like a liquid surface, more the more energy.
+  const t = s.clock;
+  const base = R * (0.36 + 0.06 * lv + 0.03 * br);
+  const amp = 0.02 + 0.065 * lv + 0.02 * s.hold * br;
+  ctx.beginPath();
+  for (let i = 0; i <= MEMBRANE_POINTS; i++) {
+    const a = (i / MEMBRANE_POINTS) * TAU;
+    const wobble = Math.sin(3 * a + t * 1.3 + s.spin) * 0.55 + Math.sin(4 * a - t * 1.7) * 0.25 + Math.sin(2 * a + t * 0.7) * 0.2;
+    const r = base * (1 + amp * wobble);
+    const x = c + Math.cos(a) * r;
+    const y = c + Math.sin(a) * r;
+    if (i) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = rgba(ACCENT, 0.1 + 0.18 * lv);
+  ctx.fill();
+  ctx.lineWidth = 0.8;
+  ctx.strokeStyle = rgba(SOFT, 0.35 + 0.45 * lv);
+  ctx.stroke();
+
   // The core: white at the heart, violet at the rim; it swells with the energy and breathes at rest.
   const coreR = R * (0.26 + 0.05 * br + 0.13 * lv + 0.04 * s.hold * br);
   const core = ctx.createRadialGradient(c, c, 0, c, c, coreR);
@@ -121,7 +155,7 @@ function draw(ctx: CanvasRenderingContext2D, size: number, s: OrbState, mode: Or
  */
 export function AgentOrb({ session, size = 36, className }: { session: Session; size?: number; className?: string }) {
   const mode = useStore((s) => orbMode(session.state, s.activity[session.id]?.phase ?? null, !!s.views[session.id]?.reasoningRunId));
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionLive();
   const animationsOn = useAnimations((a) => a.on);
   const still = !!reduced || !animationsOn;
   const ref = useRef<HTMLCanvasElement>(null);
