@@ -31,8 +31,6 @@ import { classifyReview } from './review-progress.ts';
 export interface ReviewBudgetDeps {
   repos: Repositories;
   bus: EventBus;
-  /** RV-23 / RV-15: the all-turns range of a session, base to a fresh snapshot of its worktree. */
-  allTurnsRange(sessionId: string): Promise<{ from: string; to: string; worktree: string }>;
   /** PL-02: look at the queue again (a released session starts when a slot is free). */
   dequeue(): void;
   /** Appends a notice to a session's timeline. */
@@ -198,14 +196,24 @@ export class ReviewBudgetService {
   }
 
   /**
-   * One session's waiting review and reviewed lines, from Git: base to a snapshot of the worktree, so an edit made
-   * and redone over many turns counts once. Cached per base, tree and review marks.
+   * One session's waiting review and reviewed lines, from Git: base to its last checkpoint, so an edit made and
+   * redone over many turns counts once. A finished session's last checkpoint is what it finished with; no snapshot
+   * is taken (it takes seconds in a large worktree), so an edit the user made afterwards counts from the next turn.
+   * Cached per base, checkpoint and review marks.
    */
   async measure(sessionId: string): Promise<SessionMeasure> {
-    const { from, to, worktree } = await this.deps.allTurnsRange(sessionId);
-    const tree = (await git(['rev-parse', `${to}^{tree}`], { cwd: worktree })).trim();
+    const s = this.deps.repos.sessions.get(sessionId);
+    if (!s?.worktreePath || !s.baseCommit) throw new RpcError('no_worktree', 'This session has no worktree.');
+    const worktree = s.worktreePath;
+    const from = s.baseCommit;
+    const to = this.deps.repos.turns
+      .list(sessionId)
+      .map((t) => t.endCheckpoint)
+      .filter((c): c is string => !!c)
+      .pop();
+    if (!to) return { waiting: { lines: 0, skimLines: 0, files: 0 }, reviewedWeighted: 0 };
     const marks = this.deps.repos.reviewMarks.list(sessionId);
-    const key = `${from} ${tree} ${marks.map((m) => `${m.path}\0${m.fingerprint}`).sort().join('\0')}`;
+    const key = `${from} ${to} ${marks.map((m) => `${m.path}\0${m.fingerprint}`).sort().join('\0')}`;
     const hit = this.measured.get(sessionId);
     if (hit?.key === key) return hit.measure;
     const [files, quiet, blobs] = await Promise.all([changedFiles(worktree, from, to), numstatIgnoringSpace(worktree, from, to), changedBlobs(worktree, from, to)]);

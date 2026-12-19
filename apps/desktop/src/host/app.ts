@@ -706,7 +706,6 @@ export function createHost(config: HostConfig) {
   const reviewBudget = new ReviewBudgetService({
     repos,
     bus,
-    allTurnsRange: (sessionId) => review.allTurnsRange(sessionId),
     dequeue: () => sessions.capChanged(),
     notice: (sessionId, text) => void sessions.record(sessionId, { type: 'notice', level: 'info', text }),
   });
