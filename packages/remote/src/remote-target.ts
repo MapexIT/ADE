@@ -302,6 +302,8 @@ export class RemoteTarget extends EventEmitter {
   private wantInteractive = false;
   /** Prompts shown in ADE's dialog and not answered yet. */
   private readonly openPrompts = new Map<string, (answer: string | null) => void>();
+  /** Ends the current attempt's sign-in channel and closes its prompts. */
+  private endSignIn: (() => void) | null = null;
 
   constructor(opts: { destination: string; base: string; transport: TransportFactory; reconnect?: () => ReconnectOptions; heartbeatMs?: number; askpass?: AskpassServer | null }) {
     super();
@@ -560,7 +562,10 @@ export class RemoteTarget extends EventEmitter {
       session?.close();
       session = null;
       for (const id of [...prompts]) this.openPrompts.get(id)?.(null);
+      if (this.endSignIn === endSignIn) this.endSignIn = null;
     };
+    this.endSignIn?.();
+    this.endSignIn = endSignIn;
     if (askpass) {
       session = askpass.session(async (q) => {
         if (gen !== this.generation) return null;
@@ -716,6 +721,8 @@ export class RemoteTarget extends EventEmitter {
   private stopConnection(reason: string) {
     this.generation++;
     this.clearConnectTimer();
+    // Disconnect, Reconnect now or close while ssh asks: the dialog closes with the attempt.
+    this.endSignIn?.();
     const child = this.child;
     this.child = null;
     this.dropAll(reason);

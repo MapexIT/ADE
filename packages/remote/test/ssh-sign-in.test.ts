@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AskpassServer } from '../src/askpass-server.ts';
 import { RemoteTarget, sshTransport, type SignInPrompt } from '../src/remote-target.ts';
 import { unregisterRemote } from '../src/registry.ts';
@@ -98,6 +98,18 @@ describe('signing in to a host that needs a password (HI-17)', () => {
     await expect(t.retry()).rejects.toThrow();
     expect(t.state).toMatchObject({ kind: 'failed', action: 'sign-in', reason: 'The server did not accept the sign-in.' });
     expect(prompts.map((p) => p.repeat)).toEqual([false, true, true]);
+  }, 60_000);
+
+  it('Disconnect while ssh asks closes the prompt with the attempt', async () => {
+    const { t, prompts, closed } = makeTarget({ FAKE_SSH_PASSWORD: 'right' });
+    const attempt = t.retry().catch((err: Error) => err);
+    await vi.waitFor(() => expect(prompts).toHaveLength(1), { timeout: 30_000, interval: 50 });
+    t.disconnect();
+    expect(closed).toEqual([prompts[0]!.id]);
+    expect(t.prompts).toEqual([]);
+    expect(t.answer(prompts[0]!.id, 'right')).toBe(false);
+    expect(await attempt).toBeInstanceOf(Error);
+    expect(t.state.kind).toBe('disconnected');
   }, 60_000);
 
   it('a one-time code after the password (keyboard-interactive)', async () => {
