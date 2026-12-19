@@ -99,7 +99,7 @@ describe('RV-16 turn receipt with the fake agent', () => {
     await settle(session.id);
     expect(receipts(session.id)).toHaveLength(1);
     expect(notes.filter((n) => n.title === 'A finished turn has something to check')).toEqual([
-      { sessionId: session.id, title: 'A finished turn has something to check', body: expect.stringContaining('Says the tests pass. ADE saw no test command in this turn.') },
+      { sessionId: session.id, kind: 'turn-receipt', title: 'A finished turn has something to check', body: expect.stringContaining('Says the tests pass. ADE saw no test command in this turn.') },
     ]);
   });
 

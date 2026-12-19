@@ -13,6 +13,7 @@ import { openPeek } from './peek/controller.ts';
 import { SplitPane } from './SplitPane.tsx';
 import { ArmedConfirm } from './worktrees/ArmedConfirm.tsx';
 import { LeftBehind } from './worktrees/LeftBehind.tsx';
+import { WarmWorktrees } from './worktrees/WarmWorktrees.tsx';
 import { SlimDialog } from './worktrees/SlimDialog.tsx';
 import { WorktreeDetails } from './worktrees/WorktreeDetails.tsx';
 import { WorktreeTableRow, type RowActions } from './worktrees/WorktreeRow.tsx';
@@ -271,6 +272,7 @@ export function WorktreesScreen() {
                   </p>
                 ) : null}
                 <div className="mt-auto">
+                  <WarmWorktrees workspaceId={workspaceId} warm={view.warm} />
                   <LeftBehind workspaceId={workspaceId} items={view.leftovers} />
                 </div>
               </div>

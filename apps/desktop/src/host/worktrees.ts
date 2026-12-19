@@ -468,6 +468,7 @@ export class WorktreesService {
       attention: this.attentionOf(workspaceId, live, freeBytes),
       measuring: this.measuring(workspaceId),
       pollMs: this.pollMs(),
+      warm: null, // CN-14: added by the composition root
     };
   }
 

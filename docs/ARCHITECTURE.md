@@ -138,6 +138,8 @@ Event mapping (ADE event types in `packages/contracts`): `user.message`, `turn.s
 sensitive-change findings the user marked as seen; findings themselves are computed on demand and never stored),
 `repeats.reviewed` (RV-23, a repeated-changes group marked or unmarked: its place ids and the RV-15 file marks it
 made or removed; groups themselves are computed on demand and never stored),
+`tour.reviewed` (RV-27, review tour stops marked with the fingerprint seen, or unmarked; the tour itself is
+computed on demand and never stored),
 `baseline.checked` (RV-20, one run of a check at the session's base commit: status, exit code, run id and up to 200
 recognised problems), `turnsearch.probed` and `turnsearch.finished` (RV-21, one run of a check at one turn
 checkpoint in Find the turn's temporary worktree, and a finished search's placements),
@@ -601,6 +603,25 @@ stored. No migration and no session event types: slim and remove write `notice` 
 minute old), `worktrees.measure`, `worktrees.cancelMeasure`, `worktrees.slimPreview`, `worktrees.slim`,
 `worktrees.remove`, `worktrees.stopProcess`, `worktrees.removeLeftover`, `worktrees.prune`, `worktrees.settings.get`,
 `worktrees.settings.set`; topic `worktrees.changed`.
+
+**Warm worktrees (CN-14).** `apps/desktop/src/host/warm-worktrees.ts` (`WarmWorktrees`) keeps up to three spare
+worktrees per workspace in `<userData>/worktrees/.warm/<workspace6>-<id8>`: detached at the checkout's HEAD, with the
+CN-02 setup commands run (in the bubblewrap sandbox when new sessions use it by default) and the copy list left out.
+Settings keys: `warm.count.<workspaceId>` (0 to 3, `WarmCount`), `warm.spares.<workspaceId>` (`WarmRecord[]`: id,
+path, commit, size, and the setup inputs) and `warm.failed.<workspaceId>` (the fingerprint whose setup failed, not
+tried again until it changes). The inputs are the blob ids of `.ade/workspace.yaml`, lockfiles and package manifests
+from `git ls-tree -r -z --full-tree <commit>` plus the setup commands (`setupInputs`, `inputsChange` and
+`refillDecision` in `packages/session-core/src/warm.ts`). A pass runs every 30 s, on a setting, on every
+`session.changed` and when main reports the power source (`{ type: 'battery', onBattery }`, `BatteryMessage`, sent on
+every host start and change); it makes spares only while no session is Starting or Working and not on battery, and
+rebuilds one spare per pass whose inputs differ from HEAD's. A session that becomes busy, or going on battery, aborts the
+spare being made. `SessionService.boot` asks `claimForSession` on a first start (not a retry, not WSL, not remote):
+`git worktree move` to the session's path, then `git checkout -b <branch> <base>`; `runSetup` copies the copy list and
+skips the commands when the inputs at the base equal the spare's, and a `notice` says which. Baseline, Find the turn,
+Integrate and Landings call `borrow(workspaceId, commit, path)` (detached checkout) before their own
+`git worktree add`. Requests: `worktrees.warm.set`, `worktrees.warm.remove`; `worktrees.view` carries `warm`
+(`WarmView`). Audit: `worktrees.warm.set`, `worktrees.warm.remove`, `worktrees.warm.claimed`. At start-up folders in
+`.warm` that no record names are deleted and Git forgets them. No migration and no new session event type.
 ## 18. Find the turn (RV-21)
 
 `apps/desktop/src/host/turn-search.ts` (`TurnSearchService`) runs one check on a session's turn checkpoints. Points
@@ -1130,7 +1151,49 @@ reviewed lines at the start of the stretch and the seconds since; `learnRate` tu
 `components/ReviewBudget.tsx` (the card at the top of the Sessions list), `components/ReviewBudgetSetting.tsx`
 (Settings, Agent limits) and the pure `lib/reading-clock.ts`.
 
-## 36. Session digest (HI-21)
+## 36. Attention windows (AP-17)
+
+Every emitter of the host bus `notify` event names its `kind`. The pure `apps/desktop/src/host/attention-windows.ts`
+classifies every kind as blocking (delivered at once) or held under a summary group, computes the next clock-aligned
+boundary and writes the summary. A kind it does not know, or none, is blocking.
+
+`AttentionWindows` (`host/attention-service.ts`) sits between `notify` and the new bus event `notify.deliver`: what it
+does not hold goes straight on, and the desktop (host/index.ts to main), the notifications drawer store and Telegram now
+listen to `notify.deliver`. Held items are rows of `held_notices` (`at`, `kind`, the notification as JSON), so they
+survive a restart. A timer, re-armed at most a minute ahead so a sleep or clock change is noticed, delivers at each
+boundary: every held item goes to `notices` as new with its own time, then one `notify.deliver` with `summary: true` and
+`target: 'notices'` goes to the desktop and Telegram (the drawer store skips it). Main opens the drawer on its click
+through the `focus.notices` topic. The setting is `notifications.attentionWindowMinutes` (0, 15, 30, 60 or 120,
+`SETTING_SCHEMAS`); saving it re-times the next boundary, and 0 delivers what is held at once. Requests:
+`attention.status`, `attention.deliver` (Deliver now); topic `attention.changed` carries `AttentionStatus` (`minutes`,
+`nextAt`, `held`, `summary`). Renderer: `lib/attention.ts` (store), `lib/attention-words.ts` (pure words),
+`components/attention/`.
+
+## 37. Review tour (RV-27)
+
+`TourService` (`apps/desktop/src/host/tour.ts`) over the pure `packages/session-core/src/tour.ts`; contracts in
+`packages/contracts/src/tour.ts`. No table and no migration. On `tour.get` the service asks `TraceService.tourFiles`
+for every changed file (up to RV-17's 2 000) with its trace (RV-17's `TracedFile` and line origins, from the same
+cache) and its text now, `SensitiveService.list` for RV-18's findings (expected paths left out), and
+`CoverageService.get` for RV-25's result, then folds the session's events once (`tourFacts`: prompts, the seq of each
+tool call's last content, approvals per tool call, turn ends, the agent's check commands through RV-16's
+`applyEvidence`, ADE's checks from `receipt.checked`, and the stop marks) and calls `buildTour`. **Stops**: a file's
+traced lines are cut into pieces per turn (You and Turn unknown apart); pieces of turns that share one diff hunk are
+joined (union-find) into one stop, keyed `<path>@t<first turn>` and grouped under the last turn. **Order**: groups by
+turn, then You, Turn unknown, Skim; inside a group `orderStops` puts sensitive stops first, then the rest topologically
+by `importGraph` (regex specifiers per language resolved among the changed files only; Kahn's algorithm, path order for
+ties and cycles), and each test file (`isTestPath`, `testSubject`) right after its subject. **Skim**: `skimReason`
+(lockfile via RV-18's `lockfileEcosystem`, `isGenerated`, a rename without lines, `formattingOnly`, binary, mode change,
+empty); a file with a finding stays in its prompt. **Evidence**: `approvalSentence`, `checkSentences` after `editSeq`
+(the last content of the stop's tool calls; the turn end when a line was not reported) and `coverageSentence`.
+**Progress**: `tour.mark` records `tour.reviewed { stops: [{ key, fingerprint }], on }` (quiet in the projection);
+the fingerprint hashes the stop's path and changed lines without line numbers. `stopStates`: same fingerprint is
+Reviewed, another is Changed since you reviewed, and a stop without a mark whose file has a mark for a stop that no
+longer exists is Changed too; marking settles such stale marks of the same files. Requests: `tour.get` and `tour.mark`; no topic (the renderer refetches with the changes list). Renderer:
+`components/ReviewTour.tsx` (`useTour`, `TourList` in the rail, `TourStopCard` above the diff), switched on by the Tour
+button next to Files and Prompts in `ReviewScreen.tsx`.
+
+## 38. Session digest (HI-21)
 
 The pure `packages/session-core/src/digest.ts` builds the digest: `digestModel` reads the session's events (prompts
 through `turnsOf`, the last top-level `agent.message` of each turn, top-level `tool.call` count, `turn.ended` stop

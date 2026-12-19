@@ -103,6 +103,9 @@ export class BaselineService {
 
   constructor(private readonly deps: BaselineDeps) {}
 
+  /** CN-14: a warm spare worktree for a temporary worktree, when one is ready; set by the composition root. */
+  borrowWarm: (workspaceId: string, commit: string, path: string) => Promise<{ reused: boolean } | null> = async () => null;
+
   // ------------------------------------------------------------------ settings
 
   settings(workspaceId: string): BaselineSettings {
@@ -437,7 +440,9 @@ export class BaselineService {
     const path = join(this.deps.tmpRoot, `${job.workspaceId.replace(/[^A-Za-z0-9]/g, '').slice(0, 4)}${commit.slice(0, 8)}`);
     if (existsSync(path)) await removeWorktree(root, path);
     const copy: Copy = { commit, path, lastUsed: Date.now(), busy: true, timer: null };
-    await git(['worktree', 'add', '--detach', path, commit], { cwd: root });
+    // CN-14: a warm spare when one is ready, else a new worktree.
+    const warm = await this.borrowWarm(job.workspaceId, commit, path).catch(() => null);
+    if (!warm) await git(['worktree', 'add', '--detach', path, commit], { cwd: root });
     this.copies.set(job.workspaceId, [...(this.copies.get(job.workspaceId) ?? []), copy]);
     try {
       const wrapper = await wrapperFor(path);
@@ -452,7 +457,7 @@ export class BaselineService {
       }
       if (exists) {
         if (config.copy.length) await copyFiles(root, path, config.copy);
-        for (const raw of config.setup) {
+        for (const raw of warm?.reused ? [] : config.setup) {
           const argv = toArgv(raw);
           if (!argv.length) continue;
           const startedAt = new Date().toISOString();

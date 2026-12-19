@@ -49,9 +49,12 @@ import { commandResolver } from './executors.ts';
 import { runArgv, type ResolveCommand } from './run-command.ts';
 import { sentinelRefuses } from '@ade/session-core'; // CO-17
 import { sinceLastKnown } from '@ade/session-core'; // SM-23
+import { warmNotice } from '@ade/session-core'; // CN-14
+import type { WarmClaim } from './warm-worktrees.ts'; // CN-14
 import { CRASHED_STOP, INTERRUPTED_STOP } from '@ade/session-core';
 import { neverMergeEnv, SENTINEL_REFUSED } from './sentinel/never-merge.ts'; // CO-17
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
+import type { NotifyKind } from './attention-windows.ts'; // AP-17
 
 /** How a setup command ended; `stopped` when the session was closed meanwhile. */
 interface SetupResult {
@@ -248,7 +251,7 @@ export class SessionService {
       if (live) this.flush(sessionId, live);
       if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
       else this.refreshInbox();
-      this.notify(sessionId, 'The agent has a question', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${title}`);
+      this.notify(sessionId, 'question', 'The agent has a question', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${title}`);
     },
     settled: (sessionId) => this.settleWaiting(sessionId),
   });
@@ -297,8 +300,9 @@ export class SessionService {
     if (isLive(session.state) && !isLive(to)) setImmediate(() => this.maybeDequeue());
   }
 
-  private notify(sessionId: string, title: string, body: string) {
-    this.bus.emit('notify', { sessionId, title, body });
+  /** AP-17: `kind` says whether the notification may wait for the next attention window. */
+  private notify(sessionId: string, kind: NotifyKind, title: string, body: string) {
+    this.bus.emit('notify', { sessionId, kind, title, body });
   }
 
   private audit(session: Session, action: string, detail: Record<string, unknown>, actor = 'user') {
@@ -793,14 +797,21 @@ export class SessionService {
             text: worktreeThere ? 'The workspace setup did not finish last time, so it runs again before the agent starts.' : 'The worktree was not made before the start was cut off, so ADE makes it now from the recorded base commit, then runs the workspace setup.',
           });
         }
+        let warm: WarmClaim | null = null;
         if (!worktreeThere) {
           const spec = { repo: workspace.rootPath, baseCommit: session.baseCommit!, branch: session.branch!, path: session.worktreePath!, relativePaths: session.containment === 'wsl' };
+          // CN-14: a first start takes a spare worktree when there is one; otherwise Git makes it as before.
+          const claiming = !rerun && this.warm ? this.warm.claimForSession(session, workspace) : Promise.resolve(null);
           // Git writes every file of the repository here, which can take a while: whoever removes the folder waits for it.
-          const making = rerun ? restoreWorktree(spec) : createWorktree(spec);
+          const making = claiming.then((claim) => {
+            warm = claim;
+            return claim ? undefined : rerun ? restoreWorktree(spec) : createWorktree(spec);
+          });
           this.making.set(sessionId, making);
           await making.finally(() => this.making.delete(sessionId));
+          if (warm) this.append(sessionId, { type: 'notice', level: 'info', text: warmNotice((warm as WarmClaim).change) });
         }
-        const setup = await this.runSetup(session, workspace.rootPath, rerun);
+        const setup = await this.runSetup(session, workspace.rootPath, rerun, (warm as WarmClaim | null)?.reused === true);
         // Closed or discarded meanwhile: nothing more is started, and nobody is told that it failed.
         if (setup.stopped || this.ending.has(sessionId) || this.repos.sessions.require(sessionId).state !== 'starting') {
           this.fire(sessionId, 'crashed', 'Stopped during the workspace setup');
@@ -812,7 +823,7 @@ export class SessionService {
             this.append(sessionId, { type: 'notice', level: 'error', text: `Setup failed (${setup.message}), so the message was not sent. It stays in the queue; fix the setup and press Try again in Needs you, or send again.` });
           }
           this.fire(sessionId, 'crashed', `Setup failed: ${setup.message}`);
-          this.notify(sessionId, 'Setup failed', sessionName(this.repos, session));
+          this.notify(sessionId, 'setup-failed', 'Setup failed', sessionName(this.repos, session));
           return;
         }
         if (opts.bringChanges) {
@@ -857,7 +868,7 @@ export class SessionService {
       }
       // The agent may be running by now (a model it does not offer): Try again starts another one.
       await this.stopAgent(sessionId);
-      if (this.fire(sessionId, 'crashed', message.slice(0, 300))) this.notify(sessionId, 'Session failed to start', message.slice(0, 200));
+      if (this.fire(sessionId, 'crashed', message.slice(0, 300))) this.notify(sessionId, 'start-failed', 'Session failed to start', message.slice(0, 200));
     } finally {
       this.booting.delete(sessionId);
     }
@@ -951,7 +962,11 @@ export class SessionService {
     return { agent: agent?.pid ?? null, commands: agent?.commandPids?.() ?? [] };
   }
 
-  private async runSetup(session: Session, repoRoot: string, rerun = false): Promise<{ ok: true; stopped?: false } | { ok: false; message: string; stopped?: boolean }> {
+  /** CN-14: set by the composition root; hands a first start a spare worktree when one is ready. */
+  warm: { claimForSession(session: Session, workspace: Workspace): Promise<WarmClaim | null> } | null = null;
+
+  /** `commandsDone`: the worktree came from a warm spare whose setup still fits (CN-14); only the copy list runs. */
+  private async runSetup(session: Session, repoRoot: string, rerun = false, commandsDone = false): Promise<{ ok: true; stopped?: false } | { ok: false; message: string; stopped?: boolean }> {
     if (this.ending.has(session.id)) return { ok: false, message: 'closed', stopped: true };
     const { config, error, exists } = await readWorkspaceConfig(repoRoot);
     if (error) {
@@ -967,7 +982,7 @@ export class SessionService {
       const copied = await copyFiles(repoRoot, session.worktreePath!, copy);
       this.append(session.id, { type: 'notice', level: 'info', text: `Copied ${copied.length} file(s) into the worktree.` });
     }
-    for (const raw of config.setup) {
+    for (const raw of commandsDone ? [] : config.setup) {
       const [cmd, ...args] = toArgv(raw);
       if (!cmd) continue;
       if (this.ending.has(session.id)) return { ok: false, message: 'closed', stopped: true };
@@ -1262,7 +1277,7 @@ export class SessionService {
       signal.addEventListener('abort', () => this.decide(sessionId, info.requestId, { outcome: 'cancelled' }, 'system', null), { once: true });
       if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
       else this.refreshInbox();
-      this.notify(sessionId, info.kind === 'think' ? 'The agent has a question' : isPlanRequest(info) ? 'The agent has a plan for you to review' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
+      this.notify(sessionId, info.kind === 'think' ? 'question' : isPlanRequest(info) ? 'plan-review' : 'permission', info.kind === 'think' ? 'The agent has a question' : isPlanRequest(info) ? 'The agent has a plan for you to review' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
     });
   }
 
@@ -1338,7 +1353,7 @@ export class SessionService {
     this.questions.dropSession(sessionId);
     this.endOpenTurns(sessionId, CRASHED_STOP, live);
     this.append(sessionId, { type: 'notice', level: 'error', text: `The agent stopped unexpectedly: ${error.slice(0, 1000)}` });
-    if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'Session failed', sessionName(this.repos, this.repos.sessions.require(sessionId)));
+    if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'session-failed', 'Session failed', sessionName(this.repos, this.repos.sessions.require(sessionId)));
   }
 
   /**
@@ -1547,8 +1562,8 @@ export class SessionService {
 
     const queued = this.repos.queue.list(sessionId).length;
     if (queued === 0) {
-      if (stopReason === 'error') this.notify(sessionId, 'Turn failed', sessionName(this.repos, session));
-      else if (stopReason !== 'cancelled') this.notify(sessionId, 'Session finished a turn', sessionName(this.repos, session));
+      if (stopReason === 'error') this.notify(sessionId, 'turn-failed', 'Turn failed', sessionName(this.repos, session));
+      else if (stopReason !== 'cancelled') this.notify(sessionId, 'turn-finished', 'Session finished a turn', sessionName(this.repos, session));
     }
     await this.sendNext(sessionId);
   }
@@ -1773,7 +1788,7 @@ export class SessionService {
       const list = fresh.slice(0, 10).join(', ') + (fresh.length > 10 ? ` and ${fresh.length - 10} more` : '');
       this.append(sessionId, { type: 'notice', level: 'warning', text: `Overlap: "${givenTitle(other)}" also changed ${list}. Landing both may conflict.` });
       this.append(other.id, { type: 'notice', level: 'warning', text: `Overlap: "${givenTitle(session)}" also changed ${list}. Landing both may conflict.` });
-      this.notify(sessionId, 'Two sessions changed the same files', `${sessionName(this.repos, session)} and ${sessionName(this.repos, other)}: ${list}`);
+      this.notify(sessionId, 'file-overlap', 'Two sessions changed the same files', `${sessionName(this.repos, session)} and ${sessionName(this.repos, other)}: ${list}`);
     }
   }
 
