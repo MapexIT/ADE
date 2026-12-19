@@ -52,6 +52,7 @@ import { sinceLastKnown } from '@ade/session-core'; // SM-23
 import { CRASHED_STOP, INTERRUPTED_STOP } from '@ade/session-core';
 import { neverMergeEnv, SENTINEL_REFUSED } from './sentinel/never-merge.ts'; // CO-17
 import { ruleAnswer, rulesKey } from './workspace-rules.ts';
+import type { NotifyKind } from './attention-windows.ts'; // AP-17
 
 /** How a setup command ended; `stopped` when the session was closed meanwhile. */
 interface SetupResult {
@@ -248,7 +249,7 @@ export class SessionService {
       if (live) this.flush(sessionId, live);
       if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
       else this.refreshInbox();
-      this.notify(sessionId, 'The agent has a question', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${title}`);
+      this.notify(sessionId, 'question', 'The agent has a question', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${title}`);
     },
     settled: (sessionId) => this.settleWaiting(sessionId),
   });
@@ -297,8 +298,9 @@ export class SessionService {
     if (isLive(session.state) && !isLive(to)) setImmediate(() => this.maybeDequeue());
   }
 
-  private notify(sessionId: string, title: string, body: string) {
-    this.bus.emit('notify', { sessionId, title, body });
+  /** AP-17: `kind` says whether the notification may wait for the next attention window. */
+  private notify(sessionId: string, kind: NotifyKind, title: string, body: string) {
+    this.bus.emit('notify', { sessionId, kind, title, body });
   }
 
   private audit(session: Session, action: string, detail: Record<string, unknown>, actor = 'user') {
@@ -332,6 +334,14 @@ export class SessionService {
     const settingUp = [...this.sending].filter((id) => !live.some((s) => s.id === id)).length;
     return live.length + settingUp;
   }
+
+  /**
+   * PL-21: set by the composition root. Called for a new session the user starts, before it is stored: the reason it
+   * is held by the review budget (and the id is then held), or null.
+   */
+  reviewHold?: (workspaceId: string, sessionId: string) => Promise<string | null>;
+  /** PL-21: whether a queued session is held by the review budget; a held one is not started for a free slot. */
+  isReviewHeld?: (sessionId: string) => boolean;
 
   /** PL-02: the cap setting changed. A raised cap starts sessions waiting as Queued now; a lowered one stops nothing. */
   capChanged(): void {
@@ -583,7 +593,7 @@ export class SessionService {
     return { workspace, runtime, remote, containment, sandboxState, fullAccess, inPlace, baseCommit };
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel'; /** SM-23: the folder whose changes are brought, when not the checkout. */ bringFrom?: string } = {}): Promise<Session> {
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel'; /** SM-23: the folder whose changes are brought, when not the checkout. */ bringFrom?: string; /** PL-21: a new session the user started, which the review budget may hold. */ reviewHold?: boolean } = {}): Promise<Session> {
     const checked = await this.startCheck(input, extra);
     const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
     let baseCommit = checked.baseCommit;
@@ -610,7 +620,9 @@ export class SessionService {
       branch = await currentBranch(workspace.rootPath);
       worktreePath = workspace.rootPath;
     }
-    const state: SessionState = this.liveCount() >= this.concurrencyCap() ? 'queued' : 'starting';
+    // PL-21: over the review budget in Hold mode, a new session the user starts waits as Queued until Start anyway.
+    const held = extra.reviewHold && this.reviewHold ? await this.reviewHold(workspace.id, id) : null;
+    const state: SessionState = held || this.liveCount() >= this.concurrencyCap() ? 'queued' : 'starting';
     const session: Session = {
       id,
       workspaceId: workspace.id,
@@ -636,7 +648,7 @@ export class SessionService {
       identity: { ...assignMark(liveMarks(this.repos.sessions.list(workspace.id), workspace.id), id), name: null },
     };
     this.repos.sessions.insert(session);
-    this.append(id, { type: 'session.state_changed', from: null, to: state, reason: state === 'queued' ? 'Waiting for a free slot' : null });
+    this.append(id, { type: 'session.state_changed', from: null, to: state, reason: held ?? (state === 'queued' ? 'Waiting for a free slot' : null) });
     this.append(id, { type: 'session.identity', shape: session.identity!.shape, fill: session.identity!.fill, name: null, by: 'auto' });
     // GN-01: a reasoned first prompt is not queued: it is reasoned about once the agent is ready, then sent.
     // ED-05: standing notes go after the user's own words, in a block of their own.
@@ -724,6 +736,7 @@ export class SessionService {
     let liveCount = this.liveCount();
     for (const s of this.repos.sessions.inStates(['queued'])) {
       if (liveCount >= cap) break;
+      if (this.isReviewHeld?.(s.id)) continue; // PL-21: waits for Start anyway or a review under the budget
       if (this.fire(s.id, 'dequeue')) {
         liveCount++;
         void this.boot(s.id);
@@ -801,7 +814,7 @@ export class SessionService {
             this.append(sessionId, { type: 'notice', level: 'error', text: `Setup failed (${setup.message}), so the message was not sent. It stays in the queue; fix the setup and press Try again in Needs you, or send again.` });
           }
           this.fire(sessionId, 'crashed', `Setup failed: ${setup.message}`);
-          this.notify(sessionId, 'Setup failed', sessionName(this.repos, session));
+          this.notify(sessionId, 'setup-failed', 'Setup failed', sessionName(this.repos, session));
           return;
         }
         if (opts.bringChanges) {
@@ -846,7 +859,7 @@ export class SessionService {
       }
       // The agent may be running by now (a model it does not offer): Try again starts another one.
       await this.stopAgent(sessionId);
-      if (this.fire(sessionId, 'crashed', message.slice(0, 300))) this.notify(sessionId, 'Session failed to start', message.slice(0, 200));
+      if (this.fire(sessionId, 'crashed', message.slice(0, 300))) this.notify(sessionId, 'start-failed', 'Session failed to start', message.slice(0, 200));
     } finally {
       this.booting.delete(sessionId);
     }
@@ -1251,7 +1264,7 @@ export class SessionService {
       signal.addEventListener('abort', () => this.decide(sessionId, info.requestId, { outcome: 'cancelled' }, 'system', null), { once: true });
       if (this.repos.sessions.require(sessionId).state === 'working') this.fire(sessionId, 'needs-user');
       else this.refreshInbox();
-      this.notify(sessionId, info.kind === 'think' ? 'The agent has a question' : isPlanRequest(info) ? 'The agent has a plan for you to review' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
+      this.notify(sessionId, info.kind === 'think' ? 'question' : isPlanRequest(info) ? 'plan-review' : 'permission', info.kind === 'think' ? 'The agent has a question' : isPlanRequest(info) ? 'The agent has a plan for you to review' : 'The agent needs your approval', `${sessionName(this.repos, this.repos.sessions.require(sessionId))}: ${info.title}`);
     });
   }
 
@@ -1327,7 +1340,7 @@ export class SessionService {
     this.questions.dropSession(sessionId);
     this.endOpenTurns(sessionId, CRASHED_STOP, live);
     this.append(sessionId, { type: 'notice', level: 'error', text: `The agent stopped unexpectedly: ${error.slice(0, 1000)}` });
-    if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'Session failed', sessionName(this.repos, this.repos.sessions.require(sessionId)));
+    if (this.fire(sessionId, 'crashed', 'The agent stopped unexpectedly')) this.notify(sessionId, 'session-failed', 'Session failed', sessionName(this.repos, this.repos.sessions.require(sessionId)));
   }
 
   /**
@@ -1536,8 +1549,8 @@ export class SessionService {
 
     const queued = this.repos.queue.list(sessionId).length;
     if (queued === 0) {
-      if (stopReason === 'error') this.notify(sessionId, 'Turn failed', sessionName(this.repos, session));
-      else if (stopReason !== 'cancelled') this.notify(sessionId, 'Session finished a turn', sessionName(this.repos, session));
+      if (stopReason === 'error') this.notify(sessionId, 'turn-failed', 'Turn failed', sessionName(this.repos, session));
+      else if (stopReason !== 'cancelled') this.notify(sessionId, 'turn-finished', 'Session finished a turn', sessionName(this.repos, session));
     }
     await this.sendNext(sessionId);
   }
@@ -1762,7 +1775,7 @@ export class SessionService {
       const list = fresh.slice(0, 10).join(', ') + (fresh.length > 10 ? ` and ${fresh.length - 10} more` : '');
       this.append(sessionId, { type: 'notice', level: 'warning', text: `Overlap: "${givenTitle(other)}" also changed ${list}. Landing both may conflict.` });
       this.append(other.id, { type: 'notice', level: 'warning', text: `Overlap: "${givenTitle(session)}" also changed ${list}. Landing both may conflict.` });
-      this.notify(sessionId, 'Two sessions changed the same files', `${sessionName(this.repos, session)} and ${sessionName(this.repos, other)}: ${list}`);
+      this.notify(sessionId, 'file-overlap', 'Two sessions changed the same files', `${sessionName(this.repos, session)} and ${sessionName(this.repos, other)}: ${list}`);
     }
   }
 

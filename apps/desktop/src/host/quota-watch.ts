@@ -365,6 +365,7 @@ export class QuotaWatch {
     const stopped = this.agents().find((a) => a.agentId === session.agentId)?.sessions.length ?? 1;
     this.deps.bus.emit('notify', {
       sessionId: session.id,
+      kind: 'usage-limit',
       title: `${quotaTitle(AGENT_LABELS[session.agentId], kind)}`,
       body: `${quotaTitle(AGENT_LABELS[session.agentId], kind)}. ${stopped} ${stopped === 1 ? 'session' : 'sessions'} stopped.`,
     });

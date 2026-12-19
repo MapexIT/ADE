@@ -29,6 +29,8 @@ import { BulkRunCards, useBulkProgress } from './BulkStart.tsx';
 import { useBulk } from '../lib/bulk.ts';
 import { SessionMinds, useMindsShown } from './ambient/SessionMinds.tsx';
 import type { BulkRun } from '@ade/contracts';
+import { ReviewBudgetCard } from './ReviewBudget.tsx'; // PL-21
+import { useBudgetStore } from '../lib/review-budget.ts'; // PL-21
 
 /** HI-16: bench attempts are left out of the normal groups and sit under Bench. */
 type ListGroup = SessionGroup | 'bench';
@@ -126,6 +128,8 @@ export function SessionsList() {
   }, [sessions, waitingTerminals, inbox, armed, onlyIds]);
 
   const mindsShown = useMindsShown();
+  // PL-21: sessions the review budget holds say so instead of "Queued".
+  const budgetHeld = useBudgetStore((b) => (workspaceId ? b.views[workspaceId]?.held : undefined));
   const detail = (s: Session) => {
     // WA-10: a loop warning is shown only when nothing else needs the user; the session stays under Working.
     const pending = inbox
@@ -147,6 +151,7 @@ export function SessionsList() {
     if (watched) return { text: `Terminal: ${attention[watched.id]!.text}`, attention: true };
     if (waitingTerminals.some((t) => t.sessionId === s.id))
       return { text: 'Agent terminal is waiting', attention: true };
+    if (s.state === 'queued' && budgetHeld?.includes(s.id)) return { text: 'Held · review budget', attention: false };
     // SR-11: the armed resume's time.
     const resumeAt = armed.get(s.id);
     if (resumeAt && !isTerminal(s.state)) return { text: `Waiting for a usage limit · ${resumesText(resumeAt, now).toLowerCase()}`, attention: true };
@@ -197,6 +202,8 @@ export function SessionsList() {
       ) : null}
       {/* PL-07: shown whenever there are sessions to catch up on later, with or without news. */}
       {Object.keys(sessions).length ? <CatchUpButton onOpen={list.use} /> : null}
+      {/* PL-21: how much review is waiting against the budget, and what to review next. */}
+      {Object.keys(sessions).length ? <ReviewBudgetCard onOpen={list.use} /> : null}
       {Object.keys(sessions).length === 0 ? (
         // Bottom padding equals the three buttons above (3 × 44 px + 2 × 12 px gaps) plus the gap below them, so the empty state
         // sits at the same height as the Inspector's on the other side. The animation below the list takes 112 px of that.

@@ -1107,7 +1107,50 @@ anything starts, so quitting in between loses nothing; what fails stays and is t
 **Answering.** On `turn.ended` ADE takes the last `<sentinel-comment>` block of that turn's messages, masks secrets, adds
 the signature and posts it. Requests are `sentinel.*`; the topic `sentinel.changed` carries the whole view.
 
-## 35. Review tour (RV-27)
+## 35. Review budget (PL-21)
+
+`ReviewBudgetService` (`apps/desktop/src/host/review-budget.ts`) over the pure `packages/session-core/src/review-budget.ts`
+(`fileWeight`, `measureSession`, `learnRate`, `budgetState`, `reviewNext`, `budgetWords`); no table, no migration, no
+session events. Per Ready session it runs `git diff --numstat -M` and `--numstat -M -w --ignore-blank-lines` from the base
+commit to the last turn checkpoint, and `changedBlobs` for RV-15's fingerprints; the result is cached per base,
+checkpoint and review marks. A workspace view is worked out on `reviewBudget.get` when something changed since the last
+time (`session.changed`, `landings.changed`, the `reviewBudget` setting, a reading report), and on its own 750 ms after a
+change when the workspace has held sessions, so they are released without the renderer. The topic
+`reviewBudget.changed` (`{ workspaceId }`) tells the meter to reload.
+
+**Hold.** `SessionService.create(input, { reviewHold: true })` (the `sessions.create` request and bulk start only) asks
+`reviewHold(workspaceId, sessionId)`; in Hold mode over the budget the id is stored in the settings key
+`reviewBudget.held` and the session starts as `queued` with the reason in words. `maybeDequeue` skips ids for which
+`isReviewHeld` is true. Releasing (within the budget, or no longer Hold) or `reviewBudget.startAnyway` (audited) removes
+the id and calls `capChanged`, so the PL-02 queue starts it when a slot is free.
+
+**Reading rate.** The Review screen's `useReadingClock` (`renderer/src/lib/review-budget.ts`) counts 5-second ticks while
+the window is focused, shown and had input in the last 90 s, and sends `reviewBudget.reading` `{ sessionId, seconds,
+start }` on open (`start`), every 30 counted seconds and on leaving. The host keeps, per session in memory, the weighted
+reviewed lines at the start of the stretch and the seconds since; `learnRate` turns a stretch into a new rate stored as
+`reviewBudget.rate`. Requests: `reviewBudget.get`, `reviewBudget.reading`, `reviewBudget.startAnyway`. Renderer:
+`components/ReviewBudget.tsx` (the card at the top of the Sessions list), `components/ReviewBudgetSetting.tsx`
+(Settings, Agent limits) and the pure `lib/reading-clock.ts`.
+
+## 36. Attention windows (AP-17)
+
+Every emitter of the host bus `notify` event names its `kind`. The pure `apps/desktop/src/host/attention-windows.ts`
+classifies every kind as blocking (delivered at once) or held under a summary group, computes the next clock-aligned
+boundary and writes the summary. A kind it does not know, or none, is blocking.
+
+`AttentionWindows` (`host/attention-service.ts`) sits between `notify` and the new bus event `notify.deliver`: what it
+does not hold goes straight on, and the desktop (host/index.ts to main), the notifications drawer store and Telegram now
+listen to `notify.deliver`. Held items are rows of `held_notices` (`at`, `kind`, the notification as JSON), so they
+survive a restart. A timer, re-armed at most a minute ahead so a sleep or clock change is noticed, delivers at each
+boundary: every held item goes to `notices` as new with its own time, then one `notify.deliver` with `summary: true` and
+`target: 'notices'` goes to the desktop and Telegram (the drawer store skips it). Main opens the drawer on its click
+through the `focus.notices` topic. The setting is `notifications.attentionWindowMinutes` (0, 15, 30, 60 or 120,
+`SETTING_SCHEMAS`); saving it re-times the next boundary, and 0 delivers what is held at once. Requests:
+`attention.status`, `attention.deliver` (Deliver now); topic `attention.changed` carries `AttentionStatus` (`minutes`,
+`nextAt`, `held`, `summary`). Renderer: `lib/attention.ts` (store), `lib/attention-words.ts` (pure words),
+`components/attention/`.
+
+## 37. Review tour (RV-27)
 
 `TourService` (`apps/desktop/src/host/tour.ts`) over the pure `packages/session-core/src/tour.ts`; contracts in
 `packages/contracts/src/tour.ts`. No table and no migration. On `tour.get` the service asks `TraceService.tourFiles`
