@@ -39,6 +39,7 @@ import { TryInCheckoutButton } from './TrialBanner.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { PageFrame } from './PageFrame.tsx';
 import { PageEmblem } from './ambient/PageEmblem.tsx';
+import { useReadingClock } from '../lib/review-budget.ts'; // PL-21
 
 const RISK_TONE = { high: 'danger', medium: 'attention', low: 'neutral' } as const;
 const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const;
@@ -77,6 +78,8 @@ export function ReviewScreen() {
   const [assessment, setAssessment] = useState<ReviewAssessment | null>(null);
   const [pr, setPr] = useState<PullRequestStatus | null>(null);
   const sessionId = session?.id ?? null;
+  // PL-21: time spent here teaches ADE the user's reading rate (with the lines marked reviewed); it stays on this computer.
+  useReadingClock(session && session.state !== 'landed' && session.state !== 'discarded' ? session.id : null);
   // RV-15: review state across all turns, reloaded with the changes list.
   const { progress, setProgress } = useReviewProgress(sessionId, changes);
   const { open: receiptOpen } = useReceipts(sessionId);

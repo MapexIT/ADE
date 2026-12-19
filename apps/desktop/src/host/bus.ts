@@ -70,6 +70,8 @@ export interface HostEvents {
   'landings.changed': LandingsChanged;
   /** PL-12: a drift pass changed the findings, or Intended was pressed. */
   'drift.changed': { workspaceId: string };
+  /** PL-21: the waiting review of a workspace may have changed; the meter reloads. */
+  'reviewBudget.changed': { workspaceId: string };
   /** HI-16: a bench run changed; `run` is null once deleted. */
   'bench.changed': BenchChanged;
   /** PL-15: the territory of a workspace may have changed; an open Territory page reloads. */

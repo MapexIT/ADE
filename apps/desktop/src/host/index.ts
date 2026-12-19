@@ -142,6 +142,7 @@ host.bus.on('territory.changed', (e) => broadcast('territory.changed', e)); // P
 // PL-12
 host.bus.on('sentinel.changed', (e) => broadcast('sentinel.changed', e)); // CO-17
 host.bus.on('drift.changed', (e) => broadcast('drift.changed', e));
+host.bus.on('reviewBudget.changed', (e) => broadcast('reviewBudget.changed', e)); // PL-21
 host.bus.on('aside.chunk', (e) => broadcast('aside.chunk', e)); // SR-12
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));
 host.bus.on('attention.changed', (e) => broadcast('attention.changed', e)); // AP-17

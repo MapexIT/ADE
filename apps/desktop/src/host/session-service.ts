@@ -335,6 +335,14 @@ export class SessionService {
     return live.length + settingUp;
   }
 
+  /**
+   * PL-21: set by the composition root. Called for a new session the user starts, before it is stored: the reason it
+   * is held by the review budget (and the id is then held), or null.
+   */
+  reviewHold?: (workspaceId: string, sessionId: string) => Promise<string | null>;
+  /** PL-21: whether a queued session is held by the review budget; a held one is not started for a free slot. */
+  isReviewHeld?: (sessionId: string) => boolean;
+
   /** PL-02: the cap setting changed. A raised cap starts sessions waiting as Queued now; a lowered one stops nothing. */
   capChanged(): void {
     setImmediate(() => this.maybeDequeue());
@@ -585,7 +593,7 @@ export class SessionService {
     return { workspace, runtime, remote, containment, sandboxState, fullAccess, inPlace, baseCommit };
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel'; /** SM-23: the folder whose changes are brought, when not the checkout. */ bringFrom?: string } = {}): Promise<Session> {
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel'; /** SM-23: the folder whose changes are brought, when not the checkout. */ bringFrom?: string; /** PL-21: a new session the user started, which the review budget may hold. */ reviewHold?: boolean } = {}): Promise<Session> {
     const checked = await this.startCheck(input, extra);
     const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
     let baseCommit = checked.baseCommit;
@@ -612,7 +620,9 @@ export class SessionService {
       branch = await currentBranch(workspace.rootPath);
       worktreePath = workspace.rootPath;
     }
-    const state: SessionState = this.liveCount() >= this.concurrencyCap() ? 'queued' : 'starting';
+    // PL-21: over the review budget in Hold mode, a new session the user starts waits as Queued until Start anyway.
+    const held = extra.reviewHold && this.reviewHold ? await this.reviewHold(workspace.id, id) : null;
+    const state: SessionState = held || this.liveCount() >= this.concurrencyCap() ? 'queued' : 'starting';
     const session: Session = {
       id,
       workspaceId: workspace.id,
@@ -638,7 +648,7 @@ export class SessionService {
       identity: { ...assignMark(liveMarks(this.repos.sessions.list(workspace.id), workspace.id), id), name: null },
     };
     this.repos.sessions.insert(session);
-    this.append(id, { type: 'session.state_changed', from: null, to: state, reason: state === 'queued' ? 'Waiting for a free slot' : null });
+    this.append(id, { type: 'session.state_changed', from: null, to: state, reason: held ?? (state === 'queued' ? 'Waiting for a free slot' : null) });
     this.append(id, { type: 'session.identity', shape: session.identity!.shape, fill: session.identity!.fill, name: null, by: 'auto' });
     // GN-01: a reasoned first prompt is not queued: it is reasoned about once the agent is ready, then sent.
     // ED-05: standing notes go after the user's own words, in a block of their own.
@@ -726,6 +736,7 @@ export class SessionService {
     let liveCount = this.liveCount();
     for (const s of this.repos.sessions.inStates(['queued'])) {
       if (liveCount >= cap) break;
+      if (this.isReviewHeld?.(s.id)) continue; // PL-21: waits for Start anyway or a review under the budget
       if (this.fire(s.id, 'dequeue')) {
         liveCount++;
         void this.boot(s.id);

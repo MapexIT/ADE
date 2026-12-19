@@ -917,3 +917,17 @@ agent of the workspace did, oldest at the top, newest at the bottom.
   range shows an alert in words and is not saved.
 - Only black, white and violet; every state is said in words. Motion only on the connecting icon, and only without
   `prefers-reduced-motion`.
+
+## Review budget (PL-21)
+
+- **Sessions list**: under Catch up, a Review waiting card: the state in words on the right ("Within budget · 25 of 60
+  min", "Over budget · 75 of 60 min · new sessions wait"; Off reads "12 min of review waiting · no budget set" and hides
+  when nothing waits), a thin meter (violet fill, the attention tone when over, full when over) whose tooltip says how the
+  estimate is made ("Estimated at your reading rate, 14 lines a minute (learnt from 3 review stretches on this
+  computer)"), Review next (primary when over) with a line under it naming the session and why ("Next: Fix login ·
+  Largest share of the waiting review (75%)"), and each held session with Start anyway.
+- A held session's card reads "Held · review budget" instead of "Queued".
+- **Settings, Agent limits**: a Review budget section with three radios (Off, Warn, Hold new sessions, each with a hint)
+  and "Review budget (minutes)", 5 to 600; a value out of range is not saved and the toast says why.
+- No new shortcut. Only black, white and violet; the meter's width moves in 200 ms ease-out, not with
+  `prefers-reduced-motion`.
