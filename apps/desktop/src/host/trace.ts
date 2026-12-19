@@ -15,6 +15,7 @@ import {
   type EditReport,
   type LineOrigin,
   type TracedFile,
+  type TourFile,
   type TraceVersion,
 } from '@ade/session-core';
 import type { Repositories } from './repositories.ts';
@@ -38,7 +39,8 @@ interface Context {
   stamp: string;
 }
 
-type Traced = { path: string; binary: true } | { path: string; binary: false; file: TracedFile; origins: LineOrigin[] };
+/** `text`: the file's content now (RV-27 reads its imports from it). */
+type Traced = { path: string; binary: true } | { path: string; binary: false; file: TracedFile; origins: LineOrigin[]; text: string | null };
 
 /**
  * RV-17: Trace, computed on demand from the session's checkpoints and ACP events; nothing new is stored. Each file
@@ -84,6 +86,33 @@ export class TraceService {
       additions: groups.reduce((n, g) => n + g.additions, 0),
       deletions: groups.reduce((n, g) => n + g.deletions, 0),
     };
+  }
+
+  /**
+   * RV-27: every changed file (up to the trace's file limit) with its trace and its text now, for the review tour.
+   * `cut` counts the files left out.
+   */
+  async tourFiles(sessionId: string): Promise<{ files: TourFile[]; cut: number }> {
+    const ctx = await this.context(sessionId);
+    const files: TourFile[] = [];
+    for (const change of ctx.changes.slice(0, MAX_FILES)) {
+      const t = await this.traceOne(ctx, change);
+      const blob = ctx.blobs.get(change.path) ?? '';
+      const [oldMode = '', newMode = ''] = blob.split(' ');
+      files.push({
+        path: change.path,
+        oldPath: change.oldPath,
+        status: change.status,
+        additions: change.additions,
+        deletions: change.deletions,
+        traced: t.binary ? null : t.file,
+        origins: t.binary ? null : t.origins,
+        text: t.binary ? null : t.text,
+        blob,
+        modeOnly: change.status === 'modified' && !change.additions && !change.deletions && oldMode !== newMode,
+      });
+    }
+    return { files, cut: Math.max(0, ctx.changes.length - MAX_FILES) };
   }
 
   detail(sessionId: string, turnIndex: number, toolCallId: string | null): TraceDetail {
@@ -157,7 +186,7 @@ export class TraceService {
     if (binary || change.status === 'binary') out = { path, binary: true };
     else {
       const file = traceFile(versions);
-      out = { path, binary: false, file, origins: lineOrigins(file, path, ctx.reports) };
+      out = { path, binary: false, file, origins: lineOrigins(file, path, ctx.reports), text: versions.at(-1)!.text };
     }
     this.cache.set(key, out);
     if (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value!);
