@@ -837,3 +837,9 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
   pass. Still needed from a person: a Windows signing certificate, and publishing the first release.
 - [x] **SR-02-T02** The queue, the cap, plans, Read-only, masked secrets, cost limits and late shells. Done when
   `apps/desktop/test/session-decisions.test.ts` passes.
+
+## Linked repositories (2026-12-19)
+
+- [x] **ST-12-T01** Linked repositories: worktrees, telling the agent, review, Land all and Discard. Done when
+  `packages/session-core/test/linked.test.ts`, `apps/desktop/test/linked-repos.test.ts`,
+  `apps/desktop/test/linked-lib.test.ts` and `e2e/linked-repos.spec.ts` pass.

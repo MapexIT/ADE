@@ -239,8 +239,41 @@ Standing notes from the user:
 | Stay awake (PL-16) | Read in Electron 45.4.1's `electron.d.ts`: `powerSaveBlocker.start('prevent-app-suspension' \| 'prevent-display-sleep')` returns an id, `isStarted(id)` and `stop(id)`; ADE uses only `prevent-app-suspension` (the display may sleep). `powerMonitor` has `suspend` and `resume` on every platform, but `on-ac` is marked darwin and win32 and `on-battery` darwin only, so ADE also polls `isOnBatteryPower()` every 30 s. Electron has no battery percentage API, so "Not on battery" is on or off, with no threshold; ADE does not invent one. `system.suspended` and `system.resumed` are recorded on queued, starting, working and waiting sessions; the hold itself counts waiting sessions only under "While working or waiting for you". Hold changes go to the audit log with no workspace (they belong to the computer, not a repository). Node timers on Linux use a monotonic clock that stops during suspend while `Date.now()` does not, so the turn limit is recomputed from wall-clock time minus recorded sleep rather than trusted to one long timer. |
 | Try in checkout (RV-26) | **Why this respects rule 3 ("Agents never write to the user's checkout").** The agent keeps working only in its worktree; no agent event, turn end or ACP request calls the trial service. Only the user writes to the checkout, with a press on Try in checkout (after a preflight they read) or Update to turn M, and only working-tree files: HEAD, the branch and the index are never touched and nothing is committed. Before the first write ADE takes a raw snapshot of the checkout (untracked files included, line-ending conversion off) on `refs/ade/trials/<workspace>/snapshot`, and Stop trying restores it byte for byte; files the user changed during the trial are never dropped without their choice. A trial is not a landing (rule 4 still holds: nothing lands). **Mutually exclusive with CN-08.** A session that runs in place already writes to the checkout, so a trial is refused while one is live in the workspace (and for an in-place session itself), and an in-place session cannot start while a trial shows (`SessionService.trialBlocks`). One trial per workspace. **Choices made.** Conflicts are per file: the checkout's own uncommitted or untracked changes, a folder or file in the way (`checkout-index -f` would remove it), a submodule, or a patch that no longer applies; any one blocks the trial. Files are written one at a time so a failure names its file, then the snapshot is restored. Keeping edits in the session is blob based (a worktree file still as the trial showed it takes the checkout's version through the worktree's filters) rather than a patch, so CRLF checkouts work; a file that changed in the session too refuses the choice and nothing is written. Update is refused while the checkout holds edits made during the trial, so it never has to merge them. Besides the brief's Land, Discard and Undo turn of the tried session, an apply landing of any session, Take back and Land again also wait for Stop, since each writes the checkout. Remote workspaces say `REMOTE_UNSUPPORTED` ("Not available for remote workspaces"), the existing HI-17 sentence, rather than a new wording. |
 
+- **Linked repositories (ST-12, 2026-12-19).** Asked for by the user. *Storage:* no table and no migration; the
+  `links.set` session event, written once when the session is created, holds each linked repository (workspace, root,
+  HEAD it started from, branch, worktree path), `links.directories` says how the agent was told at each start, and
+  `link.landed` records each repository that landed (position 0 is the own). *Choosing:* a linked repository must be an
+  open local workspace, so Choose folder opens the folder as a workspace first (which also gives it the Git guard,
+  CN-13) without switching to it. *Base:* each linked repository starts from its own HEAD; Base branch applies to the
+  own repository only. *Branch:* the session's branch name, made free across every repository together (`-2`, `-3`).
+  *Setup:* `.ade/workspace.yaml` setup and copy lists run in the own worktree only; a linked worktree gets none in this
+  version. *Telling the agent:* `additionalDirectories` where advertised; otherwise the folder list is added, visibly, to
+  the first prompt of each new conversation of the session (a start that reloads the conversation does not repeat it),
+  and the header says it is not enforced. *Permissions:* a permission request that names a file in a linked worktree
+  counts as inside the session (AP-01), and ADE answers file and terminal requests there. *Review:* a linked repository
+  is reviewed across all turns only; turn checkpoints, per-turn diffs, Undo turn, trace, review marks, checks, coverage,
+  sensitive changes and the land warnings cover the own repository. *Landing:* each repository lands once; the own
+  repository's landing keeps its warnings; the session ends when every repository with changes has landed, so a repository
+  with no changes never holds it open. Land all checks first (for Apply: no tracked uncommitted changes in the checkout,
+  `git apply --check` of the patch, no trial in that checkout) and then lands in order, own repository first, stopping
+  at the first failure and naming the rest as "Not tried". *Discard:* every linked worktree goes like the own one (patch
+  kept, worktree to the trash, branch deleted) except a branch that landed as a commit, which is kept; a linked worktree
+  that cannot be removed is named in the timeline and the rest still go. *Refused for linked sessions*
+  ("Not available for sessions with linked repositories."): Compare (PL-03), Bench (HI-16, as a task), Integrate (PL-06,
+  left out of the overview and refused in a trial), stacking (a new session whose base is a linked session's branch, and
+  pull requests, RV-12), fences (CN-10, so Territory's Start session here, PL-15, which sets one), Try in checkout
+  (RV-26), working in the checkout (CN-08), isolated copies and remote workspaces.
+
 ## Facts to verify (`VERIFY` markers in the docs)
 
+- ~~Whether ACP lets a client give a session more folders (ST-12).~~ Read on 2026-12-19 in the installed
+  `@agentclientprotocol/sdk` 2.8.0 (`dist/v1/schema/types.gen.d.ts`): `NewSessionRequest`, `LoadSessionRequest`,
+  `ResumeSessionRequest` and (unstable) `ForkSessionRequest` take `additionalDirectories?: string[]`, absolute paths that
+  "expand the session's filesystem scope without changing `cwd`". An agent advertises it with
+  `agentCapabilities.sessionCapabilities.additionalDirectories: {}` in `initialize`. Both installed adapters advertise it:
+  `@agentclientprotocol/claude-agent-acp` 0.109.0 (`dist/v1/acp-agent.js`, and it validates each path like `cwd`) and
+  `@agentclientprotocol/codex-acp` 2.8.0. OpenCode and Gemini CLI were not checked; they are told in the prompt unless
+  their `initialize` advertises it, which ADE reads at every start (rule 6).
 - ~~Whether session rows carry comparison and bulk-run ids for Same request (PL-12).~~ Partly. Checked in the code on
   2026-12-02: the `sessions` row has `compare_group` (PL-03, `Session.compareGroup`) but no bulk-run or workflow-run
   id. CO-15 keeps its runs in the settings key `bulk.runs` (the newest 30 runs, each item with its `sessionId`), and
@@ -989,6 +1022,10 @@ Standing notes from the user:
   replace it, so OSC 133;B is lost in zsh and both 133;A and B in bash. Blocks still form from 133;C and D, but SM-21's
   "prompt ready" falls back to the 200 ms settle used for fish in zsh, and never comes in bash, so Run in other
   worktrees says "Could not start" there. Open: re-wrap the prompt from a hook that runs after the user's own.
+- **Linked repositories in the secondary features (ST-12).** Compare, Bench, Integrate, pull requests, fences,
+  Territory and Try in checkout refuse a session with linked repositories for now. Should any of them learn several
+  repositories (a pull request per repository, a fence per repository), and should linked worktrees get their own
+  repository's setup script? The simplest reading was taken: refuse clearly, and no setup in linked worktrees.
 
 ## Observability (OB-T00, WA-14, WA-15, WA-16)
 
