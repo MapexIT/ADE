@@ -601,6 +601,25 @@ stored. No migration and no session event types: slim and remove write `notice` 
 minute old), `worktrees.measure`, `worktrees.cancelMeasure`, `worktrees.slimPreview`, `worktrees.slim`,
 `worktrees.remove`, `worktrees.stopProcess`, `worktrees.removeLeftover`, `worktrees.prune`, `worktrees.settings.get`,
 `worktrees.settings.set`; topic `worktrees.changed`.
+
+**Warm worktrees (CN-14).** `apps/desktop/src/host/warm-worktrees.ts` (`WarmWorktrees`) keeps up to three spare
+worktrees per workspace in `<userData>/worktrees/.warm/<workspace6>-<id8>`: detached at the checkout's HEAD, with the
+CN-02 setup commands run (in the bubblewrap sandbox when new sessions use it by default) and the copy list left out.
+Settings keys: `warm.count.<workspaceId>` (0 to 3, `WarmCount`), `warm.spares.<workspaceId>` (`WarmRecord[]`: id,
+path, commit, size, and the setup inputs) and `warm.failed.<workspaceId>` (the fingerprint whose setup failed, not
+tried again until it changes). The inputs are the blob ids of `.ade/workspace.yaml`, lockfiles and package manifests
+from `git ls-tree -r -z --full-tree <commit>` plus the setup commands (`setupInputs`, `inputsChange` and
+`refillDecision` in `packages/session-core/src/warm.ts`). A pass runs every 30 s, on a setting, on every
+`session.changed` and when main reports the power source (`{ type: 'battery', onBattery }`, `BatteryMessage`, sent on
+every host start and change); it makes spares only while no session is Starting or Working and not on battery, and
+rebuilds one spare per pass whose inputs differ from HEAD's. A session that becomes busy, or going on battery, aborts the
+spare being made. `SessionService.boot` asks `claimForSession` on a first start (not a retry, not WSL, not remote):
+`git worktree move` to the session's path, then `git checkout -b <branch> <base>`; `runSetup` copies the copy list and
+skips the commands when the inputs at the base equal the spare's, and a `notice` says which. Baseline, Find the turn,
+Integrate and Landings call `borrow(workspaceId, commit, path)` (detached checkout) before their own
+`git worktree add`. Requests: `worktrees.warm.set`, `worktrees.warm.remove`; `worktrees.view` carries `warm`
+(`WarmView`). Audit: `worktrees.warm.set`, `worktrees.warm.remove`, `worktrees.warm.claimed`. At start-up folders in
+`.warm` that no record names are deleted and Git forgets them. No migration and no new session event type.
 ## 18. Find the turn (RV-21)
 
 `apps/desktop/src/host/turn-search.ts` (`TurnSearchService`) runs one check on a session's turn checkpoints. Points
