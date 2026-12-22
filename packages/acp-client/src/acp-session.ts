@@ -144,7 +144,7 @@ export class AcpAgentSession implements AgentSession {
   private closed = false;
   /** Set by `cancel` until the next prompt: requests the agent sends after it was told to stop are answered cancelled. */
   private cancelRequested = false;
-  /** The conversation `session/load` is replaying, before its answer sets `agentSessionId`. */
+  /** The conversation `session/resume` or `session/load` is bringing back, before its answer sets `agentSessionId`. */
   private loadingSessionId: string | null = null;
   private stderr = '';
 
@@ -185,7 +185,7 @@ export class AcpAgentSession implements AgentSession {
     return this.lastTokens;
   }
 
-  /** Spawns the agent, runs `initialize`, then `session/new` (or `session/load` when resuming). */
+  /** Spawns the agent, runs `initialize`, then `session/new` (or `session/resume` or `session/load` when resuming). */
   static async start(cmd: Command, env: Record<string, string>, opts: StartOptions): Promise<AcpAgentSession> {
     const child = startProcess(opts.wrapper, cmd, opts.cwd, env, true);
     const session = new AcpAgentSession(child, opts.cwd, env, opts);
@@ -444,6 +444,7 @@ export class AcpAgentSession implements AgentSession {
     this.capabilities = {
       protocolVersion: init.protocolVersion,
       loadSession: caps.loadSession ?? false,
+      resumeSession: caps.sessionCapabilities?.resume != null,
       promptImage: caps.promptCapabilities?.image ?? false,
       promptEmbeddedContext: caps.promptCapabilities?.embeddedContext ?? false,
       mcpHttp: caps.mcpCapabilities?.http ?? false,
@@ -469,7 +470,14 @@ export class AcpAgentSession implements AgentSession {
     let modes: SessionModeState | null | undefined;
     let configOptions: SessionConfigOption[] | null | undefined;
     try {
-      if (this.opts.resumeSessionId && this.capabilities.loadSession) {
+      if (this.opts.resumeSessionId && this.capabilities.resumeSession && !this.opts.replayHistory) {
+        // ADE has the conversation in its own log, so an agent that can go on without sending it all again does.
+        this.loadingSessionId = this.opts.resumeSessionId;
+        const res = await agent.request('session/resume', { sessionId: this.opts.resumeSessionId, cwd: this.agentCwd, ...dirs, mcpServers, ...meta });
+        this.agentSessionId = this.opts.resumeSessionId;
+        modes = res?.modes;
+        configOptions = res?.configOptions;
+      } else if (this.opts.resumeSessionId && this.capabilities.loadSession) {
         this.loadingSessionId = this.opts.resumeSessionId;
         const res = await agent.request('session/load', { sessionId: this.opts.resumeSessionId, cwd: this.agentCwd, ...dirs, mcpServers, ...meta });
         this.agentSessionId = this.opts.resumeSessionId;
