@@ -1,3 +1,6 @@
+import { readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, extname, join } from 'node:path';
 import { AGENT_LABELS, type AgentId, type PermissionProfile, type SandboxState, type SessionMode } from '@ade/contracts';
 import { listAgentSessions, type ListedSession } from './session-list.ts';
 import { AcpAgentSession } from './acp-session.ts';
@@ -25,6 +28,8 @@ interface Descriptor {
   /** False when the bundled adapter brings its own agent runtime (Claude Code and Codex adapters do). */
   requiresBinary: boolean;
   versionArgs: string[];
+  /** True when `launch` decides by the install's version, so a start has to know it. */
+  launchByVersion?: boolean;
   /** The oldest version whose ACP launch ADE knows (for example the release that added the flag it passes). */
   minVersion?: string;
   envPolicy: EnvPolicy;
@@ -42,6 +47,33 @@ interface Descriptor {
   agentSandbox?(profile: PermissionProfile, platform: NodeJS.Platform): AgentSandbox;
   /** CN-12: full access (Autonomous) may be confirmed for an unsandboxed session. */
   fullAccessWithoutSandbox?: boolean;
+}
+
+/** Versions already asked for, by binary: asking takes a run of the CLI, and the answer holds until the file changes. */
+const versions = new Map<string, { stamp: string; version: string }>();
+
+/** The Claude Code version the adapter's own Agent SDK ships (`claudeCodeVersion` in its package.json), or null. */
+export function bundledClaudeVersion(adapterEntry: string): string | null {
+  try {
+    const sdk = createRequire(adapterEntry).resolve('@anthropic-ai/claude-agent-sdk');
+    const v = (JSON.parse(readFileSync(join(dirname(sdk), 'package.json'), 'utf8')) as { claudeCodeVersion?: unknown }).claudeCodeVersion;
+    return typeof v === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The user's own Claude Code for the adapter to run (`CLAUDE_CODE_EXECUTABLE`, documented in claude-agent-acp's README and
+ * `dist/claude-cli.js`), or null for the one the adapter ships. The models on offer come from the binary that runs, and
+ * the user's updates itself while the shipped one is as old as this build. An older one, one whose version cannot be
+ * read, and one that is not a program of its own (a script npm wraps) are not used. A path the user set is left alone.
+ */
+export function ownClaude(install: AgentInstallInfo | null, bundled: string | null, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (env.CLAUDE_CODE_EXECUTABLE || !install?.version || !bundled) return null;
+  if (!/\d+\.\d+\.\d+/.test(install.version) || olderThan(install.version, bundled)) return null;
+  const cmd = toSpawnable(install.path);
+  return cmd && !cmd.args.length && !/^\.(cmd|bat|ps1)$/i.test(extname(cmd.command)) ? cmd.command : null;
 }
 
 /** CN-04: launch settings for an agent's own sandbox. Facts and sources are in docs/DECISIONS.md. */
@@ -157,9 +189,14 @@ export class AcpRuntime implements AgentRuntime {
     const install = this.located();
     if (!install) return null;
     const { path } = install;
+    const stamp = fileStamp(path);
+    const known = versions.get(path);
+    if (known && known.stamp === stamp) return { ...install, version: known.version };
     const cmd = spawnableWith(path, this.locator);
     const version = cmd ? await runForOutput(cmd, this.d.versionArgs, 10_000, { ...process.env, ...this.locator.nodeEnv() }) : null;
-    return { id: this.d.id, path, version: version?.split(/\r?\n/)[0]?.trim() ?? null };
+    const first = version?.split(/\r?\n/)[0]?.trim() || null;
+    if (first && stamp) versions.set(path, { stamp, version: first });
+    return { ...install, version: first };
   }
 
   /** Whether ADE can start this agent's ACP server at all (adapter bundled and binary found). */
@@ -187,7 +224,7 @@ export class AcpRuntime implements AgentRuntime {
       if (!cmd) throw new Error(`${this.label} cannot run inside ${opts.wrapper.kind.toUpperCase()}.`);
       return this.connect(cmd, { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env, ...opts.extraEnv }, withMeta);
     }
-    const launch = this.d.launch(this.located(), this.locator);
+    const launch = this.d.launch(this.d.launchByVersion ? await this.detect() : this.located(), this.locator);
     if (!launch) throw new Error(`${this.label} cannot be started: it is not installed or its adapter is missing.`);
     const env = { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env, ...opts.extraEnv };
     return this.connect(launch.cmd, env, withMeta);
@@ -232,6 +269,16 @@ export class AcpRuntime implements AgentRuntime {
   /** Honest safety (rule 5): only what the agent's verified sandbox settings enforce; otherwise "not sandboxed". */
   sandboxFor(profile: PermissionProfile, platform: NodeJS.Platform): SandboxState {
     return this.d.agentSandbox?.(profile, platform).state ?? 'not-sandboxed';
+  }
+}
+
+/** What changes when a program is updated in place; null when it cannot be read (then nothing is remembered). */
+function fileStamp(path: string): string | null {
+  try {
+    const s = statSync(path);
+    return `${s.size}:${s.mtimeMs}`;
+  } catch {
+    return null;
   }
 }
 
@@ -293,7 +340,13 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       requiresBinary: false,
       versionArgs: ['--version'],
       envPolicy: { prefixes: ['CLAUDE_CODE_', 'ANTHROPIC_'], names: ['CLAUDE_CONFIG_DIR'] },
-      launch: () => nodeLaunch(locator, locator.adapterEntry('@agentclientprotocol/claude-agent-acp')),
+      launchByVersion: true,
+      launch: (install) => {
+        const entry = locator.adapterEntry('@agentclientprotocol/claude-agent-acp');
+        const launch = nodeLaunch(locator, entry);
+        const own = launch && entry ? ownClaude(install, bundledClaudeVersion(entry)) : null;
+        return launch && own ? { ...launch, env: { ...launch.env, CLAUDE_CODE_EXECUTABLE: own } } : launch;
+      },
       // Bin names from the adapters' package.json (claude-agent-acp 0.109, codex-acp 2.8).
       foreignLaunch: () => ({ command: 'claude-agent-acp', args: [] }),
       agentSandbox: claudeSandbox,
