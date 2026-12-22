@@ -1,6 +1,6 @@
 import { Activity, Hourglass } from 'lucide-react';
-import { useState } from 'react';
-import { AGENT_LABELS, USAGE_REPORTING, type CliUsage, type UsageDay, type UsageTotals } from '@ade/contracts';
+import { useEffect, useState } from 'react';
+import { AGENT_LABELS, USAGE_REPORTING, type CliLimits, type CliUsage, type UsageDay, type UsageTotals } from '@ade/contracts';
 import {
   costFigure,
   limitWords,
@@ -21,6 +21,7 @@ import { FillBar } from './session/ContextChip.tsx';
 import { useNow } from '../lib/quota.ts';
 import { openUsage, useCliUsage, useUsage, useUsageView } from '../lib/usage.ts';
 import { useStore } from '../lib/store.ts';
+import { host } from '../lib/bridge.ts';
 import { Tooltip } from './Tooltip.tsx';
 
 /**
@@ -33,6 +34,19 @@ export function UsagePanel() {
   const setOpen = useUsage((s) => s.setOpen);
   const view = useUsageView();
   const now = useNow(15_000);
+  // ST-09: what each CLI itself says about its plan, so the limit line matches its /usage or /status.
+  const [plans, setPlans] = useState<CliLimits[] | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void host
+      .call('clis.limits', { maxAgeSeconds: 60 })
+      .then((l) => live && setPlans(l))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open]);
   return (
     <Modal
       open={open}
@@ -49,7 +63,7 @@ export function UsagePanel() {
       ) : (
         <div className="grid gap-3 lg:grid-cols-2" data-testid="usage-cards" aria-live="polite" aria-relevant="text">
           {view.agents.map((u) => (
-            <UsageCard key={u.agentId} usage={u} now={now} />
+            <UsageCard key={u.agentId} usage={u} now={now} plan={plans?.find((p) => p.agent === u.agentId) ?? null} />
           ))}
         </div>
       )}
@@ -61,9 +75,9 @@ export function UsagePanel() {
   );
 }
 
-export function UsageCard({ usage: u, now }: { usage: CliUsage; now: Date }) {
+export function UsageCard({ usage: u, now, plan = null }: { usage: CliUsage; now: Date; plan?: CliLimits | null }) {
   const label = AGENT_LABELS[u.agentId];
-  const words = limitWords(u, now);
+  const words = limitWords(u, now, undefined, plan);
   const w = u.window;
   const windowStart = w?.resetsAt && w.minutes ? new Date(Date.parse(w.resetsAt) - w.minutes * 60_000) : null;
   return (

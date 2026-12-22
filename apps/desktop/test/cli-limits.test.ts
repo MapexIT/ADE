@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLI_STATUS_REFRESH_SETTING, CliLimits, parseSetting, readCliStatusRefresh, type AgentId } from '@ade/contracts';
-import { CliLimitsService, FileCliLimitsReader, codexWindowLabel, fromClaudeUsage, fromCodexRateLimits, type CliLimitsReader } from '../src/host/cli-limits.ts';
+import { CliLimitsService, FileCliLimitsReader, codexWindowLabel, fromClaudeUsage, fromCodexRateLimits, moneyFormat, type CliLimitsReader } from '../src/host/cli-limits.ts';
 import { agoText, everyText, leftText, limitsNote, pageActive, refreshLine, resetText, tightest } from '../src/renderer/src/lib/cli-page.ts';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,7 +61,7 @@ describe('ST-09: CLI limits from Claude Code (get_usage)', () => {
         seven_day: { utilization: 60.4, resets_at: null },
         seven_day_opus: null,
         model_scoped: [{ display_name: 'Fable', utilization: 10, resets_at: null }],
-        extra_usage: { is_enabled: true, monthly_limit: 50, used_credits: 12, utilization: 24 },
+        extra_usage: { is_enabled: true, monthly_limit: 5000, used_credits: 1234, utilization: 24, currency: 'USD' },
       },
     });
     expect(l?.state).toBe('ok');
@@ -71,8 +71,19 @@ describe('ST-09: CLI limits from Claude Code (get_usage)', () => {
       { label: 'Weekly limit', usedPercent: 60.4, resetsAt: null },
       { label: 'Weekly limit (Fable)', usedPercent: 10, resetsAt: null },
     ]);
-    expect(l?.extra).toBe('Extra usage: 12 of 50 used this month');
+    // The CLI gives amounts in minor units (cents for USD).
+    expect(l?.extra).toBe('Extra usage: $12.34 of $50.00 used this month');
     expect(CliLimits.safeParse(l).success).toBe(true);
+  });
+
+  it('reads extra usage in the currency given, and without a monthly cap', () => {
+    const base = { subscription_type: 'max', rate_limits_available: true };
+    const eur = fromClaudeUsage('claude-code', { ...base, rate_limits: { extra_usage: { is_enabled: true, monthly_limit: null, used_credits: 250, utilization: null, currency: 'EUR' } } });
+    expect(eur?.extra).toBe('Extra usage: €2.50 used this month');
+    const none = fromClaudeUsage('claude-code', { ...base, rate_limits: { extra_usage: { is_enabled: true, monthly_limit: 1000, used_credits: 0, utilization: 0, currency: null } } });
+    expect(none?.extra).toBe('Extra usage: $0.00 of $10.00 used this month');
+    expect(moneyFormat('JPY')(500)).toBe('¥500');
+    expect(moneyFormat('nonsense')(199)).toBe('$1.99');
   });
 
   it('says when plan limits do not apply, and refuses another shape', () => {

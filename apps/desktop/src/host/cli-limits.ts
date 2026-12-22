@@ -101,6 +101,19 @@ export function fromCodexRateLimits(response: unknown): { windows: CliLimitWindo
   return { windows: windows.slice(0, 20), extra: extras.length ? extras.join(' · ').slice(0, 200) : null, plan: plan === 'unknown' ? null : plan };
 }
 
+/** Formats an amount in minor units of a currency ("1234" in USD is "$12.34"); USD when the code is missing or unknown. */
+export function moneyFormat(currency: string | null): (minor: number) => string {
+  const code = currency && /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : 'USD';
+  let fmt: Intl.NumberFormat;
+  try {
+    fmt = new Intl.NumberFormat('en-GB', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' });
+  } catch {
+    fmt = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol' });
+  }
+  const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
+  return (minor) => fmt.format(minor / 10 ** digits);
+}
+
 const CLAUDE_WINDOWS: [string, string][] = [
   ['five_hour', '5-hour limit'],
   ['seven_day', 'Weekly limit'],
@@ -134,9 +147,16 @@ export function fromClaudeUsage(agent: AgentId, response: unknown): CliLimits | 
   const extraUsage = obj(limits.extra_usage);
   let extra: string | null = null;
   if (extraUsage?.is_enabled === true) {
+    // Amounts are in minor units of `currency` (cents for USD), as the CLI's schema says.
     const used = num(extraUsage.used_credits);
     const cap = num(extraUsage.monthly_limit);
-    extra = used !== null && cap !== null ? `Extra usage: ${Math.round(used)} of ${Math.round(cap)} used this month` : 'Extra usage: on';
+    const money = moneyFormat(str(extraUsage.currency));
+    extra =
+      used !== null && cap !== null
+        ? `Extra usage: ${money(used)} of ${money(cap)} used this month`
+        : used !== null
+          ? `Extra usage: ${money(used)} used this month`
+          : 'Extra usage: on';
   }
   return result(agent, { state: 'ok', plan, windows: windows.slice(0, 20), extra });
 }
