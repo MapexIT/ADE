@@ -123,6 +123,7 @@ ACP facts confirmed on 2026-11-20 (https://agentclientprotocol.com/protocol/over
   cancelled the client must answer every pending permission request with the `cancelled` outcome.
 - `session/new` takes an absolute `cwd` and optional `mcpServers` (stdio always; HTTP only if the agent
   advertises it). `session/load` replays the conversation as `session/update` notifications.
+  `session/resume` does not; ADE prefers it for its own sessions, whose conversation is in the event log already.
 
 ADE advertises the `fs` and `terminal` client capabilities. When an agent uses them, ADE performs the file
 operation or runs the command itself, inside the worktree, and refuses paths outside it. `VERIFY` which of

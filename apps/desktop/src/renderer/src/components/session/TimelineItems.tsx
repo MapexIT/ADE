@@ -372,7 +372,9 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
   const state = useStore((s) => s.sessions[sessionId]?.state);
   // Nothing is running that would send it: the turn was cancelled, no slot is free, or it was left over.
   const resting = state === 'ready' || state === 'interrupted';
-  const words = !resting ? 'Queued · sent when the turn ends' : held === 'slot' ? 'Queued · sent when an agent slot is free' : held === 'cancelled' ? 'Held · you cancelled the turn' : 'Held · not sent yet';
+  // WA-14: it goes out by itself once the agent is there, so there is nothing to press.
+  const connecting = useStore((s) => !!s.connecting[sessionId]);
+  const words = connecting && held !== 'cancelled' ? 'Queued · sent when the agent is connected' : !resting ? 'Queued · sent when the turn ends' : held === 'slot' ? 'Queued · sent when an agent slot is free' : held === 'cancelled' ? 'Held · you cancelled the turn' : 'Held · not sent yet';
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const before = useRef('');
@@ -443,7 +445,7 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
           )}
         </div>
       ))}
-      {resting && held !== 'slot' ? (
+      {resting && !connecting && held !== 'slot' ? (
         <Button className="ml-auto" size="dense" icon={<Send className="size-4" aria-hidden="true" />} onClick={() => void attempt(() => host.call('sessions.sendQueued', { sessionId }))}>
           {queued.length === 1 ? 'Send it now' : `Send ${queued.length} now, in order`}
         </Button>
