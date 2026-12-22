@@ -89,6 +89,10 @@ export interface FakeAgentOptions {
   /** Hostile steps: ends the process (`crash`) and writes raw bytes to the protocol stream (`garbage`). */
   exit?: (code: number) => void;
   writeRaw?: (line: string) => void;
+  /** Milliseconds before `initialize` is answered, as a slow agent start. */
+  initDelayMs?: number;
+  /** Advertise `session/resume` and answer it without replaying the conversation. */
+  resume?: boolean;
   /** Never answer `initialize`. */
   hangInitialize?: boolean;
 }
@@ -598,6 +602,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
   return agent({ name: 'ade-fake-agent' })
     .onRequest('initialize', async ({ params }) => {
       // Hostile: an agent that never answers `initialize` (it hangs while starting).
+      if (options.initDelayMs) await new Promise((r) => setTimeout(r, options.initDelayMs));
       if (options.hangInitialize) await new Promise<void>(() => undefined);
       takesSuggestions = (params.clientCapabilities as { session?: { promptSuggestions?: unknown } } | undefined)?.session?.promptSuggestions != null;
       takesForms = (params.clientCapabilities as { elicitation?: { form?: unknown } } | undefined)?.elicitation?.form != null;
@@ -607,7 +612,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         // WA-12: claude-agent-acp answers with a `claudeCode` _meta namespace; ADE reads it as "reports sub-agents".
         _meta: { claudeCode: {} },
         loadSession: Boolean(options.stateDir),
-        ...(options.stateDir || options.fork || options.additionalDirectories ? { sessionCapabilities: { ...(options.stateDir ? { list: {} } : {}), ...(options.fork ? { fork: {} } : {}), ...(options.additionalDirectories ? { additionalDirectories: {} } : {}) } } : {}),
+        ...(options.stateDir || options.fork || options.additionalDirectories || options.resume ? { sessionCapabilities: { ...(options.resume ? { resume: {} } : {}), ...(options.stateDir ? { list: {} } : {}), ...(options.fork ? { fork: {} } : {}), ...(options.additionalDirectories ? { additionalDirectories: {} } : {}) } } : {}),
         promptCapabilities: { image: false, audio: false, embeddedContext: true },
         mcpCapabilities: { http: options.mcpHttp === true, sse: false },
       },
@@ -626,6 +631,15 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         });
       }, 0);
       return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
+    })
+    .onRequest('session/resume', async ({ params }) => {
+      const p = transcriptPath(params.sessionId);
+      if (!options.resume) throw new RequestError(-32601, 'Method not found: session/resume');
+      if (!p || !existsSync(p)) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
+      const saved = JSON.parse(readFileSync(p, 'utf8')) as { modeId: string; history: SessionUpdate[] };
+      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: saved.history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
+      sessions.set(s.id, s);
+      return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
     })
     .onRequest('session/load', async ({ params, client }) => {
       const p = transcriptPath(params.sessionId);

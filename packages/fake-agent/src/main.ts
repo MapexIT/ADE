@@ -20,6 +20,8 @@ const connection = serveStdio(stream, {
   additionalDirectories: process.env.ADE_FAKE_ADDITIONAL_DIRS === '1',
   exit: (code) => process.exit(code),
   writeRaw: (line) => process.stdout.write(line),
+  initDelayMs: Number(process.env.ADE_FAKE_INIT_DELAY_MS ?? 0),
+  resume: process.env.ADE_FAKE_RESUME === '1',
   hangInitialize: process.env.ADE_FAKE_HANG_INIT === '1',
 });
 

@@ -1,11 +1,11 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NewSessionEvent, SessionEvent } from '@ade/contracts';
-import { applyBackgroundEvent, applySubagentEvent, deriveBackground, deriveSubagents, type BackgroundState, type SubagentState } from '@ade/session-core';
+import { applyBackgroundEvent, applySubagentEvent, deriveBackground, deriveSubagents, type BackgroundState, type Subagent, type SubagentState } from '@ade/session-core';
 import type { EventBus } from './bus.ts';
 import type { Repositories } from './repositories.ts';
 import { claudeConfigDir, findProjectFolder } from './claude-transcript.ts';
-import { recordTexts, taskNotifications } from './claude-background.ts';
+import { notificationTexts, taskNotifications } from './claude-background.ts';
 
 /**
  * WA-12: the end of background work in an ACP session. `claude-agent-acp` 0.109 does not send it to a client like
@@ -13,7 +13,7 @@ import { recordTexts, taskNotifications } from './claude-background.ts';
  * transcript, `<config>/projects/<worktree folder>/<session id>.jsonl`, where the session id is the ACP session id
  * (`v1/acp-agent.js` passes it to Claude Code as `options.sessionId`). While a session has background work that has
  * not ended, this reads the new lines of that file every few seconds and records each matching end as a
- * `background.task` event. Only that one file is read, only for sessions with open work, and never anything else.
+ * `background.task` event. Work left open by an agent process that is gone is settled with `settle`. Only that one file is read, only for sessions with open work, and never anything else.
  */
 
 type Rec = { [key: string]: unknown };
@@ -29,6 +29,8 @@ interface Watched {
 
 const POLL_MS = 3000;
 const READ_MAX = 8 * 1024 * 1024;
+
+const openAgent = (a: Subagent) => a.status === 'background' || a.status === 'running';
 
 export class BackgroundWatcher {
   private readonly watched = new Map<string, Watched>();
@@ -55,15 +57,50 @@ export class BackgroundWatcher {
       return;
     }
     const starts = (e.type === 'tool.call' || e.type === 'tool.update') && (e.background || e.subagent?.background);
-    if (!starts) return;
     // The first background start of a session: fold its history once, then keep up event by event.
-    const events = this.repos.events.list(e.sessionId);
-    this.watched.set(e.sessionId, { background: deriveBackground(events), subagents: deriveSubagents(events), file: null, offset: 0, done: new Set() });
+    if (starts) this.watch(e.sessionId);
+  }
+
+  private watch(sessionId: string): Watched {
+    const events = this.repos.events.list(sessionId);
+    const w: Watched = { background: deriveBackground(events), subagents: deriveSubagents(events), file: null, offset: 0, done: new Set() };
+    this.watched.set(sessionId, w);
+    return w;
+  }
+
+  /** The agent process of a session ended in this run: whatever it still ran is watched already, so nothing is folded for it. */
+  agentGone(sessionId: string): void {
+    if (this.watched.has(sessionId)) this.settle(sessionId);
+  }
+
+  /**
+   * The session's agent process is gone (ADE was closed, it was stopped, it crashed), so nothing it started still runs.
+   * What its transcript says about how that work ended is recorded first; the rest is recorded as stopped. Returns
+   * whether anything was recorded.
+   */
+  settle(sessionId: string): boolean {
+    const w = this.watched.get(sessionId) ?? this.watch(sessionId);
+    const left = () => this.open(w) || Object.values(w.subagents.byId).some(openAgent);
+    if (!left()) return false;
+    try {
+      // In parts of READ_MAX, to the end of the file.
+      for (let before = -1; w.offset !== before && left(); ) {
+        before = w.offset;
+        this.pollOne(sessionId, w);
+      }
+    } catch (err) {
+      console.error('[host] background watch failed', err);
+    }
+    const stopped = (toolCallId: string, taskId: string | null) =>
+      this.record(sessionId, { type: 'background.task', toolCallId, taskId, status: 'stopped', exitCode: null, summary: 'The agent ended before this reported its end.', stoppedBy: null, outputPath: null });
+    for (const t of Object.values(w.background.byId)) if (t.status === 'running') stopped(t.id, t.taskId);
+    for (const a of Object.values(w.subagents.byId)) if (openAgent(a)) stopped(a.id, null);
+    return true;
   }
 
   /** Whether anything in the session still runs without a reported end. */
   private open(w: Watched) {
-    return Object.values(w.background.byId).some((t) => t.status === 'running') || Object.values(w.subagents.byId).some((a) => a.status === 'background');
+    return Object.values(w.background.byId).some((t) => t.status === 'running') || Object.values(w.subagents.byId).some((a) => a.background && openAgent(a));
   }
 
   /** Reads what the session's Claude Code transcript added since the last poll. Exposed for tests. */
@@ -114,8 +151,7 @@ export class BackgroundWatcher {
       } catch {
         continue;
       }
-      if (r.type !== 'user') continue;
-      for (const t of recordTexts(r)) for (const n of taskNotifications(t)) this.match(sessionId, w, n);
+      for (const t of notificationTexts(r)) for (const n of taskNotifications(t)) this.match(sessionId, w, n);
     }
   }
 
@@ -126,8 +162,7 @@ export class BackgroundWatcher {
     const task = byCall ?? (w.background.byTaskId[n.taskId] ? w.background.byId[w.background.byTaskId[n.taskId]!] : null);
     const agent = n.toolUseId ? w.subagents.byId[n.toolUseId] : undefined;
     const openTask = task && task.status === 'running';
-    const openAgent = agent && agent.status === 'background';
-    if (!openTask && !openAgent) return;
+    if (!openTask && !(agent && openAgent(agent))) return;
     w.done.add(key);
     this.record(sessionId, {
       type: 'background.task',

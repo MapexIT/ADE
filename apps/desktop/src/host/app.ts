@@ -91,7 +91,7 @@ import { CliLimitsService, RealCliLimitsReader, type CliLimitsReader } from './c
 import { DriftService } from './drift.ts';
 import { ReviewBudgetService } from './review-budget.ts'; // PL-21
 import { QuotaWatch, type QuotaClock } from './quota-watch.ts';
-import { givenTitle, isTerminal, maybeTitle, deriveBackground, DRIFT_WORDS } from '@ade/session-core';
+import { backgroundCounts, givenTitle, isTerminal, maybeTitle, deriveBackground, DRIFT_WORDS, subagentCounts } from '@ade/session-core';
 import { PlanService } from './plans.ts';
 import { WorktreesService } from './worktrees.ts';
 import { WarmWorktrees } from './warm-worktrees.ts'; // CN-14
@@ -232,6 +232,7 @@ export function createHost(config: HostConfig) {
   };
   // WA-12: the end of background work in ACP sessions, from Claude Code's own transcript.
   const backgroundWatch = new BackgroundWatcher(repos, bus, (sessionId, event) => sessions.record(sessionId, event));
+  sessions.onAgentGone = (sessionId) => backgroundWatch.agentGone(sessionId);
   // The probe writes (or fails to write) in the real home folder, so it always uses it, even in tests.
   const containment = new ContainmentService(
     repos.settings,
@@ -1148,15 +1149,19 @@ export function createHost(config: HostConfig) {
       events: repos.events.list(sessionId),
       queued: sessions.queued(sessionId),
       queueHeld: sessions.queueHeld(sessionId),
+      connecting: sessions.connectingSince(sessionId),
     }),
-    'sessions.brief': ({ sessionId }) => ({ session: repos.sessions.require(sessionId), turns: repos.turns.list(sessionId), queued: sessions.queued(sessionId), queueHeld: sessions.queueHeld(sessionId) }),
-    'sessions.open': ({ sessionId }) => ({
-      session: repos.sessions.require(sessionId),
-      turns: repos.turns.list(sessionId),
-      queued: sessions.queued(sessionId),
-      queueHeld: sessions.queueHeld(sessionId),
-      opened: conversations.open(sessionId, sessions.streaming(sessionId)),
-    }),
+    'sessions.brief': ({ sessionId }) => ({ session: repos.sessions.require(sessionId), turns: repos.turns.list(sessionId), queued: sessions.queued(sessionId), queueHeld: sessions.queueHeld(sessionId), connecting: sessions.connectingSince(sessionId) }),
+    'sessions.open': ({ sessionId }) => {
+      const session = repos.sessions.require(sessionId);
+      let opened = conversations.open(sessionId, sessions.streaming(sessionId));
+      // WA-12: no agent process, so nothing it started still runs: an end nobody saw (ADE was closed) is recorded now.
+      const running = subagentCounts(opened.view.subagents).running + backgroundCounts(opened.view.background).running;
+      if (running && !sessions.isLive(sessionId) && !sessions.connectingSince(sessionId) && backgroundWatch.settle(sessionId)) {
+        opened = conversations.open(sessionId, sessions.streaming(sessionId));
+      }
+      return { session, turns: repos.turns.list(sessionId), queued: sessions.queued(sessionId), queueHeld: sessions.queueHeld(sessionId), connecting: sessions.connectingSince(sessionId), opened };
+    },
     'sessions.items': ({ sessionId, keys }) => (repos.sessions.require(sessionId), conversations.items(sessionId, keys)),
     'observe.recent': ({ workspaceId }) => recentStream(repos.events, workspaceId),
     'sessions.deleteEnded': async ({ workspaceId, sessionIds }) => {
@@ -1684,6 +1689,10 @@ export function createHost(config: HostConfig) {
     // AP-17
     'attention.status': () => attention.status(),
     'attention.deliver': () => attention.deliverNow(),
+    'sessions.connect': ({ sessionId }) => {
+      sessions.connect(sessionId);
+      return { ok: true as const };
+    },
     'sessions.viewing': ({ sessionIds }) => {
       viewing = new Set(sessionIds);
       return { ok: true as const };

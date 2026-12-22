@@ -737,6 +737,8 @@ export const SessionDetail = z.object({
   queued: z.array(z.object({ id: z.string(), content: z.array(PromptBlock) })),
   /** SR-02, PL-02: why the queue is not sent by itself: the user cancelled the turn, or no agent slot is free. */
   queueHeld: z.enum(['cancelled', 'slot']).nullable(),
+  /** WA-14: since when ADE is connecting to the session's agent, or null when it is not. */
+  connecting: z.string().nullable(),
 });
 export type SessionDetail = z.infer<typeof SessionDetail>;
 /** A session's turns and queue, without its events (refreshed at every turn boundary). */
@@ -1076,6 +1078,9 @@ export const hostApi = defineApi({
   /** PL-02: the concurrency cap and the sessions holding a slot now, across every workspace (the cap is global). */
   // The sessions the user is looking at now (shown, window focused): a finished turn there needs no notice.
   'sessions.viewing': method(z.object({ sessionIds: z.array(Id).max(50) }), Ok),
+  // WA-14: starts the agent of a session at rest before the message being written is sent. Does nothing when it runs,
+  // or when a start needs more than the agent itself (a setup, a free slot, a sign-in).
+  'sessions.connect': method(z.object({ sessionId: Id }), Ok),
   'sessions.slots': method(z.object({}), z.object({ cap: z.number().int(), live: z.number().int() })),
   'sessions.handOff': method(z.object({ sessionId: Id, agentId: AgentId, note: z.string().max(10_000).optional() }), Session),
   /** SR-08: stops ADE's agent process so the agent's own UI can resume the conversation. */
@@ -1582,6 +1587,7 @@ export const hostTopics = defineTopics({
   'inbox.changed': z.array(NeedsYouItem),
   'notices.changed': z.array(Notice), // AP-15
   'attention.changed': AttentionStatus, // AP-17
+  'session.connecting': z.object({ sessionId: Id, since: z.string().nullable() }), // WA-14
   'github.watchStatus': GitHubWatchStatus,
   'workflow.run': WorkflowRunView,
   /** `reviewUrl` (AP-14): the notification is about this review request; opening it offers a review session. */
