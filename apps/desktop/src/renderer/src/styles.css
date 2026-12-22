@@ -664,6 +664,32 @@ header[data-fit='5'] {
   }
 }
 
+/* WA-14: connecting to a session's agent. A short violet light runs along the top edge of the Now strip. */
+.ade-connecting {
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.ade-connecting::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, var(--accent-soft), transparent);
+  animation: ade-connecting 1.4s ease-in-out infinite;
+}
+@keyframes ade-connecting {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(434%);
+  }
+}
+
 /* WA-11: waiting. A turning arc in busy buttons; three breathing dots beside what ADE waits for. */
 .ade-spinner {
   animation: ade-turn 0.9s linear infinite;
@@ -756,6 +782,7 @@ header[data-fit='5'] {
   .ade-orb-busy::after,
   .ade-orb-waiting,
   .ade-shimmer,
+  .ade-connecting::after,
   .ade-live-edge::before {
     animation: none !important;
   }

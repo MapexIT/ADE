@@ -19,9 +19,14 @@ export const ORB_LABEL: Record<OrbMode, string> = {
   stopped: 'Agent stopped',
 };
 
-/** The mode for a session, from its state, its live phase and whether reasoning agents work for it (GN-01). */
-export function orbMode(state: Session['state'], phase: ActivityPhase | null, reasoning: boolean): OrbMode {
-  if (state === 'landed' || state === 'discarded' || state === 'interrupted') return 'stopped';
+/**
+ * The mode for a session, from its state, its live phase, whether reasoning agents work for it (GN-01) and whether ADE is
+ * connecting to its agent (WA-14).
+ */
+export function orbMode(state: Session['state'], phase: ActivityPhase | null, reasoning: boolean, connecting = false): OrbMode {
+  if (state === 'landed' || state === 'discarded') return 'stopped';
+  if (connecting && state !== 'working' && state !== 'waiting-on-user') return 'starting';
+  if (state === 'interrupted') return 'stopped';
   if (state === 'waiting-on-user' || phase === 'waiting') return 'waiting';
   if (reasoning) return 'generating';
   if (state === 'starting') return 'starting';

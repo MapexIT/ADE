@@ -192,7 +192,7 @@ export function AgentOrb({ session, size = 36, grow = 1, anchor = 'right', class
   anchor?: OrbAnchor;
   className?: string;
 }) {
-  const mode = useStore((s) => orbMode(session.state, s.activity[session.id]?.phase ?? null, !!s.views[session.id]?.reasoningRunId));
+  const mode = useStore((s) => orbMode(session.state, s.activity[session.id]?.phase ?? null, !!s.views[session.id]?.reasoningRunId, !!s.connecting[session.id]));
   const reduced = useReducedMotionLive();
   const animationsOn = useAnimations((a) => a.on);
   const still = !!reduced || !animationsOn;

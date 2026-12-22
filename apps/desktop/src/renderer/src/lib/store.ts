@@ -101,6 +101,8 @@ interface State {
   queued: Record<string, { id: string; content: PromptBlock[] }[]>;
   /** SR-02, PL-02: why a session's queue is not sent by itself. */
   queueHeld: Record<string, 'cancelled' | 'slot' | null>;
+  /** WA-14: since when ADE is connecting to a session's agent (ISO time); null or missing when it is not. */
+  connecting: Record<string, string | null>;
   inbox: NeedsYouItem[];
   /** `hostProblem`: why the host process cannot start, as main reported it; null once it is up. */
   connection: { host: boolean; pty: boolean; hostProblem?: string | null; hostDamaged?: boolean };
@@ -411,6 +413,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   turns: {},
   queued: {},
   queueHeld: {},
+  connecting: {},
   inbox: [],
   connection: { host: false, pty: false },
   attachments: {},
@@ -470,7 +473,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     const current = get().workspaceId;
     if (!current || workspaces.some((w) => w.id === current)) return;
     if (workspaces[0]) await get().selectWorkspace(workspaces[0].id);
-    else set({ workspaceId: null, sessions: {}, selectedSessionId: null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {} });
+    else set({ workspaceId: null, sessions: {}, selectedSessionId: null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {}, connecting: {} });
   },
 
   async openWorkspace(path) {
@@ -496,7 +499,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     void host.call('settings.set', { key: 'lastWorkspaceId', value: id });
     // Reopen the session the user last had open in this workspace; the newest only when that one is gone.
     const first = list.find((s) => s.id === last?.value) ?? list[0];
-    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: first?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {} });
+    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: first?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {}, connecting: {} });
     get().refreshRuleAdvice(id);
     get().refreshLessonAdvice(id);
     if (first) await get().loadSession(first.id);
@@ -544,6 +547,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
                 turns: { ...s.turns, [id]: detail.turns },
                 queued: { ...s.queued, [id]: detail.queued },
                 queueHeld: { ...s.queueHeld, [id]: detail.queueHeld },
+                connecting: { ...s.connecting, [id]: detail.connecting },
               }
             : {},
         );
