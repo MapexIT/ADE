@@ -220,6 +220,12 @@ export class SessionService {
   private readonly booting = new Set<string>();
   /** Agent starts in flight, by session: stopping a session aborts its start. */
   private readonly startingAgents = new Map<string, AbortController>();
+  /** WA-14: the sessions ADE is connecting to their agent: since when, and the start itself. */
+  private readonly connecting = new Map<string, { since: string; done: Promise<LiveSession> }>();
+  /** SR-08: sessions whose conversation went on in a terminal; only a message or Continue here takes it back. */
+  private readonly inTerminal = new Set<string>();
+  /** WA-12: set by the composition root; called when a session's agent process ended while ADE runs. */
+  onAgentGone: ((sessionId: string) => void) | null = null;
   private disposed = false;
   /** How long an agent may take to start, in ms; 0 for no limit. From `sessions.startTimeoutSeconds`; tests shorten it. */
   startTimeoutMs: () => number = () => readStartTimeout(this.repos.settings.raw(START_TIMEOUT_SETTING)) * 1000;
@@ -367,6 +373,11 @@ export class SessionService {
 
   isLive(sessionId: string) {
     return this.live.has(sessionId);
+  }
+
+  /** WA-14: since when ADE is connecting to this session's agent, or null. */
+  connectingSince(sessionId: string): string | null {
+    return this.connecting.get(sessionId)?.since ?? null;
   }
 
   hasActiveTurn(sessionId: string) {
@@ -1083,7 +1094,47 @@ export class SessionService {
   }
 
   /** `resume`: true reconnects ADE's own conversation; 'cli' continues one started in the agent's CLI (SR-10); 'terminal' takes ADE's own back from a terminal, with what was said there (SM-23). */
-  private async startAgent(sessionId: string, resume: boolean | 'cli' | 'terminal' = false): Promise<LiveSession> {
+  private async startAgent(sessionId: string, resume: boolean | 'cli' | 'terminal' = false, early = false): Promise<LiveSession> {
+    // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
+    const abort = new AbortController();
+    this.startingAgents.set(sessionId, abort);
+    this.inTerminal.delete(sessionId);
+    const entry = { since: new Date().toISOString(), done: this.launchAgent(sessionId, resume, abort, early) };
+    this.connecting.set(sessionId, entry);
+    this.bus.emit('session.connecting', { sessionId, since: entry.since });
+    try {
+      return await entry.done;
+    } finally {
+      if (this.startingAgents.get(sessionId) === abort) this.startingAgents.delete(sessionId);
+      if (this.connecting.get(sessionId) === entry) {
+        this.connecting.delete(sessionId);
+        this.bus.emit('session.connecting', { sessionId, since: null });
+      }
+    }
+  }
+
+  /** The session's running agent: the one there is, the one being started, or a new start of the same conversation. */
+  private async connectedAgent(sessionId: string): Promise<LiveSession> {
+    await this.connecting.get(sessionId)?.done.catch(() => undefined);
+    return this.live.get(sessionId) ?? (await this.startAgent(sessionId, true));
+  }
+
+  /**
+   * WA-14: connects a session at rest to its agent while the user writes, so the message does not wait for it. Only the
+   * plain case; anything that needs more than starting the agent is left to the message itself. A start that fails is
+   * not reported: the message tries again and says what is wrong.
+   */
+  connect(sessionId: string): void {
+    const session = this.repos.sessions.require(sessionId);
+    if (this.disposed || !['ready', 'interrupted'].includes(session.state) || !session.agentSessionId || !session.worktreePath) return;
+    if (this.live.has(sessionId) || this.connecting.has(sessionId) || this.booting.has(sessionId) || this.sending.has(sessionId) || this.ending.has(sessionId) || this.inTerminal.has(sessionId)) return;
+    // A remote machine may ask to sign in, and a missing worktree or an unfinished setup needs the user.
+    if (this.repos.workspaces.get(session.workspaceId)?.remote || !existsSync(session.worktreePath) || this.canRetryStart(session) || this.needsSetup?.(sessionId)) return;
+    if (this.liveCount() >= this.concurrencyCap()) return;
+    void this.startAgent(sessionId, true, true).catch(() => undefined);
+  }
+
+  private async launchAgent(sessionId: string, resume: boolean | 'cli' | 'terminal', abort: AbortController, early: boolean): Promise<LiveSession> {
     const session = this.repos.sessions.require(sessionId);
     const runtime = this.runtimes.get(session.agentId);
     if (!runtime) throw new Error(`Agent ${session.agentId} is not available`);
@@ -1102,9 +1153,6 @@ export class SessionService {
       wrapper = await this.sandbox.wrapperFor(session, isIsolatedCopy(session) ? session.worktreePath! : workspace.rootPath, [this.paths.fakeAgentState, ...linkedWritable]);
     }
     const mcpServers = await this.mcpServersFor(session.workspaceId, sessionId);
-    // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
-    const abort = new AbortController();
-    this.startingAgents.set(sessionId, abort);
     // The start timeout aborts a start the agent never answers, which ends its process tree and frees its slot.
     const limitMs = this.startTimeoutMs();
     let timedOut = false;
@@ -1117,6 +1165,10 @@ export class SessionService {
         : () => undefined;
     const extraEnv = session.startedBy === 'sentinel' ? await neverMergeEnv(session.worktreePath!) : undefined; // CO-17
     const linked = this.linkedRepos(sessionId); // ST-12
+    if (abort.signal.aborted) {
+      stopClock();
+      throw new Error('The agent start was stopped.');
+    }
     const launch = (resumeSessionId: string | null) =>
       runtime.start({
         ...(extraEnv ? { extraEnv } : {}),
@@ -1145,10 +1197,11 @@ export class SessionService {
       if (resume && session.agentSessionId) {
         try {
           agent = await launch(session.agentSessionId);
-          reloaded = agent.capabilities.loadSession;
+          reloaded = agent.capabilities.loadSession || agent.capabilities.resumeSession === true;
         } catch (err) {
           // A fresh start would drop the conversation the user is bringing back; it stays where it is, and can be tried again.
-          if (abort.signal.aborted || resume === 'terminal') throw err;
+          // Nor does an early connect give it up: the message itself decides that.
+          if (abort.signal.aborted || resume === 'terminal' || early) throw err;
           agent = await launch(null);
         }
       } else agent = await launch(null);
@@ -1416,6 +1469,7 @@ export class SessionService {
   private onCrash(sessionId: string, live: LiveSession, error: string) {
     this.live.delete(sessionId);
     live.closing = true;
+    this.onAgentGone?.(sessionId);
     void live.agent.close().catch(() => undefined); // commands it started through ADE, and what is left of its process tree
     if (live.turnTimer) clearTimeout(live.turnTimer);
     for (const [requestId] of live.pending) this.recordDecision(sessionId, requestId, { outcome: 'cancelled' }, 'system', null);
@@ -1532,6 +1586,7 @@ export class SessionService {
       this.append(sessionId, { type: 'notice', level: 'warning', text: `This session reached its limit of ${maxTurns} turns, so the message was not sent. It stays in the queue: raise the limit in Settings, Agent limits, then send again.` });
       return;
     }
+    if (!(await this.connectForQueue(sessionId))) return;
     const next = this.repos.queue.shift(sessionId);
     if (!next) return;
     this.sending.add(sessionId);
@@ -1567,11 +1622,41 @@ export class SessionService {
     }
   }
 
+  /**
+   * WA-14: connects to the agent before the next queued message leaves the queue, so the message stays in view (and can
+   * be edited or removed) while that takes its time. False when there is nothing left to send afterwards.
+   */
+  private async connectForQueue(sessionId: string): Promise<boolean> {
+    if (!this.repos.queue.list(sessionId).length) return false;
+    if (this.live.has(sessionId) && !this.connecting.has(sessionId)) return true;
+    this.sending.add(sessionId);
+    const before = this.repos.sessions.require(sessionId);
+    this.bus.emit('session.changed', { workspaceId: before.workspaceId, session: before });
+    try {
+      await this.connectedAgent(sessionId);
+    } catch (err) {
+      this.sending.delete(sessionId);
+      if (!isTerminal(this.repos.sessions.require(sessionId).state) && this.repos.queue.list(sessionId).length) this.notSent(sessionId);
+      setImmediate(() => this.maybeDequeue());
+      throw err;
+    }
+    this.sending.delete(sessionId);
+    const session = this.repos.sessions.require(sessionId);
+    if (this.repos.queue.list(sessionId).length && !this.held.has(sessionId) && !isTerminal(session.state) && !this.live.get(sessionId)?.turn) return true;
+    // Taken back meanwhile: the slot it held is free again.
+    setImmediate(() => this.maybeDequeue());
+    return false;
+  }
+
   /** Puts a message that was never sent back at the front of the queue, keeping where it came from. */
   private requeue(sessionId: string, content: PromptBlock[], origin: MessageOrigin | undefined, noteFrom: NoteFrom | undefined) {
     const id = this.repos.queue.push(sessionId, content, true);
     if (origin) this.origins.set(id, origin);
     if (noteFrom) this.noteFroms.set(id, noteFrom);
+    this.notSent(sessionId);
+  }
+
+  private notSent(sessionId: string) {
     this.append(sessionId, { type: 'notice', level: 'warning', text: 'Your message was not sent. It stays in the queue and is sent first when you send the next one.' });
     const session = this.repos.sessions.require(sessionId);
     this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
@@ -1581,7 +1666,7 @@ export class SessionService {
     let session = this.repos.sessions.require(sessionId);
     const limits = this.limits();
     let live = this.live.get(sessionId);
-    if (!live) live = await this.startAgent(sessionId, true);
+    if (!live || this.connecting.has(sessionId)) live = await this.connectedAgent(sessionId);
     session = this.repos.sessions.require(sessionId);
 
     const index = this.repos.turns.list(sessionId).length;
@@ -2120,7 +2205,8 @@ export class SessionService {
   async detach(sessionId: string): Promise<{ agentSessionId: string | null; env: Record<string, string> }> {
     const session = this.repos.sessions.require(sessionId);
     if (this.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish or cancel it first.');
-    if (this.live.has(sessionId)) {
+    this.inTerminal.add(sessionId);
+    if (this.live.has(sessionId) || this.connecting.has(sessionId)) {
       await this.stopAgent(sessionId);
       this.append(sessionId, { type: 'notice', level: 'info', text: "Stopped ADE's connection so the conversation can go on in a terminal. Continue here, or sending a message, brings it back." });
     }
@@ -2159,7 +2245,11 @@ export class SessionService {
     this.endOpenTurns(sessionId, 'cancelled', live);
     this.live.delete(sessionId);
     this.questions.dropSession(sessionId);
+    if (!this.disposed) this.onAgentGone?.(sessionId);
     await live.agent.close();
+    // A start this cut short (between its handshake and its last step) is over before anything else starts.
+    const until = Date.now() + 5000;
+    while (this.connecting.has(sessionId) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
   }
 
   /**

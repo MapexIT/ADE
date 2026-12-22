@@ -158,7 +158,36 @@ function finishLaunch(state: SubagentState, e: Extract<SessionEvent, { type: 'to
       result: contentText(e.content) ?? a.result,
     };
   }
-  return put(state, a);
+  return settleChildren(put(state, a), a.id, e.ts);
+}
+
+/**
+ * What a sub-agent started and waited for cannot outlive it: when it ended, those still said to run ended with it (their
+ * own end was never reported). Work it left in the background goes on until its own end is reported.
+ */
+function settleChildren(state: SubagentState, id: string, ts: string): SubagentState {
+  const a = state.byId[id];
+  if (!a || a.status === 'running' || a.status === 'background') return state;
+  let next = state;
+  for (const childId of a.children) {
+    const child = next.byId[childId];
+    if (!child || child.status !== 'running' || child.background) continue;
+    next = settleChildren(put(next, { ...child, status: a.status === 'finished' ? 'finished' : 'cancelled', endedAt: ts }), childId, ts);
+  }
+  return next;
+}
+
+/**
+ * A turn that ended normally waited for every sub-agent it started in the foreground. One still said to run finished
+ * without its last update; one in the background goes on, and so does what it started.
+ */
+function settleTurn(state: SubagentState, ts: string): SubagentState {
+  let next = state;
+  for (const id of state.roots) {
+    const a = next.byId[id];
+    if (a?.status === 'running' && !a.background) next = settleChildren(put(next, { ...a, status: 'finished', endedAt: ts }), id, ts);
+  }
+  return next;
 }
 
 /** WA-12: the end of a background sub-agent, which only some sources report (Claude Code's transcript does). */
@@ -171,7 +200,7 @@ function endBackground(state: SubagentState, e: Extract<SessionEvent, { type: 'b
     if (s.kind === 'message') lastWords = stepText(s).trim() || null;
   }
   const status: SubagentStatus = e.status === 'failed' ? 'failed' : e.status === 'stopped' ? 'cancelled' : 'finished';
-  return put(state, { ...a, status, endedAt: e.ts, lastAt: e.ts, result: a.result ?? lastWords ?? e.summary });
+  return settleChildren(put(state, { ...a, status, endedAt: e.ts, lastAt: e.ts, result: a.result ?? lastWords ?? e.summary }), a.id, e.ts);
 }
 
 function stopRunning(state: SubagentState, ts: string): SubagentState {
@@ -186,7 +215,8 @@ function stopRunning(state: SubagentState, ts: string): SubagentState {
 export function applySubagentEvent(state: SubagentState, e: SessionEvent): SubagentState {
   switch (e.type) {
     case 'agent.features':
-      return { ...state, reported: e.subagents };
+      // Every agent start says this once, so whatever the process before it still ran ended with that process.
+      return { ...stopRunning(state, e.ts), reported: e.subagents };
     case 'agent.message.chunk':
     case 'agent.thought.chunk':
     case 'agent.message':
@@ -234,7 +264,7 @@ export function applySubagentEvent(state: SubagentState, e: SessionEvent): Subag
     case 'background.task':
       return endBackground(state, e);
     case 'turn.ended':
-      return cutShort(e.stopReason) ? stopRunning(state, e.ts) : state;
+      return cutShort(e.stopReason) ? stopRunning(state, e.ts) : settleTurn(state, e.ts);
     case 'session.state_changed':
       return e.to === 'interrupted' || e.to === 'landed' || e.to === 'discarded' ? stopRunning(state, e.ts) : state;
     default:

@@ -152,6 +152,7 @@ host.bus.on('drift.changed', (e) => broadcast('drift.changed', e));
 host.bus.on('reviewBudget.changed', (e) => broadcast('reviewBudget.changed', e)); // PL-21
 host.bus.on('aside.chunk', (e) => broadcast('aside.chunk', e)); // SR-12
 host.bus.on('usage.changed', (e) => broadcast('usage.changed', e));
+host.bus.on('session.connecting', (e) => broadcast('session.connecting', e)); // WA-14
 host.bus.on('attention.changed', (e) => broadcast('attention.changed', e)); // AP-17
 // AP-17: what the attention window let through (at once, or a summary at its boundary).
 host.bus.on('notify.deliver', (e) => {

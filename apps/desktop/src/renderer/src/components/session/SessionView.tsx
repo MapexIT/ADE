@@ -303,6 +303,9 @@ function TimelineEntry({ fresh, children }: { fresh: boolean; children: ReactNod
 function Timeline({ sessionId }: { sessionId: string }) {
   const items = useStore((s) => s.views[sessionId]?.items ?? EMPTY);
   const waitingForSlot = useStore((s) => s.sessions[sessionId]?.state === 'queued');
+  // Not read from the host yet: a long conversation takes a moment, and that is not the agent's doing.
+  const opening = useStore((s) => !s.views[sessionId]);
+  const connecting = useStore((s) => !!s.connecting[sessionId]);
   // WA-17: each ended turn's final answer is set apart with a copy button.
   const finals = useMemo(() => finalAnswers(items), [items]);
   const parentRef = useRef<HTMLDivElement>(null);
@@ -399,9 +402,17 @@ function Timeline({ sessionId }: { sessionId: string }) {
     return (
       <div className="flex-1 overflow-auto px-4">
         <EmptyState
-          icon={<LoaderCircle className="size-5" />}
-          title={waitingForSlot ? 'Waiting for a free slot' : 'Waiting for the agent'}
-          body={waitingForSlot ? 'This session starts when another one finishes. Messages, tool calls and approvals appear here.' : 'The worktree is being prepared. Messages, tool calls and approvals appear here.'}
+          icon={<LoaderCircle className={cx('size-5', !waitingForSlot && 'ade-spinner')} />}
+          title={opening ? 'Opening the conversation' : waitingForSlot ? 'Waiting for a free slot' : connecting ? 'Connecting to the agent' : 'Waiting for the agent'}
+          body={
+            opening
+              ? 'Its messages and tool calls are being read.'
+              : waitingForSlot
+                ? 'This session starts when another one finishes. Messages, tool calls and approvals appear here.'
+                : connecting
+                  ? 'The agent is starting in its worktree. Messages, tool calls and approvals appear here.'
+                  : 'The worktree is being prepared. Messages, tool calls and approvals appear here.'
+          }
         />
         <div className="pb-3">
           <QueuedMessages sessionId={sessionId} />
@@ -733,6 +744,8 @@ export function Composer({ session }: { session: Session }) {
           value={text}
           aria-label={`${label} in ${targetName}`}
           onChange={(e) => {
+            // WA-14: the first character of a message connects a session at rest, so sending does not wait for it.
+            if (!text && e.target.value) void host.call('sessions.connect', { sessionId: session.id }).catch(() => undefined);
             guard.noteDraft(text, e.target.value);
             setText(e.target.value);
             setCaret(e.target.selectionStart);

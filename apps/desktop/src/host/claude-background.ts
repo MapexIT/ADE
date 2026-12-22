@@ -86,6 +86,21 @@ export function recordTexts(r: Record<string, unknown>): string[] {
   return content.flatMap((b) => (b && typeof b === 'object' && (b as { type?: unknown }).type === 'text' && typeof (b as { text?: unknown }).text === 'string' ? [(b as { text: string }).text] : []));
 }
 
+/**
+ * The texts of a record that can carry task notifications. Claude Code writes one three ways, checked by structure on
+ * real transcripts: a `queue-operation` record as soon as the task ends (`operation: "enqueue"`, the text in `content`),
+ * then, when the agent gets it, either a `user` record (between turns) or, in the middle of a turn, an `attachment`
+ * record (`attachment.type: "queued_command"`, the text in `prompt`). Reading only `user` records missed every task
+ * that ended while the agent worked. The same end read twice is recorded once by the callers.
+ */
+export function notificationTexts(r: Record<string, unknown>): string[] {
+  if (r.type === 'user') return recordTexts(r);
+  if (r.type === 'queue-operation') return r.operation === 'enqueue' && typeof r.content === 'string' ? [r.content] : [];
+  if (r.type !== 'attachment') return [];
+  const a = r.attachment as { type?: unknown; commandMode?: unknown; prompt?: unknown } | undefined;
+  return a?.type === 'queued_command' && a.commandMode === 'task-notification' && typeof a.prompt === 'string' ? [a.prompt] : [];
+}
+
 const inside = (root: string, p: string) => {
   const rel = relative(resolve(root), resolve(p));
   return rel === '' || (!!rel && !rel.startsWith('..') && !isAbsolute(rel));

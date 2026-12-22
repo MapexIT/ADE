@@ -147,10 +147,16 @@ export class AcpRuntime implements AgentRuntime {
     return this.locator.nodeCommand();
   }
 
+  /** The user's install as a start needs it: only where it is. Its version takes a run of the CLI, which is slow. */
+  private located(): AgentInstallInfo | null {
+    const path = this.d.binary ? findOnPath(this.d.binary) : null;
+    return path ? { id: this.d.id, path, version: null } : null;
+  }
+
   async detect(): Promise<AgentInstallInfo | null> {
-    if (!this.d.binary) return null;
-    const path = findOnPath(this.d.binary);
-    if (!path) return null;
+    const install = this.located();
+    if (!install) return null;
+    const { path } = install;
     const cmd = spawnableWith(path, this.locator);
     const version = cmd ? await runForOutput(cmd, this.d.versionArgs, 10_000, { ...process.env, ...this.locator.nodeEnv() }) : null;
     return { id: this.d.id, path, version: version?.split(/\r?\n/)[0]?.trim() ?? null };
@@ -181,8 +187,7 @@ export class AcpRuntime implements AgentRuntime {
       if (!cmd) throw new Error(`${this.label} cannot run inside ${opts.wrapper.kind.toUpperCase()}.`);
       return this.connect(cmd, { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env, ...opts.extraEnv }, withMeta);
     }
-    const install = await this.detect();
-    const launch = this.d.launch(install, this.locator);
+    const launch = this.d.launch(this.located(), this.locator);
     if (!launch) throw new Error(`${this.label} cannot be started: it is not installed or its adapter is missing.`);
     const env = { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env, ...opts.extraEnv };
     return this.connect(launch.cmd, env, withMeta);
@@ -195,8 +200,7 @@ export class AcpRuntime implements AgentRuntime {
       const cmd = this.foreignCommand(wrapper);
       return cmd ? listAgentSessions(cmd, buildAgentEnv(baseEnv, this.d.envPolicy), cwd, { wrapper }) : null;
     }
-    const install = await this.detect();
-    const launch = this.d.launch(install, this.locator);
+    const launch = this.d.launch(this.located(), this.locator);
     if (!launch) return null;
     return listAgentSessions(launch.cmd, { ...buildAgentEnv(baseEnv, this.d.envPolicy), ...launch.env }, cwd);
   }

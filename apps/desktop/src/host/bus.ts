@@ -17,6 +17,7 @@ export interface HostEvents {
   'gitTrust.changed': Record<string, never>;
   'sentinel.changed': SentinelView; // CO-17
   'session.event': SessionEvent;
+  'session.connecting': { sessionId: string; since: string | null }; // WA-14
   'session.changed': { workspaceId: string; session: Session };
   'inbox.changed': NeedsYouItem[];
   'notices.changed': Notice[]; // AP-15

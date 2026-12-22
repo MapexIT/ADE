@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { taskOutputPath } from '@ade/acp-client';
 import { redactSecrets, type BackgroundStart, type NewSessionEvent, type SessionEvent, type ToolKind } from '@ade/contracts';
-import { recordTexts, taskNotifications } from './claude-background.ts';
+import { notificationTexts, taskNotifications } from './claude-background.ts';
 
 /**
  * WA-12: the sub-agents of Claude Code running as a CLI in a terminal, read from the transcripts Claude Code itself
@@ -198,7 +198,8 @@ export function transcriptEvents(main: string | null, files: SubagentFile[], cwd
     const id = str(meta?.toolUseId) ?? f.name;
     return { f, meta, records, id };
   });
-  const mainRecords = main ? lines(main).filter((r) => r.type === 'assistant' || r.type === 'user') : [];
+  const allMain = main ? lines(main) : [];
+  const mainRecords = allMain.filter((r) => r.type === 'assistant' || r.type === 'user');
   scan(mainRecords, null);
   for (const p of parsed) scan(p.records, p.id);
   const known = new Set(parsed.map((p) => p.id));
@@ -291,15 +292,14 @@ export function transcriptEvents(main: string | null, files: SubagentFile[], cwd
   }
   // WA-12: how background work ended: the agent stopped it, or Claude Code's task notification (from any conversation).
   const reported = new Set<string>();
-  for (const records of [mainRecords, ...parsed.map((p) => p.records)]) {
+  for (const records of [allMain, ...parsed.map((p) => p.records)]) {
     for (const r of records) {
-      if (r.type !== 'user') continue;
-      for (const b of blocks(r)) {
+      for (const b of r.type === 'user' ? blocks(r) : []) {
         if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
         const taskId = stoppedTask(uses.get(b.tool_use_id)?.name, rec(r.toolUseResult));
         if (taskId) add(r.timestamp, { type: 'background.task', toolCallId: null, taskId, status: 'stopped', exitCode: null, summary: null, stoppedBy: 'agent', outputPath: null });
       }
-      for (const text of recordTexts(r)) {
+      for (const text of notificationTexts(r)) {
         for (const n of taskNotifications(text)) {
           const key = `${n.taskId}:${n.status}`;
           if (reported.has(key)) continue;

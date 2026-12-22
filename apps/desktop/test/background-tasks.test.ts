@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
-import { backgroundList, deriveBackground, deriveSubagents, projectSession } from '@ade/session-core';
+import { backgroundList, deriveBackground, deriveSubagents, projectSession, subagentCounts } from '@ade/session-core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHost } from '../src/host/app.ts';
-import { exitCodeOf, outputReadable, readTaskOutput, taskNotifications } from '../src/host/claude-background.ts';
+import { exitCodeOf, notificationTexts, outputReadable, readTaskOutput, taskNotifications } from '../src/host/claude-background.ts';
 import { transcriptEvents } from '../src/host/claude-transcript.ts';
 import { removeTemp } from './cleanup.ts';
 
@@ -47,6 +47,23 @@ describe('WA-12 Claude Code task notifications', () => {
   it('redacts secrets in a summary', () => {
     const [n] = taskNotifications(`<task-notification>${note('b1', 't', 'completed', 'Background command "curl -H token=abcdefghijklmnop" completed (exit code 0)')}</task-notification>`);
     expect(n!.summary).not.toContain('abcdefghijklmnop');
+  });
+});
+
+describe('WA-12 where Claude Code writes a notification', () => {
+  const body = `<task-notification>${note('b1', 'toolu_1', 'completed', 'Agent "Scan" finished')}</task-notification>`;
+  const ends = (r: Record<string, unknown>) => notificationTexts(r).flatMap(taskNotifications).map((n) => n.toolUseId);
+
+  it('reads it between turns, in the middle of a turn, and as soon as it is queued', () => {
+    expect(ends({ type: 'user', message: { role: 'user', content: body } })).toEqual(['toolu_1']);
+    expect(ends({ type: 'attachment', attachment: { type: 'queued_command', commandMode: 'task-notification', prompt: body } })).toEqual(['toolu_1']);
+    expect(ends({ type: 'queue-operation', operation: 'enqueue', content: body })).toEqual(['toolu_1']);
+  });
+
+  it('leaves other records alone', () => {
+    expect(ends({ type: 'queue-operation', operation: 'remove', content: body })).toEqual([]);
+    expect(ends({ type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: body } })).toEqual([]);
+    expect(ends({ type: 'assistant', message: { role: 'assistant', content: body } })).toEqual([]);
   });
 });
 
@@ -199,6 +216,17 @@ describe('WA-12 background tasks through the fake agent', () => {
       expect(out).toMatchObject({ status: 'found', lines: 4 });
       if (out.status === 'found') expect(out.tail.at(-1)).toBe('Tests 12 passed');
       expect(await host.handlers['background.output']({ source: 'session', sessionId: session.id, toolCallId: 'nope' })).toMatchObject({ status: 'none' });
+
+      // The agent process ends with one task open: nothing it started still runs, and the next opening says so too.
+      await waitFor(() => host.repos.sessions.require(session.id).state === 'ready');
+      await host.sessions.stopAgent(session.id);
+      expect(backgroundList(view())[2]!.status).toBe('stopped');
+
+      // An end nobody saw, as after ADE was closed: opening the session settles it.
+      host.sessions.record(session.id, { type: 'tool.call', toolCallId: 'late', title: 'Scan', kind: 'think', status: 'in_progress', content: [], locations: [], subagent: { description: 'Scan', prompt: null, agentType: null, background: true } });
+      expect(subagentCounts(projectSession(host.repos.events.list(session.id)).subagents).running).toBe(1);
+      const opened = (await host.handlers['sessions.open']({ sessionId: session.id })).opened as { view: ReturnType<typeof projectSession> };
+      expect(subagentCounts(opened.view.subagents).running).toBe(0);
     } finally {
       await host.dispose();
     }

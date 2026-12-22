@@ -44,6 +44,8 @@ export type AgentHealth = z.infer<typeof AgentHealth>;
 export const AgentCapabilities = z.object({
   protocolVersion: z.number().int(),
   loadSession: z.boolean(),
+  /** `session/resume`: the agent goes on with a conversation without sending it all again. */
+  resumeSession: z.boolean().optional(),
   promptImage: z.boolean(),
   promptEmbeddedContext: z.boolean(),
   mcpHttp: z.boolean(),

@@ -72,6 +72,7 @@ export function NowLine({ session, compact = false }: { session: Session; compac
   const lastTurn = useStore((s) => s.steps[session.id]?.turns.at(-1) ?? null);
   const prev = useStore((s) => (s.steps[session.id] ? previousStep(s.steps[session.id]!) : null));
   const reasoning = useStore((s) => reasoningLine(s.views[session.id]));
+  const connecting = useStore((s) => s.connecting[session.id] ?? null);
   const live = isLive(session.state);
   let body: ReactNode;
   if (reasoning) body = <>Reasoning: {reasoning}</>;
@@ -96,12 +97,18 @@ export function NowLine({ session, compact = false }: { session: Session; compac
         {live ? <Quiet session={session} /> : null}
       </>
     );
+  } else if (connecting) {
+    body = (
+      <>
+        <span className={cx(!compact && 'ade-shimmer')}>Connecting to the agent</span> · <Clock since={Date.parse(connecting)} />
+      </>
+    );
   } else if (session.state === 'starting') body = <>Starting the agent</>;
   else if (lastTurn) body = <>{turnEndLine(lastTurn)}</>;
   else body = <>No steps yet</>;
   return (
     <span className="flex min-w-0 items-center gap-2" data-testid="now-line">
-      {compact ? null : <Orb phase={phaseOf(step, !!turn)} size={12} />}
+      {compact ? null : <Orb phase={phaseOf(step, !!turn || !!connecting)} size={12} />}
       <span className={cx('min-w-0 truncate', !compact && 'text-[13px] font-semibold text-ink')}>{body}</span>
     </span>
   );
@@ -110,7 +117,8 @@ export function NowLine({ session, compact = false }: { session: Session; compac
 /** The polite live region: changes only when the step changes, never with the clock or the tail. */
 function Announce({ sessionId }: { sessionId: string }) {
   const step = useStore(currentOf(sessionId));
-  const text = step ? `Step ${step.n}: ${stepHeadline(step)}` : '';
+  const connecting = useStore((s) => !!s.connecting[sessionId]);
+  const text = step ? `Step ${step.n}: ${stepHeadline(step)}` : connecting ? 'Connecting to the agent' : '';
   return (
     <span className="sr-only" aria-live="polite">
       {text}
@@ -219,12 +227,15 @@ export function NowStrip({ session }: { session: Session }) {
   const togglePane = useStepsUi((u) => u.togglePane);
   const following = useStepsUi((u) => u.following[session.id] ?? true);
   const follow = useStepsUi((u) => u.follow);
-  if (!ran && session.state !== 'starting') return null;
+  const connecting = useStore((s) => !!s.connecting[session.id]);
+  if (!ran && !connecting && session.state !== 'starting') return null;
   return (
     <section
       aria-label="Now"
-      className="flex shrink-0 flex-col gap-0.5 border-t border-accent/25 px-4 py-1 text-[12px] first:border-t-0"
+      className="relative flex shrink-0 flex-col gap-0.5 border-t border-accent/25 px-4 py-1 text-[12px] first:border-t-0"
     >
+      {/* A light runs along the strip's top edge for as long as connecting takes. */}
+      {connecting ? <span className="ade-connecting" data-testid="now-connecting" aria-hidden="true" /> : null}
       <Announce sessionId={session.id} />
       <div className="flex min-w-0 items-center gap-3">
         <span className="min-w-0 flex-1">

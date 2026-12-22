@@ -272,7 +272,7 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   default, kept on this computer. When off, and under reduced motion, none of them shows.
 - Waiting (WA-11): `Button busy` swaps the icon for `Spinner` (an arc in the text colour, 0.9 s a turn);
   loading lines use `Waiting` (three breathing violet dots, fading in after 150 ms). Both stand still under
-  reduced motion. Do not add other loading animations.
+  reduced motion. The one other is the light on the Now strip while a session connects (WA-14). Do not add more.
 - Sub-agent status (WA-12) is an icon plus words, never colour alone: Running uses `Spinner` in violet,
   In the background a violet clock, Finished a muted check, Failed a white cross with the name in semibold,
   Cancelled a muted ban sign. The tree uses `role="tree"` with `aria-level`, roving focus and arrow keys,
@@ -734,7 +734,11 @@ WA-16."
 
 **Now strip** (`components/session/NowStrip.tsx`), a section labelled "Now" between the timeline and the message
 box, on `bg-surface-sunken` with a top `border-line`, 12 px text. It is not rendered for a session that has never
-run (it shows "Starting the agent" while the first start is under way). Three rows:
+run (it shows "Starting the agent" while the first start is under way). While ADE connects to the agent it says
+`Connecting to the agent · 0:07`, a violet light runs along the strip's top edge (`ade-connecting`, 1.4 s; a still line
+under reduced motion) and the orb is in its starting state. A message sent meanwhile stays in the timeline as
+"Queued · sent when the agent is connected", with Edit and Remove. An empty timeline says "Opening the conversation"
+while it is read and "Connecting to the agent" while the agent starts, with a turning arc. Three rows:
 
 1. The step line, 13 px semibold, after the `Orb` at 12 px: `Step 14 · Editing app.ts:42 · 0:12`. The running
    step's words carry `ade-shimmer`. Wording: `Thinking`, `Writing a reply`, `Reading` / `Editing` / `Deleting` /
