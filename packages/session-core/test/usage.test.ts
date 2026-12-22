@@ -147,6 +147,33 @@ describe('buildUsage', () => {
     expect(limitWords(cli!, NOW)).toEqual({ line: 'No limit reached today', limited: false, note: 'No limit window reported yet' });
   });
 
+  it('uses what the CLI itself reported for its plan over the windows ADE pieced together (ST-09)', () => {
+    const e: SessionEvent = {
+      ...base('a', at(0, 13)),
+      type: 'usage.window',
+      turnId: null,
+      limit: { window: 'seven_day', minutes: 10_080, status: 'allowed', utilization: 0.05, resetsAt: new Date(NOW.getTime() + 3 * 86_400_000).toISOString() },
+    };
+    const [cli] = buildUsage(input([session('a', 'claude-code', [e])], { agents: ['claude-code'] }));
+    const soon = new Date(NOW.getTime() + 2 * 3_600_000).toISOString();
+    const plan = (used: number) => ({ agent: 'claude-code' as const, state: 'ok' as const, reason: null, plan: 'max', extra: null, at: NOW.toISOString(), windows: [
+      { label: '5-hour limit', usedPercent: used, resetsAt: soon },
+      { label: 'Weekly limit', usedPercent: 20, resetsAt: null },
+    ] });
+    const words = limitWords(cli!, NOW, 'UTC', plan(62));
+    expect(words).toEqual({ line: `5-hour limit: 38% left · resets ${soon.slice(11, 16)}`, limited: false, note: 'According to the CLI' });
+    expect(limitWords(cli!, NOW, 'UTC', plan(100))).toEqual({ line: `5-hour limit reached until ${soon.slice(11, 16)}`, limited: true, note: 'According to the CLI' });
+    // Without an answer from the CLI, the session-based window stays.
+    expect(limitWords(cli!, NOW, 'UTC', null).line).toMatch(/^Within the weekly limit · 5% used/);
+    expect(limitWords(cli!, NOW, 'UTC', { ...plan(10), state: 'failed', windows: [] }).line).toMatch(/^Within the weekly limit/);
+  });
+
+  it('drops the "not reported" note for a CLI that answered for its plan', () => {
+    const [cli] = buildUsage(input([session('a', 'codex', [])], { agents: ['codex'] }));
+    const plan = { agent: 'codex' as const, state: 'ok' as const, reason: null, plan: 'plus', extra: null, at: NOW.toISOString(), windows: [{ label: '5h limit', usedPercent: 10, resetsAt: null }] };
+    expect(limitWords(cli!, NOW, 'UTC', plan)).toEqual({ line: '5h limit: 90% left', limited: false, note: 'According to the CLI' });
+  });
+
   it('rebuilds the same view from stored events after a restart', () => {
     const events = [features('r', at(0, 9)), ended('r', at(0, 9, 30), tokens(100, 10), 0.2), ended('r', at(0, 10), tokens(100, 10), 0.3)];
     const first = buildUsage(input([session('r', 'opencode', events)]));

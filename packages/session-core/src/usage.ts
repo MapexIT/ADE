@@ -4,6 +4,7 @@ import {
   USAGE_REPORTING,
   type AgentId,
   type AgentQuota,
+  type CliLimits,
   type CliUsage,
   type LimitWindow,
   type SessionEvent,
@@ -253,10 +254,26 @@ export interface LimitWords {
   note: string | null;
 }
 
+/**
+ * ST-09: the tightest window the CLI reported for its plan, in words ("5-hour limit: 38% left · resets 14:30"), or
+ * null when it reported no window with a share used.
+ */
+export function planWindowWords(plan: CliLimits, now: Date, timeZone?: string): LimitWords | null {
+  let w: CliLimits['windows'][number] | null = null;
+  for (const x of plan.windows) if (x.usedPercent !== null && (w === null || x.usedPercent > (w.usedPercent ?? -1))) w = x;
+  if (!w || w.usedPercent === null) return null;
+  const resets = w.resetsAt && Date.parse(w.resetsAt) > now.getTime() ? resetWhen(w.resetsAt, now, timeZone) : null;
+  if (w.usedPercent >= 100) return { line: `${w.label} reached${resets ? ` until ${resets}` : ''}`, limited: true, note: 'According to the CLI' };
+  const left = `${w.label}: ${Math.round(100 - w.usedPercent)}% left`;
+  return { line: resets ? `${left} · resets ${resets}` : left, limited: false, note: 'According to the CLI' };
+}
+
 /** ST-08: a CLI's limit status in words, as the agent reported it. */
-export function limitWords(u: Pick<CliUsage, 'agentId' | 'limit' | 'window' | 'lastLimitToday'>, now: Date, timeZone?: string): LimitWords {
+export function limitWords(u: Pick<CliUsage, 'agentId' | 'limit' | 'window' | 'lastLimitToday'>, now: Date, timeZone?: string, plan?: CliLimits | null): LimitWords {
   const label = AGENT_LABELS[u.agentId];
-  const reportsWindows = USAGE_REPORTING[u.agentId].limitWindows;
+  // ST-09: what the CLI itself says (its /usage or /status) wins over what ADE pieced together from its sessions.
+  const asked = plan && plan.state === 'ok' ? planWindowWords(plan, now, timeZone) : null;
+  const reportsWindows = USAGE_REPORTING[u.agentId].limitWindows || !!asked;
   const note = reportsWindows ? null : `Limit windows not reported by ${label}; ADE learns of a limit only when a turn stops on one`;
   if (u.limit) {
     const until = u.limit.resetAt ? ` until ${resetWhen(u.limit.resetAt, now, timeZone)}` : '';
@@ -268,6 +285,7 @@ export function limitWords(u: Pick<CliUsage, 'agentId' | 'limit' | 'window' | 'l
     }[u.limit.kind];
     return { line, limited: true, note };
   }
+  if (asked) return asked;
   const w = u.window;
   if (w) {
     const name = windowName(w.window);

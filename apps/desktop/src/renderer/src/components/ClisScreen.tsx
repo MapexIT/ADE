@@ -142,7 +142,7 @@ export function ClisScreen() {
                 {!CLI_LIMITS_ASKABLE.includes(a.id) && a.health !== 'not-installed' ? (
                   <p className="m-0 text-[12px] text-ink-muted">{a.label} has no command ADE can ask for its plan limits; ADE learns of a limit only when a turn stops on one.</p>
                 ) : null}
-                {usage && a.health !== 'not-installed' ? <UsageCard usage={usage} now={now} /> : null}
+                {usage && a.health !== 'not-installed' ? <UsageCard usage={usage} now={now} plan={own} /> : null}
               </li>
             );
           })}
