@@ -167,3 +167,32 @@ describe('WA-12 coalescing per stream', () => {
     expect(c.size).toBe(0);
   });
 });
+
+describe('WA-12 sub-agents that no longer run', () => {
+  const start = () => {
+    seq = 0;
+    clock = 0;
+    return [ev({ type: 'agent.features', subagents: true }), ev({ type: 'turn.started', turnId: 't1', index: 0 })];
+  };
+  const turnEnd = (stopReason: string) => ev({ type: 'turn.ended', turnId: 't1', stopReason, usage: null, tokens: null });
+
+  it('ends a background sub-agent when a new agent process starts', () => {
+    const events = [...start(), launch('A', task('Scan', 'Scan it.', 'Explore', true)), end('A', 'completed', 'Started.'), turnEnd('end_turn')];
+    expect(subagentCounts(deriveSubagents(events)).running).toBe(1);
+    const s = deriveSubagents([...events, ev({ type: 'agent.features', subagents: true })]);
+    expect(s.byId.A!.status).toBe('cancelled');
+    expect(subagentCounts(s).running).toBe(0);
+  });
+
+  it('finishes a foreground sub-agent whose last update never came when the turn ends, with what it waited for', () => {
+    const s = deriveSubagents([...start(), launch('A', task('Scan', 'Scan it.')), launch('B', task('Part', 'One part.'), 'A'), turnEnd('end_turn')]);
+    expect([s.byId.A!.status, s.byId.B!.status]).toEqual(['finished', 'finished']);
+  });
+
+  it('keeps background work, and what it started, running over a normal turn end', () => {
+    const events = [...start(), launch('A', task('Scan', 'Scan it.', 'Explore', true)), end('A', 'completed', 'Started.'), launch('B', task('Part', 'One part.'), 'A'), turnEnd('end_turn')];
+    expect(subagentCounts(deriveSubagents(events)).running).toBe(2);
+    const done = deriveSubagents([...events, ev({ type: 'background.task', toolCallId: 'A', taskId: 'a1', status: 'completed', exitCode: null, summary: 'Done', stoppedBy: null, outputPath: null })]);
+    expect(subagentCounts(done).running).toBe(0);
+  });
+});

@@ -160,6 +160,9 @@ export function applyBackgroundEvent(state: BackgroundState, e: SessionEvent): B
     }
     case 'background.task':
       return report(state, e);
+    case 'agent.features':
+      // A new agent process: what the one before it still ran ended with it.
+      return orphan(state, e.ts);
     case 'session.state_changed':
       return e.to === 'interrupted' || e.to === 'landed' || e.to === 'discarded' ? orphan(state, e.ts) : state;
     default:
