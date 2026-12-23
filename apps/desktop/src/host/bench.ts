@@ -24,6 +24,7 @@ import {
   type RunConfig,
   type Session,
 } from '@ade/contracts';
+import { editModels, MODEL_LISTS_SETTING, modelListEdit } from '@ade/contracts'; // ST-09
 import { LINKED_REFUSED } from '@ade/contracts'; // ST-12
 import { hasLinks } from './linked-repos.ts'; // ST-12
 import { copyFiles, deleteRefs, git } from '@ade/git';
@@ -275,7 +276,7 @@ export class BenchService {
       installed: a.health !== 'not-installed',
       reason: a.health === 'not-installed' ? `${a.label} is not installed.` : a.health === 'needs-sign-in' ? `${a.label} needs you to sign in with its own terminal UI first.` : null,
       version: a.version ?? advertised[a.id]?.version ?? null,
-      models: advertised[a.id]?.models ?? [],
+      models: editModels(advertised[a.id]?.models ?? [], modelListEdit(this.deps.repos.settings.raw(MODEL_LISTS_SETTING), a.id)), // ST-09
       modes: advertised[a.id]?.modes ?? [],
     }));
     const { configIds } = this.deps.checks.settings(workspaceId);

@@ -90,4 +90,40 @@ describe('WA-19 agent settings with the fake agent', () => {
     await turn(session.id, 'say Again.');
     expect(values(session.id)).toEqual({ model: 'fake-large', effort: 'high', fast: false });
   });
+
+  it('ST-09: runs a model the user added, in the same conversation, and again after a restart', async () => {
+    const session = await start('say Hello.');
+    await waitFor(() => endedTurns(session.id) === 1 && state(session.id) === 'ready');
+    const conversation = host.repos.sessions.get(session.id)!.agentSessionId;
+    const choose = (value: string) => host.handlers['sessions.setOption']({ sessionId: session.id, optionId: 'model', value });
+    await expect(choose('fake-new')).rejects.toThrow('does not offer that value');
+
+    await host.handlers['settings.set']({ key: 'agents.models', value: { fake: { added: [{ id: 'fake-new', name: 'New' }], hidden: [] } } });
+    await choose('fake-new');
+    expect(values(session.id).model).toBe('fake-new');
+    expect(host.repos.sessions.get(session.id)!.agentSessionId).toBe(conversation);
+
+    await turn(session.id, 'say Again.');
+    await host.handlers['sessions.detach']({ sessionId: session.id });
+    await turn(session.id, 'say Third.');
+    expect(values(session.id).model).toBe('fake-new');
+
+    // Back to one of the agent's own, which needs no new start and is what a later start keeps.
+    await choose('fake-large');
+    await host.handlers['sessions.detach']({ sessionId: session.id });
+    await turn(session.id, 'say Fourth.');
+    expect(values(session.id).model).toBe('fake-large');
+  });
+
+  it('ST-09: does not start the agent again in the middle of a turn, and starts a new session on an added model', async () => {
+    await host.handlers['settings.set']({ key: 'agents.models', value: { fake: { added: [{ id: 'fake-new', name: '' }], hidden: [] } } });
+    const session = await start('hang');
+    await waitFor(() => host.sessions.hasActiveTurn(session.id));
+    await expect(host.handlers['sessions.setOption']({ sessionId: session.id, optionId: 'model', value: 'fake-new' })).rejects.toThrow('Wait for the turn');
+
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const second = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: text('say Hi.'), permissionProfile: 'auto-edit', bringChanges: false, modelId: 'fake-new' });
+    await waitFor(() => endedTurns(second.id) === 1);
+    expect(values(second.id).model).toBe('fake-new');
+  });
 });
