@@ -583,18 +583,18 @@ export class AcpAgentSession implements AgentSession {
     this.models = opt.options.flatMap((o) => ('group' in o ? o.options : [o])).map((o) => ({ id: o.value, name: o.name }));
   }
 
-  async setModel(modelId: string): Promise<void> {
-    if (!this.modelOptionId || !this.models.some((m) => m.id === modelId)) throw new Error(`The agent does not offer the model ${modelId}.`);
+  async setModel(modelId: string, unlisted = false): Promise<void> {
+    if (!this.modelOptionId || (!unlisted && !this.models.some((m) => m.id === modelId))) throw new Error(`The agent does not offer the model ${modelId}.`);
     const res = await this.connection.agent.request('session/set_config_option', { sessionId: this.agentSessionId, configId: this.modelOptionId, value: modelId });
     this.readModels(res?.configOptions);
     this.currentModelId = modelId;
   }
 
-  async setOption(optionId: string, value: string | boolean): Promise<void> {
+  async setOption(optionId: string, value: string | boolean, unlisted = false): Promise<void> {
     const option = this.options.find((o) => o.id === optionId);
     if (!option) throw new Error(`The agent does not offer the setting ${optionId}.`);
     const toggle = typeof option.value === 'boolean';
-    if (toggle ? typeof value !== 'boolean' : !option.choices.some((c) => c.value === value)) throw new Error(`The agent does not offer that value for ${option.name}.`);
+    if (toggle ? typeof value !== 'boolean' : typeof value !== 'string' || (!unlisted && !option.choices.some((c) => c.value === value))) throw new Error(`The agent does not offer that value for ${option.name}.`);
     const base = { sessionId: this.agentSessionId, configId: optionId };
     const res = await this.connection.agent.request('session/set_config_option', typeof value === 'boolean' ? { ...base, type: 'boolean', value } : { ...base, value });
     // Changing one can change the others (another model has other effort levels), so the agent's full answer is read.

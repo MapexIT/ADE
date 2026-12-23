@@ -16,6 +16,7 @@ const connection = serveStdio(stream, {
   ...(process.env.ADE_FAKE_CLAUDE_CONFIG_DIR ? { claudeConfigDir: process.env.ADE_FAKE_CLAUDE_CONFIG_DIR } : {}),
   chunkDelayMs: Number(process.env.ADE_FAKE_CHUNK_DELAY_MS ?? 1),
   fork: process.env.ADE_FAKE_FORK === '1',
+  ...(process.env.ADE_FAKE_MODEL ? { model: process.env.ADE_FAKE_MODEL } : {}),
   mcpHttp: process.env.ADE_FAKE_MCP_HTTP === '1',
   additionalDirectories: process.env.ADE_FAKE_ADDITIONAL_DIRS === '1',
   exit: (code) => process.exit(code),

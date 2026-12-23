@@ -3,6 +3,7 @@ import { existsSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { AgentEvent, AgentRuntime, AgentSession, LaunchWrapper, PermissionRequestInfo, McpServerSpec } from '@ade/acp-client';
 import { AgentAuthRequiredError, isWithin, modeRefusal } from '@ade/acp-client';
+import { MODEL_LISTS_SETTING, modelListEdit, type OwnModel } from '@ade/contracts'; // ST-09
 import { DEFAULT_CONCURRENCY_CAP, readLimits, readSetting, readStartTimeout, START_TIMEOUT_SETTING, type Limits, type Workspace } from '@ade/contracts';
 import { remoteFor } from '@ade/remote';
 import {
@@ -907,11 +908,17 @@ export class SessionService {
         this.append(sessionId, { type: 'setup.finished', ok: true });
       }
       await this.makeLinkedWorktrees(session); // ST-12
-      await this.startAgent(sessionId, resume);
+      const own = opts.modelId && this.ownModels(session.agentId).some((m) => m.id === opts.modelId) ? opts.modelId : null;
+      if (own) this.wantedModel.set(sessionId, own);
+      try {
+        await this.startAgent(sessionId, resume);
+      } finally {
+        this.wantedModel.delete(sessionId);
+      }
       if (opts.modeId) await this.setMode(sessionId, opts.modeId).catch(() => undefined);
       if (opts.modelId) {
         const { agent } = this.live.get(sessionId)!;
-        const unknown = await agent.setModel(opts.modelId).then(() => false, (err: unknown) => {
+        const unknown = await (own && agent.currentModelId === own ? Promise.resolve() : agent.setModel(opts.modelId, !!own)).then(() => false, (err: unknown) => {
           if (!opts.modelOptional) throw err;
           return true;
         });
@@ -1169,8 +1176,11 @@ export class SessionService {
       stopClock();
       throw new Error('The agent start was stopped.');
     }
+    const ownModels = this.ownModels(session.agentId);
+    const wanted = ownModels.length ? this.chosenModel(sessionId) : null;
     const launch = (resumeSessionId: string | null) =>
       runtime.start({
+        ...(ownModels.length ? { ownModels: { list: ownModels, chosen: ownModels.some((m) => m.id === wanted) ? wanted : null } } : {}),
         ...(extraEnv ? { extraEnv } : {}),
         signal: abort.signal,
         ...(wrapper ? { wrapper } : {}),
@@ -1877,12 +1887,55 @@ export class SessionService {
     const { agent } = this.live.get(sessionId) ?? {};
     if (!agent) throw new RpcError('not_live', 'The agent is not running. Send a message to start it, then change its settings.');
     if (!agent.setOption || !agent.options?.some((o) => o.id === optionId)) throw new RpcError('unknown_option', 'The agent does not offer that setting.');
+    const option = agent.options.find((o) => o.id === optionId)!;
+    const { agentId } = this.repos.sessions.require(sessionId);
+    const own = option.category === 'model' && typeof value === 'string' && !option.choices.some((c) => c.value === value) && this.ownModels(agentId).some((m) => m.id === value);
+    if (own && this.runtimes.get(agentId)?.ownModelsAtStart) return this.restartWithModel(sessionId, optionId, value);
     try {
-      await agent.setOption(optionId, value);
+      await agent.setOption(optionId, value, own);
     } catch (err) {
       throw new RpcError('option_refused', (err as Error).message);
     }
     this.append(sessionId, { type: 'options.changed', options: agent.options ?? [], chosen: optionId });
+  }
+
+  /** ST-09: the models the user added to an agent's list (Settings, CLIs). */
+  private ownModels(agentId: AgentId): OwnModel[] {
+    return modelListEdit(this.repos.settings.raw(MODEL_LISTS_SETTING), agentId).added;
+  }
+
+  /** ST-09: a model the next start of a session's agent has to use, while that start is under way. */
+  private readonly wantedModel = new Map<string, string>();
+
+  /** ST-09: some CLIs learn of a model outside their list only as they start: the same conversation goes on in a new process. */
+  private async restartWithModel(sessionId: string, optionId: string, model: string): Promise<void> {
+    if (this.hasActiveTurn(sessionId) || this.sending.has(sessionId)) throw new RpcError('busy', 'The agent has to start again for this model. Wait for the turn to finish, then choose it.');
+    this.wantedModel.set(sessionId, model);
+    try {
+      await this.stopAgent(sessionId);
+      // A conversation that cannot be taken up again is not swapped for an empty one because of a setting.
+      const spoken = this.repos.events.listOfTypes(sessionId, ['turn.ended']).length > 0;
+      const { agent } = await this.startAgent(sessionId, true, spoken);
+      const now = agent.options?.find((o) => o.id === optionId)?.value;
+      if (now !== model) throw new Error(`The agent started again but did not take ${model}. It uses ${typeof now === 'string' ? now : 'its own model'}.`);
+      this.append(sessionId, { type: 'options.changed', options: agent.options ?? [], chosen: optionId });
+    } catch (err) {
+      throw new RpcError('option_refused', (err as Error).message);
+    } finally {
+      this.wantedModel.delete(sessionId);
+    }
+  }
+
+  /** The model the session's agent should run: the one being chosen, or the last one the user chose here. */
+  private chosenModel(sessionId: string): string | null {
+    const wanted = this.wantedModel.get(sessionId);
+    if (wanted) return wanted;
+    let model: string | null = null;
+    for (const e of this.repos.events.listOfTypes(sessionId, ['options.changed'])) {
+      const option = e.type === 'options.changed' && e.chosen ? e.options.find((o) => o.id === e.chosen) : undefined;
+      if (option?.category === 'model' && typeof option.value === 'string') model = option.value;
+    }
+    return model;
   }
 
   /** WA-19: a restarted agent gets back what the user chose in this session, in the order it was chosen. */
@@ -1895,9 +1948,12 @@ export class SessionService {
         chosen.set(option.id, option.value);
       }
     }
-    for (const [id, value] of chosen) {
+    const own = this.ownModels(this.repos.sessions.require(sessionId).agentId);
+    const wanted = this.wantedModel.get(sessionId);
+    for (const [id, was] of chosen) {
       const now = agent.options?.find((o) => o.id === id);
-      if (now && now.value !== value) await agent.setOption?.(id, value).catch(() => undefined);
+      const value = wanted && now?.category === 'model' ? wanted : was;
+      if (now && now.value !== value) await agent.setOption?.(id, value, now.category === 'model' && own.some((m) => m.id === value)).catch(() => undefined);
     }
   }
 

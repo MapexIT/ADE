@@ -212,7 +212,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   side is three groups (status; Peek, Needs you and Telegram; Help, Settings, Search and the CLIs) split by a `--line`
   hairline that the fit removes first.
 - **Settings.** One column with a section list on the left that follows the scroll.
-- **Settings, Agent limits** (second section, after General): a muted line "Changes apply to the next agent that
+- **Settings, CLIs** (after General, ST-09): one bordered block per CLI. A checkbox per model the CLI reported (name, then the
+  id in mono when it differs), scrolling after about six; below it a row per added model (id, optional name, Remove) and
+  "Add a model". Saved with the dialog's Save; an id that does not fit is said in a toast and nothing of the lists is saved.
+- **Settings, Agent limits**: a muted line "Changes apply to the next agent that
   starts. Lowering a limit never stops an agent that is already working.", then two number inputs: "Agents working at
   once (normal method)" (1 to 20, default 3; hint: each session is one agent, more wait as Queued) and "Background
   agents for reasoning methods" (1 to 20, default 3; hint: shared by every reasoning run, steps wait their turn, and

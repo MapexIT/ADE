@@ -16,6 +16,7 @@ import type {
   SessionMode,
   ToolKind,
   TurnTokens,
+  OwnModel,
 } from '@ade/contracts';
 
 /** What an agent reported about its usage (HI-03) and context window (WA-13). Unknown values are null. */
@@ -120,8 +121,15 @@ export interface StartOptions {
    * set to false; Claude Code makes one extra request per turn for it.
    */
   promptSuggestions?: boolean;
+  /** ST-09: models the user added to this CLI's list, and the one of them to start with. */
+  ownModels?: OwnModelsAtStart;
   /** Aborting while the agent is still starting (`initialize`, `session/new`) ends its process and rejects the start. */
   signal?: AbortSignal;
+}
+
+export interface OwnModelsAtStart {
+  list: readonly OwnModel[];
+  chosen: string | null;
 }
 
 export interface PermissionRequestInfo {
@@ -173,10 +181,10 @@ export interface AgentSession {
   prompt(content: PromptBlock[]): Promise<StopReason>;
   cancel(): Promise<void>;
   setMode(modeId: string): Promise<void>;
-  /** WF-09: picks a model through `session/set_config_option`. Throws when the agent does not offer it. */
-  setModel(modelId: string): Promise<void>;
-  /** WA-19: changes one of `options` through `session/set_config_option`. Throws when the agent does not offer it. */
-  setOption?(optionId: string, value: string | boolean): Promise<void>;
+  /** WF-09: picks a model through `session/set_config_option`. Throws when the agent does not offer it; `unlisted` (ST-09) lets the agent itself decide. */
+  setModel(modelId: string, unlisted?: boolean): Promise<void>;
+  /** WA-19: changes one of `options` through `session/set_config_option`. Throws when the agent does not offer it; `unlisted` as in `setModel`. */
+  setOption?(optionId: string, value: string | boolean, unlisted?: boolean): Promise<void>;
   onEvent(listener: (event: AgentEvent) => void): () => void;
   onPermissionRequest(handler: PermissionHandler): void;
   /** AP-10: questions the agent asks in a form. Without a handler they are declined, as before ADE showed them. */
@@ -203,4 +211,6 @@ export interface AgentRuntime {
    * after confirming it. Left out, Autonomous needs a sandboxed session.
    */
   readonly fullAccessWithoutSandbox?: boolean;
+  /** ST-09: a model the user added is known to this CLI only from its start, so choosing one starts it again. */
+  readonly ownModelsAtStart?: boolean;
 }

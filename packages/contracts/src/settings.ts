@@ -1,3 +1,4 @@
+import { MODEL_LISTS_SETTING, ModelLists } from './model-lists.ts';
 import { z } from 'zod';
 import { ALWAYS_ON_SETTING, SENTINEL_SETTING, SentinelSettings } from './sentinel.ts';
 import { ContextSettings } from './context.ts';
@@ -159,6 +160,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   [HOME_PAGE_SETTING]: HomePage, // PL-20
   [CLI_STATUS_REFRESH_SETTING]: CliStatusRefreshSeconds, // ST-09
   [REVIEW_BUDGET_SETTING]: ReviewBudgetSettings, // PL-21
+  [MODEL_LISTS_SETTING]: ModelLists, // ST-09
 };
 
 /**
