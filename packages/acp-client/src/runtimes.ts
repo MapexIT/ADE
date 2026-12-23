@@ -6,7 +6,7 @@ import { listAgentSessions, type ListedSession } from './session-list.ts';
 import { AcpAgentSession } from './acp-session.ts';
 import { buildAgentEnv, type EnvPolicy } from './env.ts';
 import { findOnPath, runForOutput, toSpawnable, type Command } from './process.ts';
-import type { AgentInstallInfo, AgentRuntime, AgentSession, LaunchWrapper, StartOptions } from './types.ts';
+import type { AgentInstallInfo, AgentRuntime, AgentSession, LaunchWrapper, OwnModelsAtStart, StartOptions } from './types.ts';
 
 /**
  * Where the bundled ACP adapters live. The host supplies this because the location differs between
@@ -45,6 +45,8 @@ interface Descriptor {
    * results. Absent means the agent has no sandbox ADE can switch on (the session is not sandboxed).
    */
   agentSandbox?(profile: PermissionProfile, platform: NodeJS.Platform): AgentSandbox;
+  /** ST-09: the environment that tells the CLI, as it starts, about models the user added. Absent: it takes any id later. */
+  ownModelsEnv?(own: OwnModelsAtStart, env: Record<string, string>): Record<string, string>;
   /** CN-12: full access (Autonomous) may be confirmed for an unsandboxed session. */
   fullAccessWithoutSandbox?: boolean;
 }
@@ -124,6 +126,41 @@ export function ownCodex(install: AgentInstallInfo | null, bundled: string | nul
   } catch {
     return null;
   }
+}
+
+/** A JSON object from a variable the user may have set: empty when unset, null when it is something ADE cannot add to. */
+function jsonObject(text: string | undefined): Record<string, unknown> | null {
+  if (!text?.trim()) return {};
+  try {
+    const v = JSON.parse(text) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+const objectIn = (o: Record<string, unknown>, key: string) => (o[key] && typeof o[key] === 'object' && !Array.isArray(o[key]) ? (o[key] as Record<string, unknown>) : {});
+
+/** ST-09: codex-acp refuses a model Codex does not list, but starts a conversation on the `model` in `CODEX_CONFIG`. */
+export function codexModelEnv({ chosen }: OwnModelsAtStart, env: Record<string, string>): Record<string, string> {
+  const config = chosen ? jsonObject(env.CODEX_CONFIG) : null;
+  return config ? { CODEX_CONFIG: JSON.stringify({ ...config, model: chosen }) } : {};
+}
+
+/** ST-09: OpenCode lists the models in its configuration; `OPENCODE_CONFIG_CONTENT` is merged over the user's files. */
+export function openCodeModelEnv({ list }: OwnModelsAtStart, env: Record<string, string>): Record<string, string> {
+  const config = jsonObject(env.OPENCODE_CONFIG_CONTENT);
+  if (!config) return {};
+  const provider = { ...objectIn(config, 'provider') };
+  for (const m of list) {
+    const cut = m.id.indexOf('/');
+    if (cut < 1 || cut === m.id.length - 1) continue;
+    const name = m.id.slice(0, cut);
+    const model = m.id.slice(cut + 1);
+    const own = objectIn(provider, name);
+    const models = objectIn(own, 'models');
+    provider[name] = { ...own, models: { ...models, [model]: { ...(m.name ? { name: m.name } : {}), ...objectIn(models, model) } } };
+  }
+  return { OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, provider }) };
 }
 
 /** CN-04: launch settings for an agent's own sandbox. Facts and sources are in docs/DECISIONS.md. */
@@ -219,6 +256,14 @@ export class AcpRuntime implements AgentRuntime {
     return this.d.fullAccessWithoutSandbox === true;
   }
 
+  get ownModelsAtStart(): boolean {
+    return !!this.d.ownModelsEnv;
+  }
+
+  private withOwnModels(env: Record<string, string>, own: OwnModelsAtStart | undefined): Record<string, string> {
+    return own?.list.length && this.d.ownModelsEnv ? { ...env, ...this.d.ownModelsEnv(own, env) } : env;
+  }
+
   /** ST-09: the environment a session of this agent gets (the agent's own allow-list), for asking its CLI directly. */
   environment(baseEnv: NodeJS.ProcessEnv = process.env): Record<string, string> {
     return { ...buildAgentEnv(baseEnv, this.d.envPolicy), ...this.locator.nodeEnv() };
@@ -272,12 +317,12 @@ export class AcpRuntime implements AgentRuntime {
     if (opts.wrapper?.foreign) {
       const cmd = this.foreignCommand(opts.wrapper);
       if (!cmd) throw new Error(`${this.label} cannot run inside ${opts.wrapper.kind.toUpperCase()}.`);
-      return this.connect(cmd, { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env, ...opts.extraEnv }, withMeta);
+      return this.connect(cmd, this.withOwnModels({ ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env, ...opts.extraEnv }, opts.ownModels), withMeta);
     }
     const launch = this.d.launch(this.d.launchByVersion ? await this.detect() : this.located(), this.locator);
     if (!launch) throw new Error(`${this.label} cannot be started: it is not installed or its adapter is missing.`);
     const env = { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env, ...opts.extraEnv };
-    return this.connect(launch.cmd, env, withMeta);
+    return this.connect(launch.cmd, this.withOwnModels(env, opts.ownModels), withMeta);
   }
 
   /** SR-10: the conversations this agent's CLI keeps for `cwd`, or null when the agent cannot list them. */
@@ -371,6 +416,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
         return cmd ? { cmd: { command: cmd.command, args: [...cmd.args, 'acp'] }, env: locator.nodeEnv() } : null;
       },
       foreignLaunch: () => ({ command: 'opencode', args: ['acp'] }),
+      ownModelsEnv: openCodeModelEnv,
     },
     {
       // Gemini CLI (`@google/gemini-cli`) speaks ACP natively with `--acp` since 0.33.0; older releases only know the
@@ -422,6 +468,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
         return launch && own ? { ...launch, env: { ...launch.env, CODEX_PATH: own } } : launch;
       },
       foreignLaunch: () => ({ command: 'codex-acp', args: [] }),
+      ownModelsEnv: codexModelEnv,
       agentSandbox: codexSandbox,
     },
   ];
@@ -436,6 +483,8 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       launch: () => nodeLaunch(locator, entry),
       // The fake agent is plain JavaScript, so a `node` inside the distribution can run ADE's copy.
       foreignLaunch: (wrapper) => ({ command: 'node', args: [wrapper.toAgentPath(entry)] }),
+      // As Codex: a model outside its list only from the start.
+      ownModelsEnv: ({ chosen }): Record<string, string> => (chosen ? { ADE_FAKE_MODEL: chosen } : {}),
       // Lets the tests cover CN-12 without a real agent.
       fullAccessWithoutSandbox: true,
     });

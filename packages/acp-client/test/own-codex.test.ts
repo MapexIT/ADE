@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { bundledCodexVersion, codexProgram, ownCodex } from '../src/runtimes.ts';
+import { bundledCodexVersion, codexModelEnv, codexProgram, openCodeModelEnv, ownCodex } from '../src/runtimes.ts';
 
 const windows = process.platform === 'win32';
 const exe = windows ? 'codex.exe' : 'codex';
@@ -65,5 +65,24 @@ describe('ST-09 which Codex runs', () => {
     const entry = join(dirname(adapter), 'dist', 'index.js');
     expect(bundledCodexVersion(entry)).toMatch(/^\d+\.\d+\.\d+/);
     expect(codexProgram(realpathSync(createRequire(entry).resolve('@openai/codex/bin/codex.js')))).toMatch(/codex(\.exe)?$/);
+  });
+});
+
+describe('ST-09 models the user added, at the start of a CLI', () => {
+  const list = [{ id: 'openrouter/a/b', name: 'AB' }, { id: 'plain', name: '' }];
+
+  it('starts Codex on the chosen one and keeps the rest of the configuration the user set', () => {
+    expect(codexModelEnv({ list, chosen: null }, {})).toEqual({});
+    expect(JSON.parse(codexModelEnv({ list, chosen: 'x' }, { CODEX_CONFIG: '{"model":"y","z":1}' }).CODEX_CONFIG!)).toEqual({ model: 'x', z: 1 });
+    expect(codexModelEnv({ list, chosen: 'x' }, { CODEX_CONFIG: 'not json' })).toEqual({});
+  });
+
+  it('adds them to the providers of OpenCode, next to what the user configured there', () => {
+    const set = { model: 'm', provider: { openrouter: { options: { o: 1 }, models: { c: {} } } } };
+    expect(JSON.parse(openCodeModelEnv({ list, chosen: null }, { OPENCODE_CONFIG_CONTENT: JSON.stringify(set) }).OPENCODE_CONFIG_CONTENT!)).toEqual({
+      model: 'm',
+      provider: { openrouter: { options: { o: 1 }, models: { c: {}, 'a/b': { name: 'AB' } } } },
+    });
+    expect(openCodeModelEnv({ list, chosen: null }, { OPENCODE_CONFIG_CONTENT: '{ // comment' })).toEqual({});
   });
 });

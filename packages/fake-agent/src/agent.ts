@@ -62,7 +62,7 @@ const EFFORTS = [
 ];
 /** The session's settings, as Claude Code and Codex offer them. Only the large model has effort levels. */
 const modelOption = (s: Pick<FakeSession, 'modelId' | 'effort' | 'fast'>) => [
-  { id: 'model', name: 'Model', category: 'model' as const, type: 'select' as const, currentValue: s.modelId, options: MODELS },
+  { id: 'model', name: 'Model', category: 'model' as const, type: 'select' as const, currentValue: s.modelId, options: MODELS.some((m) => m.value === s.modelId) ? MODELS : [{ value: s.modelId, name: s.modelId }, ...MODELS] },
   ...(s.modelId === 'fake-large' ? [{ id: 'effort', name: 'Effort', description: 'How long the model thinks', category: 'thought_level' as const, type: 'select' as const, currentValue: s.effort ?? 'low', options: EFFORTS }] : []),
   { id: 'fast', name: 'Fast mode', description: 'Answers sooner and costs more', category: 'speed' as const, type: 'boolean' as const, currentValue: s.fast ?? false },
 ];
@@ -74,6 +74,8 @@ const COMMANDS = [
 ];
 
 export interface FakeAgentOptions {
+  /** ST-09: the model conversations start with, listed only while it is in use (as codex-acp does). */
+  model?: string;
   /** Folder for persisted transcripts so `session/load` works across processes. */
   stateDir?: string;
   /** Delay between streamed chunks, in milliseconds. */
@@ -622,7 +624,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
     })
     .onRequest('authenticate', () => ({}))
     .onRequest('session/new', async ({ params, client }) => {
-      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map(), ...(options.additionalDirectories && params.additionalDirectories?.length ? { dirs: params.additionalDirectories } : {}) };
+      const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: options.model ?? 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map(), ...(options.additionalDirectories && params.additionalDirectories?.length ? { dirs: params.additionalDirectories } : {}) };
       sessions.set(s.id, s);
       setTimeout(() => {
         void client.notify('session/update', {
@@ -637,7 +639,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       if (!options.resume) throw new RequestError(-32601, 'Method not found: session/resume');
       if (!p || !existsSync(p)) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
       const saved = JSON.parse(readFileSync(p, 'utf8')) as { modeId: string; history: SessionUpdate[] };
-      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: saved.history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
+      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: options.model ?? 'fake-small', history: saved.history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
       sessions.set(s.id, s);
       return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
     })
@@ -645,7 +647,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const p = transcriptPath(params.sessionId);
       if (!p || !existsSync(p)) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
       const saved = JSON.parse(readFileSync(p, 'utf8')) as { cwd: string; modeId: string; history: SessionUpdate[] };
-      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map(), ...(options.additionalDirectories && params.additionalDirectories?.length ? { dirs: params.additionalDirectories } : {}) };
+      const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: options.model ?? 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map(), ...(options.additionalDirectories && params.additionalDirectories?.length ? { dirs: params.additionalDirectories } : {}) };
       sessions.set(s.id, s);
       for (const update of saved.history) await send(client, s, update);
       return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
@@ -660,7 +662,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         const known = sessions.get(params.sessionId);
         if (!known && !(p && existsSync(p))) throw new RequestError(-32002, `Unknown session ${params.sessionId}`);
         const history = known ? [...known.history] : (JSON.parse(readFileSync(p!, 'utf8')) as { history: SessionUpdate[] }).history;
-        const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: 'fake-small', history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: { ...((params._meta as object | null) ?? {}), forkedFrom: params.sessionId }, agents: [], background: new Map() };
+        const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: options.model ?? 'fake-small', history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: { ...((params._meta as object | null) ?? {}), forkedFrom: params.sessionId }, agents: [], background: new Map() };
         sessions.set(s.id, s);
         return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
       },
