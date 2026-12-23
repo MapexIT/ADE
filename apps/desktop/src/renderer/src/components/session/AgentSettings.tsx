@@ -8,6 +8,7 @@ import { host } from '../../lib/bridge.ts';
 import { optionSummary } from '../../lib/agent-options.ts';
 import { useComposer } from '../../lib/composer.ts';
 import { agentLabel } from '../../lib/format.ts';
+import { useEditedOptions } from '../../lib/model-lists.ts';
 import { useAgentSettingsUi } from '../../lib/session-tools.ts';
 import { attempt, useStore, EMPTY } from '../../lib/store.ts';
 import { Switch } from '../Switch.tsx';
@@ -19,7 +20,7 @@ import { ReasoningPicker } from './ReasoningPicker.tsx';
  * button that says what is set. Only what the agent offers is shown, and what it answers is what the button says.
  */
 export function AgentSettings({ session }: { session: Session }) {
-  const options = useStore((s) => s.views[session.id]?.options ?? EMPTY);
+  const options = useEditedOptions(session.agentId, useStore((s) => s.views[session.id]?.options ?? EMPTY)); // ST-09
   const method = useComposer((c) => c.states[session.id]?.reasoning.method ?? DEFAULT_SETTINGS.method);
   const open = useAgentSettingsUi((u) => u.open === session.id);
   const setOpen = useAgentSettingsUi((u) => u.setOpen);
@@ -77,6 +78,7 @@ function OptionRow({ sessionId, option }: { sessionId: string; option: AgentOpti
     await attempt(() => host.call('sessions.setOption', { sessionId, optionId: option.id, value }));
     setBusy(false);
   };
+  const model = option.category === 'model';
   const chosen = option.choices.find((c) => c.value === option.value);
   // What the chosen value means says more than what the setting is.
   const hint = chosen?.description ?? option.description;
@@ -122,6 +124,7 @@ function OptionRow({ sessionId, option }: { sessionId: string; option: AgentOpti
           {hint}
         </p>
       ) : null}
+      {model ? <p className="m-0 text-[12px] text-ink-muted">Is a model missing? Add it in Settings, CLIs.</p> : null}
     </div>
   );
 }

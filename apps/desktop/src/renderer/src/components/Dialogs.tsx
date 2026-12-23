@@ -32,6 +32,9 @@ import { useTerminals } from '../lib/terminals.ts';
 import { AUTO_WATCH_SETTING, setAutoWatch } from '../lib/watch.ts';
 import { AnimationSettings } from './ambient/AnimationSettings.tsx';
 import { Field, inputClass, Modal } from './Modal.tsx';
+import { MODEL_LISTS_SETTING, ModelLists, tidyModelLists } from '@ade/contracts'; // ST-09
+import { useModelLists } from '../lib/model-lists.ts';
+import { ModelListSettings, type ReportedModels } from './ModelListSettings.tsx';
 import { SettingsLayout, SettingsPart, type SettingsSection } from './SettingsNav.tsx';
 import { TelegramSettings } from './TelegramSettings.tsx';
 import { SANDBOX_SCOPE } from './NewSessionDialog.tsx';
@@ -559,6 +562,8 @@ export function SettingsDialog() {
   const [githubCheck, setGithubCheck] = useState(DEFAULT_GITHUB_CHECK_MINUTES); // AP-16
   // AP-16: chosen before the stored value arrived: the choice stays.
   const githubCheckChosen = useRef(false);
+  const [modelLists, setModelLists] = useState<ModelLists>({}); // ST-09
+  const [reportedModels, setReportedModels] = useState<ReportedModels>({}); // ST-09
   const [cliRefresh, setCliRefresh] = useState(DEFAULT_CLI_STATUS_REFRESH_SECONDS); // ST-09
   const cliRefreshChosen = useRef(false);
   // PL-20: the home page, shown as it applies now (a deleted page of your own reads as Sessions).
@@ -644,6 +649,11 @@ export function SettingsDialog() {
       keep(REVIEW_BUDGET_SETTING, setReviewBudget)({ mode: b.mode, minutes: String(b.minutes) });
     }); // PL-21
     void host.call('settings.get', { key: GITHUB_CHECK_SETTING }).then((v) => !githubCheckChosen.current && setGithubCheck(readGitHubCheckMinutes(v.value))); // AP-16
+    void host.call('settings.get', { key: MODEL_LISTS_SETTING }).then((v) => {
+      const lists = ModelLists.safeParse(v.value ?? {});
+      keep(MODEL_LISTS_SETTING, setModelLists)(lists.success ? lists.data : {});
+    }); // ST-09
+    void host.call('settings.get', { key: 'bench.advertised' }).then((v) => setReportedModels((v.value ?? {}) as ReportedModels)); // ST-09
     void host.call('settings.get', { key: CLI_STATUS_REFRESH_SETTING }).then((v) => !cliRefreshChosen.current && setCliRefresh(readCliStatusRefresh(v.value))); // ST-09
     // HI-17: how ADE reconnects to remote workspaces.
     void Promise.all([host.call('settings.get', { key: 'remote.maxBackoffSeconds' }), host.call('settings.get', { key: 'remote.autoReconnect' })]).then(([max, auto]) =>
@@ -763,6 +773,15 @@ export function SettingsDialog() {
     }
     await store(GITHUB_CHECK_SETTING, githubCheck); // AP-16
     await store(CLI_STATUS_REFRESH_SETTING, cliRefresh); // ST-09
+    // ST-09: a model id that does not fit is not saved, and says why.
+    const lists = ModelLists.safeParse(tidyModelLists(modelLists));
+    if (!lists.success) {
+      failed++;
+      toast(`The model lists were not saved: ${lists.error.issues[0]?.message ?? 'check the ids.'}`, 'danger');
+    } else if (await store(MODEL_LISTS_SETTING, lists.data)) {
+      setModelLists(lists.data);
+      useModelLists.getState().put(lists.data);
+    }
     if (home !== homeNow && !(await setHomePage(home))) failed++; // PL-20
     // HI-17: a typed maximum wait out of range is not saved, and says why.
     const remoteError = remoteSettingsError(remoteReconnect);
@@ -788,6 +807,7 @@ export function SettingsDialog() {
 
   const settingsSections: SettingsSection[] = [
     { id: 'settings-general', label: 'General', icon: Coffee }, // PL-16
+    { id: 'settings-clis', label: 'CLIs', icon: SquareTerminal }, // ST-09
     { id: 'settings-sentinel', label: 'Sentinel', icon: Radar }, // CO-17
     { id: 'settings-updates', label: 'Updates', icon: Download }, // PK-03
     { id: 'settings-agent-limits', label: 'Agent limits', icon: Gauge }, // PL-02, GN-01, PL-21
@@ -861,6 +881,9 @@ export function SettingsDialog() {
             }}
           />
           <AnimationSettings />
+        </SettingsPart>
+        <SettingsPart id="settings-clis">
+          <ModelListSettings value={modelLists} reported={reportedModels} onChange={mine(MODEL_LISTS_SETTING, setModelLists)} />
         </SettingsPart>
         <SettingsPart id="settings-sentinel">
           <SentinelSettingsSection value={sentinel} onChange={mine(SENTINEL_SETTING, setSentinel)} />
