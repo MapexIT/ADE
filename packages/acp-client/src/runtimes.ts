@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, join } from 'node:path';
 import { AGENT_LABELS, type AgentId, type PermissionProfile, type SandboxState, type SessionMode } from '@ade/contracts';
@@ -70,10 +70,60 @@ export function bundledClaudeVersion(adapterEntry: string): string | null {
  * read, and one that is not a program of its own (a script npm wraps) are not used. A path the user set is left alone.
  */
 export function ownClaude(install: AgentInstallInfo | null, bundled: string | null, env: NodeJS.ProcessEnv = process.env): string | null {
-  if (env.CLAUDE_CODE_EXECUTABLE || !install?.version || !bundled) return null;
-  if (!/\d+\.\d+\.\d+/.test(install.version) || olderThan(install.version, bundled)) return null;
+  if (env.CLAUDE_CODE_EXECUTABLE || !install || !asNewAs(install.version, bundled)) return null;
   const cmd = toSpawnable(install.path);
   return cmd && !cmd.args.length && !/^\.(cmd|bat|ps1)$/i.test(extname(cmd.command)) ? cmd.command : null;
+}
+
+/** The Codex version the adapter depends on (`@openai/codex`, resolved from the adapter itself), or null. */
+export function bundledCodexVersion(adapterEntry: string): string | null {
+  try {
+    const script = createRequire(adapterEntry).resolve('@openai/codex/bin/codex.js');
+    const v = (JSON.parse(readFileSync(join(dirname(script), '..', 'package.json'), 'utf8')) as { version?: unknown }).version;
+    return typeof v === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The program behind npm's `codex.js`, found the way that script finds it: `vendor/<target>/bin/codex` in the package
+ * for this platform, or in Codex's own package. Null when it is not there.
+ */
+export function codexProgram(script: string, platform: NodeJS.Platform = process.platform, arch: string = process.arch): string | null {
+  const roots = [join(dirname(script), '..', 'vendor')];
+  try {
+    roots.unshift(join(dirname(createRequire(script).resolve(`@openai/codex-${platform}-${arch}/package.json`)), 'vendor'));
+  } catch {
+    // An install without a package per platform keeps the program in its own.
+  }
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    for (const target of readdirSync(root)) {
+      const program = join(root, target, 'bin', platform === 'win32' ? 'codex.exe' : 'codex');
+      if (existsSync(program)) return program;
+    }
+  }
+  return null;
+}
+
+/**
+ * The user's own Codex for the adapter to run (`CODEX_PATH`, documented in codex-acp's README), or null for the one the
+ * adapter ships, by the same rules as `ownClaude`. Most installs are npm's, a script in front of the program: the
+ * program itself is named, so no Node has to be found for it and no batch file is run.
+ */
+export function ownCodex(install: AgentInstallInfo | null, bundled: string | null, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (env.CODEX_PATH || !install || !asNewAs(install.version, bundled)) return null;
+  try {
+    const cmd = toSpawnable(install.path);
+    if (!cmd) return null;
+    // npm links the script itself on Linux; on Windows a batch file names it.
+    const file = realpathSync(cmd.args[0] ?? cmd.command);
+    if (/^\.[cm]?js$/i.test(extname(file))) return codexProgram(file);
+    return cmd.args.length || /^\.(cmd|bat|ps1)$/i.test(extname(file)) ? null : cmd.command;
+  } catch {
+    return null;
+  }
 }
 
 /** CN-04: launch settings for an agent's own sandbox. Facts and sources are in docs/DECISIONS.md. */
@@ -292,6 +342,11 @@ export function olderThan(version: string, min: string): boolean {
   return false;
 }
 
+/** Whether an install's version can be read and is at least the shipped one. Pure. */
+function asNewAs(version: string | null, bundled: string | null): boolean {
+  return !!version && !!bundled && /\d+\.\d+\.\d+/.test(version) && !olderThan(version, bundled);
+}
+
 /** A found CLI as a command. A script that runs with ADE's own node (none on PATH) gets that node's arguments too. */
 function spawnableWith(path: string, locator: AdapterLocator): Command | null {
   const node = locator.nodeCommand();
@@ -359,7 +414,13 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       requiresBinary: false,
       versionArgs: ['--version'],
       envPolicy: { prefixes: ['CODEX_'], names: ['OPENAI_API_KEY', 'OPENAI_BASE_URL'] },
-      launch: () => nodeLaunch(locator, locator.adapterEntry('@agentclientprotocol/codex-acp')),
+      launchByVersion: true,
+      launch: (install) => {
+        const entry = locator.adapterEntry('@agentclientprotocol/codex-acp');
+        const launch = nodeLaunch(locator, entry);
+        const own = launch && entry ? ownCodex(install, bundledCodexVersion(entry)) : null;
+        return launch && own ? { ...launch, env: { ...launch.env, CODEX_PATH: own } } : launch;
+      },
       foreignLaunch: () => ({ command: 'codex-acp', args: [] }),
       agentSandbox: codexSandbox,
     },
