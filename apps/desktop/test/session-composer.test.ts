@@ -11,8 +11,10 @@ const agent = (text: string): TimelineItem => ({ kind: 'agent-message', key: tex
 
 describe('WA-19 file mentions', () => {
   it('finds the mention at the caret only when the @ starts a word', () => {
-    expect(mentionAt('@', 1)).toEqual({ start: 0, end: 1, query: '' });
-    expect(mentionAt('look at @src/a and go', 14)).toEqual({ start: 8, end: 14, query: 'src/a' });
+    expect(mentionAt('@', 1)).toEqual({ start: 0, end: 1, query: '', all: false });
+    expect(mentionAt('look at @src/a and go', 14)).toEqual({ start: 8, end: 14, query: 'src/a', all: false });
+    expect(mentionAt('see @!.env', 10)).toEqual({ start: 4, end: 10, query: '.env', all: true });
+    expect(mentionAt('@node_modules/@types', 20)?.query).toBe('node_modules/@types');
     expect(mentionAt('look at @src/a and go', 21)).toBeNull();
     expect(mentionAt('mail me@example', 15)).toBeNull();
     expect(mentionAt('no mention', 10)).toBeNull();
@@ -21,6 +23,7 @@ describe('WA-19 file mentions', () => {
   it('replaces what was typed, keeps the rest and puts the caret after it', () => {
     const text = 'look at @sr and go';
     expect(withMention(text, mentionAt(text, 11)!, 'src/a.ts')).toEqual({ text: 'look at @src/a.ts and go', caret: 18 });
+    expect(withMention('see @!.en', mentionAt('see @!.en', 9)!, '.env')).toEqual({ text: 'see @.env ', caret: 10 });
   });
 
   it('attaches pictures and text, and says why it refuses the rest', async () => {
