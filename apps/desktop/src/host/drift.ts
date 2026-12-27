@@ -241,7 +241,7 @@ export class DriftService {
     const activity = (s: Session) => this.deps.repos.turns.list(s.id).at(-1)?.startedAt ?? s.createdAt;
     const out: { session: WorktreeSession; checkpoint: string; at: string }[] = [];
     for (const s of this.deps.repos.sessions.list(workspaceId)) {
-      if (!CANDIDATE_STATES.has(s.state) || s.inPlace || !s.worktreePath || !s.baseCommit) continue;
+      if (!CANDIDATE_STATES.has(s.state) || s.inPlace || s.loopRunId || !s.worktreePath || !s.baseCommit) continue;
       const checkpoint = this.lastCheckpoint(s.id);
       if (checkpoint) out.push({ session: s as WorktreeSession, checkpoint, at: activity(s) });
     }

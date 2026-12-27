@@ -3,7 +3,7 @@ import { sessionNameNow } from '../lib/session-identity.ts';
 import { Archive, Check, Columns2, ListChecks, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, GitPullRequestArrow, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { SafeDiffEditor as DiffEditor } from './SafeDiffEditor.tsx';
 import { Badge, Button, cx, EmptyState, PageHeader, SectionLabel, ToggleButton } from '@ade/ui';
-import { BENCH_NO_LAND, type DiffText, type PullRequestStatus, type ReviewAssessment, type TraceFile, type TraceLine } from '@ade/contracts';
+import { LOOP_NO_LAND, BENCH_NO_LAND, type DiffText, type PullRequestStatus, type ReviewAssessment, type TraceFile, type TraceLine } from '@ade/contracts';
 import { baselineLandWarning, driftInvolves, givenTitle, isLive } from '@ade/session-core';
 import { driftLandWarning, groupDrift, useDrift } from '../lib/drift.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -419,7 +419,7 @@ export function ReviewScreen() {
   const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
   // One turn's list is only part of what the session changed; landing from it would silently leave the rest behind.
-  const cannotLand = busy || turnIndex !== null || !files.length || !!session.benchRunId || primaryLanded;
+  const cannotLand = busy || turnIndex !== null || !files.length || !!session.benchRunId || !!session.loopRunId || primaryLanded;
   /** ST-12: with linked repositories the session ends with the last one that lands. */
   const thenEnds = linkedOn ? 'The session goes on until every repository with changes has landed.' : 'The session then ends';
   const warning = [landWarning(files, reviewStates), receiptLandWarning(receiptOpen), sensitiveLandWarning(sensitive?.findings ?? [], files), baselineLandWarning(baseline?.checks ?? []), driftLandWarning(driftOpen), acceptanceLandWarning(acceptance), coverageLandWarning(coverageView)].filter(Boolean).join(' ');
@@ -763,7 +763,7 @@ export function ReviewScreen() {
               <span className="font-semibold">
                 Land {files.length} of {changes.length} files
               </span>
-              <span className="text-ink-muted" data-testid="land-note">{session.benchRunId ? BENCH_NO_LAND : primaryLanded ? 'This repository has landed. Land the linked repositories that are left.' : busy ? 'Wait for the turn to finish before landing.' : turnIndex !== null ? 'You are looking at one turn. Choose All turns to land.' : 'Nothing lands without one of these actions.'}</span>
+              <span className="text-ink-muted" data-testid="land-note">{session.loopRunId ? LOOP_NO_LAND : session.benchRunId ? BENCH_NO_LAND : primaryLanded ? 'This repository has landed. Land the linked repositories that are left.' : busy ? 'Wait for the turn to finish before landing.' : turnIndex !== null ? 'You are looking at one turn. Choose All turns to land.' : 'Nothing lands without one of these actions.'}</span>
               {session.inPlace ? null : (
                 <>
                   <label htmlFor="commit-msg" className="sr-only">

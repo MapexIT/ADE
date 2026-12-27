@@ -397,6 +397,20 @@ export const MIGRATIONS: string[] = [
     notice_json TEXT NOT NULL
   );
   `,
+  // PL-22: loops. Each agent step works in an ordinary session marked with its run while the run has not ended; the
+  // run itself (recipe, rounds, notes) is one JSON row.
+  `
+  ALTER TABLE sessions ADD COLUMN loop_run_id TEXT;
+  CREATE TABLE IF NOT EXISTS loop_runs (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    run_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS loop_runs_workspace ON loop_runs(workspace_id, created_at);
+  `,
 ];
 
 export function migrate(db: Database): number {

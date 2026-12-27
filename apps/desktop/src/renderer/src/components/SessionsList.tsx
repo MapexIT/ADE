@@ -33,12 +33,13 @@ import { ReviewBudgetCard } from './ReviewBudget.tsx'; // PL-21
 import { useBudgetStore } from '../lib/review-budget.ts'; // PL-21
 
 /** HI-16: bench attempts are left out of the normal groups and sit under Bench. */
-type ListGroup = SessionGroup | 'bench';
+type ListGroup = SessionGroup | 'loops' | 'bench'; // PL-22: the sessions of a loop that has not ended sit under Loops
 const GROUPS: { id: ListGroup; label: string }[] = [
   { id: 'needs-you', label: 'Needs you' },
   { id: 'working', label: 'Working' },
   { id: 'ready', label: 'Ready for review' },
   { id: 'done', label: 'Done' },
+  { id: 'loops', label: 'Loops' },
   { id: 'bench', label: 'Bench' },
 ];
 
@@ -58,6 +59,7 @@ export function SessionsList() {
   const attention = useTerminals((t) => t.attention);
   const [showDone, setShowDone] = useState(false);
   const [showBench, setShowBench] = useState(false);
+  const [showLoops, setShowLoops] = useState(false);
   const workspaceId = useStore((s) => s.workspaceId);
   // WA-13: sessions whose agent context is nearly full.
   const nearlyFull = useNearlyFull(workspaceId);
@@ -110,11 +112,16 @@ export function SessionsList() {
   const [onlyIds, setOnlyIds] = useState<Set<string> | null>(null);
 
   const grouped = useMemo(() => {
-    const out: Record<ListGroup, Session[]> = { 'needs-you': [], working: [], ready: [], done: [], bench: [] };
+    const out: Record<ListGroup, Session[]> = { 'needs-you': [], working: [], ready: [], done: [], loops: [], bench: [] };
     for (const s of Object.values(sessions).sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
       if (onlyIds && !onlyIds.has(s.id)) continue;
       if (s.benchRunId) {
         out.bench.push(s);
+        continue;
+      }
+      // One that waits for an answer stays under Needs you.
+      if (s.loopRunId && !['done', 'needs-you'].includes(groupOf(s.state))) {
+        out.loops.push(s);
         continue;
       }
       const terminalWaiting = waitingTerminals.some((t) => t.sessionId === s.id);
@@ -229,6 +236,13 @@ export function SessionsList() {
               onClick={() => setShowDone(true)}
             >
               Done · show {group.length}
+            </Button>
+          );
+        }
+        if (g.id === 'loops' && !showLoops) {
+          return (
+            <Button key={g.id} className="justify-start border-dashed text-ink-muted" onClick={() => setShowLoops(true)}>
+              Loops · show {group.length}
             </Button>
           );
         }

@@ -169,6 +169,7 @@ export class TrialService {
     if (ws.remote) return `${REMOTE_UNSUPPORTED}.`;
     if (s.inPlace) return 'This session already works in your checkout.';
     if (hasLinks(this.deps.repos, s.id)) return LINKED_REFUSED; // ST-12
+    if (s.loopRunId) return 'This session belongs to a loop that has not ended.'; // PL-22
     if (s.benchRunId) return 'A bench attempt works in a copy of its own and cannot be tried in your checkout.';
     if (turnIndex === null) {
       if (s.state !== 'ready' || this.deps.hasActiveTurn(s.id)) return 'Offered when the session is ready, or for a turn that has ended.';

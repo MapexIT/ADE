@@ -849,3 +849,11 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **ST-12-T01** Linked repositories: worktrees, telling the agent, review, Land all and Discard. Done when
   `packages/session-core/test/linked.test.ts`, `apps/desktop/test/linked-repos.test.ts`,
   `apps/desktop/test/linked-lib.test.ts` and `e2e/linked-repos.spec.ts` pass.
+
+## Loops (2026-12-27)
+
+- [x] **PL-22-T01** The rules. Done when `packages/session-core/test/loop-run.test.ts` passes.
+- [x] **PL-22-T02** `LoopRunService`, its table and the session mark. Done when `apps/desktop/test/loop-run.test.ts` passes.
+- [x] **PL-22-T03** The Loops page and New loop. Done when `apps/desktop/test/loop-recipes.test.ts` and `e2e/loops.spec.ts`
+  pass.
+- [x] **PL-23-T01** Notes and lessons from a loop. Done when the PL-23 tests in the same files pass.

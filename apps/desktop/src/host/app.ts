@@ -102,6 +102,7 @@ import { TrialService } from './trial.ts'; // RV-26
 import { GitOpsService } from './git-ops.ts'; // HI-18
 import { TerritoryService } from './territory.ts';
 import { BenchService } from './bench.ts';
+import { LoopRunService } from './loop-run.ts'; // PL-22
 import { createProbe, type SystemProbe } from './system-probe.ts';
 import { killTree } from '@ade/acp-client';
 import { recentStream } from './observe-stream.ts';
@@ -125,6 +126,8 @@ export interface HostConfig {
   /** Node command for running JS adapters (Electron binary with ELECTRON_RUN_AS_NODE in the app). */
   node: Command;
   nodeEnv: Record<string, string>;
+  /** PL-22: shorter waits for tests. */
+  loopRuns?: { retryDelayMs?: number; minuteMs?: number };
   /** Windows: `resources/hide-windows.cjs`, loaded in front of every adapter `node` runs, so no console window opens. */
   hideWindowsEntry?: string;
   /** Path of the fake agent entry; when set, the `fake` agent is offered (tests and development only). */
@@ -721,6 +724,23 @@ export function createHost(config: HostConfig) {
   sessions.benchRefuses = (s) => (s.benchRunId ? (bench.get(s.benchRunId)?.options.refuseUnanswered ?? false) : false);
   sessions.onAgentStarted = (s, advertised) => bench.noteAdvertised(s.agentId, advertised);
   void bench.recover();
+  // PL-22: Loops. Not to be confused with `loops` above, the watch for an agent going round in circles (WA-10).
+  const loopRuns = new LoopRunService({
+    repos,
+    bus,
+    sessions,
+    checks,
+    lessons: () => lessons,
+    resolveCommand,
+    sandbox: () => sessions.sandbox,
+    agents: () => agents.status(false),
+    sandboxStatus: () => containment.status(),
+    discard: (sessionId) => endSession(sessionId), // stops the agent, or a start underway, before the worktree goes
+    caseInsensitive: process.platform === 'win32',
+    ...config.loopRuns,
+  });
+  sessions.inboxSources.push(() => loopRuns.inbox());
+  const loopsRecovered = loopRuns.recover();
   // CN-11: the Worktrees page. Slimming marks the session; its next prompt runs the workspace setup first.
   const worktrees = new WorktreesService({
     repos,
@@ -1222,10 +1242,14 @@ export function createHost(config: HostConfig) {
       return session;
     },
     'sessions.prompt': async ({ sessionId, content, origin }) => {
+      loopRuns.guardPrompt(sessionId);
       await sessions.prompt(sessionId, content, origin);
       return { ok: true };
     },
-    'sessions.promptReasoned': ({ sessionId, content, settings }) => reasoning.prompt(sessionId, content, settings),
+    'sessions.promptReasoned': async ({ sessionId, content, settings }) => {
+      loopRuns.guardPrompt(sessionId);
+      return reasoning.prompt(sessionId, content, settings);
+    },
     'sessions.queue': async ({ sessionId, content, origin }) => ({
       id: (await sessions.prompt(sessionId, content, origin)).id,
     }),
@@ -1257,6 +1281,7 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'sessions.interrupt': async ({ sessionId, content }) => {
+      loopRuns.guardPrompt(sessionId);
       await sessions.interrupt(sessionId, content);
       return { ok: true };
     },
@@ -1896,6 +1921,29 @@ export function createHost(config: HostConfig) {
     'trial.start': ({ sessionId, turnIndex }) => trial.start(sessionId, turnIndex),
     'trial.update': ({ workspaceId }) => trial.update(workspaceId),
     'trial.stop': ({ workspaceId, choice, seen }) => trial.stop(workspaceId, choice, seen),
+    // PL-22, PL-23
+    'loops.choices': ({ workspaceId }) => loopRuns.choices(workspaceId),
+    'loops.list': async ({ workspaceId }) => {
+      await loopsRecovered;
+      return loopRuns.list(workspaceId);
+    },
+    'loops.start': (input) => loopRuns.start(input),
+    'loops.pause': ({ runId, now }) => loopRuns.pause(runId, now),
+    'loops.resume': async (input) => {
+      await loopsRecovered;
+      return loopRuns.resume(input);
+    },
+    'loops.change': ({ runId, steps }) => loopRuns.change(runId, steps),
+    'loops.finish': ({ runId }) => loopRuns.finish(runId),
+    'loops.stop': ({ runId }) => loopRuns.stop(runId),
+    'loops.steer': async ({ runId, text }) => loopRuns.steer(runId, text),
+    'loops.goBack': ({ runId, round }) => loopRuns.goBack(runId, round),
+    'loops.notes': async ({ runId, notes }) => loopRuns.notes(runId, notes),
+    'loops.addLesson': async (input) => loopRuns.addLesson(input),
+    'loops.delete': async ({ runId }) => {
+      await loopRuns.remove(runId);
+      return { ok: true as const };
+    },
     'bench.choices': ({ workspaceId }) => bench.choices(workspaceId),
     'bench.list': ({ workspaceId }) => bench.list(workspaceId),
     'bench.start': (input) => bench.start(input),
@@ -2127,6 +2175,7 @@ export function createHost(config: HostConfig) {
     landings, // RV-22
     trial, // RV-26
     bench, // HI-16
+    loopRuns, // PL-22
     territory, // PL-15
     // PL-12
     drift,
@@ -2159,7 +2208,7 @@ export function createHost(config: HostConfig) {
       disposed = true;
       // The agents first: when ADE is ended before all of this is done, none of them may stay behind. Workflows and
       // reasoning are told before, so a stopped agent does not read as a failed step.
-      const ending = [workflows.dispose(), reasoning.dispose()]; // GN-01
+      const ending = [workflows.dispose(), reasoning.dispose(), loopRuns.dispose()]; // GN-01, PL-22
       await sessions.shutdown();
       await Promise.all(ending);
       await warm.dispose(); // CN-14
@@ -2216,6 +2265,7 @@ export type Host = ReturnType<typeof createHost>;
 export const REMOTE_GATES: [RegExp, string][] = [
   [/^worktrees\./, 'The Worktrees page'],
   [/^bench\./, 'Bench'],
+  [/^loops\./, 'Loops'], // PL-22
   [/^baseline\./, 'Baselines'],
   [/^coverage\./, 'Untested changes'],
   [/^checks\./, 'Checks'],

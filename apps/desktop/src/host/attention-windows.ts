@@ -21,6 +21,7 @@ export const NOTIFY_KINDS = {
   // Blocking: a session failed or stopped and needs the user.
   'setup-failed': null,
   'start-failed': null,
+  'loop-paused': null, // PL-22: a loop stopped at a limit, or stuck, and asks
   'session-failed': null,
   'turn-failed': null,
   'usage-limit': null, // usage limit reached, sessions stopped
@@ -32,6 +33,7 @@ export const NOTIFY_KINDS = {
   'file-overlap': null, // two sessions changed the same files
   // Held until the next window.
   'turn-finished': 'session',
+  'loop-done': 'session', // PL-22: a loop reached its goal
   'turn-receipt': 'notice', // a finished turn has something to check
   'workflow-started': 'notice',
   'plan-wave-ready': 'notice', // nothing has been started

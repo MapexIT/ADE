@@ -39,7 +39,11 @@ export function runArgv(
     };
     listen(child.stdout);
     listen(child.stderr);
-    const abort = () => child.pid && void killTree(child.pid);
+    const abort = () => {
+      if (child.pid) void killTree(child.pid);
+      // A process that left the tree (a daemon) can keep the pipes open for ever; `close` would never come.
+      setTimeout(() => resolve({ code: null, output: out }), 5000).unref();
+    };
     opts.signal?.addEventListener('abort', abort);
     if (opts.signal?.aborted) abort();
     child.on('error', (err) => resolve({ code: null, output: `${out}\n${err.message}` }));

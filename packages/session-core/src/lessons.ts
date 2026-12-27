@@ -393,6 +393,7 @@ export const ORIGIN_WORDS: Record<MessageOrigin, string> = {
   crosstalk: 'Note from another session',
   sentinel: 'Sentinel',
   cli: 'Said in the CLI',
+  loop: 'Loop', // PL-23
 };
 
 export const ROUTE_WORDS = {

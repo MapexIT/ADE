@@ -134,6 +134,7 @@ export class SessionRepo {
     inPlace: Number(r.in_place ?? 0) === 1,
     compareGroup: str(r.compare_group),
     benchRunId: str(r.bench_run_id),
+    ...(r.loop_run_id ? { loopRunId: String(r.loop_run_id) } : {}), // PL-22
     ...(r.started_by === 'sentinel' ? { startedBy: 'sentinel' as const } : {}), // CO-17
     agentSessionId: str(r.agent_session_id),
     workItemRef: str(r.work_item_ref),
@@ -153,10 +154,10 @@ export class SessionRepo {
   insert(s: Session): void {
     this.db.run(
       `INSERT INTO sessions (id, workspace_id, agent_id, title, state, base_commit, branch, worktree_path, permission_profile,
-        sandbox_state, containment, in_place, compare_group, bench_run_id, agent_session_id, work_item_ref, created_at, ended_at, started_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        sandbox_state, containment, in_place, compare_group, bench_run_id, agent_session_id, work_item_ref, created_at, ended_at, started_by, loop_run_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       s.id, s.workspaceId, s.agentId, s.title, s.state, s.baseCommit, s.branch, s.worktreePath, s.permissionProfile,
-      s.sandboxState, s.containment, s.inPlace ? 1 : 0, s.compareGroup, s.benchRunId, s.agentSessionId, s.workItemRef, s.createdAt, s.endedAt, s.startedBy ?? null,
+      s.sandboxState, s.containment, s.inPlace ? 1 : 0, s.compareGroup, s.benchRunId, s.agentSessionId, s.workItemRef, s.createdAt, s.endedAt, s.startedBy ?? null, s.loopRunId ?? null,
     );
   }
 
@@ -210,7 +211,7 @@ export class SessionRepo {
     return this.db.all<R>(`SELECT * FROM sessions WHERE state IN (${marks}) ORDER BY created_at ASC`, ...states).map(this.map);
   }
 
-  update(id: string, patch: Partial<Pick<Session, 'state' | 'agentId' | 'agentSessionId' | 'endedAt' | 'baseCommit' | 'branch' | 'worktreePath' | 'sandboxState' | 'permissionProfile'>>): Session {
+  update(id: string, patch: Partial<Pick<Session, 'state' | 'agentId' | 'agentSessionId' | 'endedAt' | 'baseCommit' | 'branch' | 'worktreePath' | 'sandboxState' | 'permissionProfile' | 'title' | 'loopRunId'>>): Session {
     const cols: Record<string, string> = {
       agentId: 'agent_id',
       state: 'state',
@@ -221,6 +222,8 @@ export class SessionRepo {
       worktreePath: 'worktree_path',
       sandboxState: 'sandbox_state',
       permissionProfile: 'permission_profile',
+      title: 'title',
+      loopRunId: 'loop_run_id',
     };
     const entries = Object.entries(patch).filter(([k]) => k in cols);
     if (entries.length) {

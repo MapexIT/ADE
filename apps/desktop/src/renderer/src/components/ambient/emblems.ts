@@ -246,6 +246,23 @@ const bench: Scene = (pen) => {
   }
 };
 
+/** Loops: a light goes round and round, each round closer to the goal in the middle, which then lights up. */
+const loops: Scene = (pen) => {
+  const turns = 3;
+  const at = (k: number): Point => {
+    const a = -Math.PI / 2 + k * turns * TAU;
+    const r = 1 - 0.82 * k;
+    return { x: MID.x + Math.cos(a) * 27 * r, y: MID.y + Math.sin(a) * 16 * r };
+  };
+  for (const i of range(turns * 24)) pen.line([at(i / (turns * 24)), at((i + 1) / (turns * 24))], 0.18 + (i / (turns * 24)) * 0.25);
+  const k = loop(pen.t, 7);
+  const there = Math.min(1, k / 0.82);
+  light(pen, at, ease(there), 0.12);
+  const lit = k > 0.8 ? inOut((k - 0.8) / 0.2) : 0;
+  pen.glow(MID.x, MID.y, 12, lit);
+  pen.dot(MID.x, MID.y, 2 + lit, 0.5 + lit * 0.5);
+};
+
 /** Territory: the contour lines of two hills whose shapes slowly change. */
 const territory: Scene = (pen) => {
   for (const [x, y, rings, seed] of [[23, 21, 4, 1], [48, 16, 3, 4]] as const) {
@@ -331,5 +348,6 @@ export const EMBLEMS: Record<EmblemTab, Scene> = {
   territory,
   sentinel,
   clis, // ST-09
+  loops, // PL-22
   'own-page': ownPage, // PL-19
 };

@@ -172,7 +172,7 @@ export const ReasoningStepStatus = z.enum(['running', 'done', 'failed']);
  * `cli` was said to the agent in its own CLI, and shows here because the conversation came from there (SR-10, SM-23).
  * `crosstalk` is a note another session's agent left that the user delivered (CO-16); it is not a correction.
  */
-export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start', 'quota-resume', 'crosstalk', 'sentinel', 'cli']);
+export const MessageOrigin = z.enum(['composer', 'interrupt', 'review-comment', 'reject-note', 'loop-redirect', 'after-undo', 'fence', 'fresh-start', 'quota-resume', 'crosstalk', 'sentinel', 'cli', 'loop']);
 export type MessageOrigin = z.infer<typeof MessageOrigin>;
 
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative(), ts: z.string() };

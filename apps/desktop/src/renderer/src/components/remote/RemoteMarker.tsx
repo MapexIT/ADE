@@ -83,6 +83,7 @@ export const REMOTE_GATED_TABS: Partial<Record<Tab, string>> = {
   worktrees: 'The Worktrees page',
   integrate: 'Integrate',
   bench: 'Bench',
+  loops: 'Loops', // PL-22
   'pull-requests': 'Pull requests',
 };
 

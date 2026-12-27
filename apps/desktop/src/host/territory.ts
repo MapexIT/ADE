@@ -65,7 +65,7 @@ const newestCheckpoint = (turns: readonly Turn[]): string | null => {
 };
 
 /** The live sessions of a workspace: not ended, not a bench attempt (HI-16 keeps those out of the normal groups). */
-export const liveSessions = (sessions: readonly Session[]): Session[] => sessions.filter((s) => !isTerminal(s.state) && !s.benchRunId);
+export const liveSessions = (sessions: readonly Session[]): Session[] => sessions.filter((s) => !isTerminal(s.state) && !s.benchRunId && !s.loopRunId);
 
 class SessionSource implements OwnerSource {
   readonly name = 'sessions';

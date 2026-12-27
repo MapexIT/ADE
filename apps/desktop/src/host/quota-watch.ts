@@ -144,7 +144,7 @@ export class QuotaWatch {
       if (!v.reached || !quotaNeedsYou(v)) continue;
       const s = this.deps.session(sessionId);
       // Working again, resumed or with a new message: only the end of that turn tells whether the limit still holds.
-      if (!s || isTerminal(s.state) || isLive(s.state)) continue;
+      if (!s || isTerminal(s.state) || isLive(s.state) || s.loopRunId) continue; // PL-22: the loop's own item says it
       items.push({
         id: `quota:${sessionId}`,
         sessionId,

@@ -218,6 +218,11 @@ export function SessionHeader({ session }: { session: Session }) {
             </Badge>
           </Tooltip>
         ) : null}
+        {session.loopRunId ? (
+          <Button size="dense" variant="ghost" icon={<Repeat2 className="size-4" aria-hidden="true" />} onClick={() => useStore.getState().set({ tab: 'loops', focusLoopId: session.loopRunId! })}>
+            Part of a loop
+          </Button>
+        ) : null}
         {session.workItemRef ? <Badge tone="accent">{session.workItemRef}</Badge> : null}
         {quiet.size ? <QuietToggle quiet={quiet} /> : null}
       </div>

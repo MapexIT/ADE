@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { LessonOccasion } from '@ade/contracts';
 import {
   LESSON_LIMITS,
   LessonAdviceSettings,
@@ -127,12 +128,13 @@ export class LessonService {
   }
 
   /** Add lesson: from a suggestion (its occasions are recomputed here) or, with key "manual", without evidence. */
-  adopt(workspaceId: string, key: string, draft: LessonDraft): Lesson {
+  /** `occasions`: where a lesson that does not come from corrections was learned (PL-23: a loop's rounds). */
+  adopt(workspaceId: string, key: string, draft: LessonDraft, occasions: LessonOccasion[] = []): Lesson {
     const lessons = this.list(workspaceId);
     if (lessons.length >= LESSON_LIMITS.lessons) throw new RpcError('invalid', `This repository already has ${LESSON_LIMITS.lessons} lessons. Remove one first.`);
     const text = clean(draft.text);
     if (!text) throw new RpcError('invalid', 'Write the lesson first.');
-    const evidence = key === 'manual' ? { count: 0, occasions: [] } : lessonEvidence(this.corrections(workspaceId), key);
+    const evidence = key === 'manual' ? { count: occasions.length, occasions } : lessonEvidence(this.corrections(workspaceId), key);
     const lesson: Lesson = {
       id: randomUUID(),
       text,
