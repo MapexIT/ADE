@@ -1539,6 +1539,7 @@ export const hostApi = defineApi({
   'loops.start': method(LoopInputs.start, LoopRun),
   'loops.pause': method(LoopInputs.pause, LoopRun),
   'loops.resume': method(LoopInputs.resume, LoopRun),
+  'loops.change': method(LoopInputs.change, LoopRun),
   'loops.finish': method(LoopInputs.run, LoopRun),
   'loops.stop': method(LoopInputs.run, LoopRun),
   'loops.steer': method(LoopInputs.steer, LoopRun),

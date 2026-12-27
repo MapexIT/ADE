@@ -134,6 +134,8 @@ export const LoopRound = z.object({
   progress: z.boolean(),
   /** What the user added for this round. */
   steer: z.string().nullable(),
+  /** The user went back to before this round, so nothing builds on it. */
+  dropped: z.boolean().optional(),
 });
 export type LoopRound = z.infer<typeof LoopRound>;
 
@@ -153,7 +155,7 @@ export const LoopNote = z.object({
 export type LoopNote = z.infer<typeof LoopNote>;
 
 export const LoopReason = z.object({
-  kind: z.enum(['met', 'rounds', 'minutes', 'cost', 'tokens', 'stuck', 'repeating', 'quota', 'user', 'closed', 'error']),
+  kind: z.enum(['met', 'rounds', 'minutes', 'cost', 'tokens', 'stuck', 'repeating', 'quota', 'check', 'user', 'closed', 'error']),
   text: z.string(),
 });
 export type LoopReason = z.infer<typeof LoopReason>;
@@ -224,6 +226,8 @@ export const LoopInputs = {
   pause: z.object({ runId: Id, now: z.boolean() }),
   /** The numbers add to the limits; `fresh` starts new conversations. */
   resume: z.object({ runId: Id, rounds: z.number().int().min(0).max(LOOP_LIMITS.rounds), minutes: z.number().int().min(0).max(LOOP_LIMITS.minutes), costUsd: z.number().min(0).max(10_000), tokens: z.number().int().min(0).max(1_000_000_000), fresh: z.boolean(), steer: z.string().max(2000).nullable() }),
+  /** Other steps, CLIs or checks for the rounds to come. Only while paused. */
+  change: z.object({ runId: Id, steps: z.array(LoopStep).min(1).max(LOOP_LIMITS.steps) }),
   steer: z.object({ runId: Id, text: z.string().max(2000).nullable() }),
   /** `keepRound` goes back to the end of a round (0: before the first). Only while paused. */
   goBack: z.object({ runId: Id, round: z.number().int().min(0) }),

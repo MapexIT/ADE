@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addNotes,
   agentFor,
+  baselineReason,
   blindLimits,
   checkFilesAmong,
   countBacklog,
@@ -11,6 +12,7 @@ import {
   judgeRound,
   lessonCandidates,
   limitReached,
+  limitsReached,
   loopPrompt,
   loopSentence,
   loopSpent,
@@ -45,6 +47,8 @@ describe('PL-22: recipes', () => {
     expect(recipeProblems(recipe({ steps: [work(), test, test] })).join()).toMatch(/same id/);
     expect(recipeProblems(recipe({ keep: 'better' })).join()).toMatch(/measures a number/);
     expect(recipeProblems(recipe({ steps: [work(), speed({ pattern: '(' })] })).join()).toMatch(/regular expression/);
+    for (const command of [['npm', 'run', 'lint', '&&', 'npm', 'test'], ['CI=1', 'npm', 'test'], ['a', '|', 'b'], ['a', '>', 'x']]) expect(recipeProblems(recipe({ steps: [work(), { ...test, command } as LoopStep] })).join()).toMatch(/only a shell/);
+    expect(recipeProblems(recipe({ steps: [work(), { ...test, command: ['node', '-e', 'a && b'] } as LoopStep] }))).toEqual([]);
     for (const path of ['../x.md', '/etc/x', 'C:\\x', 'a/../../b']) expect(recipeProblems(recipe({ steps: [work(), { ...backlog, path } as LoopStep] })).join()).toMatch(/inside the repository/);
   });
 
@@ -112,6 +116,34 @@ describe('PL-22: judging a round', () => {
     expect(judgeRound(r, facts([result('test', 'passed')])).outcome).toBe('not-yet');
   });
 
+  it('does not count a review of files that a later worker changed', () => {
+    const steps = [work(), review(), work({ id: 'fix' }), test];
+    const r = run({ recipe: recipe({ steps }) });
+    expect(judgeRound(r, facts([result('review', 'failed', { kind: 'review' }), result('test', 'passed')])).outcome).toBe('passed');
+    expect(judgeRound(r, facts([result('review', 'passed', { kind: 'review' }), result('test', 'failed')])).outcome).toBe('not-yet');
+    expect(judgeRound(run({ recipe: recipe({ steps: steps.slice(0, 3) }) }), facts([result('review', 'passed', { kind: 'review' })])).outcome).toBe('not-yet');
+    expect(recipeWarnings(recipe({ steps })).join()).toMatch(/does not decide/);
+  });
+
+  it('asks before the first round when the checks cannot show the goal, and never passes a round that did nothing', () => {
+    const green = [result('test', 'passed')];
+    expect(baselineReason(recipe(), green)).toMatchObject({ kind: 'check' });
+    expect(baselineReason(recipe(), [result('test', 'failed')])).toBeNull();
+    expect(baselineReason(recipe({ steps: [work(), test, review()] }), green)).toBeNull();
+    expect(baselineReason(recipe({ steps: [work(), test, speed()] }), [...green, result('speed', 'passed', { value: 3 })])).toBeNull();
+    expect(baselineReason(recipe({ steps: [work(), speed()] }), [result('speed', 'failed')])?.text).toMatch(/gave no number/);
+    expect(judgeRound(run({ baseline: green }), facts(green, { files: 0 })).outcome).toBe('not-yet');
+    expect(judgeRound(run({ baseline: green }), facts(green)).outcome).toBe('passed');
+  });
+
+  it('forgets rounds the user went back over', () => {
+    const r = run({ rounds: [round(1, 'not-yet', { steps: [result('test', 'failed', { output: 'kept failure' })] }), round(2, 'not-yet', { dropped: true, tree: 'x', steps: [result('test', 'failed', { output: 'left failure' })] })] });
+    const p = loopPrompt(r, work() as AgentLoopStep, 3, { again: false, steer: null, files: [] });
+    expect(p).toContain('kept failure');
+    expect(p).not.toContain('left failure');
+    expect(judgeRound(r, facts([result('test', 'failed', { output: 'three' })])).end).toBeNull();
+  });
+
   it('never calls a loop without a deciding step done', () => {
     expect(judgeRound(run({ recipe: recipe({ steps: [work()] }) }), facts([]))).toMatchObject({ outcome: 'not-yet', end: null });
     const open = recipe({ steps: [work(), test, speed()] });
@@ -131,6 +163,11 @@ describe('PL-22: judging a round', () => {
     const r = run({ best: 10, recipe: recipe({ keep: 'better', steps: [work(), speed({ target: 5 })] }) });
     expect(judgeRound(r, facts([result('speed', 'passed', { value: 5 })])).end?.kind).toBe('met');
     expect(judgeRound(r, facts([result('speed', 'failed', { value: 7 })]))).toMatchObject({ outcome: 'not-yet', best: 7, end: null });
+    // Reaching it counts even when the step is smaller than the smallest gain, and holding it while the review is fixed.
+    expect(judgeRound(run({ best: 5.5, recipe: recipe({ keep: 'better', steps: [work(), speed({ target: 5, minChange: 1 })] }) }), facts([result('speed', 'passed', { value: 5 })])).outcome).toBe('passed');
+    const two = run({ best: 5, recipe: recipe({ keep: 'better', steps: [work(), speed({ target: 5 }), test, review()] }), rounds: [round(1, 'not-yet', { steps: [result('test', 'failed'), result('review', 'failed', { kind: 'review' })] })] });
+    const held = (t: 'passed' | 'failed', v: 'passed' | 'failed') => judgeRound(two, facts([result('speed', 'passed', { value: 5 }), result('test', t), result('review', v, { kind: 'review' })])).outcome;
+    expect([held('passed', 'passed'), held('passed', 'failed'), held('failed', 'failed')]).toEqual(['passed', 'not-yet', 'reverted']);
   });
 
   it('pauses when nothing moves: no change, or the same failure again', () => {
@@ -157,6 +194,7 @@ describe('PL-22: limits', () => {
     expect(at({})).toBeNull();
     expect(at({ rounds: 1 })).toBe('rounds');
     expect(at({ rounds: 1 }, {}, false)).toBeNull();
+    expect(limitsReached(run({ rounds: [spent], recipe: recipe({ stop: stop({ rounds: 1, tokens: 5 }) }) }), 0, true).map((l) => l.kind)).toEqual(['rounds', 'tokens']);
     expect(at({}, { activeMs: 600_000 })).toBe('minutes');
     expect(at({ costUsd: 2 })).toBe('cost');
     expect(at({ tokens: 500 }, {}, false)).toBe('tokens');
@@ -187,7 +225,9 @@ describe('PL-23: what a loop learned', () => {
     let notes: LoopNote[] = addNotes([], ['Run the generator before the tests.'], from(1));
     notes = addNotes(notes, ['Always run the generator before the tests'], from(3));
     expect(notes).toHaveLength(1);
-    expect(notes[0]!.rounds).toEqual([1, 3]);
+    // Round 3 was told the note, so saying it again is an echo.
+    expect(notes[0]!.rounds).toEqual([1]);
+    expect(addNotes([{ ...notes[0]!, carried: false }], ['Always run the generator before the tests'], from(3))[0]!.rounds).toEqual([1, 3]);
     const mine: LoopNote = { ...notes[0]!, id: 'mine', by: 'user', text: 'My own words' };
     let many: LoopNote[] = [mine];
     for (let n = 0; n < 20; n++) many = addNotes(many, [`Distinct${n} fact${n} number${n}`], from(n));
@@ -203,6 +243,7 @@ describe('PL-23: what a loop learned', () => {
     expect(got.map((c) => c.note.id)).toEqual(['turned', 'twice']);
     expect(got[0]!.evidence).toBe('Round 3 passed after round 2 had not.');
     expect(got[1]!.evidence).toBe('Came up in rounds 1, 2.');
+    expect(lessonCandidates({ notes: [note('told', 'Said in round two', [2])], rounds }, [])[0]!.evidence).toBe('Round 3, the first one told this, passed after round 2 had not.');
   });
 });
 
@@ -217,6 +258,10 @@ describe('PL-22: what agents are told', () => {
     for (const t of ['round 2 of at most 10', 'Make it work', 'boom at line 3', 'Carried note', 'Look at the parser', 'a.test.ts', '`npm test`', 'TODO.md', 'Do not commit', 'LEARNED:']) expect(p).toContain(t);
     expect(p).not.toContain('Muted note');
     expect(p).not.toContain('VERDICT');
+  });
+  it('tells a later worker what the review before it in the same round said', () => {
+    const earlier = [result('review', 'failed', { kind: 'review', name: 'Reviewer', summary: 'src/a.ts loses the last row' })];
+    expect(loopPrompt(r, work({ id: 'fix' }) as AgentLoopStep, 2, { again: false, steer: null, files: [], earlier })).toContain('loses the last row');
   });
   it('asks the reviewer for a verdict and shows what changed', () => {
     const p = loopPrompt(r, review() as AgentLoopStep, 2, { again: false, steer: null, files: ['src/a.ts'] });

@@ -385,6 +385,32 @@ export class SessionService {
     return !!this.live.get(sessionId)?.turn;
   }
 
+  /** A turn runs, or a message is on its way to the agent (which may still be starting). */
+  isBusy(sessionId: string) {
+    return this.hasActiveTurn(sessionId) || this.sending.has(sessionId);
+  }
+
+  /**
+   * PL-22: leaves the session with nothing running and nothing about to run. `cancel` alone does nothing for a message
+   * that is on its way while the agent starts: that turn would begin after the cancel. Queued messages are dropped.
+   */
+  async quiet(sessionId: string, timeoutMs = 15_000): Promise<void> {
+    const until = Date.now() + timeoutMs;
+    let cancelled = false;
+    for (;;) {
+      for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
+      this.waitingForSlot.delete(sessionId);
+      if (!this.isBusy(sessionId)) return;
+      if (Date.now() > until) return this.stopAgent(sessionId);
+      if (!this.hasActiveTurn(sessionId)) cancelled = false;
+      else if (!cancelled) {
+        cancelled = true;
+        void this.cancel(sessionId).catch(() => undefined);
+      }
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+
   /** SR-12: what the session's running agent advertised in `initialize`, or null when no agent runs for it now. */
   agentCapabilities(sessionId: string): AgentCapabilities | null {
     return this.live.get(sessionId)?.agent.capabilities ?? null;

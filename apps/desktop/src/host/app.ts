@@ -735,7 +735,7 @@ export function createHost(config: HostConfig) {
     sandbox: () => sessions.sandbox,
     agents: () => agents.status(false),
     sandboxStatus: () => containment.status(),
-    discard: (sessionId) => review.discard(sessionId),
+    discard: (sessionId) => endSession(sessionId), // stops the agent, or a start underway, before the worktree goes
     caseInsensitive: process.platform === 'win32',
     ...config.loopRuns,
   });
@@ -1242,10 +1242,14 @@ export function createHost(config: HostConfig) {
       return session;
     },
     'sessions.prompt': async ({ sessionId, content, origin }) => {
+      loopRuns.guardPrompt(sessionId);
       await sessions.prompt(sessionId, content, origin);
       return { ok: true };
     },
-    'sessions.promptReasoned': ({ sessionId, content, settings }) => reasoning.prompt(sessionId, content, settings),
+    'sessions.promptReasoned': async ({ sessionId, content, settings }) => {
+      loopRuns.guardPrompt(sessionId);
+      return reasoning.prompt(sessionId, content, settings);
+    },
     'sessions.queue': async ({ sessionId, content, origin }) => ({
       id: (await sessions.prompt(sessionId, content, origin)).id,
     }),
@@ -1277,6 +1281,7 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'sessions.interrupt': async ({ sessionId, content }) => {
+      loopRuns.guardPrompt(sessionId);
       await sessions.interrupt(sessionId, content);
       return { ok: true };
     },
@@ -1928,6 +1933,7 @@ export function createHost(config: HostConfig) {
       await loopsRecovered;
       return loopRuns.resume(input);
     },
+    'loops.change': ({ runId, steps }) => loopRuns.change(runId, steps),
     'loops.finish': ({ runId }) => loopRuns.finish(runId),
     'loops.stop': ({ runId }) => loopRuns.stop(runId),
     'loops.steer': async ({ runId, text }) => loopRuns.steer(runId, text),

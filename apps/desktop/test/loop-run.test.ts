@@ -80,7 +80,7 @@ describe('PL-22: loops', () => {
     expect(done.baseline).toMatchObject([{ status: 'failed' }]);
     expect(done.rounds.map((x) => x.outcome)).toEqual(['not-yet', 'passed']);
     expect(done.rounds.map((x) => x.steps[0]!.agent?.modelId)).toEqual(['fake-small', 'fake-large']);
-    expect(done.notes).toMatchObject([{ rounds: [1, 2], by: 'agent' }]);
+    expect(done.notes).toMatchObject([{ rounds: [1], by: 'agent' }]);
     // The second worker was told what failed.
     const second = prompts(done.rounds[1]!.steps[0]!.sessionId!)[0]!;
     expect(JSON.stringify(second)).toContain('expected right but got wrong');
@@ -190,6 +190,63 @@ describe('PL-22: loops', () => {
     expect(done).toMatchObject({ status: 'done', keptSessionId: null });
     expect(host.repos.sessions.list(workspaceId).every((s) => s.state === 'discarded')).toBe(true);
   }, 120_000);
+
+  it('asks first when the checks pass already, and takes other steps while paused', async () => {
+    const pass: LoopStep = { ...(test as Extract<LoopStep, { kind: 'check' }>), command: ['node', '-e', '0'] };
+    const r = await go(recipe([work('edit src/a.txt right\nsay Done.'), pass]));
+    const asked = await until(r.id, still);
+    expect(asked).toMatchObject({ status: 'paused', reason: { kind: 'check' }, rounds: [] });
+    expect((await host.handlers['inbox.list']({})).some((i) => i.loopRunId === r.id)).toBe(true);
+    await expect(host.handlers['loops.change']({ runId: r.id, steps: [pass] })).rejects.toThrow(/does the work/);
+    const changed = await host.handlers['loops.change']({ runId: r.id, steps: [work('edit src/a.txt right\nsay Done.', { agents: [large] }), test] });
+    expect(changed).toMatchObject({ baseline: null, reason: { kind: 'user' } });
+    await host.handlers['loops.resume']({ runId: r.id, ...more });
+    const done = await until(r.id, still);
+    expect(done).toMatchObject({ status: 'done', baseline: [{ status: 'failed' }], rounds: [{ outcome: 'passed' }] });
+    expect(done.rounds[0]!.steps[0]!.agent?.modelId).toBe('fake-large');
+  }, 120_000);
+
+  it('does not let a check pass on files it wrote itself', async () => {
+    const fixes: LoopStep = { kind: 'check', id: 'fix', name: 'Format', command: ['node', '-e', "require('fs').writeFileSync('src/a.txt','right')"], cwd: '.', minutes: 5, metric: null };
+    const r = await go(recipe([work('edit src/a.txt wrong\nsay Done.'), fixes, test], { stop: { rounds: 1, minutes: 60, costUsd: null, tokens: null, stuck: 3 } }));
+    const paused = await until(r.id, still);
+    expect(paused.rounds[0]!.steps.map((s) => s.status)).toEqual(['done', 'failed', 'failed']);
+    expect(paused.rounds[0]!.steps[1]!.summary).toMatch(/It changed src\/a.txt/);
+    expect(file(paused, 'src/a.txt')).toBe('wrong');
+  }, 120_000);
+
+  it('runs nothing after a pause that comes while a fresh conversation starts, and leaves no session behind', async () => {
+    const r = await go(recipe([work('edit src/a.txt wrong\nsay Done.', { memory: 'fresh' }), test]));
+    // The second round has begun, and its conversation is still starting.
+    const at = await until(r.id, (x) => x.rounds.length === 2 && !!x.rounds[1]!.steps[0]?.sessionId);
+    const id = at.rounds[1]!.steps[0]!.sessionId!;
+    const paused = await host.handlers['loops.pause']({ runId: r.id, now: true });
+    expect(paused.status).toBe('paused');
+    const turns = host.repos.turns.list(id).length;
+    expect(host.sessions.isBusy(id)).toBe(false);
+    await new Promise((x) => setTimeout(x, 1500));
+    expect(host.repos.turns.list(id)).toHaveLength(turns);
+    expect((await get(r.id)).headCommit).toBe(paused.headCommit);
+
+    // New conversations replace the session that held the work; the old one does not stay open.
+    await host.handlers['loops.resume']({ runId: r.id, ...more, fresh: true });
+    const stuck = await until(r.id, still);
+    expect(stuck.keptSessionId).not.toBe(id);
+    expect(host.repos.sessions.require(id).state).toBe('discarded');
+    // The kept session discarded by hand: Finish still hands over the work.
+    await host.handlers['sessions.discard']({ sessionId: stuck.keptSessionId! });
+    const done = await host.handlers['loops.finish']({ runId: r.id });
+    expect(done.status).toBe('done');
+    expect(file(done, 'src/a.txt')).toBe('wrong');
+    expect(host.repos.sessions.list(workspaceId).filter((s) => s.state !== 'discarded').map((s) => s.id)).toEqual([done.keptSessionId]);
+  }, 120_000);
+
+  it('stops while the first worktree is being made without leaving a session', async () => {
+    const r = await go(recipe([work('say Done.'), test]));
+    expect(await host.handlers['loops.stop']({ runId: r.id })).toMatchObject({ status: 'stopped' });
+    await new Promise((x) => setTimeout(x, 1000));
+    expect(host.repos.sessions.list(workspaceId).filter((s) => s.state !== 'discarded')).toEqual([]);
+  }, 60_000);
 
   it('works through a backlog, and tells the user when a turn is cancelled in its session', async () => {
     const r = await go(recipe([work('edit TODO.md - [x] one\\n- [x] two\nsay Done.'), { kind: 'backlog', id: 'list', name: 'Backlog', path: 'TODO.md' }]));

@@ -31,6 +31,7 @@ import {
   activeMs,
   addNotes,
   agentFor,
+  baselineReason,
   checkFilesAmong,
   conversationKey,
   countBacklog,
@@ -96,7 +97,7 @@ class Halt extends Error {
   }
 }
 
-type TurnEnd = { kind: 'ended'; stopReason: string } | { kind: 'quota'; text: string } | { kind: 'gone'; text: string };
+type TurnEnd = { kind: 'ended'; stopReason: string; /** Why ADE ended the turn itself. */ limit: string | null } | { kind: 'quota'; text: string; /** Overloaded or too many requests at once: worth another try soon. */ passing: boolean } | { kind: 'gone'; text: string };
 
 const nowIso = () => new Date().toISOString();
 const tailText = (t: string, n: number) => (t.length > n ? t.slice(-n) : t);
@@ -111,6 +112,8 @@ export class LoopRunService {
   private readonly active = new Map<string, { abort: AbortController; done: Promise<void> }>();
   /** Runs whose user action is being carried out, so two of them never touch one worktree at once. */
   private readonly acting = new Set<string>();
+  /** Sessions whose turn the loop is waiting for; only then may the user add a message. */
+  private readonly turning = new Set<string>();
   private disposed = false;
 
   constructor(private readonly deps: LoopRunDeps) {}
@@ -203,11 +206,7 @@ export class LoopRunService {
     const { recipe } = input;
     const problems = recipeProblems(recipe);
     if (problems.length) throw new RpcError('invalid', problems.join(' '));
-    const statuses = await this.deps.agents().catch(() => [] as AgentStatus[]);
-    for (const a of recipe.steps.flatMap((s) => (isAgentStep(s) ? s.agents : []))) {
-      const st = statuses.find((x) => x.id === a.agentId);
-      if (!st || st.health === 'not-installed') throw new RpcError('agent_unavailable', `${AGENT_LABELS[a.agentId]} is not installed.`);
-    }
+    await this.installed(recipe.steps);
     const base = await revParse(root, 'HEAD').catch(() => {
       throw new RpcError('no_commit', 'The repository needs at least one commit before a loop can start.');
     });
@@ -242,6 +241,41 @@ export class LoopRunService {
     return run;
   }
 
+  private async installed(steps: readonly LoopStep[]) {
+    const statuses = await this.deps.agents().catch(() => [] as AgentStatus[]);
+    for (const a of steps.flatMap((s) => (isAgentStep(s) ? s.agents : []))) {
+      const st = statuses.find((x) => x.id === a.agentId);
+      if (!st || st.health === 'not-installed') throw new RpcError('agent_unavailable', `${AGENT_LABELS[a.agentId]} is not installed.`);
+    }
+  }
+
+  /** Other steps, CLIs or checks from the next round on; the rounds and the work stay. */
+  async change(runId: string, steps: LoopStep[]): Promise<LoopRun> {
+    return this.whilePaused(runId, async (run) => {
+      const metric = (all: readonly LoopStep[]) => all.find((s) => s.kind === 'check' && s.metric);
+      const recipe: LoopRecipe = { ...run.recipe, steps, keep: metric(steps) ? run.recipe.keep : 'always' };
+      const problems = recipeProblems(recipe);
+      if (problems.length) throw new RpcError('invalid', problems.join(' '));
+      await this.installed(steps);
+      const updated = this.update(runId, (r) => {
+        // A number measured another way cannot be compared with the old best.
+        if (JSON.stringify(metric(steps)) !== JSON.stringify(metric(r.recipe.steps))) r.best = null;
+        r.recipe = recipe;
+        if (!r.rounds.length) r.baseline = null;
+        r.reason = { kind: 'user', text: 'You changed the steps. Resume runs the next round with them.' };
+      });
+      this.audit(updated, 'loop.changed', { steps: steps.map((s) => s.kind) });
+      this.deps.sessions.refreshInbox();
+      return updated;
+    });
+  }
+
+  /** While the loop works between a session's turns (snapshots, checks), a message there would change files under it. */
+  guardPrompt(sessionId: string): void {
+    const runId = this.deps.repos.sessions.get(sessionId)?.loopRunId;
+    if (runId && this.get(runId)?.status === 'running' && !this.turning.has(sessionId)) throw new RpcError('busy', 'This session belongs to a loop that is at another step. Tell the next round on the Loops page, or pause the loop first.');
+  }
+
   async pause(runId: string, now: boolean): Promise<LoopRun> {
     const run = this.require(runId);
     if (run.status !== 'running') return run;
@@ -265,7 +299,7 @@ export class LoopRunService {
     try {
       const run = this.require(runId);
       if (run.status !== 'paused') throw new RpcError('busy', run.status === 'running' ? 'Pause the loop first.' : 'This loop has ended.');
-      const busy = Object.values(run.conversations).find((id) => this.deps.sessions.hasActiveTurn(id));
+      const busy = Object.values(run.conversations).find((id) => this.deps.sessions.isBusy(id));
       if (busy) throw new RpcError('busy', 'One of the loop’s sessions is still working. Wait for its turn to end or cancel it.');
       return await act(run);
     } finally {
@@ -278,8 +312,8 @@ export class LoopRunService {
       const stop = { ...before.recipe.stop };
       stop.rounds = Math.min(LOOP_LIMITS.rounds, stop.rounds + input.rounds);
       stop.minutes = Math.min(LOOP_LIMITS.minutes, stop.minutes + input.minutes);
-      if (stop.costUsd !== null) stop.costUsd += input.costUsd;
-      if (stop.tokens !== null) stop.tokens += input.tokens;
+      if (stop.costUsd !== null) stop.costUsd = Math.min(10_000, stop.costUsd + input.costUsd);
+      if (stop.tokens !== null) stop.tokens = Math.min(1_000_000_000, stop.tokens + input.tokens);
       const limit = this.limit({ ...before, recipe: { ...before.recipe, stop } }, true);
       if (limit) throw new RpcError('invalid', `${limit.text} Give the loop more before it goes on.`);
       await this.takeUserEdits(input.runId);
@@ -339,6 +373,10 @@ export class LoopRunService {
           const value = n === 0 ? r.baseline?.find((s) => s.stepId === metric.id)?.value : r.rounds[n - 1]?.steps.find((s) => s.stepId === metric.id)?.value;
           r.best = value ?? null;
         }
+        for (const x of r.rounds) {
+          if (x.n > n) x.dropped = true;
+          else if (x.n === n) delete x.dropped;
+        }
         r.reason = { kind: 'user', text: n === 0 ? 'You went back to the start.' : `You went back to the files of round ${n}.` };
       });
       this.audit(updated, 'loop.wentBack', { round: n });
@@ -380,6 +418,13 @@ export class LoopRunService {
   async finish(runId: string): Promise<LoopRun> {
     return this.whilePaused(runId, async () => {
       await this.takeUserEdits(runId);
+      const now = this.require(runId);
+      if (now.headCommit !== now.baseCommit && !this.worktreeOf(now.keptSessionId)) {
+        // Its session was discarded by hand; the work itself is still under the loop's refs, so it gets a new one.
+        const first = now.recipe.steps.find((s): s is AgentLoopStep => s.kind === 'work')!;
+        const session = await this.sessionFor(now, first, agentFor(first, now.rounds.length, now.handovers), new AbortController().signal);
+        this.update(runId, (r) => void (r.keptSessionId = session.id));
+      }
       await this.end(runId, 'done', { kind: 'user', text: 'You took the work as it is.' });
       const run = this.require(runId);
       this.audit(run, 'loop.finished');
@@ -404,6 +449,7 @@ export class LoopRunService {
     const run = this.require(runId);
     if (run.status === 'running' || run.status === 'paused') throw new RpcError('busy', 'End the loop before deleting it.');
     const root = this.deps.repos.workspaces.get(run.workspaceId)?.rootPath;
+    for (const id of this.openSessions(runId)) await this.drop(id); // one that could not be discarded at the end
     const ids = [...new Set(run.rounds.flatMap((r) => r.steps.flatMap((s) => (s.sessionId && s.sessionId !== run.keptSessionId ? [s.sessionId] : []))))];
     const deleted = ids.length ? this.deps.repos.sessions.deleteEnded(run.workspaceId, ids) : [];
     if (root && existsSync(root)) {
@@ -511,13 +557,15 @@ export class LoopRunService {
       if (!run.baseline && run.recipe.steps.some((s) => s.kind === 'check')) {
         const session = await this.sessionFor(run, first, agentFor(first, n, run.handovers), signal);
         const results: LoopStepResult[] = [];
-        for (const s of run.recipe.steps) if (s.kind === 'check') results.push(await this.check(s, session, signal));
+        for (const s of run.recipe.steps) if (s.kind === 'check') results.push(await this.check(s, session, run.headCommit, signal));
         run = this.update(runId, (r) => {
           r.baseline = results;
           r.best = results.find((x) => x.value !== null)?.value ?? null;
           r.conversations[conversationKey(first, agentFor(first, n, r.handovers))] = session.id;
         });
         await restoreSnapshot(session.worktreePath!, run.headCommit);
+        const ask = run.rounds.length ? null : baselineReason(run.recipe, results);
+        if (ask) return ask;
       }
 
       const steer = run.steer;
@@ -546,7 +594,7 @@ export class LoopRunService {
             broken = false;
           }
         } else if (step.kind === 'check') {
-          const result = await this.check(step, work.session!, signal, (r) => this.record(runId, r));
+          const result = await this.check(step, work.session!, work.commit, signal, (r) => this.record(runId, r));
           this.record(runId, result);
           if (!step.metric && result.status === 'failed') broken = true;
         } else {
@@ -556,7 +604,7 @@ export class LoopRunService {
       // A check that ran before later work says nothing about the files as they are now.
       const lastWork = run.recipe.steps.findLastIndex((s) => s.kind === 'work');
       const stale = run.recipe.steps.slice(0, lastWork).filter((s) => s.kind === 'check' || s.kind === 'backlog');
-      for (const s of stale) this.record(runId, s.kind === 'check' ? await this.check(s, work.session!, signal, (r) => this.record(runId, r)) : await this.backlog(s, work.session!));
+      for (const s of stale) this.record(runId, s.kind === 'check' ? await this.check(s, work.session!, work.commit, signal, (r) => this.record(runId, r)) : await this.backlog(s, work.session!));
       signal.throwIfAborted();
 
       const cwd = work.session!.worktreePath!;
@@ -588,6 +636,9 @@ export class LoopRunService {
         r.headCommit = head;
         r.keptSessionId = work.session!.id;
       });
+      // The session that held the work before is still a CLI's of some step, or nobody's.
+      const after = this.require(runId);
+      if (now.keptSessionId && now.keptSessionId !== after.keptSessionId && !Object.values(after.conversations).includes(now.keptSessionId)) await this.drop(now.keptSessionId);
       return judged.end;
     } catch (err) {
       throw signal.aborted && !(err instanceof Halt) ? (signal.reason as unknown) : err;
@@ -617,6 +668,11 @@ export class LoopRunService {
   }
 
   private tree = async (cwd: string, commit: string) => (await git(['rev-parse', `${commit}^{tree}`], { cwd })).trim();
+
+  /** Every session of a run that has not ended, whether or not the run still names it. */
+  private openSessions(runId: string): string[] {
+    return this.deps.repos.db.all<{ id: string }>('SELECT id FROM sessions WHERE loop_run_id = ? AND ended_at IS NULL', runId).map((r) => r.id);
+  }
 
   private async drop(sessionId: string): Promise<void> {
     const s = this.deps.repos.sessions.get(sessionId);
@@ -680,42 +736,59 @@ export class LoopRunService {
     const run = this.require(runId);
     const at = step.agents.indexOf(agentFor(step, n, run.handovers));
     let limited = '';
+    // What earlier CLIs of this step spent before their limit counts too.
+    let prior: { tokens: number | null; costUsd: number | null } = { tokens: null, costUsd: null };
+    const plus = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : a + b);
     for (let i = 0; i < step.agents.length; i++) {
       const a = step.agents[(at + i) % step.agents.length]!;
-      this.record(runId, { ...this.blank(step, a), summary: limited });
+      this.record(runId, { ...this.blank(step, a), ...prior, summary: limited });
       const session = await this.sessionFor(this.require(runId), step, a, signal);
-      const result = { ...this.blank(step, a, session.id), summary: limited };
+      const result = { ...this.blank(step, a, session.id), ...prior, summary: limited };
       this.record(runId, result);
       const cwd = session.worktreePath!;
+      if (step.kind === 'work') await this.keepLeftovers(this.require(runId), session, from, n);
       await restoreSnapshot(cwd, from);
       const files = step.kind === 'review' ? (await changedFiles(cwd, run.baseCommit, from)).map((c) => c.path) : [];
       const spoke = this.deps.repos.turns.list(session.id).length > 0;
       const again = spoke && step.memory === 'continue';
       const now = this.require(runId);
-      let text = loopPrompt({ ...now, rounds: now.rounds.slice(0, -1) }, step, n, { again, steer, files });
+      let text = loopPrompt({ ...now, rounds: now.rounds.slice(0, -1) }, step, n, { again, steer, files, earlier: now.rounds.at(-1)?.steps ?? [] });
       if (!again && run.recipe.lessons) text += this.deps.sessions.lessonNotes?.(run.workspaceId, undefined)?.text.replace(/^/, '\n\n') ?? '';
 
       const startedMs = Date.now();
-      let end = await this.turn(session.id, text, spoke && !again, signal);
-      if (end.kind === 'ended' && end.stopReason === 'error') {
-        // Once more after a while: most failures of a turn are the provider's and pass.
-        await this.wait(this.deps.retryDelayMs ?? 20_000, signal);
-        end = await this.turn(session.id, 'The last turn ended with an error. Go on with the task from where you were.', false, signal);
+      const spentSoFar = () => {
+        const usage = usageTurns({ id: session.id, agentId: a.agentId, events: this.deps.repos.events.listOfTypes(session.id, USAGE_EVENTS) }).filter((t) => t.at >= startedMs);
+        const add = (pick: (t: (typeof usage)[number]) => number | null) => usage.reduce<number | null>((sum, t) => plus(sum, pick(t)), null);
+        return { tokens: plus(prior.tokens, add((t) => (t.input === null && t.output === null ? null : (t.input ?? 0) + (t.output ?? 0)))), costUsd: plus(prior.costUsd, add((t) => t.cost)), endedAt: nowIso() };
+      };
+      let end: TurnEnd;
+      try {
+        end = await this.turn(session.id, text, spoke && !again, signal);
+        if ((end.kind === 'ended' && end.stopReason === 'error') || (end.kind === 'quota' && end.passing)) {
+          // Once more after a while: most failures of a turn are the provider's and pass.
+          await this.wait(this.deps.retryDelayMs ?? 20_000, signal);
+          end = await this.turn(session.id, 'The last turn ended with an error. Go on with the task from where you were.', false, signal);
+        }
+      } catch (err) {
+        // Cut off: what was on its way is stopped first, and what it used still counts.
+        if (!this.disposed) {
+          await this.deps.sessions.quiet(session.id);
+          this.record(runId, { ...result, ...spentSoFar(), status: 'stopped' });
+        }
+        throw err;
       }
-      const usage = usageTurns({ id: session.id, agentId: a.agentId, events: this.deps.repos.events.listOfTypes(session.id, USAGE_EVENTS) }).filter((t) => t.at >= startedMs);
-      const add = (pick: (t: (typeof usage)[number]) => number | null) => usage.reduce<number | null>((sum, t) => (pick(t) === null ? sum : (sum ?? 0) + pick(t)!), null);
-      const tokens = add((t) => (t.input === null && t.output === null ? null : (t.input ?? 0) + (t.output ?? 0)));
-      const spent = { tokens, costUsd: add((t) => t.cost), endedAt: nowIso() };
+      const spent = spentSoFar();
       if (end.kind === 'quota') {
-        limited = `${AGENT_LABELS[a.agentId]} reached its usage limit, so the next CLI took over.`;
+        limited = `${AGENT_LABELS[a.agentId]} ${end.passing ? 'was overloaded' : 'reached its usage limit'}, so the next CLI took over.`;
+        prior = { tokens: spent.tokens, costUsd: spent.costUsd };
         this.record(runId, { ...result, ...spent, status: 'stopped', summary: end.text });
         if (i === step.agents.length - 1) throw new Halt({ kind: 'quota', text: end.text });
         continue;
       }
       if (end.kind === 'gone' || end.stopReason === 'cancelled' || end.stopReason === 'error') {
-        const why = end.kind === 'gone' ? end.text : end.stopReason === 'cancelled' ? `The turn of "${step.name}" was cancelled.` : `The turn of "${step.name}" failed twice.`;
+        const why = end.kind === 'gone' ? end.text : end.limit ? `"${step.name}": ${end.limit}` : end.stopReason === 'cancelled' ? `The turn of "${step.name}" was cancelled.` : `The turn of "${step.name}" failed twice.`;
         this.record(runId, { ...result, ...spent, status: 'stopped', summary: why });
-        throw new Halt({ kind: end.kind === 'ended' && end.stopReason === 'cancelled' ? 'user' : 'error', text: why });
+        throw new Halt({ kind: end.kind === 'ended' && end.stopReason === 'cancelled' && !end.limit ? 'user' : 'error', text: why });
       }
       const said = lastMessage(this.deps.repos.events.list(session.id));
       const learned = readLearned(said);
@@ -730,11 +803,21 @@ export class LoopRunService {
     throw new Error('A step has no CLI.');
   }
 
+  /** Files in a worker's worktree that no round left there (the user's own, or a turn they started) are kept under a ref. */
+  private async keepLeftovers(run: LoopRun, session: Session, from: string, n: number): Promise<void> {
+    const cwd = session.worktreePath!;
+    const now = await snapshot(cwd, null, 'ADE loop: files found before a round');
+    const known = await Promise.all([from, run.headCommit, run.baseCommit].map((c) => this.tree(cwd, c)));
+    const tree = await this.tree(cwd, now);
+    if (!known.includes(tree) && !run.rounds.some((r) => r.tree === tree)) await git(['update-ref', `${loopRefPrefix(run.id)}found-${n}-${session.id.slice(0, 8)}`, now], { cwd });
+  }
+
   /** Sends one message and waits until the session is at rest again, the user's own messages in between included. */
   private async turn(sessionId: string, text: string, fresh: boolean, signal: AbortSignal): Promise<TurnEnd> {
     const { bus, repos, sessions } = this.deps;
     signal.throwIfAborted();
-    let quota: string | null = null;
+    let quota: { text: string; passing: boolean } | null = null;
+    let limit: string | null = null;
     let idle: NodeJS.Timeout | null = null;
     let settle!: (e: TurnEnd) => void;
     let fail!: (e: unknown) => void;
@@ -746,17 +829,20 @@ export class LoopRunService {
     const offs = [
       bus.on('session.event', (e: SessionEvent) => {
         if (e.sessionId !== sessionId) return;
-        if (e.type === 'quota.reached') quota = `${AGENT_LABELS[e.agentId]} reached its usage limit${e.resetAt ? `, which resets at ${new Date(e.resetAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.`;
+        if (e.type === 'quota.reached' && (e.kind === 'busy' || e.kind === 'rate')) quota = { passing: true, text: `${AGENT_LABELS[e.agentId]} ${e.kind === 'busy' ? 'was overloaded' : 'had too many requests at once'}, twice in a row.` };
+        else if (e.type === 'quota.reached') quota = { passing: false, text: `${AGENT_LABELS[e.agentId]} reached its usage limit${e.resetAt ? `, which resets at ${new Date(e.resetAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}.` };
+        // HI-04: ADE ended the turn, not the user.
+        if (e.type === 'notice' && /^The turn hit the \d+ minute limit/.test(e.text)) limit = e.text;
         if (e.type === 'turn.ended') {
           const { stopReason } = e;
           // The limit is recorded right after the turn; a message the user queued runs on.
           setTimeout(() => {
-            if (quota) settle({ kind: 'quota', text: quota });
-            else if (stopReason === 'cancelled' || (!sessions.hasActiveTurn(sessionId) && !repos.queue.list(sessionId).length)) settle({ kind: 'ended', stopReason });
+            if (quota) settle({ kind: 'quota', ...quota });
+            else if (stopReason === 'cancelled' || (!sessions.hasActiveTurn(sessionId) && !repos.queue.list(sessionId).length)) settle({ kind: 'ended', stopReason, limit });
           }, 50);
         }
         // A message that could not be sent leaves the session idle with a full queue, and no turn ever ends.
-        if (e.type === 'notice' && e.level === 'error') {
+        if (e.type === 'notice' && e.level !== 'info') {
           if (idle) clearTimeout(idle);
           idle = setTimeout(() => {
             const s = repos.sessions.get(sessionId);
@@ -766,7 +852,7 @@ export class LoopRunService {
       }),
       bus.on('session.changed', ({ session }) => {
         if (session.id !== sessionId) return;
-        if (session.state === 'interrupted') settle(quota ? { kind: 'quota', text: quota } : { kind: 'gone', text: `The session stopped: ${this.lastReason(sessionId)}` });
+        if (session.state === 'interrupted') settle(quota ? { kind: 'quota', ...quota } : { kind: 'gone', text: `The session stopped: ${this.lastReason(sessionId)}` });
         else if (isTerminal(session.state)) settle({ kind: 'gone', text: 'The session was closed.' });
       }),
     ];
@@ -776,11 +862,13 @@ export class LoopRunService {
       fail(signal.reason);
     };
     signal.addEventListener('abort', stop, { once: true });
+    this.turning.add(sessionId);
     try {
       if (fresh) await sessions.freshStart(sessionId, text, { sections: [], usedBefore: null, sizeBefore: null }, 'loop');
       else await sessions.prompt(sessionId, [{ type: 'text', text }], 'loop');
       return await ended;
     } finally {
+      this.turning.delete(sessionId);
       for (const off of offs) off();
       if (idle) clearTimeout(idle);
       signal.removeEventListener('abort', stop);
@@ -808,7 +896,11 @@ export class LoopRunService {
 
   // ------------------------------------------------------------------ checks
 
-  private async check(step: CheckLoopStep, session: Session, signal: AbortSignal, onStart?: (r: LoopStepResult) => void): Promise<LoopStepResult> {
+  /**
+   * Runs a check on the files of `commit`. What it writes is taken out again, so the next check sees the work and nothing
+   * else; one that changes the work's own files (a formatter, a snapshot update) cannot pass on them.
+   */
+  private async check(step: CheckLoopStep, session: Session, commit: string, signal: AbortSignal, onStart?: (r: LoopStepResult) => void): Promise<LoopStepResult> {
     signal.throwIfAborted();
     const result = this.blank(step);
     onStart?.(result);
@@ -829,6 +921,17 @@ export class LoopRunService {
     signal.throwIfAborted();
     if (!ran) throw new Halt({ kind: 'error', text: `"${step.name}" could not run: ${step.command[0]} was not found.` });
     const output = plainOutput(ran.output);
+    const cwd = session.worktreePath!;
+    const after = await snapshot(cwd, null, 'ADE loop: after a check');
+    let rewrote: string[] = [];
+    if ((await this.tree(cwd, after)) !== (await this.tree(cwd, commit))) {
+      rewrote = (await git(['diff', '--name-only', '--no-renames', '--diff-filter=MDT', '-z', commit, after], { cwd })).split('\0').filter(Boolean);
+      await restoreSnapshot(cwd, commit);
+    }
+    if (rewrote.length && ran.code === 0 && !timedOut) {
+      const some = `${rewrote.slice(0, 3).join(', ')}${rewrote.length > 3 ? ` and ${rewrote.length - 3} more` : ''}`;
+      return { ...result, status: 'failed', summary: `It changed ${some} while it ran, so it did not check the work as it is. Use a command that only checks.`, output: tailText(output.trimEnd(), LOOP_LIMITS.output), endedAt: nowIso() };
+    }
     const value = step.metric && ran.code === 0 && !timedOut ? readMetric(output, step.metric.pattern) : null;
     const passed = !timedOut && ran.code === 0 && (!step.metric || (value !== null && (step.metric.target === null || reachesTarget(value, step.metric))));
     const summary = timedOut
@@ -885,9 +988,7 @@ export class LoopRunService {
     const round = run.rounds.at(-1);
     if (round?.outcome !== 'running') return;
     for (const id of new Set([...round.steps.flatMap((s) => (s.kind === 'work' && s.sessionId ? [s.sessionId] : [])), ...(run.keptSessionId ? [run.keptSessionId] : [])])) {
-      const until = Date.now() + 15_000;
-      while (this.deps.sessions.hasActiveTurn(id) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
-      if (this.deps.sessions.hasActiveTurn(id)) await this.deps.sessions.stopAgent(id).catch(() => undefined);
+      await this.deps.sessions.quiet(id).catch(() => undefined);
       const cwd = this.worktreeOf(id);
       if (!cwd) continue;
       await snapshot(cwd, `${loopRefPrefix(run.id)}cut-off-${round.n}-${id.slice(0, 8)}`, 'ADE loop: a round that was cut off').catch(() => undefined);
@@ -900,7 +1001,7 @@ export class LoopRunService {
     const kept = status === 'done' ? this.worktreeOf(run.keptSessionId) : null;
     if (kept) await restoreSnapshot(kept, run.headCommit);
     const result = kept ? run.keptSessionId : null;
-    for (const id of new Set([...Object.values(run.conversations), ...(run.keptSessionId ? [run.keptSessionId] : [])])) if (id !== result) await this.drop(id);
+    for (const id of new Set([...this.openSessions(runId), ...Object.values(run.conversations)])) if (id !== result) await this.drop(id);
     if (result) {
       // From here on it is an ordinary session: it counts, it can be reviewed and it can land.
       const session = this.deps.repos.sessions.update(result, { loopRunId: null, title: run.recipe.name });
@@ -931,6 +1032,9 @@ export class LoopRunService {
 
   /** At start-up: a loop that was running reads paused; its cut-off round is put back and runs again after Resume. */
   async recover(): Promise<void> {
+    // Before the first await, so before sessions are recovered: a prompt that waited for a slot is not sent for a loop
+    // that reads paused.
+    for (const { id } of this.deps.repos.db.all<{ id: string }>('SELECT id FROM sessions WHERE loop_run_id IS NOT NULL AND ended_at IS NULL')) for (const q of this.deps.repos.queue.list(id)) this.deps.repos.queue.remove(id, q.id);
     for (const row of this.deps.repos.db.all<Row>("SELECT * FROM loop_runs WHERE status = 'running'")) {
       const run = this.parse(row);
       if (!run) continue;

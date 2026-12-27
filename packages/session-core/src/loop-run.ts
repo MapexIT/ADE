@@ -35,16 +35,26 @@ export function recipeProblems(r: LoopRecipe): string[] {
       }
     }
     if (s.kind === 'check' && !s.command[0]?.trim()) out.push(`"${s.name}" has no command.`);
+    const shell = s.kind === 'check' ? shellWord(s.command) : null;
+    if (shell) out.push(`"${s.name}" has "${shell}", which only a shell understands, and ADE runs commands without one. Add a second check, or put it in a script.`);
     if (s.kind === 'backlog' && (/^([\\/]|[A-Za-z]:)/.test(s.path) || s.path.split(/[\\/]/).includes('..'))) out.push(`The backlog of "${s.name}" must be a file inside the repository.`);
     if (s.kind === 'check' && s.cwd.split(/[\\/]/).includes('..')) out.push(`The folder of "${s.name}" must be inside the repository.`);
   }
   return out;
 }
 
+/** A word of a command that would need a shell: `a && b`, `a | b`, `CI=1 a`. */
+export function shellWord(command: readonly string[]): string | null {
+  if (/^[A-Za-z_]\w*=/.test(command[0] ?? '')) return command[0]!;
+  return command.find((w) => /^(?:&&?|\|\|?|;|[012]?>>?|<|2>&1)$/.test(w)) ?? null;
+}
+
 /** What is allowed but worth saying before the start. */
 export function recipeWarnings(r: LoopRecipe): string[] {
   const out: string[] = [];
-  const decides = r.steps.some((s) => s.kind === 'check' && s.metric?.target === null) ? [] : r.steps.filter((s) => s.kind !== 'work');
+  const decides = r.steps.some((s) => s.kind === 'check' && s.metric?.target === null) ? [] : decidingSteps(r);
+  const lastWork = r.steps.findLastIndex((s) => s.kind === 'work');
+  for (const s of r.steps.slice(0, Math.max(0, lastWork))) if (s.kind === 'review') out.push(`"${s.name}" comes before more work. The next worker gets what it says, but it does not decide whether the loop is done.`);
   if (!decides.length) out.push('Nothing in this loop can say it is done, so it runs until a limit stops it.');
   else if (decides.every((s) => s.kind === 'review')) out.push('Only a reviewer decides when this is done. A reviewer can agree too easily; a check that runs is stronger evidence.');
   else if (decides.every((s) => s.kind === 'backlog')) out.push('The agent ticks the backlog itself. Add a check so a ticked item is also a working one.');
@@ -171,13 +181,16 @@ export function readLearned(text: string): string[] {
   return out.slice(0, 2);
 }
 
-/** Adds what a step learned. The same thing again counts as another round for the note there is; the oldest agent note goes first. */
+/**
+ * Adds what a step learned. The same thing again counts as another round for the note there is, unless later rounds were
+ * told that note: then it is an echo of the loop's own words and shows nothing. The oldest agent note goes first.
+ */
 export function addNotes(notes: readonly LoopNote[], learned: readonly string[], from: { round: number; agentId: AgentId; sessionId: string; id: () => string }): LoopNote[] {
   const next = notes.map((n) => ({ ...n }));
   for (const text of learned) {
     const known = next.find((n) => sameNote(n.text, text));
     if (known) {
-      if (!known.rounds.includes(from.round)) known.rounds.push(from.round);
+      if (!known.carried && !known.rounds.includes(from.round)) known.rounds.push(from.round);
       continue;
     }
     next.push({ id: from.id(), text, by: 'agent', agentId: from.agentId, sessionId: from.sessionId, rounds: [from.round], carried: true, lessonId: null });
@@ -197,17 +210,18 @@ export interface LessonCandidate {
 }
 
 /**
- * PL-23: the notes worth offering as lessons, best evidence first, at most three. One needs a reason: it came up in more
- * than one round, or its round passed after one that had not.
+ * PL-23: the notes worth offering as lessons, best evidence first, at most three. One needs a reason: it came up again
+ * in a round that had not been told it, or the round it is from, or the first one told it, passed after one that had not.
  */
 export function lessonCandidates(run: Pick<LoopRun, 'notes' | 'rounds'>, known: readonly string[]): LessonCandidate[] {
   const out: (LessonCandidate & { weight: number })[] = [];
   for (const note of run.notes) {
     if (note.by !== 'agent' || note.lessonId || known.some((k) => sameNote(k, note.text))) continue;
-    const turned = note.rounds.find((n) => run.rounds[n - 1]?.outcome === 'passed' && n > 1 && run.rounds[n - 2]?.outcome !== 'passed');
+    const first = note.rounds[0] ?? 0;
+    const turned = [first, first + 1].find((n) => n > 1 && run.rounds[n - 1]?.outcome === 'passed' && run.rounds[n - 2]?.outcome === 'not-yet');
     const again = note.rounds.length > 1;
     if (!again && turned === undefined) continue;
-    const parts = [again ? `Came up in rounds ${note.rounds.join(', ')}` : null, turned !== undefined ? `round ${turned} passed after round ${turned - 1} had not` : null].filter(Boolean).join('; ');
+    const parts = [again ? `Came up in rounds ${note.rounds.join(', ')}` : null, turned !== undefined ? `round ${turned}${turned > first ? ', the first one told this,' : ''} passed after round ${turned - 1} had not` : null].filter(Boolean).join('; ');
     out.push({ note, evidence: `${parts[0]!.toUpperCase()}${parts.slice(1)}.`, weight: note.rounds.length + (turned !== undefined ? 1.5 : 0) });
   }
   return out.sort((a, b) => b.weight - a.weight).slice(0, 3).map(({ note, evidence }) => ({ note, evidence }));
@@ -218,23 +232,25 @@ export function lessonCandidates(run: Pick<LoopRun, 'notes' | 'rounds'>, known: 
 const agentName = (id: AgentId) => AGENT_LABELS[id] ?? id;
 const tailOf = (t: string, n: number) => (t.length > n ? `[earlier output cut]\n${t.slice(-n)}` : t);
 
+const failedWords = (s: LoopStepResult) => (s.kind === 'review' ? `The reviewer "${s.name}" did not pass it:\n${tailOf(s.summary, LOOP_LIMITS.summary)}` : `"${s.name}" did not pass: ${s.summary}${s.output ? `\n${tailOf(s.output, LOOP_LIMITS.output)}` : ''}`);
+
 /** What the checks and reviewers of the last round said, for the next one. */
 export function feedback(run: Pick<LoopRun, 'rounds' | 'baseline'>): string {
-  const last = run.rounds.filter((r) => r.outcome !== 'running' && r.outcome !== 'interrupted').at(-1);
+  const last = concluded(run.rounds).at(-1);
   const steps = last ? last.steps : (run.baseline ?? []);
   const failed = steps.filter((s) => s.status === 'failed');
   const parts: string[] = [];
   if (last?.outcome === 'reverted') parts.push(`Round ${last.n} was taken back: ${last.why} Its changes are not in the files. Try something else.`);
-  for (const s of failed) parts.push(s.kind === 'review' ? `The reviewer "${s.name}" did not pass it:\n${tailOf(s.summary, LOOP_LIMITS.summary)}` : `"${s.name}" did not pass: ${s.summary}${s.output ? `\n${tailOf(s.output, LOOP_LIMITS.output)}` : ''}`);
+  for (const s of failed) parts.push(failedWords(s));
   if (last?.restored.length) parts.push(`These files are protected. ADE put them back, so do not change them: ${last.restored.join(', ')}. If one is wrong, say so instead.`);
   return parts.join('\n\n');
 }
 
 /** What an agent is asked in a round. `again`: its conversation already has the goal. */
-export function loopPrompt(run: LoopRun, step: AgentLoopStep, round: number, opts: { again: boolean; steer: string | null; files: readonly string[] }): string {
+export function loopPrompt(run: LoopRun, step: AgentLoopStep, round: number, opts: { again: boolean; steer: string | null; files: readonly string[]; /** What ran before this step in the same round. */ earlier?: readonly LoopStepResult[] }): string {
   const r = run.recipe;
   const notes = run.notes.filter((n) => n.carried);
-  const past = run.rounds.filter((x) => x.outcome !== 'running');
+  const past = concluded(run.rounds);
   const out: string[] = [];
   out.push(`You are "${step.name}" in round ${round} of at most ${r.stop.rounds} of a loop. ${step.kind === 'work' ? 'Move the work one solid step closer to the goal; the rounds repeat until it shows.' : 'Review the work so far. You can read and not write.'}`);
   out.push(`${opts.again ? 'The goal has not changed' : 'Goal'}:\n${r.goal}`);
@@ -244,6 +260,8 @@ export function loopPrompt(run: LoopRun, step: AgentLoopStep, round: number, opt
   }
   const said = feedback(run);
   if (said && step.kind === 'work') out.push(past.length ? `What the last round ended with:\n${said}` : `The checks before the first round:\n${said}`);
+  const earlier = step.kind === 'work' ? (opts.earlier ?? []).filter((s) => s.status === 'failed') : [];
+  if (earlier.length) out.push(`Earlier in this round:\n${earlier.map(failedWords).join('\n\n')}`);
   if (!opts.again && past.length) out.push(`Rounds so far:\n${past.slice(-6).map((x) => `- Round ${x.n}: ${x.why}`).join('\n')}`);
   if (notes.length) out.push(`Notes from earlier rounds. They can be wrong; check before you rely on one:\n${notes.map((n) => `- ${n.text}`).join('\n')}`);
   if (opts.steer) out.push(`From the user, for this round:\n${opts.steer}`);
@@ -262,8 +280,11 @@ export function loopPrompt(run: LoopRun, step: AgentLoopStep, round: number, opt
 
 // ------------------------------------------------------------------------------------------------- judging a round
 
-/** The steps after the work that say whether the goal shows. A number without a target never does. */
-const decides = (r: LoopRecipe) => r.steps.filter((s) => s.kind === 'review' || s.kind === 'backlog' || (s.kind === 'check' && (!s.metric || s.metric.target !== null)));
+/**
+ * The steps that say whether the goal shows. A number without a target never does, and neither does a review of files
+ * that a later step went on to change (checks before later work run again at the end).
+ */
+export const decidingSteps = (r: LoopRecipe) => r.steps.filter((s, i) => (s.kind === 'review' && i > r.steps.findLastIndex((x) => x.kind === 'work')) || s.kind === 'backlog' || (s.kind === 'check' && (!s.metric || s.metric.target !== null)));
 
 export interface RoundFacts {
   steps: readonly LoopStepResult[];
@@ -284,19 +305,40 @@ export interface RoundJudgement {
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const nice = (n: number) => String(Math.round(n * 1000) / 1000);
 
+/** The rounds the files are built on or were tried from: not cut off, and not left behind by going back. */
+const concluded = (rounds: readonly LoopRound[]) => rounds.filter((x) => x.outcome !== 'running' && x.outcome !== 'interrupted' && !x.dropped);
+
+/**
+ * Why a loop should ask before its first round: its checks cannot tell whether the goal is reached, because they pass
+ * already, or its number cannot be read.
+ */
+export function baselineReason(r: LoopRecipe, baseline: readonly LoopStepResult[]): LoopReason | null {
+  const metric = r.steps.find((s) => s.kind === 'check' && s.metric);
+  const measured = baseline.find((b) => b.stepId === metric?.id);
+  if (measured && measured.value === null) return { kind: 'check', text: `"${measured.name}" gave no number before the first round: ${measured.summary} Check its command and pattern, or resume if the number only comes with the work.` };
+  if (greenBefore(r, baseline)) return { kind: 'check', text: 'The checks pass already, before any work, so they cannot show when the goal is reached. Add a reviewer or a check that fails now. Or resume: then the first round that changes something and keeps them passing ends the loop.' };
+  return null;
+}
+function greenBefore(r: LoopRecipe, baseline: readonly LoopStepResult[] | null): boolean {
+  const need = decidingSteps(r);
+  return !!baseline && need.length > 0 && !r.steps.some((s) => s.kind === 'check' && s.metric?.target === null) && need.every((s) => s.kind === 'check' && baseline.some((b) => b.stepId === s.id && b.status === 'passed'));
+}
+
 /** What a finished round amounts to. `run` holds the rounds before it. */
 export function judgeRound(run: LoopRun, facts: RoundFacts): RoundJudgement {
   const r = run.recipe;
-  const past = run.rounds.filter((x) => x.outcome !== 'running' && x.outcome !== 'interrupted');
+  const past = concluded(run.rounds);
   const before = past.at(-1);
-  const failed = facts.steps.filter((s) => s.status === 'failed');
+  const need = decidingSteps(r);
+  // A review that later work went past is advice, not a failure.
+  const failed = facts.steps.filter((s) => s.status === 'failed' && (s.kind !== 'review' || need.some((n) => n.id === s.stepId)));
   const metricStep = r.steps.find((s): s is CheckLoopStep => s.kind === 'check' && !!s.metric);
   const metric = metricStep?.metric ?? null;
   const measured = metricStep ? (facts.steps.find((s) => s.stepId === metricStep.id)?.value ?? null) : null;
   const better = metric && measured !== null && isBetter(measured, run.best, metric);
-  const need = decides(r);
   // A number without a target can always get better, so such a loop goes on until a limit.
-  const passedAll = !(metric && metric.target === null) && !failed.length && need.length > 0 && need.every((s) => facts.steps.some((x) => x.stepId === s.id && x.status === 'passed'));
+  const untouched = !facts.files && run.headCommit === run.baseCommit && greenBefore(r, run.baseline);
+  const passedAll = !untouched && !(metric && metric.target === null) && !failed.length && need.length > 0 && need.every((s) => facts.steps.some((x) => x.stepId === s.id && x.status === 'passed'));
 
   const say: string[] = [];
   if (metric) say.push(measured === null ? `${metricStep!.name} gave no number.` : `${metricStep!.name}: ${nice(measured)}${run.best !== null ? ` (best so far ${nice(run.best)})` : ''}.`);
@@ -304,21 +346,24 @@ export function judgeRound(run: LoopRun, facts: RoundFacts): RoundJudgement {
   if (!facts.files) say.push('Nothing was changed.');
   if (facts.restored.length) say.push(`${count(facts.restored.length, 'protected file')} put back.`);
 
-  // Keep only better rounds: a number that did not improve, or another check that broke, takes the round back.
-  if (r.keep === 'better') {
+  const best = better ? measured : run.best;
+  if (passedAll) return { outcome: 'passed', why: say.length ? say.join(' ') : need.length === 1 ? `${need[0]!.name} passed.` : 'Every check passed.', progress: true, best, end: { kind: 'met', text: 'The goal shows: every step that decides passed.' } };
+
+  // Keep only better rounds: a number that did not improve, or another check that broke, takes the round back. Once
+  // the target is reached, a round that holds it and fixes something else is better too.
+  const standing = past.filter((x) => x.outcome === 'not-yet').at(-1)?.steps ?? run.baseline ?? [];
+  const fixes = metric !== null && measured !== null && reachesTarget(measured, metric) && failed.length < standing.filter((s) => s.status === 'failed').length;
+  if (r.keep === 'better' && !fixes) {
     const broken = failed.some((f) => f.stepId !== metricStep?.id && f.kind === 'check');
     if (!better || broken) {
       const why = say.join(' ') || 'It was not better.';
       return { outcome: 'reverted', why, progress: false, best: run.best, end: stuckEnd(run, false) };
     }
   }
-  const best = better ? measured : run.best;
-  if (passedAll) return { outcome: 'passed', why: say.length ? say.join(' ') : need.length === 1 ? `${need[0]!.name} passed.` : 'Every check passed.', progress: true, best, end: { kind: 'met', text: 'The goal shows: every step that decides passed.' } };
-
   // Progress: with a number, only a better one counts; otherwise something changed and the failure is a different one.
   const signature = failureSignature(facts.steps);
   const sameFailure = signature !== null && signature === failureSignature(before ? before.steps : (run.baseline ?? []));
-  const progress = metric ? !!better : facts.files > 0 && !sameFailure;
+  const progress = metric ? !!better || fixes : facts.files > 0 && !sameFailure;
   if (!metric && sameFailure && facts.files) say.push('The failure is the same as before.');
   // Back at the files of an earlier round (not the one just before: that is "nothing changed").
   const seen = r.keep === 'always' && facts.files && facts.tree ? past.find((x) => x.tree === facts.tree && x.outcome === 'not-yet') : undefined;
@@ -332,14 +377,18 @@ function stuckEnd(run: LoopRun, progress: boolean): LoopReason | null {
 }
 
 /** The limit a loop has reached, if any, asked before every step that spends. */
-export function limitReached(run: LoopRun, nowMs: number, betweenRounds: boolean): LoopReason | null {
+export const limitReached = (run: LoopRun, nowMs: number, betweenRounds: boolean): LoopReason | null => limitsReached(run, nowMs, betweenRounds)[0] ?? null;
+
+/** Every limit that is used up; each needs more before the loop can go on. */
+export function limitsReached(run: LoopRun, nowMs: number, betweenRounds: boolean): LoopReason[] {
+  const out: LoopReason[] = [];
   const { stop } = run.recipe;
   const spent = loopSpent(run);
-  if (betweenRounds && countedRounds(run) >= stop.rounds) return { kind: 'rounds', text: `The limit of ${count(stop.rounds, 'round')} is reached.` };
-  if (activeMs(run, nowMs) >= stop.minutes * 60_000) return { kind: 'minutes', text: `The limit of ${count(stop.minutes, 'minute')} is reached.` };
-  if (stop.costUsd !== null && (spent.costUsd ?? 0) >= stop.costUsd) return { kind: 'cost', text: `The cost limit of $${stop.costUsd.toFixed(2)} is reached (reported cost only).` };
-  if (stop.tokens !== null && (spent.tokens ?? 0) >= stop.tokens) return { kind: 'tokens', text: `The limit of ${stop.tokens.toLocaleString('en-GB')} tokens is reached (reported tokens only).` };
-  return null;
+  if (betweenRounds && countedRounds(run) >= stop.rounds) out.push({ kind: 'rounds', text: `The limit of ${count(stop.rounds, 'round')} is reached.` });
+  if (activeMs(run, nowMs) >= stop.minutes * 60_000) out.push({ kind: 'minutes', text: `The limit of ${count(stop.minutes, 'minute')} is reached.` });
+  if (stop.costUsd !== null && (spent.costUsd ?? 0) >= stop.costUsd) out.push({ kind: 'cost', text: `The cost limit of $${stop.costUsd.toFixed(2)} is reached (reported cost only).` });
+  if (stop.tokens !== null && (spent.tokens ?? 0) >= stop.tokens) out.push({ kind: 'tokens', text: `The limit of ${stop.tokens.toLocaleString('en-GB')} tokens is reached (reported tokens only).` });
+  return out;
 }
 
 /** A round cut off by the user or by ADE closing is done again, so it does not count. */
