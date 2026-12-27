@@ -300,6 +300,8 @@ export const NeedsYouItem = z.object({
   bench: z.boolean().optional(),
   /** PL-22: a loop that paused and waits for the user; it opens on the Loops page. */
   loopRunId: z.string().optional(),
+  /** The loop's workspace, which may not be the open one. */
+  workspaceId: z.string().optional(),
   /** CO-16: for `note` items, the note waiting for Deliver, Edit or Drop (`sessionId` is the target). */
   note: PendingNote.optional(),
   /** For `interrupted` and `setup-failed` items: the start never finished, so Try again (`sessions.retryStart`) is offered. */

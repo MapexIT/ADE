@@ -64,6 +64,7 @@ const TAB_LABELS: Record<Tab, string> = {
   territory: 'Territory',
   sentinel: 'Sentinel',
   clis: 'CLIs',
+  loops: 'Loops',
 };
 
 const START_STEPS = [

@@ -10,6 +10,7 @@ import { PullRequestsScreen } from './components/PullRequestsScreen.tsx';
 import { WorktreesScreen } from './components/WorktreesScreen.tsx';
 import { LandingsScreen } from './components/LandingsScreen.tsx';
 import { BenchScreen } from './components/BenchScreen.tsx';
+import { LoopsScreen } from './components/LoopsScreen.tsx';
 import { TerritoryScreen } from './components/TerritoryScreen.tsx';
 import { SentinelScreen } from './components/SentinelScreen.tsx';
 import { ClisScreen } from './components/ClisScreen.tsx'; // ST-09
@@ -406,6 +407,7 @@ export function App() {
               {!gated && tab === 'worktrees' ? <WorktreesScreen /> : null}
               {!gated && tab === 'landings' ? <LandingsScreen /> : null}
               {!gated && tab === 'bench' ? <BenchScreen /> : null}
+              {!gated && tab === 'loops' ? <LoopsScreen /> : null}
               {!gated && tab === 'territory' ? <TerritoryScreen /> : null}
               {tab === 'sentinel' ? <SentinelScreen /> : null}
               {tab === 'clis' ? <ClisScreen /> : null}

@@ -422,7 +422,7 @@ export class LoopRunService {
       .all<Row>("SELECT * FROM loop_runs WHERE status = 'paused'")
       .flatMap((row) => this.parse(row) ?? [])
       .filter((r) => shown.has(r.workspaceId) && r.reason?.kind !== 'user')
-      .map((r) => ({ id: `loop-run:${r.id}`, sessionId: r.keptSessionId ?? '', sessionTitle: r.recipe.name, kind: 'paused', title: r.reason?.text ?? 'The loop paused', createdAt: r.rounds.at(-1)?.endedAt ?? r.createdAt, loopRunId: r.id }));
+      .map((r) => ({ id: `loop-run:${r.id}`, sessionId: r.keptSessionId ?? '', sessionTitle: r.recipe.name, kind: 'paused', title: r.reason?.text ?? 'The loop paused', createdAt: r.rounds.at(-1)?.endedAt ?? r.createdAt, loopRunId: r.id, workspaceId: r.workspaceId }));
   }
 
   // ------------------------------------------------------------------ driving

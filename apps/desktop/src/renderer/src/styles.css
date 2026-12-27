@@ -1016,3 +1016,39 @@ header[data-fit='5'] {
     transition: none;
   }
 }
+
+/* PL-22: the way back to the first step of a round. While a round runs, a light goes along it (transform only). */
+.ade-loop-return {
+  position: relative;
+  height: 14px;
+  margin: 0 28px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  transition: border-color var(--motion) var(--ease);
+}
+.ade-loop-return-live {
+  border-color: rgb(139 92 246 / 0.55);
+}
+.ade-loop-return-live::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 9px;
+  background: radial-gradient(60px 9px at calc(100% - 60px) 100%, var(--accent-soft), rgb(139 92 246 / 0.5) 40%, transparent 72%);
+  animation: ade-loop-back 2.6s linear infinite;
+}
+@keyframes ade-loop-back {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ade-loop-return-live::after {
+    display: none;
+  }
+}

@@ -11,7 +11,7 @@ import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
 import { permissionItemKey } from '@ade/session-core';
-import { Radar, Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, DatabaseBackup, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Radar, Repeat2, Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, DatabaseBackup, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -102,6 +102,7 @@ const PAGE_ICONS: Record<string, LucideIcon> = {
   bench: FlaskConical,
   territory: LandPlot,
   sentinel: Radar,
+  loops: Repeat2, // PL-22
 };
 
 /** One icon per kind of command, by id or id prefix; anything else falls back to its group's icon. */
@@ -303,8 +304,8 @@ export function InboxDialog() {
     const item = sessionId && requestId ? views[sessionId]?.items.find((i) => i.kind === 'permission' && i.requestId === requestId) : undefined;
     return item?.kind === 'permission' && isPlanItem(item);
   };
-  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; outcome?: NeedsYouItem['outcome']; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; note?: PendingNote; since?: string; retry?: boolean }[] = [
-    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, url: i.url ?? null, outcome: i.outcome, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
+  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; outcome?: NeedsYouItem['outcome']; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; loop?: { runId: string; workspaceId: string }; note?: PendingNote; since?: string; retry?: boolean }[] = [
+    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, loop: i.loopRunId && i.workspaceId ? { runId: i.loopRunId, workspaceId: i.workspaceId } : undefined, url: i.url ?? null, outcome: i.outcome, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
     ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${terminalLabel(t)} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
@@ -341,6 +342,11 @@ export function InboxDialog() {
     if (runId) return set({ inboxOpen: false, tab: 'workflows', focusRunId: runId });
     if (sessionId) selectSession(sessionId);
     set({ inboxOpen: false, tab: 'sessions' });
+  };
+  // PL-22: a paused loop opens on the Loops page of its own repository.
+  const openLoop = ({ runId, workspaceId }: { runId: string; workspaceId: string }) => {
+    if (useStore.getState().workspaceId !== workspaceId) void attempt(() => useStore.getState().selectWorkspace(workspaceId));
+    set({ inboxOpen: false, tab: 'loops', focusLoopId: runId });
   };
   const openPlan = (sessionId: string, requestId: string) => {
     set({ timelineFocus: { sessionId, key: permissionItemKey(requestId), seq: Date.now() } });
@@ -406,6 +412,7 @@ export function InboxDialog() {
           if (e.repeat && !e.key.startsWith('Arrow')) return e.preventDefault();
           if (e.key === 'ArrowDown') select(Math.min(items.length - 1, selected + 1));
           else if (e.key === 'ArrowUp') select(Math.max(0, selected - 1));
+          else if (e.key === 'Enter' && cur?.loop) openLoop(cur.loop);
           else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId);
           // A and R answer approvals only: a question is never answered with an option the user has not seen.
           else if ((e.key === 'a' || e.key === 'r') && cur?.kind === 'permission' && cur.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
@@ -429,7 +436,7 @@ export function InboxDialog() {
               <button
                 type="button"
                 aria-keyshortcuts={shortcut('inbox.go').aria}
-                onClick={() => go(it.sessionId, it.runId, it.url, it.terminalId)}
+                onClick={() => it.loop ? openLoop(it.loop) : go(it.sessionId, it.runId, it.url, it.terminalId)}
                 className={cx('flex w-full items-start gap-3 rounded-[var(--radius)] border px-3 py-2 text-left', i === selected ? 'border-attention-line bg-attention-tint' : 'border-line')}
               >
                 <Icon className={cx('mt-0.5 size-4 shrink-0', PR_KINDS.has(it.kind) ? 'text-accent-soft' : 'text-ink-muted')} aria-hidden="true" />

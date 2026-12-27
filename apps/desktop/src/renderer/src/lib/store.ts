@@ -10,7 +10,7 @@ import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
 import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
 import { feedOrb } from './orb-feed.ts';
 
-export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory' | 'sentinel' | 'clis';
+export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory' | 'sentinel' | 'clis' | 'loops';
 
 /** SM-09, SM-10: a command proposed by an agent, waiting for the user to run or dismiss it. */
 export interface Suggestion {
@@ -88,6 +88,8 @@ interface State {
   page: string | null;
   /** The workflow run the Workflows screen should show (set from Needs you). */
   focusRunId: string | null;
+  /** PL-22: the loop the Loops page opens with, from Needs you or a session. */
+  focusLoopId: string | null;
   selectedSessionId: string | null;
   sessions: Record<string, Session>;
   views: Record<string, SessionView>;
@@ -404,6 +406,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
   tab: 'sessions',
   page: null,
   focusRunId: null,
+  focusLoopId: null,
   selectedSessionId: null,
   sessions: {},
   views: {},

@@ -79,6 +79,7 @@ export function readVerdict(text: string): Verdict {
   return { pass: false, said: false };
 }
 
+// eslint-disable-next-line no-control-regex -- terminal colours are what this removes
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 export const plainOutput = (t: string) => t.replace(ANSI, '').replace(/\r\n?/g, '\n');
 
@@ -113,7 +114,8 @@ export function countBacklog(markdown: string): { open: number; done: number } {
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
     if (fence) continue;
     const m = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s/.exec(`${line} `);
-    if (m) m[1] === ' ' ? open++ : done++;
+    if (m?.[1] === ' ') open++;
+    else if (m) done++;
   }
   return { open, done };
 }
