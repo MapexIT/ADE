@@ -22,6 +22,7 @@ describe('AP-17 classification', () => {
       'context-nearly-full',
       'fence-breach',
       'file-overlap',
+      'loop-paused',
     ];
     const held: Record<string, string> = {
       'turn-finished': 'session',
@@ -32,6 +33,7 @@ describe('AP-17 classification', () => {
       'sentinel-started': 'sentinel',
       'review-request': 'review-request',
       'pull-request': 'pull-request',
+      'loop-done': 'session',
     };
     for (const k of blocking) expect(heldGroup(k), k).toBeNull();
     for (const [k, g] of Object.entries(held)) expect(heldGroup(k), k).toBe(g);

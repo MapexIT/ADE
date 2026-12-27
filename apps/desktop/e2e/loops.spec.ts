@@ -6,13 +6,12 @@ import { removeTemp } from '../test/cleanup.ts';
 import { launch, makeRepo, openPage, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
 /**
- * PL-22, PL-23 gate. Open Loops from the menu and with Ctrl Shift N, build a loop whose two CLIs take turns, watch it
- * pass in round 2, make a lesson of what it learned, and see its result in Review. Then a loop that gets stuck, which
- * is resumed from Needs you with a word.
+ * PL-22, PL-23 gate. Open Loops with Ctrl Shift N and from the menu, build a loop from a recipe, see it get stuck, open
+ * it from Needs you, change a step, resume with a word, see it pass, make a lesson of a note and review the one result.
  */
 const shot = (name: string) => (process.env.ADE_SHOTS ? { path: join(process.env.ADE_SHOTS, `loops-${name}.png`) } : null);
 
-test('PL-22: a loop with two models passes in its second round and leaves a lesson and one result', async () => {
+test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, and leaves a lesson and one result', async () => {
   test.setTimeout(180_000);
   const repo = makeRepo();
   const root = dirname(repo);
