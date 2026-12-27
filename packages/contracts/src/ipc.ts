@@ -327,6 +327,19 @@ export type FileEntry = z.infer<typeof FileEntry>;
 export const FileContent = z.object({ path: z.string(), content: z.string(), mtimeMs: z.number(), notText: z.boolean().optional() });
 export type FileContent = z.infer<typeof FileContent>;
 
+/** ST-03: which files the lists for attaching show: every file, or only those Git tracks. */
+export const AttachScope = z.enum(['all', 'git']);
+export type AttachScope = z.infer<typeof AttachScope>;
+/** Relative paths with `/`: in the session's worktree, and those only in the user's checkout. `truncated`: there are more. */
+export const AttachableFiles = z.object({ files: z.array(z.string()), checkout: z.array(z.string()), truncated: z.boolean() });
+export type AttachableFiles = z.infer<typeof AttachableFiles>;
+/** A file as it goes with a message: its text, a picture, or only where it is (`text` says so) when neither can be sent. */
+export const FileToAttach = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string() }),
+  z.object({ type: z.literal('image'), data: z.string(), mimeType: z.string() }),
+]);
+export type FileToAttach = z.infer<typeof FileToAttach>;
+
 /** ST-12: a linked repository of a session, 1 to 3. */
 const LinkedRepoPosition = z.number().int().min(1).max(LINKED_LIMITS.repos);
 
@@ -1307,6 +1320,9 @@ export const hostApi = defineApi({
   'github.watchStatus': method(z.object({ recheck: z.boolean().optional() }), GitHubWatchStatus),
 
   'files.list': method(z.object({ root: AbsPath }), z.array(FileEntry)),
+  /** ST-03: what `@` and Attach file offer for a session, and one of those files made ready to send. */
+  'files.attachable': method(z.object({ sessionId: Id, scope: AttachScope }), AttachableFiles),
+  'files.attachment': method(z.object({ path: AbsPath, pictures: z.boolean() }), FileToAttach),
   'files.read': method(z.object({ path: AbsPath }), FileContent),
   'files.write': method(
     z.object({ path: AbsPath, content: z.string(), expectedMtimeMs: z.number().nullable(), sessionId: Id.optional() }),
