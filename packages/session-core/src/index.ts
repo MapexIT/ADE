@@ -40,6 +40,7 @@ export * from './landed-blame.ts'; // RV-28
 export * from './drift.ts';
 // HI-16
 export * from './bench.ts';
+export * from './loop-run.ts'; // PL-22
 // SR-12
 export * from './aside.ts';
 // RV-24

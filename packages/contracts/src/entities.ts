@@ -207,6 +207,8 @@ export const Session = z.object({
   compareGroup: z.string().nullable(),
   /** HI-16: set on a bench attempt, the bench run it belongs to. Bench attempts never land and stay out of the Scorecard. */
   benchRunId: z.string().nullable(),
+  /** PL-22: the loop a step's session belongs to while the loop has not ended; its result loses the mark and can land. */
+  loopRunId: z.string().nullish(),
   /** CO-17: `sentinel` when the Sentinel started it for a watched item; absent on sessions the user started. */
   startedBy: z.enum(['sentinel']).nullish(),
   agentSessionId: z.string().nullable(),

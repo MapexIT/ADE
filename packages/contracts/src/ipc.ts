@@ -48,6 +48,7 @@ import { SetSessionIdentity } from './session-identity.ts';
 import { BulkChanged, BulkInputs, BulkRun, BulkStartInput } from './bulk.ts';
 import { StreamRecent } from './observe.ts';
 // HI-16
+import { LoopChanged, LoopChoices, LoopInputs, LoopRun } from './loop-run.ts'; // PL-22
 import { BenchChanged, BenchChoices, BenchCompare, BenchInputs, BenchRun } from './bench.ts';
 // RV-22
 import { LandingPatch, LandingsChanged, LandingsInputs, LandingsSettings, LandingsView, TakeBackPreview, TakeBackResult, TryRun } from './landings.ts';
@@ -297,6 +298,8 @@ export const NeedsYouItem = z.object({
   createdAt: z.string(),
   /** HI-16: the request comes from a bench attempt. */
   bench: z.boolean().optional(),
+  /** PL-22: a loop that paused and waits for the user; it opens on the Loops page. */
+  loopRunId: z.string().optional(),
   /** CO-16: for `note` items, the note waiting for Deliver, Edit or Drop (`sessionId` is the target). */
   note: PendingNote.optional(),
   /** For `interrupted` and `setup-failed` items: the start never finished, so Try again (`sessions.retryStart`) is offered. */
@@ -1528,6 +1531,19 @@ export const hostApi = defineApi({
   'trial.update': method(TrialInputs.update, TrialView),
   'trial.stop': method(TrialInputs.stop, TrialStopResult),
   // HI-16: Bench, replaying landed sessions on other configurations. Starting needs the user's press; nothing lands.
+  // PL-22: Loops. Starting needs the user's press; nothing lands from a loop.
+  'loops.choices': method(LoopInputs.workspace, LoopChoices),
+  'loops.list': method(LoopInputs.workspace, z.array(LoopRun)),
+  'loops.start': method(LoopInputs.start, LoopRun),
+  'loops.pause': method(LoopInputs.pause, LoopRun),
+  'loops.resume': method(LoopInputs.resume, LoopRun),
+  'loops.finish': method(LoopInputs.run, LoopRun),
+  'loops.stop': method(LoopInputs.run, LoopRun),
+  'loops.steer': method(LoopInputs.steer, LoopRun),
+  'loops.goBack': method(LoopInputs.goBack, LoopRun),
+  'loops.notes': method(LoopInputs.notes, LoopRun),
+  'loops.addLesson': method(LoopInputs.lesson, LoopRun),
+  'loops.delete': method(LoopInputs.run, Ok),
   'bench.choices': method(BenchInputs.choices, BenchChoices),
   'bench.list': method(BenchInputs.list, z.array(BenchRun)),
   'bench.start': method(BenchInputs.start, BenchRun),
@@ -1634,6 +1650,7 @@ export const hostTopics = defineTopics({
   'trial.changed': TrialChanged, // RV-26
   // HI-16: a bench run changed (an attempt started, ended or was scored), or was deleted.
   'bench.changed': BenchChanged,
+  'loops.changed': LoopChanged, // PL-22
   // PL-15: a turn ended, a session changed state, a fence was set or something landed; an open Territory page reloads.
   'territory.changed': TerritoryChanged,
   'remote.status': RemoteStatus, // HI-17
