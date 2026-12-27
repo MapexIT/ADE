@@ -8,6 +8,7 @@ import { commandLine, commandWords } from '../../lib/loop-recipes.ts';
 import { inputClass } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 import { KIND_ICONS } from './LoopTrack.tsx';
+import { NumberInput } from './NumberInput.tsx';
 
 const field = `${inputClass} min-h-9`;
 const label = 'flex min-w-0 flex-col gap-1 text-[12px] text-ink-muted';
@@ -51,7 +52,7 @@ function AgentRow({ value, index, choices, onChange, onRemove }: { value: LoopAg
   );
 }
 
-function CommandField({ value, onChange, suggestions }: { value: string[]; onChange: (argv: string[]) => void; suggestions: LoopChoices['checks'] }) {
+function CommandField({ value, onChange, suggestions }: { value: string[]; onChange: (argv: string[], cwd?: string) => void; suggestions: LoopChoices['checks'] }) {
   const [text, setText] = useState(() => commandLine(value));
   const id = useId();
   useEffect(() => setText((t) => (commandLine(commandWords(t)) === commandLine(value) ? t : commandLine(value))), [value]);
@@ -66,7 +67,9 @@ function CommandField({ value, onChange, suggestions }: { value: string[]; onCha
         value={text}
         onChange={(e) => {
           setText(e.target.value);
-          onChange(commandWords(e.target.value));
+          // One of the repository's own checks brings its folder along.
+          const known = suggestions.find((c) => commandLine(c.command) === e.target.value);
+          onChange(commandWords(e.target.value), known ? known.cwd || '.' : undefined);
         }}
       />
       <datalist id={id}>
@@ -92,34 +95,34 @@ function MetricFields({ value, onChange }: { value: LoopMetric; onChange: (m: Lo
       </label>
       <label className={`${label} w-36`}>
         Target (optional)
-        <input type="number" step="any" className={field} placeholder="As good as it gets" value={value.target ?? ''} onChange={(e) => onChange({ ...value, target: e.target.value === '' ? null : Number(e.target.value) })} />
+        <NumberInput label="Target" optional placeholder="No target" min={-1e12} max={1e12} value={value.target} onChange={(target) => onChange({ ...value, target })} />
       </label>
       <label className={`${label} w-36`}>
         Smallest gain
-        <input type="number" step="any" min={0} className={field} value={value.minChange} onChange={(e) => onChange({ ...value, minChange: Math.max(0, Number(e.target.value) || 0) })} />
+        <NumberInput label="Smallest gain" min={0} max={1e12} value={value.minChange} onChange={(n) => onChange({ ...value, minChange: n ?? 0 })} />
       </label>
       <label className={`${label} min-w-48 flex-1`}>
-        Where the number is (optional)
-        <input className={`${field} font-mono`} spellCheck={false} placeholder="Empty: the last number printed" value={value.pattern} onChange={(e) => onChange({ ...value, pattern: e.target.value })} />
+        Pattern of the number (optional)
+        <input className={`${field} font-mono`} spellCheck={false} placeholder="Regular expression, such as total: (\d+). Empty: the last number printed" value={value.pattern} onChange={(e) => onChange({ ...value, pattern: e.target.value })} />
       </label>
     </div>
   );
 }
 
 /** PL-22: one step of a recipe: who or what it is, and what it is told. */
-export function StepEditor({ step, index, count, choices, onChange, onMove, onRemove }: { step: LoopStep; index: number; count: number; choices: LoopChoices; onChange: (s: LoopStep) => void; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
+export function StepEditor({ step, index, count, choices, focus = false, onChange, onMove, onRemove }: { step: LoopStep; index: number; count: number; choices: LoopChoices; /** Just added: the keyboard goes to its name. */ focus?: boolean; onChange: (s: LoopStep) => void; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
   const Icon = KIND_ICONS[step.kind];
   return (
     <li className="ade-item-in flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface-sunken/50 p-3" data-testid="loop-step">
       <div className="flex flex-wrap items-center gap-2">
         <Icon className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />
-        <input aria-label={`Name of step ${index + 1}`} className={`${field} w-48 font-semibold`} maxLength={60} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value })} />
+        <input autoFocus={focus} aria-label={`Name of step ${index + 1}`} className={`${field} w-48 font-semibold`} maxLength={60} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value })} />
         <span className="min-w-0 flex-1 text-[12px] text-ink-muted">{KIND_WORDS[step.kind]}</span>
         <Tooltip label="Move up">
-          <Button size="icon" variant="ghost" aria-label={`Move ${step.name} up`} disabled={index === 0} icon={<ArrowUp className="size-4" aria-hidden="true" />} onClick={() => onMove(-1)} />
+          <Button size="icon" variant="ghost" aria-label={`Move ${step.name} up`} aria-disabled={index === 0} className={index === 0 ? 'opacity-45' : undefined} icon={<ArrowUp className="size-4" aria-hidden="true" />} onClick={() => index > 0 && onMove(-1)} />
         </Tooltip>
         <Tooltip label="Move down">
-          <Button size="icon" variant="ghost" aria-label={`Move ${step.name} down`} disabled={index === count - 1} icon={<ArrowDown className="size-4" aria-hidden="true" />} onClick={() => onMove(1)} />
+          <Button size="icon" variant="ghost" aria-label={`Move ${step.name} down`} aria-disabled={index === count - 1} className={index === count - 1 ? 'opacity-45' : undefined} icon={<ArrowDown className="size-4" aria-hidden="true" />} onClick={() => index < count - 1 && onMove(1)} />
         </Tooltip>
         <Tooltip label="Remove the step">
           <Button size="icon" variant="ghost" aria-label={`Remove ${step.name}`} disabled={count === 1} icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={onRemove} />
@@ -169,14 +172,14 @@ export function StepEditor({ step, index, count, choices, onChange, onMove, onRe
       ) : step.kind === 'check' ? (
         <>
           <div className="flex flex-wrap items-end gap-2">
-            <CommandField value={step.command} suggestions={choices.checks} onChange={(command) => onChange({ ...step, command })} />
+            <CommandField value={step.command} suggestions={choices.checks} onChange={(command, cwd) => onChange({ ...step, command, ...(cwd ? { cwd } : {}) })} />
             <label className={`${label} w-32`}>
               Folder
               <input className={`${field} font-mono`} spellCheck={false} value={step.cwd} onChange={(e) => onChange({ ...step, cwd: e.target.value })} />
             </label>
             <label className={`${label} w-28`}>
               Minutes at most
-              <input type="number" min={1} max={120} className={field} value={step.minutes} onChange={(e) => onChange({ ...step, minutes: Math.min(120, Math.max(1, Math.round(Number(e.target.value) || 1))) })} />
+              <NumberInput label="Minutes at most" whole min={1} max={120} value={step.minutes} onChange={(n) => onChange({ ...step, minutes: n ?? 1 })} />
             </label>
           </div>
           <label className="flex min-h-6 items-center gap-2 text-[13px]">

@@ -1,8 +1,8 @@
 import type { LoopRecipe, LoopRun } from '@ade/contracts';
 import { countedRounds, LOOP_STATUS_WORDS, loopSentence } from '@ade/session-core';
 import { Button, Card, cx, EmptyState, PageHeader, Skeleton } from '@ade/ui';
-import { Copy, FolderTree, GitPullRequestArrow, Plus, Repeat2, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Copy, FolderTree, MessageCircleQuestion, GitPullRequestArrow, Plus, Repeat2, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { agentLabel } from '../lib/format.ts';
 import { clisOf, type RecipeId } from '../lib/loop-recipes.ts';
@@ -39,6 +39,11 @@ export function LoopsScreen() {
     useStore.getState().set({ focusLoopId: null });
   }, [focus]);
   const run = useMemo(() => runs?.find((r) => r.id === selected) ?? runs?.[0] ?? null, [runs, selected]);
+
+  // The loop shown stays shown when another one moves up the list.
+  useEffect(() => {
+    if (run && run.id !== selected) setSelected(run.id);
+  }, [run, selected]);
 
   if (!workspaceId)
     return (
@@ -117,6 +122,19 @@ function LoopView({ run, onAgain }: { run: LoopRun; onAgain: () => void }) {
   const now = useRunClock(run.status === 'running');
   const ended = run.status === 'done' || run.status === 'stopped';
   const kept = useStore((s) => (run.keptSessionId ? s.sessions[run.keptSessionId] : undefined));
+  const [steer, setSteer] = useState(run.steer ?? '');
+  // An agent that asks for a permission waits for the user, however busy the loop looks.
+  const step = run.status === 'running' ? run.rounds.at(-1)?.steps.find((s) => s.status === 'running') : undefined;
+  const waiting = useStore((s) => (step?.sessionId ? s.sessions[step.sessionId]?.state === 'waiting-on-user' : false));
+  const checkFiles = [...new Set(run.rounds.filter((r) => !r.dropped && r.outcome !== 'reverted').flatMap((r) => r.checkFiles))];
+  // A button that did its work is gone, and the keyboard would be nowhere.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const place = `${run.status} ${run.headCommit} ${run.reason?.text ?? ''}`;
+  const seen = useRef(place);
+  useEffect(() => {
+    if (seen.current !== place && document.activeElement === document.body) heading.current?.focus();
+    seen.current = place;
+  }, [place]);
   const goBack = (n: number) => void attempt(() => host.call('loops.goBack', { runId: run.id, round: n }));
   const remove = () =>
     useStore.getState().set({
@@ -129,19 +147,26 @@ function LoopView({ run, onAgain }: { run: LoopRun; onAgain: () => void }) {
       },
     });
   return (
-    <>
-      <section aria-label={run.recipe.name} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto p-4">
+    <div className="flex min-h-0 min-w-0 flex-1 max-[1240px]:flex-col max-[1240px]:overflow-auto">
+      <section aria-label={run.recipe.name} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto p-4 max-[1240px]:flex-none max-[1240px]:overflow-visible">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <div className="flex min-w-60 flex-1 flex-col gap-1">
-            <h2 className="m-0 text-[16px] font-semibold text-ink">{run.recipe.name}</h2>
-            <p className="m-0 text-[13px] text-ink" aria-live="polite" data-testid="loop-status">
-              {loopSentence(run, now)}
+            <h2 ref={heading} tabIndex={-1} className="m-0 text-[16px] font-semibold text-ink outline-none">
+              {run.recipe.name}
+            </h2>
+            <p className="m-0 text-[13px] text-ink" aria-live={run.nextAt ? 'off' : 'polite'} data-testid="loop-status">
+              {waiting ? `Round ${run.rounds.length}: ${step!.name} waits for your answer.` : loopSentence(run, now)}
             </p>
             <details className="text-[13px] text-ink-muted">
               <summary className="cursor-pointer">Goal</summary>
               <p className="m-0 mt-1 max-w-3xl whitespace-pre-wrap">{run.recipe.goal}</p>
             </details>
           </div>
+          {waiting ? (
+            <Button size="dense" variant="primary" icon={<MessageCircleQuestion className="size-4" aria-hidden="true" />} onClick={() => openSession(step!.sessionId!)}>
+              Answer it
+            </Button>
+          ) : null}
           {run.status === 'running' ? <RunningControls run={run} /> : null}
           {run.status === 'running' ? (
             <Button size="dense" variant="ghost" onClick={() => askToStop(run)}>
@@ -159,24 +184,24 @@ function LoopView({ run, onAgain }: { run: LoopRun; onAgain: () => void }) {
             </div>
           ) : null}
         </div>
-        {run.status === 'paused' ? <PausedPanel key={`${run.rounds.length}-${run.reason?.kind}`} run={run} /> : null}
+        {run.status === 'paused' ? <PausedPanel key={`${run.rounds.length}-${run.reason?.kind}`} run={run} steer={steer} setSteer={setSteer} /> : null}
         {run.status === 'done' && kept ? (
           <Card className="ade-item-in flex flex-wrap items-center gap-3 border-accent/60 bg-accent-tint/60 p-4" data-testid="loop-result">
-            <p className="m-0 min-w-0 flex-1 text-[13px] text-ink">{kept.state === 'landed' ? 'The result has landed.' : 'The result is one session with every round’s work in it. Review it as a whole; nothing has landed.'}</p>
+            <p className="m-0 min-w-0 flex-1 text-[13px] text-ink">{kept.state === 'landed' ? 'The result has landed.' : 'The result is one session with every round’s work in it. Review it as a whole; nothing has landed.'}{checkFiles.length ? ` It also changed files that decide how checks run, so look at those first: ${checkFiles.join(', ')}.` : ''}</p>
             <Button size="dense" variant="primary" icon={<GitPullRequestArrow className="size-4" aria-hidden="true" />} onClick={() => openSession(kept.id, 'review')}>
               Review the result
             </Button>
           </Card>
         ) : null}
-        <LoopTrack run={run} round={run.rounds.at(-1) ?? null} />
+        <LoopTrack run={run} round={run.rounds.at(-1) ?? null} waiting={waiting} />
         <LoopMeters run={run} now={now} />
         <LoopTrend run={run} />
-        {run.status === 'running' ? <SteerField run={run} /> : null}
+        {run.status === 'running' ? <SteerField run={run} steer={steer} setSteer={setSteer} /> : null}
         <LoopLedger run={run} now={now} onGoBack={goBack} />
       </section>
-      <aside aria-label="What the loop learned" className="w-(--rail) shrink-0 overflow-y-auto border-l border-line bg-surface p-4">
+      <aside aria-label="What the loop learned" className="w-(--rail) shrink-0 overflow-y-auto border-l border-line bg-surface p-4 max-[1240px]:w-full max-[1240px]:overflow-visible max-[1240px]:border-t max-[1240px]:border-l-0">
         <LoopNotes run={run} />
       </aside>
-    </>
+    </div>
   );
 }

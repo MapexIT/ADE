@@ -54,12 +54,21 @@ test('PL-22: a loop with two models passes in its second round and leaves a less
     await steps.nth(1).getByLabel('Command').fill('node check.js');
     await expect(dialog.getByTestId('loop-plan')).toContainText('At most 10 rounds');
     await dialog.getByLabel('Rounds without progress').fill('2');
+    // A small amount stays what was typed, key by key.
+    const dollars = dialog.getByLabel('US dollars at most');
+    await dollars.pressSequentially('0.05');
+    await expect(dollars).toHaveValue('0.05');
+    await dollars.fill('');
+    await steps.nth(1).getByLabel('Command').fill('node check.js && echo hi');
+    await expect(dialog.getByRole('status')).toContainText('only a shell understands');
+    await steps.nth(1).getByLabel('Command').fill('node check.js');
     await snap('dialog');
     // Closed by mistake: what was written is still there.
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await screen.getByRole('button', { name: 'New loop' }).click();
     await expect(dialog.getByRole('textbox', { name: 'Goal', exact: true })).toHaveValue('out.txt says right');
+    await dialog.getByRole('button', { name: 'Save as recipe' }).click();
     await dialog.getByTestId('loop-start').click();
     await expect(dialog).toBeHidden();
 
@@ -68,14 +77,32 @@ test('PL-22: a loop with two models passes in its second round and leaves a less
     await snap('running');
     await expect(status).toContainText('made no progress', { timeout: 60_000 });
     await snap('stuck');
-
-    // Needs you opens the loop; a word from the user goes into the next round.
+    if (process.env.ADE_SHOTS) {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 800));
+      await page.waitForTimeout(400);
+      await snap('narrow');
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1424, 860));
+    }
+    // Needs you opens the loop.
     await page.keyboard.press('Control+1');
     await page.getByRole('button', { name: /Needs you/ }).first().click();
     await page.getByRole('dialog').getByText(/made no progress/).click();
     await expect(screen).toBeVisible();
+    // Typed while paused, then the steps changed: the words are still there.
+    await screen.getByTestId('loop-paused').getByRole('textbox').fill('a word');
+    await screen.getByRole('button', { name: 'Change the steps' }).click();
+    const change = page.getByRole('dialog', { name: 'Change the steps' });
+    await change.getByRole('button', { name: 'Add check' }).click();
+    await expect(change.getByLabel('Name of step 3')).toBeFocused();
+    await snap('change');
+    await change.getByRole('button', { name: 'Remove Check', exact: true }).last().click();
+    await change.getByLabel('Name of step 1').fill('Fixer');
+    await change.getByRole('button', { name: 'Save steps' }).click();
+    await expect(screen.getByTestId('loop-track')).toContainText('Fixer');
+    await expect(screen.getByTestId('loop-paused').getByRole('textbox')).toHaveValue('a word');
+
     const paused = screen.getByTestId('loop-paused');
-    await paused.getByRole('textbox').fill('edit out.txt right');
+    await paused.getByRole('textbox').fill('edit out.txt right\nsay LEARNED: Lower case letters matter here.');
     await paused.getByRole('button', { name: 'Resume' }).click();
     await expect(status).toContainText('Done after', { timeout: 60_000 });
     const ledger = screen.getByTestId('loop-ledger');
@@ -92,6 +119,11 @@ test('PL-22: a loop with two models passes in its second round and leaves a less
     await expect(page.getByRole('button', { name: 'Apply to my checkout' })).toBeEnabled();
     await expect(page.getByRole('main').getByText('out.txt').filter({ visible: true }).first()).toBeVisible();
     await snap('review');
+    // The saved recipe is offered for the next loop.
+    await page.keyboard.press('Control+Shift+N');
+    await screen.getByRole('button', { name: 'New loop' }).click();
+    await page.getByRole('dialog', { name: 'What kind of loop?' }).getByRole('button', { name: /^Fix until checks pass Worker/ }).click();
+    await expect(dialog.getByRole('textbox', { name: 'Goal', exact: true })).toHaveValue('out.txt says right');
     expect(errors).toEqual([]);
   } finally {
     await app.close();

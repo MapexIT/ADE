@@ -39,7 +39,7 @@ function StepRow({ step, now }: { step: LoopStepResult; now: number }) {
         ) : null}
       </div>
       {summary ? <p className="m-0 line-clamp-6 pl-5.5 text-[13px] break-words whitespace-pre-wrap text-ink-muted">{summary}</p> : null}
-      {step.output && step.status === 'failed' ? (
+      {step.output && (step.status === 'failed' || step.value !== null) ? (
         <pre tabIndex={0} aria-label={`The end of the output of ${step.name}`} className="m-0 ml-5.5 max-h-48 overflow-auto rounded-[var(--radius)] border border-line bg-surface-sunken p-3 font-mono text-[12px] whitespace-pre-wrap text-ink-muted">
           {step.output}
         </pre>
@@ -54,14 +54,15 @@ function RoundCard({ run, round, open, onToggle, onGoBack, now }: { run: LoopRun
   const here = !!round.commit && round.commit === run.headCommit;
   return (
     <Card className={cx('overflow-hidden', running && 'border-accent/60')}>
-      <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={onToggle} className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors duration-[var(--motion-fast)] hover:bg-surface-raised/60">
+      <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={onToggle} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left transition-colors duration-[var(--motion-fast)] hover:bg-surface-raised/60">
         <ChevronRight className={cx('size-4 shrink-0 text-ink-muted transition-transform duration-[var(--motion)] ease-[var(--ease)]', open && 'rotate-90')} aria-hidden="true" />
         <span className="w-18 shrink-0 font-semibold text-ink tabular-nums">Round {round.n}</span>
         <Badge tone={TONE[round.outcome]} className="shrink-0">
           {OUTCOME_WORDS[round.outcome]}
         </Badge>
-        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-muted">{running ? (round.steps.find((s) => s.status === 'running')?.name ?? 'Getting ready') : round.why}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-muted max-[1240px]:order-last max-[1240px]:basis-full max-[1240px]:pl-7">{running ? (round.steps.find((s) => s.status === 'running')?.name ?? 'Getting ready') : round.why}</span>
         {here && round.outcome !== 'reverted' ? <Badge tone="accent" className="shrink-0">Current files</Badge> : null}
+        {round.dropped && !here ? <Badge className="shrink-0">Left behind</Badge> : null}
         <span className="shrink-0 text-[12px] text-ink-muted tabular-nums">{running ? '' : `${round.files} ${round.files === 1 ? 'file' : 'files'}, +${round.added} −${round.removed}`}</span>
       </button>
       {open ? (
@@ -106,6 +107,7 @@ export function LoopLedger({ run, now, onGoBack }: { run: LoopRun; now: number; 
             <span key={b.stepId} className="flex items-center gap-1.5">
               <StepStateIcon status={b.status} />
               {b.name}: {b.summary}
+              {b.output && b.value !== null ? <code className="max-w-80 truncate font-mono text-[12px]">{b.output.trimEnd().split('\n').at(-1)}</code> : null}
             </span>
           ))}
           {run.status === 'paused' && run.headCommit !== run.baseCommit ? (

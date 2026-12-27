@@ -1,11 +1,14 @@
 import type { LoopRun } from '@ade/contracts';
+import { limitsReached } from '@ade/session-core';
 import { Button, Card } from '@ade/ui';
-import { CirclePause, GitPullRequestArrow, Play, Send, Square } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CirclePause, GitPullRequestArrow, ListOrdered, Play, Send, Square } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { inputClass } from '../Modal.tsx';
 import { openSession } from './LoopLedger.tsx';
+import { NumberInput } from './NumberInput.tsx';
+import { ChangeStepsDialog } from './StepList.tsx';
 
 /** Stops the loop for good after a question that says what is lost. */
 export function askToStop(run: LoopRun) {
@@ -43,17 +46,25 @@ export function RunningControls({ run }: { run: LoopRun }) {
   );
 }
 
-const LIMITS = { rounds: 'rounds', minutes: 'minutes', cost: 'costUsd', tokens: 'tokens' } as const;
+type Extra = 'rounds' | 'minutes' | 'costUsd' | 'tokens';
+const LIMITS: Partial<Record<string, Extra>> = { rounds: 'rounds', minutes: 'minutes', cost: 'costUsd', tokens: 'tokens' };
+const MOST: Record<Extra, number> = { rounds: 100, minutes: 1440, costUsd: 10_000, tokens: 1_000_000_000 };
+
+/** What the user is writing for the next round; it belongs to the page, so a new round or a pause does not wipe it. */
+export interface SteerDraft {
+  steer: string;
+  setSteer: (text: string) => void;
+}
 
 /** PL-22: what to do with a paused loop: more of what ran out, a word for the next round, or take the work as it is. */
-export function PausedPanel({ run }: { run: LoopRun }) {
+export function PausedPanel({ run, steer, setSteer }: { run: LoopRun } & SteerDraft) {
   const kind = run.reason?.kind;
-  const limit = kind && kind in LIMITS ? LIMITS[kind as keyof typeof LIMITS] : null;
+  // Every limit that is used up, not only the one that paused it: each has to be raised before Resume can work.
+  const spent = limitsReached(run, Date.now(), true).flatMap((l) => LIMITS[l.kind] ?? []);
   const { stop } = run.recipe;
-  const suggested = limit === 'rounds' ? Math.min(stop.rounds, 5) : limit === 'minutes' ? 60 : limit === 'costUsd' ? (stop.costUsd ?? 1) : (stop.tokens ?? 100_000);
-  const [amount, setAmount] = useState(suggested);
+  const [amounts, setAmounts] = useState<Record<Extra, number>>({ rounds: Math.min(stop.rounds, 5), minutes: 60, costUsd: stop.costUsd ?? 1, tokens: stop.tokens ?? 100_000 });
+  const [changing, setChanging] = useState(false);
   const [fresh, setFresh] = useState(kind === 'stuck' || kind === 'repeating');
-  const [steer, setSteer] = useState(run.steer ?? '');
   const [busy, setBusy] = useState<'resume' | 'finish' | null>(null);
   const continues = run.recipe.steps.some((s) => (s.kind === 'work' || s.kind === 'review') && s.memory === 'continue');
   const act = (what: 'resume' | 'finish') => {
@@ -61,7 +72,7 @@ export function PausedPanel({ run }: { run: LoopRun }) {
     void attempt(() =>
       what === 'finish'
         ? host.call('loops.finish', { runId: run.id })
-        : host.call('loops.resume', { runId: run.id, rounds: 0, minutes: 0, costUsd: 0, tokens: 0, ...(limit ? { [limit]: amount } : {}), fresh: continues && fresh, steer: steer.trim() || null }),
+        : host.call('loops.resume', { runId: run.id, rounds: 0, minutes: 0, costUsd: 0, tokens: 0, ...Object.fromEntries(spent.map((k) => [k, amounts[k]])), fresh: continues && fresh, steer: steer.trim() || null }),
     ).finally(() => setBusy(null));
   };
   const something = run.headCommit !== run.baseCommit && !!run.keptSessionId;
@@ -72,12 +83,12 @@ export function PausedPanel({ run }: { run: LoopRun }) {
         <textarea rows={2} maxLength={2000} className={inputClass} value={steer} onChange={(e) => setSteer(e.target.value)} />
       </label>
       <div className="flex flex-wrap items-end gap-3">
-        {limit ? (
-          <label className="flex w-40 flex-col gap-1 text-[12px] text-ink-muted">
-            {limit === 'costUsd' ? 'More US dollars' : `More ${limit}`}
-            <input type="number" min={limit === 'costUsd' ? 0.01 : 1} step={limit === 'costUsd' ? 'any' : 1} className={`${inputClass} min-h-9`} value={amount} onChange={(e) => setAmount(limit === 'costUsd' ? Math.max(0, Number(e.target.value)) : Math.max(1, Math.round(Number(e.target.value) || 1)))} />
+        {spent.map((k) => (
+          <label key={k} className="flex w-32 flex-col gap-1 text-[12px] text-ink-muted">
+            {k === 'costUsd' ? 'More US dollars' : `More ${k}`}
+            <NumberInput label={k === 'costUsd' ? 'More US dollars' : `More ${k}`} whole={k !== 'costUsd'} min={k === 'costUsd' ? 0.01 : 1} max={MOST[k]} value={amounts[k]} onChange={(v) => setAmounts((a) => ({ ...a, [k]: v ?? 1 }))} />
           </label>
-        ) : null}
+        ))}
         {continues ? (
           <label className="flex min-h-9 items-center gap-2 text-[13px]">
             <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
@@ -97,19 +108,28 @@ export function PausedPanel({ run }: { run: LoopRun }) {
             </Button>
           </>
         ) : null}
+        <Button size="dense" icon={<ListOrdered className="size-4" aria-hidden="true" />} onClick={() => setChanging(true)}>
+          Change the steps
+        </Button>
         <Button size="dense" variant="ghost" onClick={() => askToStop(run)}>
           Stop
         </Button>
       </div>
       {something ? <p className="m-0 text-[12px] text-ink-muted">You can also change files in the session’s worktree. Resume goes on from them.</p> : null}
+      {changing ? <ChangeStepsDialog run={run} onClose={() => setChanging(false)} /> : null}
     </Card>
   );
 }
 
 /** PL-22: a word for the next round while the loop runs; it does not disturb the agent at work. */
-export function SteerField({ run }: { run: LoopRun }) {
-  const [text, setText] = useState(run.steer ?? '');
-  useEffect(() => setText(run.steer ?? ''), [run.steer]);
+export function SteerField({ run, steer: text, setSteer: setText }: { run: LoopRun } & SteerDraft) {
+  const last = useRef(run.steer ?? '');
+  useEffect(() => {
+    // Follow what is saved only while the user has not gone on writing.
+    if (text === last.current) setText(run.steer ?? '');
+    last.current = run.steer ?? '';
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the saved text changes, not on every key
+  }, [run.steer]);
   const send = () => void attempt(() => host.call('loops.steer', { runId: run.id, text: text.trim() || null }));
   const saved = !!run.steer && run.steer === text.trim();
   return (

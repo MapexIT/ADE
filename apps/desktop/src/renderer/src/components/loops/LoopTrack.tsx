@@ -24,7 +24,7 @@ const modelWords = (m: string | null) => (m ? ` · ${m}` : '');
  * PL-22: one round of the loop as a row of steps with a line back to the start. The step at work breathes; while the
  * loop runs a light goes round the return line. Says the same in words: every step has its state next to it.
  */
-export function LoopTrack({ run, round }: { run: LoopRun; round: LoopRound | null }) {
+export function LoopTrack({ run, round, waiting = false }: { run: LoopRun; round: LoopRound | null; /** The agent at work asked the user something. */ waiting?: boolean }) {
   const live = run.status === 'running' && round?.outcome === 'running';
   return (
     <div className="flex w-fit max-w-full flex-col" data-testid="loop-track">
@@ -40,7 +40,7 @@ export function LoopTrack({ run, round }: { run: LoopRun; round: LoopRound | nul
               <div
                 className={cx(
                   'flex min-w-36 flex-col gap-0.5 rounded-[var(--radius)] border px-3 py-2 transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)]',
-                  r?.status === 'running' ? 'ade-step-running border-accent bg-accent-tint' : r?.status === 'failed' ? 'border-danger-line bg-danger-tint' : 'border-line bg-surface',
+                  r?.status === 'running' ? (waiting ? 'border-attention-line bg-attention-tint' : 'ade-step-running border-accent bg-accent-tint') : r?.status === 'failed' ? 'border-danger-line bg-danger-tint' : 'border-line bg-surface',
                   s.kind === 'review' && 'border-dashed',
                 )}
               >
@@ -53,7 +53,7 @@ export function LoopTrack({ run, round }: { run: LoopRun; round: LoopRound | nul
                 </span>
                 <span className="flex items-center gap-1.5 text-[12px] text-ink-muted">
                   <StepStateIcon status={r?.status ?? null} />
-                  {r ? STEP_WORDS[r.status] : live ? 'Waits' : 'Not run'}
+                  {r?.status === 'running' && waiting ? 'Waits for you' : r ? STEP_WORDS[r.status] : live ? 'Waits' : 'Not run'}
                 </span>
               </div>
             </li>

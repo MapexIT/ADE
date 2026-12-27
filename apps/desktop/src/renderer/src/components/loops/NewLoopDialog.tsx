@@ -1,13 +1,16 @@
 import { LOOP_LIMITS, LoopRecipe as LoopRecipeSchema, type LoopChoices, type LoopRecipe, type LoopRun, type LoopStep } from '@ade/contracts';
 import { recipeProblems, recipeWarnings } from '@ade/session-core';
 import { Button, cx, Skeleton } from '@ade/ui';
-import { ArrowLeft, Eye, Gauge, Hammer, ListChecks, Play, Repeat2, Shapes, TerminalSquare, Timer, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { ArrowLeft, Bookmark, Eye, Gauge, ListChecks, Play, Repeat2, Shapes, TerminalSquare, Timer, Trash2, type LucideIcon } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { host } from '../../lib/bridge.ts';
-import { buildRecipe, clisOf, newStep, pickAgents, planWords, RECIPES, type RecipeId } from '../../lib/loop-recipes.ts';
-import { attempt } from '../../lib/store.ts';
+import { buildRecipe, clisOf, planWords, RECIPES, type RecipeId } from '../../lib/loop-recipes.ts';
+import { agentLabel } from '../../lib/format.ts';
+import { forgetRecipe, savedRecipes, saveRecipe } from '../../lib/loop-saved.ts';
+import { attempt, useStore } from '../../lib/store.ts';
 import { inputClass, Modal } from '../Modal.tsx';
-import { StepEditor } from './StepEditor.tsx';
+import { NumberInput } from './NumberInput.tsx';
+import { StepList, Warnings } from './StepList.tsx';
 
 export const RECIPE_ICONS: Record<RecipeId, LucideIcon> = { checks: TerminalSquare, reviewed: Eye, backlog: ListChecks, number: Gauge, interval: Timer, custom: Shapes };
 
@@ -40,24 +43,11 @@ export function RecipeCards({ onPick }: { onPick: (id: RecipeId) => void }) {
   );
 }
 
-function NumberField({ label: text, value, min, max, onChange, optional, step = 1 }: { label: string; value: number | null; min: number; max: number; onChange: (n: number | null) => void; optional?: boolean; step?: number | 'any' }) {
+function NumberField({ label: text, optional, ...rest }: { label: string; value: number | null; min: number; max: number; onChange: (n: number | null) => void; optional?: boolean; whole?: boolean }) {
   return (
     <label className={cx(label, 'w-40')}>
       {text}
-      <input
-        type="number"
-        className={field}
-        min={min}
-        max={max}
-        step={step}
-        placeholder={optional ? 'No limit' : undefined}
-        value={value ?? ''}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (optional && (e.target.value === '' || !(n > 0))) return onChange(null);
-          onChange(Math.min(max, Math.max(min, step === 1 ? Math.round(n || min) : n)));
-        }}
-      />
+      <NumberInput label={text} optional={optional} placeholder={optional ? 'No limit' : undefined} {...rest} />
     </label>
   );
 }
@@ -79,7 +69,18 @@ export function NewLoopDialog({ workspaceId, open, from, onOpenChange, onStarted
   const [recipe, setRecipe] = useState<LoopRecipe | null>(null);
   const [kind, setKind] = useState<RecipeId>('custom');
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState<LoopRecipe[]>([]);
+  /** What the draft was made from, so opening the same again finds it as it was left. */
+  const origin = useRef<RecipeId | LoopRecipe | null>(null);
+  const goal = useRef('');
   const id = useId();
+  const begin = (source: RecipeId | LoopRecipe, c: LoopChoices) => {
+    origin.current = source;
+    setKind(typeof source === 'string' ? source : 'custom');
+    // A goal already written goes along to another recipe.
+    const made = typeof source === 'string' ? buildRecipe(source, c) : structuredClone(source);
+    setRecipe({ ...made, goal: made.goal || goal.current });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -89,21 +90,23 @@ export function NewLoopDialog({ workspaceId, open, from, onOpenChange, onStarted
       (c) => {
         if (!live) return;
         setChoices(c);
-        if (typeof from === 'string') {
-          setKind(from);
-          setRecipe(buildRecipe(from, c));
-        } else if (from) {
-          setKind('custom');
-          setRecipe(structuredClone(from));
-        }
+        if (from && from !== origin.current) begin(from, c);
       },
       (err: Error) => live && setFailed(err.message),
     );
+    void savedRecipes().then((r) => live && setSaved(r), () => undefined);
     return () => {
       live = false;
     };
   }, [open, workspaceId, from]);
-  useEffect(() => setRecipe(null), [workspaceId]);
+  const reset = () => {
+    origin.current = null;
+    setRecipe(null);
+  };
+  useEffect(() => {
+    reset();
+    goal.current = '';
+  }, [workspaceId]);
 
   const set = (over: Partial<LoopRecipe>) => setRecipe((r) => (r ? { ...r, ...over } : r));
   const setStop = (over: Partial<LoopRecipe['stop']>) => setRecipe((r) => (r ? { ...r, stop: { ...r.stop, ...over } } : r));
@@ -130,7 +133,8 @@ export function NewLoopDialog({ workspaceId, open, from, onOpenChange, onStarted
       setBusy(true);
       try {
         const run = await host.call('loops.start', { workspaceId, recipe: parsed.data });
-        setRecipe(null);
+        reset();
+        goal.current = '';
         onStarted(run);
         onOpenChange(false);
       } finally {
@@ -149,8 +153,25 @@ export function NewLoopDialog({ workspaceId, open, from, onOpenChange, onStarted
       footer={
         recipe ? (
           <div className="flex w-full flex-wrap items-center justify-end gap-2">
-            <Button variant="ghost" icon={<ArrowLeft className="size-4" aria-hidden="true" />} onClick={() => setRecipe(null)}>
+            <Button variant="ghost" icon={<ArrowLeft className="size-4" aria-hidden="true" />} onClick={() => {
+                goal.current = recipe.goal;
+                reset();
+              }}
+            >
               Other recipes
+            </Button>
+            <Button
+              variant="ghost"
+              icon={<Bookmark className="size-4" aria-hidden="true" />}
+              disabled={!recipe.name.trim()}
+              onClick={() =>
+                void attempt(async () => {
+                  setSaved(await saveRecipe(recipe));
+                  useStore.getState().toast(`Saved "${recipe.name.trim()}" under Other recipes, for every repository.`);
+                })
+              }
+            >
+              Save as recipe
             </Button>
             <span className="mr-auto min-w-0 flex-1 text-[13px] text-ink" role="status">
               {blocked}
@@ -165,12 +186,31 @@ export function NewLoopDialog({ workspaceId, open, from, onOpenChange, onStarted
       {failed ? <p className="m-0 text-ink">The CLIs could not be read: {failed}</p> : null}
       {!choices && !failed ? <Skeleton label="Reading your CLIs and checks" lines={5} /> : null}
       {choices && !recipe ? (
-        <RecipeCards
-          onPick={(r) => {
-            setKind(r);
-            setRecipe(buildRecipe(r, choices));
-          }}
-        />
+        <div className="flex flex-col gap-5">
+          <RecipeCards onPick={(r) => begin(r, choices)} />
+          {saved.length ? (
+            <section aria-labelledby={`${id}-saved`} className="flex flex-col gap-2">
+              <h3 id={`${id}-saved`} className="m-0 text-[13px] font-semibold text-ink">
+                Yours
+              </h3>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {saved.map((r) => (
+                  <li key={r.name} className="flex items-center gap-2 border-t border-line first:border-t-0">
+                    <button type="button" onClick={() => begin(r, choices)} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-small)] px-2 text-left hover:bg-surface-raised">
+                      <span className="truncate font-semibold text-ink">{r.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-[12px] text-ink-muted">
+                        {r.steps.map((s) => s.name).join(', ')} · {clisOf(r).map(agentLabel).join(', ')}
+                      </span>
+                    </button>
+                    <Button size="dense" variant="ghost" aria-label={`Delete the recipe ${r.name}`} icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => void attempt(async () => setSaved(await forgetRecipe(r.name)))}>
+                      Delete
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
       ) : null}
       {choices && recipe ? (
         <div className="flex flex-col gap-6">
@@ -186,46 +226,19 @@ export function NewLoopDialog({ workspaceId, open, from, onOpenChange, onStarted
           </div>
 
           <Group title="One round">
-            <ol className="m-0 flex list-none flex-col gap-2 p-0">
-              {recipe.steps.map((s, i) => (
-                <StepEditor
-                  key={s.id}
-                  step={s}
-                  index={i}
-                  count={recipe.steps.length}
-                  choices={choices}
-                  onChange={(next) => setSteps((all) => all.map((x) => (x.id === s.id ? next : x)))}
-                  onMove={(by) => setSteps((all) => all.toSpliced(i, 1).toSpliced(i + by, 0, s))}
-                  onRemove={() => setSteps((all) => all.filter((x) => x.id !== s.id))}
-                />
-              ))}
-            </ol>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Add a step">
-              {(
-                [
-                  ['work', 'Worker', Hammer],
-                  ['review', 'Reviewer', Eye],
-                  ['check', 'Check', TerminalSquare],
-                  ['backlog', 'Backlog', ListChecks],
-                ] as const
-              ).map(([k, word, Icon]) => (
-                <Button key={k} size="dense" icon={<Icon className="size-4" aria-hidden="true" />} disabled={recipe.steps.length >= LOOP_LIMITS.steps} onClick={() => setSteps((all) => [...all, newStep(k, all, pickAgents(choices.agents)[k === 'review' ? 1 : 0])])}>
-                  Add {word.toLowerCase()}
-                </Button>
-              ))}
-            </div>
+            <StepList steps={recipe.steps} choices={choices} onChange={setSteps} />
           </Group>
 
           <Group title="When to stop and ask">
             <div className="flex flex-wrap gap-3">
-              <NumberField label="Rounds at most" value={recipe.stop.rounds} min={1} max={LOOP_LIMITS.rounds} onChange={(n) => setStop({ rounds: n ?? 1 })} />
-              <NumberField label="Minutes at most" value={recipe.stop.minutes} min={1} max={LOOP_LIMITS.minutes} onChange={(n) => setStop({ minutes: n ?? 1 })} />
-              <NumberField label="Rounds without progress" value={recipe.stop.stuck} min={1} max={20} onChange={(n) => setStop({ stuck: n ?? 1 })} />
-              <NumberField label="Tokens at most" optional value={recipe.stop.tokens} min={1} max={1_000_000_000} onChange={(n) => setStop({ tokens: n })} />
-              <NumberField label="US dollars at most" optional step="any" value={recipe.stop.costUsd} min={0.01} max={10_000} onChange={(n) => setStop({ costUsd: n })} />
-              <NumberField label="Minutes from start to start" value={recipe.everyMinutes} min={0} max={1440} onChange={(n) => set({ everyMinutes: n ?? 0 })} />
+              <NumberField whole label="Rounds at most" value={recipe.stop.rounds} min={1} max={LOOP_LIMITS.rounds} onChange={(n) => setStop({ rounds: n ?? 1 })} />
+              <NumberField whole label="Minutes at most" value={recipe.stop.minutes} min={1} max={LOOP_LIMITS.minutes} onChange={(n) => setStop({ minutes: n ?? 1 })} />
+              <NumberField whole label="Rounds without progress" value={recipe.stop.stuck} min={1} max={20} onChange={(n) => setStop({ stuck: n ?? 1 })} />
+              <NumberField whole label="Tokens at most" optional value={recipe.stop.tokens} min={1} max={1_000_000_000} onChange={(n) => setStop({ tokens: n })} />
+              <NumberField label="US dollars at most" optional value={recipe.stop.costUsd} min={0.01} max={10_000} onChange={(n) => setStop({ costUsd: n })} />
+              <NumberField whole label="Minutes from start to start" value={recipe.everyMinutes} min={0} max={1440} onChange={(n) => set({ everyMinutes: n ?? 0 })} />
             </div>
-            <p className="m-0 text-[12px] text-ink-muted">Tokens and dollars count what the CLIs report; not all of them do. With 0 minutes from start to start, the next round begins at once. A loop pauses at a limit and asks you.</p>
+            <p className="m-0 text-[12px] text-ink-muted">Tokens and dollars count what the CLIs report; not all of them do, and tokens read from a cache are left out. With 0 minutes from start to start, the next round begins at once. A loop pauses at a limit and asks you.</p>
           </Group>
 
           <Group title="Safety">
@@ -252,7 +265,7 @@ export function NewLoopDialog({ workspaceId, open, from, onOpenChange, onStarted
               <span>ADE puts these back before the checks run, so no agent can pass by changing a test. New files are allowed.</span>
             </label>
             <label className="flex min-h-6 items-center gap-2 text-[13px]">
-              <input type="checkbox" className="size-4 accent-[var(--accent)]" disabled={!recipe.steps.some((s) => s.kind === 'check' && s.metric)} checked={recipe.keep === 'better'} onChange={(e) => set({ keep: e.target.checked ? 'better' : 'always' })} />
+              <input type="checkbox" className="size-4 accent-[var(--accent)]" disabled={recipe.keep !== 'better' && !recipe.steps.some((s) => s.kind === 'check' && s.metric)} checked={recipe.keep === 'better'} onChange={(e) => set({ keep: e.target.checked ? 'better' : 'always' })} />
               Take a round back when it does not improve the number
             </label>
             <label className="flex min-h-6 items-center gap-2 text-[13px]">
@@ -263,12 +276,7 @@ export function NewLoopDialog({ workspaceId, open, from, onOpenChange, onStarted
 
           <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface-sunken/60 px-3 py-2 text-[13px]" data-testid="loop-plan">
             <p className="m-0 text-ink">{planWords(recipe)} The loop starts from your last commit; changes you have not committed are not in it.</p>
-            {warnings.map((w) => (
-              <p key={w} className="m-0 flex items-start gap-2 text-ink">
-                <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-accent-soft" aria-hidden="true" />
-                {w}
-              </p>
-            ))}
+            <Warnings list={warnings} />
           </div>
         </div>
       ) : null}
