@@ -603,6 +603,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
 - Composer row (WA-04): the message box, Send (or the busy-turn buttons) and the fold button share one row, open or
   folded; Attach file, Mode, Agent settings, Commands and Ask aside sit on the row under it, all 36 px high. When the box is taller (wrapped
   words in a narrow tab, or a long message), the buttons sit at its vertical middle; beside the board, at the bottom.
+- Attaching files (ST-03, `FileMenu.tsx`, `AttachPicker.tsx`): `@` opens a menu of files above the box; a file that is only
+  in the user's checkout says "your checkout". With "Attach only files tracked by Git" on, the key strip says so, `@!`
+  offers every file, and a search without a match says that `@!` exists. Attach file opens a dialog with the same list,
+  "Include files Git does not track", and "From this computer" for a file from anywhere.
 - Slash commands (ST-04, `CommandPicker.tsx`), the same in the session composer and New session's first prompt:
   - Typing `/` opens a menu above the box: each row is `/name` in mono, the input it takes as `<hint>` in muted mono,
     and the agent's description under it. It matches the name first, then the description; recently used commands
