@@ -20,7 +20,6 @@ import { recall, sentPrompts } from '../../lib/prompt-history.ts';
 import { runInSession, shellCommand } from '../../lib/shell-command.ts';
 import { useReceipts } from '../../lib/receipts.ts';
 import { sendChecked } from '../../lib/guards.ts';
-import { FilePicker } from '../FilePicker.tsx';
 import { defaultComposer, useComposer } from '../../lib/composer.ts';
 import { boardPrompt } from '../../lib/prompt-board.ts';
 import { PromptBoard } from './PromptBoard.tsx';
@@ -31,6 +30,7 @@ import { useSessionRemote } from '../remote/RemoteMarker.tsx';
 import { calmRows, foldOf } from '../../lib/calm-timeline.ts';
 import { WorkLine } from './WorkLine.tsx';
 import { useOpenSteps } from '../../lib/open-steps.ts';
+import { AttachPicker } from './AttachPicker.tsx';
 import { FileMenu, useFileMenu } from './FileMenu.tsx';
 import { QueuedMessages, TimelineRow } from './TimelineItems.tsx';
 import { finalAnswers } from '../../lib/final-answer.ts';
@@ -537,10 +537,11 @@ export function Composer({ session }: { session: Session }) {
   // WA-19: `@` completes a file of the worktree and attaches it.
   const [caret, setCaret] = useState(0);
   const fileMenu = useFileMenu({
+    sessionId: session.id,
     root: board ? null : session.worktreePath,
     text,
     caret,
-    onPick: (path, mention) => {
+    onPick: (path, mention, fromCheckout) => {
       const next = withMention(text, mention, path);
       guard.noteDraft(text, next.text);
       setText(next.text);
@@ -549,14 +550,16 @@ export function Composer({ session }: { session: Session }) {
         const box = document.getElementById(boxId);
         if (box instanceof HTMLTextAreaElement) box.setSelectionRange(next.caret, next.caret);
       });
-      void attachFile(path);
+      void attachFile(path, fromCheckout);
     },
   });
-  const attachFile = async (rel: string) => {
-    const path = joinPath(session.worktreePath!, rel);
-    const file = await attempt(() => host.call('files.read', { path }));
+  // ST-03: a file Git does not track may be only in the user's checkout, not in this session's worktree.
+  const checkoutRoot = useStore((s) => s.workspaces.find((w) => w.id === session.workspaceId)?.rootPath);
+  const attachFile = async (rel: string, fromCheckout: boolean) => {
+    const path = joinPath((fromCheckout && checkoutRoot) || session.worktreePath!, rel);
+    const file = await attempt(() => host.call('files.attachment', { path, pictures: view?.images !== false }));
     // The file's real place in the worktree, not `file:///<relative path>` (which named a file at the root).
-    if (file) attach(session.id, attachmentText(rel, file.content, fileUri(path)));
+    if (file) attach(session.id, file.type === 'image' ? file : attachmentText(rel, file.text, fileUri(path)));
   };
   // WA-19: pictures and text files pasted or dropped on the box.
   const attachOutside = (files: readonly File[]) =>
@@ -971,12 +974,17 @@ export function Composer({ session }: { session: Session }) {
         </div>
       </div>
       {picker && session.worktreePath ? (
-        <FilePicker
+        <AttachPicker
+          sessionId={session.id}
           root={session.worktreePath}
           onClose={() => setPicker(false)}
-          onPick={(rel) => {
+          onPick={(rel, fromCheckout) => {
             setPicker(false);
-            void attachFile(rel);
+            void attachFile(rel, fromCheckout);
+          }}
+          onOutside={(files) => {
+            setPicker(false);
+            attachOutside(files);
           }}
         />
       ) : null}

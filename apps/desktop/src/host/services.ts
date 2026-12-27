@@ -4,9 +4,10 @@ import { readFile, readFile as readLocal, readdir, stat, writeFile } from 'node:
 import { remoteFor } from '@ade/remote';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { AcpRuntime } from '@ade/acp-client';
-import { AGENT_LABELS, isDevicePath, isNetworkPath, RpcError, type AgentId, type AgentStatus, type FileContent, type FileEntry, type RunConfig, type Workspace } from '@ade/contracts';
+import { AGENT_LABELS, isDevicePath, isNetworkPath, RpcError, type AgentId, type AgentStatus, type AttachableFiles, type AttachScope, type FileContent, type FileToAttach, type FileEntry, type RunConfig, type Workspace } from '@ade/contracts';
 import { git, gitPlace, isGitRepo, repoRoot } from '@ade/git';
 import { isLive, isTerminal } from '@ade/session-core';
+import { attachableFiles } from './attachable-files.ts';
 import type { Repositories } from './repositories.ts';
 import type { SessionService } from './session-service.ts';
 
@@ -162,6 +163,9 @@ const fsOf = (path: string): { stat(p: string): Promise<{ size: number; mtimeMs:
 const SKIP_DIRS = new Set(['.git', 'node_modules', 'bin', 'obj', 'dist', 'out', '.venv', 'target']);
 const MAX_FILES = 20_000;
 const MAX_READ = 5 * 1024 * 1024;
+/** ST-03: typing after an `@` asks again and again; walking ignored folders once per this long is enough. */
+const ATTACHABLE_KEPT_MS = 10_000;
+const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 
 /** ED-01: whether the editor can round-trip a file: valid UTF-8 with no NUL byte. Anything else would be corrupted by a save. */
 export const isUtf8Text = (buf: Buffer): boolean => !buf.includes(0) && isUtf8(buf);
@@ -250,6 +254,41 @@ export class FileService {
       ...[...dirs].sort().map((d) => ({ path: d, name: d.split('/').pop()!, isDir: true })),
       ...files.sort().map((f) => ({ path: f, name: f.split('/').pop()!, isDir: false })),
     ];
+  }
+
+  private readonly attachableLists = new Map<string, { at: number; list: Promise<AttachableFiles> }>();
+
+  /** ST-03: the files `@` and Attach file offer in a session. */
+  attachable(sessionId: string, scope: AttachScope): Promise<AttachableFiles> {
+    const session = this.repos.sessions.get(sessionId);
+    if (!session?.worktreePath) return Promise.resolve({ files: [], checkout: [], truncated: false });
+    const now = Date.now();
+    for (const [key, kept] of this.attachableLists) if (now - kept.at > ATTACHABLE_KEPT_MS) this.attachableLists.delete(key);
+    const key = `${scope} ${session.worktreePath}`;
+    const kept = this.attachableLists.get(key);
+    if (kept) return kept.list;
+    const list = attachableFiles(session.worktreePath, this.repos.workspaces.get(session.workspaceId)?.rootPath ?? null, scope);
+    this.attachableLists.set(key, { at: now, list });
+    list.catch(() => this.attachableLists.delete(key));
+    return list;
+  }
+
+  /**
+   * ST-03: a file made ready to send. Text goes as it is and a picture as a picture; anything else, or a file that is
+   * too large, goes as the place where the agent can open it itself.
+   */
+  async attachment(path: string, pictures: boolean): Promise<FileToAttach> {
+    const full = this.assertAllowed(path);
+    const fs = fsOf(full);
+    const info = await fs.stat(full);
+    if (!info.isFile()) throw new RpcError('not_file', 'That is not a regular file, so ADE does not attach it.');
+    const place = remoteFor(full)?.toRemote(full) ?? full;
+    const onlyPlace = (why: string): FileToAttach => ({ type: 'text', text: `${why}, so its contents are not included here. The file is at: ${place}` });
+    if (info.size > MAX_READ) return onlyPlace('This file is larger than 5 MB');
+    const buf = await fs.readFile(full);
+    const mimeType = PICTURES[extname(full).slice(1).toLowerCase()];
+    if (mimeType && pictures) return { type: 'image', data: buf.toString('base64'), mimeType };
+    return isUtf8Text(buf) ? { type: 'text', text: buf.toString('utf8') } : onlyPlace('This file is not text');
   }
 
   /** SM-12: an image inside a workspace or worktree, as a data URL (the renderer's CSP allows data: images). */

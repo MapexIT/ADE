@@ -111,6 +111,9 @@ export const readCliStatusRefresh = (raw: unknown): number => {
   return parsed.success ? parsed.data : DEFAULT_CLI_STATUS_REFRESH_SECONDS;
 };
 
+/** ST-03: `@` and Attach file list only the files Git tracks. Off by default; `@!` lists every file either way. */
+export const ATTACH_GIT_ONLY_SETTING = 'sessions.attachGitOnly';
+
 /**
  * PL-20: the page ADE opens at start-up: one of ADE's pages by its tab name, or one of the user's own pages by its id.
  * Unset, or naming a page that is gone, it is Sessions.
@@ -145,6 +148,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'app.keepRunningInBackground': z.boolean(),
   'sandbox.byDefault': z.boolean(),
   'sessions.runInPlace': z.boolean(),
+  [ATTACH_GIT_ONLY_SETTING]: z.boolean(), // ST-03
   [START_TIMEOUT_SETTING]: StartTimeoutSeconds,
   'agents.claudeNoConsoleWindows': z.boolean(),
   'connectors.shareWithAgents': z.boolean(),

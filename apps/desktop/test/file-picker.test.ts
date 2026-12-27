@@ -14,6 +14,8 @@ describe('ED-01 Go to file', () => {
   it('shows the first rows with no search and the best match first', () => {
     expect(pickFiles(['a.ts', 'b.ts', 'c.ts'], '', 2)).toEqual(['a.ts', 'b.ts']);
     expect(pickFiles(['src/other/app.test.ts', 'app.ts'], 'app.ts')[0]).toBe('app.ts');
+    expect(pickFiles(['node_modules/a/index.ts', 'src/index.ts'], 'index')[0]).toBe('src/index.ts');
+    expect(pickFiles(['node_modules/a/node_modules/zod/package.json', 'node_modules/zod/package.json'], 'Zod/package')[0]).toBe('node_modules/zod/package.json');
     expect(pickFiles(['a.ts'], 'nothing-like-it')).toEqual([]);
   });
 });

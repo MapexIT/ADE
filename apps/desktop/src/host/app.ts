@@ -1700,6 +1700,8 @@ export function createHost(config: HostConfig) {
     'github.reviewPull': ({ url }) => reviewStart.pull(url),
     'github.prepareReview': ({ url, workspaceId, headSha, base }) => reviewStart.prepare(url, workspaceId, headSha, base),
     'files.list': ({ root }) => files.list(root),
+    'files.attachable': ({ sessionId, scope }) => files.attachable(sessionId, scope),
+    'files.attachment': ({ path, pictures }) => files.attachment(path, pictures),
     'files.read': ({ path }) => files.read(path),
     'files.write': ({ path, content, expectedMtimeMs, sessionId }) =>
       files.write(path, content, expectedMtimeMs, sessionId),

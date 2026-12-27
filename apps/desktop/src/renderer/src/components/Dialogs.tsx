@@ -4,6 +4,8 @@ import { unreadSettings, type SettingLoad } from '../lib/settings-loads.ts';
 import { setNotificationsMuted, useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { useCommandHelpSetting } from '../lib/command-help.ts'; // SM-24
+import { ATTACH_GIT_ONLY_SETTING } from '@ade/contracts';
+import { useAttachSetting } from '../lib/attach-setting.ts';
 import { COMMAND_HELP_SETTING, maybeTitle, PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
 import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
@@ -552,6 +554,7 @@ export function SettingsDialog() {
   const [containment, setContainment] = useState<ContainmentStatus | null>(null);
   const [sandboxByDefault, setSandboxByDefault] = useState(true);
   const [runInPlace, setRunInPlace] = useState(false);
+  const [attachGitOnly, setAttachGitOnly] = useState(false); // ST-03
   const [claudeNoConsoles, setClaudeNoConsoles] = useState(false);
   const [keepRunning, setKeepRunning] = useState(true);
   const [stayAwake, setStayAwake] = useState(defaultStayAwake); // PL-16
@@ -638,6 +641,7 @@ export function SettingsDialog() {
     void attempt(() => host.call('containment.status', { refresh: true })).then((s) => setContainment(s ?? null));
     void host.call('settings.get', { key: 'sandbox.byDefault' }).then((v) => keep('sandbox.byDefault', setSandboxByDefault)(v.value !== false));
     void host.call('settings.get', { key: 'sessions.runInPlace' }).then((v) => keep('sessions.runInPlace', setRunInPlace)(v.value === true));
+    void host.call('settings.get', { key: ATTACH_GIT_ONLY_SETTING }).then((v) => keep(ATTACH_GIT_ONLY_SETTING, setAttachGitOnly)(v.value === true)); // ST-03
     void host.call('settings.get', { key: 'agents.claudeNoConsoleWindows' }).then((v) => keep('agents.claudeNoConsoleWindows', setClaudeNoConsoles)(v.value === true));
     void host.call('settings.get', { key: 'app.keepRunningInBackground' }).then((v) => keep('app.keepRunningInBackground', setKeepRunning)(v.value !== false));
     void host.call('settings.get', { key: STAY_AWAKE_SETTING }).then((v) => keep(STAY_AWAKE_SETTING, setStayAwake)(parseStayAwake(v.value))); // PL-16
@@ -758,6 +762,7 @@ export function SettingsDialog() {
     await store('workflows.autoTriggers', autoTriggers);
     await store('sandbox.byDefault', sandboxByDefault);
     await store('sessions.runInPlace', runInPlace);
+    if (await store(ATTACH_GIT_ONLY_SETTING, attachGitOnly)) useAttachSetting.getState().put(attachGitOnly); // ST-03
     if (platform() === 'win32') await store('agents.claudeNoConsoleWindows', claudeNoConsoles);
     await store('app.keepRunningInBackground', keepRunning);
     await store(STAY_AWAKE_SETTING, stayAwake); // PL-16
@@ -959,6 +964,13 @@ export function SettingsDialog() {
             <span>
               Confirm before sending right after switching session
               <span className="block text-[12px] text-ink-muted">Within 2 seconds of a switch, or when a message was started in another session, the composer asks once more and names the session. Enter sends, Escape cancels.</span>
+            </span>
+          </label>
+          <label className="flex min-h-11 items-start gap-2">
+            <input type="checkbox" checked={attachGitOnly} onChange={(e) => mine(ATTACH_GIT_ONLY_SETTING, setAttachGitOnly)(e.target.checked)} data-testid="set-attach-git-only" className="mt-1 size-5 accent-[var(--accent)]" />
+            <span>
+              Attach only files tracked by Git
+              <span className="block text-[12px] text-ink-muted">@ and Attach file then leave out new and ignored files. Type @! in a message to choose from every file anyway.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">

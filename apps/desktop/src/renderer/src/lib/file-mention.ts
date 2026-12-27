@@ -1,19 +1,21 @@
 import type { PromptBlock } from '@ade/contracts';
 
-/** The `@path` being typed at the caret: where it starts and what follows the @. */
+/** The `@path` being typed at the caret: where it starts and what follows the @. `all`: typed as `@!path`, for every file. */
 export interface Mention {
   start: number;
   end: number;
   query: string;
+  all: boolean;
 }
 
-/** WA-19: the mention the caret is in, when an @ starts a word. An email address or `foo@bar` is not one. Pure. */
+/** WA-19: the mention the caret is in, when an @ starts a word (the path may hold another: `@types/node`). An email address or `foo@bar` is not one. Pure. */
 export function mentionAt(text: string, caret: number): Mention | null {
   const before = text.slice(0, caret);
-  const m = /(?:^|\s)@([^\s@]*)$/.exec(before);
+  const m = /(?:^|\s)@(!?)(\S*)$/.exec(before);
   if (!m) return null;
-  const query = m[1] ?? '';
-  return { start: caret - query.length - 1, end: caret, query };
+  const all = m[1] === '!';
+  const query = m[2] ?? '';
+  return { start: caret - query.length - (all ? 2 : 1), end: caret, query, all };
 }
 
 /** The text with the mention replaced by the picked path, and where the caret goes. Pure. */
