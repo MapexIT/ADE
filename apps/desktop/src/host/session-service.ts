@@ -463,7 +463,7 @@ export class SessionService {
     }
     const shown = new Set(this.repos.workspaces.shown().map((w) => w.id));
     for (const s of this.repos.sessions.inStates(['interrupted'])) {
-      if (!shown.has(s.workspaceId)) continue; // HI-19: off the list, out of Needs you
+      if (!shown.has(s.workspaceId) || s.loopRunId) continue; // HI-19: off the list, out of Needs you; PL-22: the loop's own item says it
       // Only the state changes: Needs you is rebuilt on every state change, and a long session has thousands of events.
       const last = this.repos.events.listOfTypes(s.id, ['session.state_changed']).at(-1);
       const reason = last?.type === 'session.state_changed' ? last.reason : null;
@@ -616,7 +616,7 @@ export class SessionService {
     return { workspace, runtime, remote, containment, sandboxState, fullAccess, inPlace, baseCommit };
   }
 
-  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel'; /** SM-23: the folder whose changes are brought, when not the checkout. */ bringFrom?: string; /** PL-21: a new session the user started, which the review budget may hold. */ reviewHold?: boolean } = {}): Promise<Session> {
+  async create(input: CreateSessionInput, extra: { compareGroup?: string; benchRunId?: string; /** PL-22 */ loopRunId?: string; isolatedRepo?: string; modelOptional?: boolean; startedBy?: 'sentinel'; /** SM-23: the folder whose changes are brought, when not the checkout. */ bringFrom?: string; /** PL-21: a new session the user started, which the review budget may hold. */ reviewHold?: boolean } = {}): Promise<Session> {
     const checked = await this.startCheck(input, extra);
     const { workspace, remote, containment, sandboxState, fullAccess, inPlace } = checked;
     let baseCommit = checked.baseCommit;
@@ -663,6 +663,7 @@ export class SessionService {
       inPlace,
       compareGroup: extra.compareGroup ?? null,
       benchRunId: extra.benchRunId ?? null,
+      ...(extra.loopRunId ? { loopRunId: extra.loopRunId } : {}), // PL-22
       ...(extra.startedBy ? { startedBy: extra.startedBy } : {}), // CO-17
       // SR-10: a conversation from the agent's own CLI is resumed with session/load once the worktree is ready.
       agentSessionId: input.continueFrom ?? null,
@@ -1720,7 +1721,7 @@ export class SessionService {
     const endCommit = await snapshot(session.worktreePath!, checkpointRefName(sessionId, index, 'end'), `ADE turn ${index} end`, session.inPlace).catch(() => null);
     this.repos.turns.end(turn.id, stopReason, endCommit);
     if (endCommit) this.inBackground(this.checkOverlap(sessionId, endCommit));
-    if (stopReason !== 'cancelled' && stopReason !== 'error' && this.afterTurn && this.repos.queue.list(sessionId).length === 0) {
+    if (stopReason !== 'cancelled' && stopReason !== 'error' && !session.loopRunId && this.afterTurn && this.repos.queue.list(sessionId).length === 0) {
       this.inBackground(this.afterTurn(sessionId));
     }
     if (endCommit) this.append(sessionId, { type: 'checkpoint.created', turnId: turn.id, ref: endCommit, at: 'end' }, turn.id);
@@ -1731,7 +1732,8 @@ export class SessionService {
     this.fire(sessionId, 'turn-ended');
 
     const queued = this.repos.queue.list(sessionId).length;
-    if (queued === 0) {
+    if (queued === 0 && !session.loopRunId) {
+      // PL-22: the loop itself says when it needs the user.
       if (stopReason === 'error') this.notify(sessionId, 'turn-failed', 'Turn failed', sessionName(this.repos, session));
       else if (stopReason !== 'cancelled') this.notify(sessionId, 'turn-finished', 'Session finished a turn', sessionName(this.repos, session));
     }
@@ -1991,11 +1993,11 @@ export class SessionService {
   private async checkOverlap(sessionId: string, checkpoint: string): Promise<void> {
     if (this.disposed) return;
     const session = this.repos.sessions.require(sessionId);
-    if (!session.baseCommit || !session.worktreePath) return;
+    if (!session.baseCommit || !session.worktreePath || session.loopRunId) return; // PL-22: a loop's sessions share its work on purpose
     const files = new Set((await changedFiles(session.worktreePath, session.baseCommit, checkpoint)).map((c) => c.path));
     this.touched.set(sessionId, files);
     for (const other of this.repos.sessions.list(session.workspaceId)) {
-      if (other.id === sessionId || isTerminal(other.state)) continue;
+      if (other.id === sessionId || isTerminal(other.state) || other.loopRunId) continue;
       const theirs = this.touched.get(other.id);
       if (!theirs) continue;
       const pair = [sessionId, other.id].sort().join(':');
@@ -2093,7 +2095,7 @@ export class SessionService {
    * same worktree, then sends the brief the user confirmed as an ordinary message. Checkpoints, the diff, the fence
    * and review progress stay as they are; the earlier conversation stays in the timeline. Only while Ready.
    */
-  async freshStart(sessionId: string, text: string, info: { sections: string[]; usedBefore: number | null; sizeBefore: number | null }): Promise<Session> {
+  async freshStart(sessionId: string, text: string, info: { sections: string[]; usedBefore: number | null; sizeBefore: number | null }, origin: MessageOrigin = 'fresh-start'): Promise<Session> {
     const session = this.repos.sessions.require(sessionId);
     if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
     if (session.state !== 'ready' || this.hasActiveTurn(sessionId) || this.booting.has(sessionId) || this.sending.has(sessionId) || this.repos.queue.list(sessionId).length) {
@@ -2134,7 +2136,7 @@ export class SessionService {
       const updated = this.repos.sessions.require(sessionId);
       this.audit(updated, 'session.fresh_start', { sections: info.sections, briefChars: text.length, usedBefore: info.usedBefore });
       this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
-      this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text }]), 'fresh-start');
+      this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text }]), origin);
       return updated;
     });
   }

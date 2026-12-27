@@ -100,7 +100,7 @@ export class CrosstalkService implements CrosstalkPort {
     const self = this.deps.repos.sessions.require(sessionId);
     const all = this.deps.repos.sessions.list(self.workspaceId);
     const ids = resolveIdentities(all);
-    const live = all.filter((o) => o.id !== self.id && !isTerminal(o.state) && !o.benchRunId);
+    const live = all.filter((o) => o.id !== self.id && !isTerminal(o.state) && !o.benchRunId && !o.loopRunId);
     const peers: PeerFacts[] = [];
     for (const o of live) {
       const id = ids.get(o.id)!;

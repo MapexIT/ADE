@@ -1,3 +1,4 @@
+import { LOOP_NO_LAND } from '@ade/contracts'; // PL-22
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { remoteFor } from '@ade/remote';
@@ -225,6 +226,7 @@ export class LinkedRepos implements LinkedLandingHooks {
     try {
       if (!existsSync(join(repo.worktree, '.git'))) return 'Its worktree is missing';
       this.deps.trial?.session(s.id);
+      if (s.loopRunId) return LOOP_NO_LAND; // PL-22
       if (s.benchRunId) return 'Bench attempts never land';
       if (mode === 'commit') return null;
       this.deps.trial?.checkout(repo.workspaceId);

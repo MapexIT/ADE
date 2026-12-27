@@ -1,3 +1,4 @@
+import type { LoopChanged } from '@ade/contracts'; // PL-22
 import type { RemoteSignInPrompt, RemoteStatus } from '@ade/contracts'; // HI-17
 import type { SentinelView } from '@ade/contracts'; // CO-17
 import type { StayAwakeSettings } from '@ade/contracts'; // PL-16
@@ -78,6 +79,8 @@ export interface HostEvents {
   'reviewBudget.changed': { workspaceId: string };
   /** HI-16: a bench run changed; `run` is null once deleted. */
   'bench.changed': BenchChanged;
+  /** PL-22: a loop changed; `run` is null once deleted. */
+  'loops.changed': LoopChanged;
   /** PL-15: the territory of a workspace may have changed; an open Territory page reloads. */
   'territory.changed': TerritoryChanged;
   /** RV-26: a workspace's trial started, moved to another turn or stopped; the banner reloads. */

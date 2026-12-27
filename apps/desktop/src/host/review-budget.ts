@@ -38,7 +38,7 @@ export interface ReviewBudgetDeps {
 }
 
 /** A session counts towards the waiting review once it is finished (Ready) and until it lands or is discarded. Bench attempts never land. */
-export const isWaitingForReview = (s: Session): boolean => s.state === 'ready' && !s.benchRunId && !!s.worktreePath && !!s.baseCommit;
+export const isWaitingForReview = (s: Session): boolean => s.state === 'ready' && !s.benchRunId && !s.loopRunId && !!s.worktreePath && !!s.baseCommit;
 
 const REFRESH_DELAY_MS = 750;
 

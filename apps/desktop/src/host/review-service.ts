@@ -3,7 +3,7 @@ import { readdir, rm, stat } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
 import { join } from 'node:path';
 import { purgeLater, trashDir } from './trash.ts';
-import { BENCH_NO_LAND, redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
+import { LOOP_NO_LAND, BENCH_NO_LAND, redactSecrets, RpcError, type DiffText, type FileChange, type ReviewProgress, type Session } from '@ade/contracts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import {
   applyToCheckout,
@@ -189,6 +189,7 @@ export class ReviewService {
    */
   async land(sessionId: string, mode: 'apply' | 'commit', files: string[], message?: string, base?: string): Promise<'clean' | 'three-way' | null> {
     const s = this.requireWorktree(sessionId);
+    if (s.loopRunId) throw new RpcError('loop', LOOP_NO_LAND); // PL-22
     if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16: nothing lands from a bench attempt
     this.linked?.beforePrimaryLand(sessionId); // ST-12
     // RV-26: the tried session cannot land, and nothing is applied into a checkout that shows a trial.
@@ -251,6 +252,7 @@ export class ReviewService {
    */
   async commitForLanding(sessionId: string, files: string[], message?: string, base?: string): Promise<{ commit: string; files: string[] }> {
     const s = this.requireWorktree(sessionId);
+    if (s.loopRunId) throw new RpcError('loop', LOOP_NO_LAND); // PL-22
     if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     if (s.inPlace) throw new RpcError('in_place', 'A session in your checkout keeps its changes where they are; commit them yourself.');

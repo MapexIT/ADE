@@ -211,7 +211,7 @@ export class IntegrateService {
     const branch = await currentBranch(root);
     // HI-16: bench attempts never land, so they are not offered for integration.
     // ST-12: nor are sessions with linked repositories: a trial merges one repository.
-    const all = this.deps.repos.sessions.list(workspaceId).filter((s) => !s.benchRunId && !hasLinks(this.deps.repos, s.id)).filter(IntegrateService.worktreeSession);
+    const all = this.deps.repos.sessions.list(workspaceId).filter((s) => !s.benchRunId && !s.loopRunId && !hasLinks(this.deps.repos, s.id)).filter(IntegrateService.worktreeSession);
     type Loaded = IntegrateCandidate & { commit: string; base: string };
     const loaded: Loaded[] = [];
     for (const s of all) {

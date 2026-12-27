@@ -1,5 +1,5 @@
 import { findOnPath } from '@ade/acp-client';
-import { BENCH_NO_LAND, RpcError, type PullRequestStatus, type Session } from '@ade/contracts';
+import { LOOP_NO_LAND, BENCH_NO_LAND, RpcError, type PullRequestStatus, type Session } from '@ade/contracts';
 import { LINKED_REFUSED } from '@ade/contracts'; // ST-12
 import { hasLinks } from './linked-repos.ts'; // ST-12
 import { changedFiles, currentBranch, git, revParse, snapshot } from '@ade/git';
@@ -101,6 +101,7 @@ export class PullRequestService {
    */
   async open(sessionId: string, input: { files: string[]; title: string; body: string; message?: string; draft: boolean; base?: string }): Promise<{ url: string }> {
     const s = this.worktreeSession(sessionId);
+    if (s.loopRunId) throw new RpcError('loop', LOOP_NO_LAND); // PL-22
     if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16: no pull request from a bench attempt
     if (hasLinks(this.repos, sessionId)) throw new RpcError('linked', LINKED_REFUSED); // ST-12
     if (this.record(sessionId)) throw new RpcError('exists', 'This session already has a pull request. Push your changes to it instead.');
