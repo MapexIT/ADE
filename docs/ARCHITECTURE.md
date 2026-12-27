@@ -1328,12 +1328,17 @@ never taken over.
 
 **A round.** Work step, snapshot, protected files put back to `protectCommit` (`git diff --diff-filter=MDT`, then
 `restorePaths`), checks through `runArgv` in that worktree (in the session's sandbox, if it has one), review unless a
-check failed. Checks that ran before later work run again at the end. `judgeRound` decides; a round taken back leaves
+check failed. After each check the worktree is put back to the round's
+snapshot; a check that changed the work's own files fails. Checks that ran before later work run again at the end; a
+review before later work is passed on to the next worker and does not decide (`decidingSteps`). `baselineReason` may
+pause the loop before the first round. `judgeRound` decides; a round taken back leaves
 `headCommit` where it was. Round commits are kept as `refs/ade/loops/<run>/round-<n>`, cut-off work as `cut-off-*`, the
 user's edits during a pause as `edits-*`; Delete removes them. The checks also run once before the first round.
 
 **Pausing and ending.** One `AbortController` per driver; its reason is the pause's reason. A round cut off is put back
-and runs again after Resume, without counting as a round. At start-up `recover` does the same for loops that were running.
+and runs again after Resume, without counting as a round. `SessionService.quiet` waits out a prompt that is still on its way
+and cancels its turn, so nothing runs in a paused loop; what a cut-off turn used still counts. Between a session's turns
+`guardPrompt` refuses messages to it. Going back marks later rounds `dropped`, and prompts and judging leave them out. At start-up `recover` does the same for loops that were running.
 The end discards every session but the one with the kept work, which loses its mark and becomes an ordinary session.
 While marked, a session cannot land, open a pull request or be tried in the checkout, sends no turn notifications, and is
 left out of Integrate, Territory, crosstalk, drift, overlaps and the review budget.
