@@ -16,7 +16,7 @@ import { attempt, selectedSession, useStore } from '../lib/store.ts';
 import { CHANGES_LOADING, TurnPicker, useChanges } from './Inspector.tsx';
 import { AssistantPanel, BaseBanner, BatchReviewPanel, ChecksPanel, OpenReceipts, PullRequestButton, PullRequestPanel } from './ReviewExtras.tsx';
 import { shortcut } from '../lib/shortcuts.ts';
-import { landWarning, nextUnreviewed, receiptLandWarning, reviewActions, type ReviewComment, type ReviewStates } from '../lib/review.ts';
+import { landWarning, nextUnreviewed, receiptLandWarning, reviewActions, type ReviewStates } from '../lib/review.ts';
 import { useReceipts } from '../lib/receipts.ts';
 import { ReviewBadge, useReviewProgress } from './ReviewProgress.tsx';
 import { PromptsList, TraceCard } from './ReviewTrace.tsx';
@@ -43,6 +43,7 @@ import type { TourItem } from '@ade/contracts';
 import { Tooltip } from './Tooltip.tsx';
 import { PageFrame } from './PageFrame.tsx';
 import { PageEmblem } from './ambient/PageEmblem.tsx';
+import { dropReviewDraft, takeDraftedMessage, useReviewDraft, type ReviewDraft } from '../lib/review-draft.ts';
 import { useReadingClock } from '../lib/review-budget.ts'; // PL-21
 // ST-12
 import { LinkedRepoReview, LinkedReviewBar, PrimaryLandedNote, useLinked } from './session/LinkedRepos.tsx';
@@ -64,23 +65,25 @@ export function ReviewScreen() {
   const changes = useChanges(session?.id ?? null, turnIndex);
   useTurnFocus(session?.id ?? null, setTurnIndex);
   // Everything lands unless it was left out, so looking at one turn never drops the files of the others.
-  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(new Set());
+  const [draft, setDraft] = useReviewDraft(openId);
+  const { leftOut, comment, commitMessage, pending, drafting } = draft;
   const selected = useMemo(() => new Set(changes.map((c) => c.path).filter((p) => !leftOut.has(p))), [changes, leftOut]);
   const include = (path: string, on: boolean) =>
-    setLeftOut((cur) => {
-      const next = new Set(cur);
+    setDraft((d) => {
+      const next = new Set(d.leftOut);
       if (on) next.delete(path);
       else next.add(path);
-      return next;
+      return { leftOut: next };
     });
+  const setComment = (next: ReviewDraft['comment']) => setDraft(() => ({ comment: next }));
+  const ended = session?.state === 'landed' || session?.state === 'discarded';
+  useEffect(() => {
+    if (openId && ended) dropReviewDraft(openId);
+  }, [openId, ended]);
   const [active, setActive] = useState<string | null>(null);
   const [diff, setDiff] = useState<DiffText | null>(null);
   const [inline, setInline] = useState(false);
   const [sinceReview, setSinceReview] = useState(false);
-  const [comment, setComment] = useState<{ path: string; line: number; text: string } | null>(null);
-  const [commitMessage, setCommitMessage] = useState('');
-  const [pending, setPending] = useState<ReviewComment[]>([]);
-  const [drafting, setDrafting] = useState(false);
   const [assessment, setAssessment] = useState<ReviewAssessment | null>(null);
   const [pr, setPr] = useState<PullRequestStatus | null>(null);
   const sessionId = session?.id ?? null;
@@ -166,12 +169,6 @@ export function ReviewScreen() {
     () => (risk.size ? [...changes].sort((a, b) => (RISK_ORDER[risk.get(a.path)?.risk ?? 'low'] ?? 3) - (RISK_ORDER[risk.get(b.path)?.risk ?? 'low'] ?? 3)) : changes),
     [changes, risk],
   );
-  // Comments belong to the session they were written for.
-  useEffect(() => {
-    setPending([]);
-    setComment(null);
-    setCommitMessage('');
-  }, [session?.id]);
   const editorRef = useRef<Monaco.editor.IStandaloneDiffEditor | null>(null);
   // RV-17: Trace. The origins of the active file's changed lines, the line whose card is open, Files or Prompts.
   const [listMode, setListMode] = useState<'files' | 'prompts' | 'tour'>('files');
@@ -223,10 +220,7 @@ export function ReviewScreen() {
   }, [sessionLive, markActive, goToNextUnreviewed]);
 
   // New files start ticked; a file the user left out stays out while the list refreshes (RV-18 Leave out of landing).
-  useEffect(() => {
-    setLeftOut(new Set());
-    setActive(null);
-  }, [openId]);
+  useEffect(() => setActive(null), [openId]);
   useEffect(() => {
     if (changes === CHANGES_LOADING) return;
     setActive((a) => (a && changes.some((c) => c.path === a) ? a : (changes[0]?.path ?? null)));
@@ -417,7 +411,6 @@ export function ReviewScreen() {
     );
 
   const busy = isLive(session.state);
-  const ended = session.state === 'landed' || session.state === 'discarded';
   const files = [...selected];
   // One turn's list is only part of what the session changed; landing from it would silently leave the rest behind.
   const cannotLand = busy || turnIndex !== null || !files.length || !!session.benchRunId || !!session.loopRunId || primaryLanded;
@@ -436,15 +429,13 @@ export function ReviewScreen() {
 
   const addToReview = () => {
     if (!comment?.text.trim()) return;
-    setPending((p) => [...p, { path: comment.path, line: comment.line, text: comment.text.trim() }]);
-    setComment(null);
+    setDraft((d) => ({ pending: [...d.pending, { path: comment.path, line: comment.line, text: comment.text.trim() }], comment: null }));
   };
 
   const draftMessage = async () => {
-    setDrafting(true);
+    setDraft(() => ({ drafting: true }));
     const res = await attempt(() => host.call('sessions.draftCommitMessage', { sessionId: session.id }));
-    setDrafting(false);
-    if (res?.message) setCommitMessage(res.message);
+    takeDraftedMessage(session.id, commitMessage, res?.message);
   };
 
   const sendComment = (mode: 'now') => {
@@ -455,7 +446,7 @@ export function ReviewScreen() {
       return host.call(mode === 'now' ? 'sessions.prompt' : 'sessions.queue', { sessionId: session.id, content: [{ type: 'text', text }], origin: 'review-comment' });
     }).then((ok) => {
       if (ok) {
-        setComment(null);
+        setDraft((d) => (d.comment === comment ? { comment: null } : {}));
         useStore.getState().toast(busy ? 'Comment queued for the agent.' : 'Comment sent to the agent.');
       }
     });
@@ -759,7 +750,7 @@ export function ReviewScreen() {
             )}
 
             {pr ? <PullRequestPanel session={session} status={pr} onRefresh={loadPr} /> : null}
-            <BatchReviewPanel session={session} comments={pending} onChange={setPending} />
+            <BatchReviewPanel session={session} comments={pending} onChange={(next) => setDraft(() => ({ pending: next }))} />
             <OpenReceipts session={session} items={receiptOpen} />
             <ChecksPanel session={session} />
             <StaleReviewLine session={session} />
@@ -773,7 +764,7 @@ export function ReviewScreen() {
                   <label htmlFor="commit-msg" className="sr-only">
                     Commit message
                   </label>
-                  <textarea id="commit-msg" rows={commitMessage.includes('\n') ? 4 : 1} value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} placeholder={`Commit message (default: ${givenTitle(session)})`} className="min-h-11 min-w-64 flex-1 rounded-[var(--radius)] border border-line-control bg-bg px-3 py-2.5 text-ink focus:border-accent focus:outline-none" />
+                  <textarea id="commit-msg" rows={commitMessage.includes('\n') ? 4 : 1} value={commitMessage} onChange={(e) => setDraft(() => ({ commitMessage: e.target.value }))} placeholder={`Commit message (default: ${givenTitle(session)})`} className="min-h-11 min-w-64 flex-1 rounded-[var(--radius)] border border-line-control bg-bg px-3 py-2.5 text-ink focus:border-accent focus:outline-none" />
                   <Tooltip label="Asks this session's agent to write the message (adds a turn)"><Button busy={drafting} icon={<Sparkles className="size-4" aria-hidden="true" />} size="dense" variant="ghost" disabled={busy || drafting || !changes.length} onClick={() => void draftMessage()}>
                     {drafting ? 'Drafting…' : 'Draft with the agent'}
                   </Button></Tooltip>
