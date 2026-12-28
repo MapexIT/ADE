@@ -17,6 +17,7 @@ import {
 } from '@ade/contracts';
 import { foldCorrections } from './lessons.ts';
 import { claimVerdict, isOpenVerdict, receiptsFrom, repoPath } from './receipt.ts';
+import { usageTotals, usageTurns } from './usage.ts';
 
 /**
  * HI-14 Scorecard. Pure and agent-neutral: folds stored session events, turns and undo counts into per-agent
@@ -26,6 +27,7 @@ import { claimVerdict, isOpenVerdict, receiptsFrom, repoPath } from './receipt.t
 
 /** The event types the scorecard reads. Chunks and command output are never needed. */
 export const SCORECARD_EVENTS = [
+  'agent.features',
   'user.message',
   'turn.ended',
   'tool.call',
@@ -71,7 +73,8 @@ const EDIT_KINDS = new Set(['edit', 'delete', 'move']);
 export function sessionFacts(input: ScoreInput): SessionFacts {
   const { session, events } = input;
   let asked = 0;
-  let cost: number | null = null;
+  // The cost an agent reports is a running total, so each turn's own share is summed, as the usage page does.
+  const { cost } = usageTotals(usageTurns({ id: session.id, agentId: session.agentId, events: events.filter((e) => e.type === 'agent.features' || e.type === 'turn.ended') }));
   const requests = new Set<string>();
   const automatic = new Set<string>();
   const loopKeys = new Set<string>();
@@ -88,9 +91,6 @@ export function sessionFacts(input: ScoreInput): SessionFacts {
       case 'loop.detected':
         // A loop that reaches "severe" after "warning" is one loop.
         loopKeys.add(`${e.turnId}\u0000${e.pattern}\u0000${e.subject}`);
-        break;
-      case 'turn.ended':
-        if (e.usage?.costUsd != null) cost = (cost ?? 0) + e.usage.costUsd;
         break;
       case 'session.landed':
         landedFiles = e.files;

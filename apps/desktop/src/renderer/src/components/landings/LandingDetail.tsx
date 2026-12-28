@@ -6,7 +6,8 @@ import { useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { copyText } from '../../lib/clipboard.ts';
 import { carriedLines, clockTime, displayName, fileStateText, isUncommitted, landedLine, summaryMarkdown } from '../../lib/landings.ts';
-import { attempt, useStore } from '../../lib/store.ts';
+import { attempt } from '../../lib/store.ts';
+import { openSession as showSession } from '../../lib/open-session.ts';
 import { DiffDialog } from './DiffDialog.tsx';
 import { TakeBackDialog } from './TakeBackDialog.tsx';
 import { TryWithoutDialog, TryWithoutPanel } from './TryWithoutPanel.tsx';
@@ -35,9 +36,7 @@ export function LandingDetail({ workspaceId, view, landing, run, tickedIds }: { 
       await copyText(p.patch, p.truncated ? 'Copied the first 2 MB of the patch.' : 'Patch copied.');
     });
   const openSession = () => {
-    if (!landing.sessionId) return;
-    useStore.getState().selectSession(landing.sessionId);
-    useStore.getState().setTab('sessions');
+    if (landing.sessionId) void showSession(landing.sessionId);
   };
 
   return (

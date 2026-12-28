@@ -1,3 +1,4 @@
+import { releaseCli } from '../lib/handover.ts';
 import { Check, ExternalLink, GitMerge, GitPullRequestArrow, ListChecks, MessageSquareQuote, ReceiptText, RefreshCw, ScanSearch, SendHorizontal, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, cx, SectionLabel } from '@ade/ui';
 import type { AgentId, BaselineView, BaseStatus, CheckResult, CheckSettings, PullRequestStatus, ReviewAssessment, RunConfig, Session } from '@ade/contracts';
@@ -15,7 +16,10 @@ import { preferredAgentId } from '../lib/default-agent.ts';
 import { FindTheTurn } from './ReviewTurnSearch.tsx';
 
 const sendPrompt = (sessionId: string, text: string, busy: boolean, origin?: 'review-comment') =>
-  attempt(() => host.call(busy ? 'sessions.queue' : 'sessions.prompt', { sessionId, content: [{ type: 'text', text }], ...(origin ? { origin } : {}) }));
+  attempt(async () => {
+    if (!busy) await releaseCli(sessionId);
+    return host.call(busy ? 'sessions.queue' : 'sessions.prompt', { sessionId, content: [{ type: 'text', text }], ...(origin ? { origin } : {}) });
+  });
 
 /** RV-11: shown when the user's checkout moved since the session started. */
 export function BaseBanner({ session }: { session: Session }) {

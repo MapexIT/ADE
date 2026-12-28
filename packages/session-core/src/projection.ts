@@ -548,6 +548,12 @@ function applyCore(view: SessionView, event: SessionEvent): SessionView {
       return v;
     case 'agent.features':
       if (event.images !== undefined) v.images = event.images;
+      // Another agent, or the same one afresh: it says itself what it offers, and until then nothing is offered.
+      if (event.conversation === 'new') {
+        v.modeId = null;
+        v.modes = [];
+        v.options = [];
+      }
       return v;
     case 'options.changed':
       v.options = event.options;

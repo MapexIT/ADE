@@ -7,7 +7,8 @@ import { HeaderAction } from './HeaderAction.tsx';
 /** SM-23: this conversation goes on in the agent's own CLI, in a smart terminal on the Terminals page. */
 export function ContinueInTerminal({ session }: { session: Session }) {
   const installed = useStore((s) => !!s.agents.find((a) => a.id === session.agentId)?.path);
-  const blocked = terminalBlocked(session, installed);
+  const remote = useStore((s) => !!s.workspaces.find((w) => w.id === session.workspaceId)?.remote);
+  const blocked = terminalBlocked(session, installed, remote);
   return (
     <HeaderAction
       label="Continue in terminal"

@@ -31,8 +31,8 @@ rl.on('line', (line) => {
 });
 `;
 
-test('SM-23: a session continues in a smart terminal and comes back, by the button and by `ade continue`', async () => {
-  test.setTimeout(240_000);
+/** A Claude Code session, continued in a terminal, where a message was asked and answered. */
+async function continuedInTerminal() {
   const data = userDataDir();
   const store = join(data, 'fake-agent');
   mkdirSync(store, { recursive: true });
@@ -70,6 +70,12 @@ test('SM-23: a session continues in a smart terminal and comes back, by the butt
   await page.keyboard.type('asked in the terminal');
   await page.keyboard.press('Enter');
   await expect.poll(said, { timeout: 30_000 }).toContain('stored it');
+  return { app, page, header, said, screen, toSessions };
+}
+
+test('SM-23: a session continues in a smart terminal and comes back, by the button and by `ade continue`', async () => {
+  test.setTimeout(240_000);
+  const { app, page, header, said, screen, toSessions } = await continuedInTerminal();
   if (process.env.ADE_SHOTS) await page.screenshot({ path: join(process.env.ADE_SHOTS, 'handover-terminal.png') });
 
   // Still running: the button closes it and brings the conversation back to the same session.
@@ -87,5 +93,27 @@ test('SM-23: a session continues in a smart terminal and comes back, by the butt
   await page.keyboard.press('Enter');
   await expect(header).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Nothing new was said there/)).toBeVisible({ timeout: 30_000 });
+  await app.close();
+});
+
+test('SM-23: one conversation never runs in a terminal and in ADE at once', async () => {
+  test.setTimeout(240_000);
+  const { app, page, header, said } = await continuedInTerminal();
+
+  // Again: the terminal that has the conversation, not a second CLI on it.
+  await openPage(page, 'Sessions');
+  await page.getByTestId('continue-in-terminal').click();
+  await expect(page.getByRole('heading', { name: 'Terminals' }).or(page.locator('.xterm').filter({ visible: true }).first()).first()).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(said().match(/Resumed with/g)).toHaveLength(1);
+
+  // A message closes the CLI first, and what was said there comes back.
+  await openPage(page, 'Sessions');
+  await expect(header).toBeVisible();
+  await page.getByRole('textbox', { name: /message/i }).first().fill('say and on');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Answered: asked in the terminal')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('and on', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  expect(said()).toContain('Press again to exit');
   await app.close();
 });

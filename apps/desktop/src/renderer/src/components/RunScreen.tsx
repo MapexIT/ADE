@@ -1,4 +1,4 @@
-import { givenTitle, maybeTitle } from '@ade/session-core';
+import { givenTitle, isTerminal, maybeTitle } from '@ade/session-core';
 import { ClearHistoryButton, DeleteEntryButton } from './ClearHistoryButton.tsx';
 import { ExternalLink, Play, RotateCcw, Save, SendHorizontal, SlidersHorizontal, Square, Trash2, X } from 'lucide-react';
 import { Badge, Button, cx, EmptyState, SectionLabel, Tabs, Waiting } from '@ade/ui';
@@ -36,6 +36,8 @@ export function RunScreen() {
   const attach = useStore((s) => s.attach);
   const toast = useStore((s) => s.toast);
   const active = useStore((s) => s.activeRun);
+  // A run started in another repository stays here so it can be stopped, and says where it belongs.
+  const elsewhere = useStore((s) => (s.activeRun && s.activeRun.workspaceId !== s.workspaceId ? (s.workspaces.find((w) => w.id === s.activeRun!.workspaceId)?.name ?? null) : null));
   const starting = useStore((s) => s.startingRun);
   // CR-02: the run's terminal says whether it still runs; Stop kills its process tree.
   const runTerminal = useTerminals((s) => (active ? s.terminals[active.terminalId] : undefined));
@@ -118,9 +120,11 @@ export function RunScreen() {
     void refresh();
   }, [refresh, runsVersion, editingEnv]);
 
+  // Another session was selected: runs go to its worktree. Not on each change of its state, which undid the user's choice.
+  const liveId = liveWorktree(session) ? session!.id : null;
   useEffect(() => {
-    if (liveWorktree(session)) setTarget(session!.id);
-  }, [session]);
+    if (liveId) setTarget(liveId);
+  }, [liveId]);
 
   // A new run (from the run bar, the editor or the scratchpad) shows its output.
   useEffect(() => {
@@ -201,7 +205,7 @@ export function RunScreen() {
         {active && runState ? (
           <span className="flex min-h-11 items-center gap-2">
             <span role="status" aria-label={`Run ${active.label}: ${runState}`} className="text-[12px] text-ink-muted">
-              {runState}
+              {runState}{elsewhere ? ` · in ${elsewhere}` : ''}
             </span>
             {runLive ? (
               <Button icon={<Square className="size-4" aria-hidden="true" />} disabled={stopping === active.runId} onClick={() => void stopRun()} aria-label={`Stop the run ${active.label}`}>
@@ -297,7 +301,7 @@ export function RunScreen() {
                   />
                   Compare
                 </label>
-                {r.sessionId ? (
+                {r.sessionId && sessions[r.sessionId] && !isTerminal(sessions[r.sessionId]!.state) ? (
                   <Button icon={<SendHorizontal className="size-4" aria-hidden="true" />}
                     size="dense"
                     onClick={() =>

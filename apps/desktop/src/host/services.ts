@@ -131,13 +131,19 @@ export class AgentService {
 
   constructor(private readonly runtimes: Map<AgentId, AcpRuntime>) {}
 
-  markNeedsSignIn(id: AgentId) {
-    this.needsSignIn.add(id);
+  /** What the last start of an agent said about its sign-in. True when that changed. */
+  setNeedsSignIn(id: AgentId, needed: boolean): boolean {
+    if (this.needsSignIn.has(id) === needed) return false;
+    if (needed) this.needsSignIn.add(id);
+    else this.needsSignIn.delete(id);
     this.cache = null;
+    return true;
   }
 
   async status(refresh: boolean): Promise<AgentStatus[]> {
     if (this.cache && !refresh) return this.cache;
+    // The user may have signed in since, which only a start can tell: Check again offers the agent again.
+    if (refresh) this.needsSignIn.clear();
     const out: AgentStatus[] = [];
     for (const rt of this.runtimes.values()) {
       const [install, launch] = await Promise.all([rt.detect(), rt.launchable()]);

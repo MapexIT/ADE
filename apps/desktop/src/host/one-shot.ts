@@ -1,5 +1,5 @@
 import type { AgentRuntime, LaunchWrapper } from '@ade/acp-client';
-import { RpcError, type TurnTokens } from '@ade/contracts';
+import { RpcError, USAGE_REPORTING, type TurnTokens } from '@ade/contracts';
 
 export interface AskOptions {
   cwd: string;
@@ -74,7 +74,9 @@ export async function askStream(runtime: AgentRuntime, opts: AskOptions): Promis
     ]).finally(() => {
       if (onAbort) stop.removeEventListener('abort', onAbort);
     });
-    return { text: reply, tokens: agent.turnTokens ?? null, costUsd: agent.usage?.costUsd ?? null, refused };
+    // A fork that carries the cost of the conversation it copied does not say what this question cost.
+    const known = !(opts.forkSessionId && USAGE_REPORTING[runtime.id].costOfConversation);
+    return { text: reply, tokens: agent.turnTokens ?? null, costUsd: known ? (agent.usage?.costUsd ?? null) : null, refused };
   } finally {
     await agent.close().catch(() => undefined);
   }

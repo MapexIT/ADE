@@ -150,7 +150,9 @@ export class UsageService {
 
   /** A live session that has not reported since ADE started: the context its last turn ended with. */
   private lastContext(sessionId: string): { used: number; size: number } | null {
-    const r = this.deps.db.get<{ payload_json: string }>(`SELECT payload_json FROM events WHERE session_id = ? AND type = 'turn.ended' ORDER BY seq DESC LIMIT 1`, sessionId);
+    const r = this.deps.db.get<{ payload_json: string }>(`SELECT payload_json FROM events WHERE session_id = ? AND type = 'turn.ended'
+         AND seq > COALESCE((SELECT MAX(seq) FROM events WHERE session_id = ? AND type = 'agent.features' AND json_extract(payload_json, '$.conversation') = 'new'), 0)
+       ORDER BY seq DESC LIMIT 1`, sessionId, sessionId);
     if (!r) return null;
     const u = (JSON.parse(r.payload_json) as Extract<SessionEvent, { type: 'turn.ended' }>).usage;
     return u?.contextUsed != null && u.contextSize != null ? { used: u.contextUsed, size: u.contextSize } : null;

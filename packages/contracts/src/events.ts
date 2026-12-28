@@ -430,7 +430,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
    * WA-12: what the agent said about itself when it started (ACP `initialize`). `subagents` is true when it reports
    * which sub-agent each update comes from.
    */
-  z.object({ ...base, type: z.literal('agent.features'), subagents: z.boolean(), /** WA-19: the agent takes pictures in a prompt; absent when not recorded. */ images: z.boolean().optional() }),
+  z.object({ ...base, type: z.literal('agent.features'), subagents: z.boolean(), /** WA-19: the agent takes pictures in a prompt; absent when not recorded. */ images: z.boolean().optional(), /** Whether the agent began a new conversation (first start, hand-off, fresh start, or one it could not reload) or went on with the one it had; absent when not recorded. */ conversation: z.enum(['new', 'same']).optional() }),
   /**
    * WA-12: news about background work (a shell command, a monitor, or a background sub-agent): it ended, or the
    * agent stopped it. Matched by the tool call that started it, or by the agent's task id.

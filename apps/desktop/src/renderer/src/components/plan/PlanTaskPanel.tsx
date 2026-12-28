@@ -5,6 +5,7 @@ import { Button, cx, SectionLabel } from '@ade/ui';
 import { useState } from 'react';
 import { CHECK_WORD, linesOf, SESSION_WORD } from '../../lib/plan.ts';
 import { shortcut } from '../../lib/shortcuts.ts';
+import { openSession } from '../../lib/open-session.ts';
 import { useStore } from '../../lib/store.ts';
 import { Field, inputClass } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
@@ -36,8 +37,6 @@ const startableStates = new Set(['ready', 'to-review', 'needs-you']);
  */
 export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable, onChange, onRemove, onStart, onMarkDone, onLink, onUnlink }: PlanTaskPanelProps) {
   const set = useStore((s) => s.set);
-  const selectSession = useStore((s) => s.selectSession);
-  const setTab = useStore((s) => s.setTab);
   const [paths, setPaths] = useState(task.paths.join('\n'));
   const [linkId, setLinkId] = useState('');
   const state = view?.state ?? null;
@@ -45,10 +44,7 @@ export function PlanTaskPanel({ plan, task, view, checks, startBlocked, linkable
   const startWhy = startBlocked ?? (!view ? 'Checking the plan…' : view.state === 'landed' ? 'This task has landed.' : view.state === 'blocked' ? `Waits for ${view.blockedBy.join(', ')} to land.` : view.state === 'working' || view.state === 'queued' ? 'This task is running.' : null);
   const others = plan.tasks.filter((t) => t.id !== task.id);
   const allChecks = [...new Set([...checks, ...task.doneWhen.checks])];
-  const open = (sessionId: string, review = false) => {
-    selectSession(sessionId);
-    setTab(review ? 'review' : 'sessions');
-  };
+  const open = (sessionId: string, review = false) => void openSession(sessionId, null, review ? 'review' : 'sessions');
   const retry = !!view && (view.state === 'to-review' || view.state === 'needs-you') && view.attempts.length > 0;
 
   return (

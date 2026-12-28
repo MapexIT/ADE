@@ -1,4 +1,4 @@
-import type { AgentOption, AgentQuestion, BackgroundStart, LimitWindow, PromptBlock, SubagentLaunch, ToolContent, ToolKind, TurnTokens } from '@ade/contracts';
+import type { AgentOption, AgentQuestion, BackgroundStart, LimitWindow, PromptBlock, SubagentLaunch, ToolContent, ToolKind, TurnTokens, SessionMode } from '@ade/contracts';
 import type { ContentBlock, SessionConfigOption, SessionConfigSelectOption, SessionUpdate, ToolCallContent } from '@agentclientprotocol/sdk/unstable';
 import type { AgentEvent } from './types.ts';
 
@@ -35,7 +35,13 @@ export function mapToolContent(content: ToolCallContent[] | null | undefined): T
   });
 }
 
-/** Maps ADE prompt blocks to ACP content blocks. */
+/** The modes of an agent that offers them only as a config option (OpenCode 1.19.6); `session/set_mode` takes the same ids. */
+export function readModeOption(options: readonly SessionConfigOption[]): { modes: SessionMode[]; current: string } | null {
+  const o = options.find((x) => x.type === 'select' && (x.id === 'mode' || x.category === 'mode'));
+  if (o?.type !== 'select') return null;
+  return { modes: o.options.flatMap((c) => ('group' in c ? c.options : [c])).map((c) => ({ id: c.value, name: c.name, description: c.description ?? null })), current: o.currentValue };
+}
+
 /** WA-19: ACP's session config options as ADE shows them. The mode is left out: `modes` and the profile cover it (AP-01). */
 export function readOptions(options: readonly SessionConfigOption[]): AgentOption[] {
   return options.flatMap((o): AgentOption[] => {
@@ -48,6 +54,7 @@ export function readOptions(options: readonly SessionConfigOption[]): AgentOptio
   });
 }
 
+/** Maps ADE prompt blocks to ACP content blocks. */
 export function toAcpContent(blocks: PromptBlock[], embeddedContext: boolean): ContentBlock[] {
   return blocks.map((b): ContentBlock => {
     switch (b.type) {

@@ -6,7 +6,8 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useId, useState } from 'react';
 import { evidenceLines } from '../../lib/bench.ts';
 import { host } from '../../lib/bridge.ts';
-import { attempt as tryIt, useStore } from '../../lib/store.ts';
+import { openSession } from '../../lib/open-session.ts';
+import { attempt as tryIt } from '../../lib/store.ts';
 import { inputClass, Modal } from '../Modal.tsx';
 import type { CellKey } from './BenchMatrix.tsx';
 import { Tooltip } from '../Tooltip.tsx';
@@ -61,17 +62,13 @@ export function BenchEvidence({ run, cell, onClose }: { run: BenchRun; cell: Cel
 }
 
 function AttemptCard({ run, attempt, many }: { run: BenchRun; attempt: BenchAttempt; many: boolean }) {
-  const set = useStore((s) => s.set);
-  const selectSession = useStore((s) => s.selectSession);
   const [compare, setCompare] = useState<BenchCompare | null>(null);
   const [forking, setForking] = useState(false);
   const [prompt, setPrompt] = useState('Carry on from where the bench attempt stopped.');
   const promptId = useId();
   const noLandId = useId();
   const open = () => {
-    if (!attempt.sessionId) return;
-    selectSession(attempt.sessionId);
-    set({ tab: 'sessions' });
+    if (attempt.sessionId) void openSession(attempt.sessionId);
   };
   return (
     <section className="flex flex-col gap-2 rounded-[var(--radius)] border border-line px-3 py-2" aria-label={many ? `Run ${attempt.repeat}` : 'Attempt'}>
@@ -118,8 +115,7 @@ function AttemptCard({ run, attempt, many }: { run: BenchRun; attempt: BenchAtte
                 void tryIt(async () => {
                   const s = await host.call('bench.fork', { runId: run.id, attemptId: attempt.id, prompt });
                   setForking(false);
-                  selectSession(s.id);
-                  set({ tab: 'sessions' });
+                  await openSession(s.id, s.workspaceId);
                 })
               }
             >

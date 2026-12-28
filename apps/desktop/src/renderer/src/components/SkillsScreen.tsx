@@ -64,9 +64,15 @@ export function SkillsScreen() {
   const [pane, setPane] = useState<Pane>(null);
 
   const reload = useCallback(
-    async () => setSkills(uniqueByPath((await attempt(() => host.call('skills.list', { workspaceId }))) ?? [])),
+    async () => {
+      const list = uniqueByPath((await attempt(() => host.call('skills.list', { workspaceId }))) ?? []);
+      // A slow answer for the repository before never replaces this one's skills.
+      if (useStore.getState().workspaceId === workspaceId) setSkills(list);
+    },
     [workspaceId],
   );
+  // A skill open here may not exist in another repository; one being written stays.
+  useEffect(() => setPane((p) => (p?.kind === 'view' ? null : p)), [workspaceId]);
   useEffect(() => void reload(), [reload]);
   // SK-02: skills added to an agent's folder outside ADE show up when ADE comes back to the front.
   useEffect(() => {

@@ -40,6 +40,7 @@ export interface HostEvents {
   'attention.changed': AttentionStatus;
   'telegram.status': TelegramStatus;
   'agents.install': AgentInstallState;
+  'agents.changed': Record<string, never>; // ST-01
   /** PL-06: a trial changed; the page reloads it. */
   'integrate.changed': { workspaceId: string; trialId: string };
   /** PL-08: a plan file or one of its tasks' sessions changed; the page reloads it. */

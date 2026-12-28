@@ -45,6 +45,8 @@ interface Descriptor {
    * results. Absent means the agent has no sandbox ADE can switch on (the session is not sandboxed).
    */
   agentSandbox?(profile: PermissionProfile, platform: NodeJS.Platform): AgentSandbox;
+  /** Rule 5: what makes an agent that asks nothing by itself ask, so that ADE can hold it to the session's profile. */
+  permissionEnv?(profile: PermissionProfile, env: Record<string, string>): Record<string, string>;
   /** ST-09: the environment that tells the CLI, as it starts, about models the user added. Absent: it takes any id later. */
   ownModelsEnv?(own: OwnModelsAtStart, env: Record<string, string>): Record<string, string>;
   /** CN-12: full access (Autonomous) may be confirmed for an unsandboxed session. */
@@ -163,6 +165,18 @@ export function openCodeModelEnv({ list }: OwnModelsAtStart, env: Record<string,
   return { OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, provider }) };
 }
 
+/**
+ * OpenCode allows edits and commands without asking unless its configuration says otherwise, so a Read-only or Ask
+ * session would not be one. `OPENCODE_PERMISSION` is merged over the user's own `permission` (read in OpenCode 1.19.6,
+ * its config loader); the last matching rule wins, so ADE's come last. Every request then reaches ADE, which refuses
+ * it, asks or allows it by the profile. Other tools (web pages, the user's own MCP servers) keep the user's setting.
+ */
+export function openCodePermissionEnv(profile: PermissionProfile, env: Record<string, string>): Record<string, string> {
+  if (profile === 'autonomous') return {};
+  const { edit, bash: _bash, ...own } = jsonObject(env.OPENCODE_PERMISSION) ?? {};
+  return { OPENCODE_PERMISSION: JSON.stringify({ ...own, ...(profile === 'auto-edit' ? (edit === undefined ? {} : { edit }) : { edit: 'ask' }), bash: 'ask' }) };
+}
+
 /** CN-04: launch settings for an agent's own sandbox. Facts and sources are in docs/DECISIONS.md. */
 export interface AgentSandbox {
   state: SandboxState;
@@ -264,6 +278,10 @@ export class AcpRuntime implements AgentRuntime {
     return own?.list.length && this.d.ownModelsEnv ? { ...env, ...this.d.ownModelsEnv(own, env) } : env;
   }
 
+  private held(env: Record<string, string>, profile: PermissionProfile): Record<string, string> {
+    return this.d.permissionEnv ? { ...env, ...this.d.permissionEnv(profile, env) } : env;
+  }
+
   /** ST-09: the environment a session of this agent gets (the agent's own allow-list), for asking its CLI directly. */
   environment(baseEnv: NodeJS.ProcessEnv = process.env): Record<string, string> {
     return { ...buildAgentEnv(baseEnv, this.d.envPolicy), ...this.locator.nodeEnv() };
@@ -317,11 +335,12 @@ export class AcpRuntime implements AgentRuntime {
     if (opts.wrapper?.foreign) {
       const cmd = this.foreignCommand(opts.wrapper);
       if (!cmd) throw new Error(`${this.label} cannot run inside ${opts.wrapper.kind.toUpperCase()}.`);
-      return this.connect(cmd, this.withOwnModels({ ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env, ...opts.extraEnv }, opts.ownModels), withMeta);
+      const env = this.held({ ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...sandbox?.env, ...opts.extraEnv }, opts.permissionProfile);
+      return this.connect(cmd, this.withOwnModels(env, opts.ownModels), withMeta);
     }
     const launch = this.d.launch(this.d.launchByVersion ? await this.detect() : this.located(), this.locator);
     if (!launch) throw new Error(`${this.label} cannot be started: it is not installed or its adapter is missing.`);
-    const env = { ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env, ...opts.extraEnv };
+    const env = this.held({ ...buildAgentEnv(opts.baseEnv ?? process.env, this.d.envPolicy), ...launch.env, ...sandbox?.env, ...opts.extraEnv }, opts.permissionProfile);
     return this.connect(launch.cmd, this.withOwnModels(env, opts.ownModels), withMeta);
   }
 
@@ -417,6 +436,7 @@ export function createRuntimes(locator: AdapterLocator, opts: { fakeAgentEntry?:
       },
       foreignLaunch: () => ({ command: 'opencode', args: ['acp'] }),
       ownModelsEnv: openCodeModelEnv,
+      permissionEnv: openCodePermissionEnv,
     },
     {
       // Gemini CLI (`@google/gemini-cli`) speaks ACP natively with `--acp` since 0.33.0; older releases only know the

@@ -86,6 +86,8 @@ export interface FakeAgentOptions {
   fork?: boolean;
   /** CO-16: advertise HTTP MCP (`mcpCapabilities.http`), so the client passes HTTP servers and `mcptool` can call them. */
   mcpHttp?: boolean;
+  /** As OpenCode: no session modes, only a config option `mode`. */
+  modesAsOption?: boolean;
   /** ST-12: advertise `sessionCapabilities.additionalDirectories` and keep the extra roots the client passes. */
   additionalDirectories?: boolean;
   /** Hostile steps: ends the process (`crash`) and writes raw bytes to the protocol stream (`garbage`). */
@@ -601,6 +603,10 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
   let takesSuggestions = false;
   // AP-10: whether the client advertised form elicitation; claude-agent-acp asks AskUserQuestion only then.
   let takesForms = false;
+  const offered = (s: FakeSession) =>
+    options.modesAsOption
+      ? { configOptions: [...modelOption(s), { id: 'mode', name: 'Session Mode', category: 'mode' as const, type: 'select' as const, currentValue: s.modeId, options: MODES.map((m) => ({ value: m.id, name: m.name, description: m.description })) }] }
+      : { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
   return agent({ name: 'ade-fake-agent' })
     .onRequest('initialize', async ({ params }) => {
       // Hostile: an agent that never answers `initialize` (it hangs while starting).
@@ -632,7 +638,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
           update: { sessionUpdate: 'available_commands_update', availableCommands: COMMANDS },
         });
       }, 0);
-      return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
+      return { sessionId: s.id, ...offered(s) };
     })
     .onRequest('session/resume', async ({ params }) => {
       const p = transcriptPath(params.sessionId);
@@ -641,7 +647,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const saved = JSON.parse(readFileSync(p, 'utf8')) as { modeId: string; history: SessionUpdate[] };
       const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: options.model ?? 'fake-small', history: saved.history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map() };
       sessions.set(s.id, s);
-      return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
+      return { ...offered(s) };
     })
     .onRequest('session/load', async ({ params, client }) => {
       const p = transcriptPath(params.sessionId);
@@ -650,7 +656,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
       const s: FakeSession = { id: params.sessionId, cwd: params.cwd, modeId: saved.modeId, modelId: options.model ?? 'fake-small', history: [], cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: params._meta ?? null, agents: [], background: new Map(), ...(options.additionalDirectories && params.additionalDirectories?.length ? { dirs: params.additionalDirectories } : {}) };
       sessions.set(s.id, s);
       for (const update of saved.history) await send(client, s, update);
-      return { modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
+      return { ...offered(s) };
     })
     // SR-12: the source session's transcript (from this process or the state folder) is copied into a new session.
     .onRequest<{ sessionId: string; cwd: string; mcpServers?: { name: string }[]; _meta?: unknown }, unknown>(
@@ -664,7 +670,7 @@ export function createFakeAgent(options: FakeAgentOptions = {}) {
         const history = known ? [...known.history] : (JSON.parse(readFileSync(p!, 'utf8')) as { history: SessionUpdate[] }).history;
         const s: FakeSession = { id: randomUUID(), cwd: params.cwd, modeId: 'build', modelId: options.model ?? 'fake-small', history, cancel: null, cancelled: false, mcp: (params.mcpServers ?? []).map((m) => m.name), http: httpServers(params.mcpServers), meta: { ...((params._meta as object | null) ?? {}), forkedFrom: params.sessionId }, agents: [], background: new Map() };
         sessions.set(s.id, s);
-        return { sessionId: s.id, modes: { currentModeId: s.modeId, availableModes: MODES }, configOptions: modelOption(s) };
+        return { sessionId: s.id, ...offered(s) };
       },
     )
     .onRequest('session/list', async ({ params }) => {

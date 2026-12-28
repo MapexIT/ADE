@@ -30,6 +30,7 @@ import { buildCommands, pickAndOpenWorkspace } from '../lib/commands.ts';
 import { host, main, platform, pty } from '../lib/bridge.ts';
 import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, attempt as attemptOnce, useStore } from '../lib/store.ts';
+import { enterWorkspace, openSession } from '../lib/open-session.ts';
 import { useTerminals } from '../lib/terminals.ts';
 import { AUTO_WATCH_SETTING, setAutoWatch } from '../lib/watch.ts';
 import { AnimationSettings } from './ambient/AnimationSettings.tsx';
@@ -287,7 +288,6 @@ export function InboxDialog() {
   const open = useStore((s) => s.inboxOpen);
   const inbox = useStore((s) => s.inbox);
   const set = useStore((s) => s.set);
-  const selectSession = useStore((s) => s.selectSession);
   const views = useStore((s) => s.views);
   const waitingTerminals = useTerminals(useShallow((t) => Object.values(t.terminals).filter((x) => x.agentState === 'waiting')));
   const terminals = useTerminals((t) => t.terminals);
@@ -304,9 +304,9 @@ export function InboxDialog() {
     const item = sessionId && requestId ? views[sessionId]?.items.find((i) => i.kind === 'permission' && i.requestId === requestId) : undefined;
     return item?.kind === 'permission' && isPlanItem(item);
   };
-  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; url: string | null; outcome?: NeedsYouItem['outcome']; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; loop?: { runId: string; workspaceId: string }; note?: PendingNote; since?: string; retry?: boolean }[] = [
-    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, loop: i.loopRunId && i.workspaceId ? { runId: i.loopRunId, workspaceId: i.workspaceId } : undefined, url: i.url ?? null, outcome: i.outcome, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
-    ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${terminalLabel(t)} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null })),
+  const all: { key: string; sessionId: string | null; title: string; sub: string; kind: string; runId: string | null; workspaceId?: string; url: string | null; outcome?: NeedsYouItem['outcome']; requestId: string | null; terminalId?: string; named?: boolean; bench?: boolean; loop?: { runId: string; workspaceId: string }; note?: PendingNote; since?: string; retry?: boolean }[] = [
+    ...inbox.map((i) => ({ key: i.id, since: i.createdAt, sessionId: i.sessionId, title: i.kind === 'permission' && planOf(i.sessionId, i.id) ? planWaitingText('Plan to review', drafts[i.sessionId]?.comments.length ?? 0) : i.title, sub: i.sessionTitle, kind: i.kind, runId: i.runId ?? null, workspaceId: i.workspaceId, loop: i.loopRunId && i.workspaceId ? { runId: i.loopRunId, workspaceId: i.workspaceId } : undefined, url: i.url ?? null, outcome: i.outcome, requestId: i.kind === 'permission' || i.kind === 'question' ? i.id : null, named: true, bench: i.bench ?? false, ...(i.note ? { note: i.note } : {}), ...(i.retry ? { retry: true } : {}) })),
+    ...waitingTerminals.map((t) => ({ key: t.id, sessionId: t.sessionId, title: `${terminalLabel(t)} is waiting for you`, sub: 'Agent terminal', kind: 'terminal' as const, runId: null, url: null, requestId: null, terminalId: t.id })),
     // SM-19: a fired watch; Enter selects its terminal.
     ...Object.entries(attention).flatMap(([id, a]) => {
       const t = terminals[id];
@@ -332,21 +332,23 @@ export function InboxDialog() {
   useEffect(() => {
     if (shownKey !== null && shownKey !== selection.key) setSelection({ key: shownKey, index: selected });
   }, [shownKey, selected, selection.key]);
-  const go = (sessionId: string | null, runId: string | null = null, url: string | null = null, terminalId?: string) => {
+  const go = (sessionId: string | null, runId: string | null = null, url: string | null = null, terminalId?: string, workspaceId?: string) => {
     if (terminalId) {
       useTerminals.getState().setActive(terminalId);
       return set({ inboxOpen: false, tab: 'terminals' });
     }
     // AP-07, AP-08: pull requests open on GitHub.
     if (url) return void attempt(() => main('main.openExternal', { url }));
-    if (runId) return set({ inboxOpen: false, tab: 'workflows', focusRunId: runId });
-    if (sessionId) selectSession(sessionId);
-    set({ inboxOpen: false, tab: 'sessions' });
+    set({ inboxOpen: false });
+    // The list holds every repository's items: the item's own opens first.
+    if (runId) return void enterWorkspace(workspaceId).then((there) => there && set({ tab: 'workflows', focusRunId: runId }));
+    if (sessionId) void openSession(sessionId, workspaceId);
+    else set({ tab: 'sessions' });
   };
   // PL-22: a paused loop opens on the Loops page of its own repository.
   const openLoop = ({ runId, workspaceId }: { runId: string; workspaceId: string }) => {
-    if (useStore.getState().workspaceId !== workspaceId) void attempt(() => useStore.getState().selectWorkspace(workspaceId));
-    set({ inboxOpen: false, tab: 'loops', focusLoopId: runId });
+    set({ inboxOpen: false });
+    void enterWorkspace(workspaceId).then((there) => there && set({ tab: 'loops', focusLoopId: runId }));
   };
   const openPlan = (sessionId: string, requestId: string) => {
     set({ timelineFocus: { sessionId, key: permissionItemKey(requestId), seq: Date.now() } });
@@ -413,7 +415,7 @@ export function InboxDialog() {
           if (e.key === 'ArrowDown') select(Math.min(items.length - 1, selected + 1));
           else if (e.key === 'ArrowUp') select(Math.max(0, selected - 1));
           else if (e.key === 'Enter' && cur?.loop) openLoop(cur.loop);
-          else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId);
+          else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId, cur.workspaceId);
           // A and R answer approvals only: a question is never answered with an option the user has not seen.
           else if ((e.key === 'a' || e.key === 'r') && cur?.kind === 'permission' && cur.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
           else return;
@@ -436,7 +438,7 @@ export function InboxDialog() {
               <button
                 type="button"
                 aria-keyshortcuts={shortcut('inbox.go').aria}
-                onClick={() => it.loop ? openLoop(it.loop) : go(it.sessionId, it.runId, it.url, it.terminalId)}
+                onClick={() => it.loop ? openLoop(it.loop) : go(it.sessionId, it.runId, it.url, it.terminalId, it.workspaceId)}
                 className={cx('flex w-full items-start gap-3 rounded-[var(--radius)] border px-3 py-2 text-left', i === selected ? 'border-attention-line bg-attention-tint' : 'border-line')}
               >
                 <Icon className={cx('mt-0.5 size-4 shrink-0', PR_KINDS.has(it.kind) ? 'text-accent-soft' : 'text-ink-muted')} aria-hidden="true" />

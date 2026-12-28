@@ -5,6 +5,8 @@ import {
   alertEligible,
   alertStep,
   detectAgentCli,
+  firstCd,
+  isAgentChore,
   initialAlert,
   nextAlertWakeAt,
   type AlertEvent,
@@ -53,12 +55,37 @@ describe('detectAgentCli (SM-22)', () => {
       ['npx opencode-ai', 'opencode'],
       ['gemini', 'gemini'],
       ['npx @google/gemini-cli', 'gemini'],
+      ['npx @openai/codex@0.98.0', 'codex'],
+      ['npx -y @google/gemini-cli@nightly', 'gemini'],
+      ['npx --registry https://npm.example @openai/codex', 'codex'],
+      ['pnpm dlx opencode-ai', 'opencode'],
+      ['npm exec -- @openai/codex', 'codex'],
+      ['ANTHROPIC_MODEL=opus claude', 'claude-code'],
+      ['env X="a b" codex', 'codex'],
+      ['$env:X="1"; claude', 'claude-code'],
+      ['cd api && claude', 'claude-code'],
+      ['cd "my api"; gemini', 'gemini'],
+      ['winpty claude', 'claude-code'],
+      ['sudo -E true; claude', 'claude-code'],
     ];
     for (const [command, cli] of cases) expect(detectAgentCli(command), command).toBe(cli);
   });
 
   it('ignores other commands, including ones that only mention an agent', () => {
-    for (const c of ['claudette', 'echo claude', 'pnpm test', 'git commit -m claude', 'npx prettier', 'codexx', '']) expect(detectAgentCli(c), c).toBeNull();
+    for (const c of ['claudette', 'echo claude', 'pnpm test', 'git commit -m claude', 'npx prettier', 'codexx', '', 'npm run claude', 'npm install @openai/codex', 'echo "x && claude"', 'grep claude a.txt | sort']) expect(detectAgentCli(c), c).toBeNull();
+  });
+});
+
+describe('what a CLI command is for (SM-23)', () => {
+  it('tells a chore from a conversation', () => {
+    for (const c of ['codex login', 'claude --version', 'npx -y @openai/codex mcp list', 'gemini --help']) expect(isAgentChore(c), c).toBe(true);
+    for (const c of ['claude', 'codex resume abcdef', 'claude "login page is broken"', 'claude login-page', 'claude -p "fix" config', 'ls --help']) expect(isAgentChore(c), c).toBe(false);
+  });
+
+  it('reads the folder it changes to first', () => {
+    expect(firstCd('cd api && claude')).toBe('api');
+    expect(firstCd('cd "my api"; gemini')).toBe('my api');
+    for (const c of ['claude', 'cd api', 'cd ~/x && claude', 'cd - && claude']) expect(firstCd(c), c).toBeNull();
   });
 });
 

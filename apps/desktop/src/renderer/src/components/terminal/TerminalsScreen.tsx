@@ -25,18 +25,20 @@ import { SubagentsButton } from './SubagentsButton.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 import { RenameTerminalButton, TerminalNameField, TerminalTabMenu } from './TerminalName.tsx';
 import { terminalLabel } from '../../lib/terminal-name.ts';
+import { terminalWorkspace } from '../../lib/telegram-alert-state.ts';
+import { platform } from '../../lib/bridge.ts';
 
 /** SM-03: each segment hides when it has no data. */
 export function StatusBar({ terminal }: { terminal: TerminalInfo }) {
   const session = useStore((s) => (terminal.sessionId ? s.sessions[terminal.sessionId] : null));
-  const workspace = useStore(currentWorkspace);
+  const workspaceName = useStore((s) => s.workspaces.find((w) => w.id === terminalWorkspace(terminal, s.sessions, s.workspaces, platform()))?.name ?? '');
   const usage = useStore((s) => (terminal.sessionId ? s.views[terminal.sessionId]?.usage : null));
   const blocks = useTerminals((t) => t.blocks[terminal.id] ?? EMPTY);
   const lastDone = [...blocks].reverse().find((b) => b.endedAt !== null);
   const running = blocks.find((b) => b.endedAt === null);
   const problems = useProblems((p) => latestProblems(p.byBlock, terminal.id, blocks));
   const segments: { key: string; text: string; tone?: string }[] = [];
-  segments.push({ key: 'loc', text: `${workspace?.name ?? ''} / ${basename(terminal.cwd)}` });
+  segments.push({ key: 'loc', text: workspaceName ? `${workspaceName} / ${basename(terminal.cwd)}` : basename(terminal.cwd) });
   if (session?.branch) segments.push({ key: 'git', text: session.branch });
   if (session) segments.push({ key: 'session', text: `${agentLabel(session.agentId)} · ${STATE_LABELS[session.state].toLowerCase()} · ${session.sandboxState.replace('-', ' ')}`, tone: session.state === 'waiting-on-user' ? 'text-attention' : undefined });
   if (running) segments.push({ key: 'proc', text: running.command });
@@ -64,6 +66,7 @@ export function NewTerminalMenu({ cwd, sessionId, compact, quiet }: { cwd: strin
   const shells = useTerminals((t) => t.shells);
   const createTerminal = useTerminals((t) => t.create);
   const agents = useStore((s) => s.agents);
+  const remote = useStore((s) => !!currentWorkspace(s)?.remote);
   if (!cwd) return null;
   const make = (kind: 'smart' | 'plain', shell?: ShellKind) => void attempt(() => createTerminal({ kind, cwd, sessionId, ...(shell ? { shell } : {}) }));
   return (
@@ -89,7 +92,7 @@ export function NewTerminalMenu({ cwd, sessionId, compact, quiet }: { cwd: strin
           {sessionId ? <Menu.Separator className="my-1 h-px bg-line" /> : null}
           {sessionId
             ? agents
-                .filter((a) => a.id !== 'fake' && a.path)
+                .filter((a) => a.id !== 'fake' && (a.path || remote))
                 .map((a) => (
                   <Menu.Item
                     key={a.id}
@@ -153,6 +156,8 @@ export function TerminalsScreen() {
   const sessions = useStore((s) => s.sessions);
   const session = useStore(selectedSession);
   const workspace = useStore(currentWorkspace);
+  const workspaces = useStore((s) => s.workspaces);
+  const workspaceId = workspace?.id ?? null;
   const cwd = liveWorktree(session) ?? workspace?.rootPath ?? null;
   const [history, setHistory] = useState(false);
   // TM-01: the terminal whose name is being typed in the header.
@@ -160,13 +165,19 @@ export function TerminalsScreen() {
   const layout = useTerminalLayout();
 
   const groups = useMemo(() => {
-    const map = new Map<string, (TerminalInfo & { exited: boolean })[]>();
+    // By session, not by its title: two sessions can have the same one. A terminal of another repository says which.
+    const map = new Map<string, { label: string; list: (TerminalInfo & { exited: boolean })[] }>();
     for (const t of Object.values(terminals)) {
-      const key = t.sessionId ? (maybeTitle(sessions[t.sessionId]) ?? 'Session') : 'Your checkout';
-      map.set(key, [...(map.get(key) ?? []), t]);
+      const home = terminalWorkspace(t, sessions, workspaces, platform());
+      const elsewhere = home && home !== workspaceId ? workspaces.find((w) => w.id === home)?.name : undefined;
+      const what = t.sessionId ? (maybeTitle(sessions[t.sessionId]) ?? 'Session') : 'Your checkout';
+      const key = `${home ?? ''} ${t.sessionId ?? ''}`;
+      const group = map.get(key) ?? { label: elsewhere ? `${what} · ${elsewhere}` : what, list: [] };
+      group.list.push(t);
+      map.set(key, group);
     }
     return [...map.entries()];
-  }, [terminals, sessions]);
+  }, [terminals, sessions, workspaces, workspaceId]);
 
   const current = active ? terminals[active] : undefined;
   return (
@@ -174,8 +185,8 @@ export function TerminalsScreen() {
       {/* With no terminal the list would be an empty column beside the empty state: the empty state alone offers New terminal. */}
       {groups.length || layout.offer ? (
         <aside aria-label="Terminals" className="flex w-72 shrink-0 flex-col gap-2 overflow-auto border-r border-line bg-surface p-3">
-          {groups.map(([label, list]) => (
-            <section key={label} className="flex flex-col gap-2">
+          {groups.map(([key, { label, list }]) => (
+            <section key={key} className="flex flex-col gap-2">
               <SectionLabel>{label}</SectionLabel>
               {list.map((t) => (
                 <button
@@ -291,10 +302,20 @@ export function TerminalPanel() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const sessionId = liveWorktree(session) ? session!.id : null;
-  const list = Object.values(terminals).filter((t) => t.sessionId === sessionId);
+  const workspaces = useStore((s) => s.workspaces);
+  // Without a session: the terminals of this repository's checkout, not those opened in another repository.
+  const list = Object.values(terminals).filter((t) => t.sessionId === sessionId && (sessionId !== null || terminalWorkspace(t, {}, workspaces, platform()) === (workspace?.id ?? null)));
   const current = list.find((t) => t.id === own) ?? list.find((t) => t.id === active) ?? list[0];
   const cwd = liveWorktree(session) ?? workspace?.rootPath ?? null;
   const empty = list.length === 0;
+  // One just opened (New terminal, a command from the message box) is shown, also after another tab was chosen here.
+  const revealed = useTerminals((t) => t.revealed);
+  const handled = useRef(revealed);
+  useEffect(() => {
+    if (!revealed || handled.current === revealed) return;
+    handled.current = revealed;
+    if (useTerminals.getState().terminals[revealed.id]?.sessionId === sessionId) setOwn(revealed.id);
+  }, [revealed, sessionId]);
   useCollapseWhenEmpty(empty);
   if (empty) {
     // No terminals: a slim bar instead of an empty pane; the strip shrinks to fit it (useCollapseWhenEmpty).

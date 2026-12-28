@@ -300,7 +300,7 @@ export const NeedsYouItem = z.object({
   bench: z.boolean().optional(),
   /** PL-22: a loop that paused and waits for the user; it opens on the Loops page. */
   loopRunId: z.string().optional(),
-  /** The loop's workspace, which may not be the open one. */
+  /** The workspace of the item's session, workflow run or loop, which may not be the open one. */
   workspaceId: z.string().optional(),
   /** CO-16: for `note` items, the note waiting for Deliver, Edit or Drop (`sessionId` is the target). */
   note: PendingNote.optional(),
@@ -347,6 +347,17 @@ export type FileToAttach = z.infer<typeof FileToAttach>;
 
 /** ST-12: a linked repository of a session, 1 to 3. */
 const LinkedRepoPosition = z.number().int().min(1).max(LINKED_LIMITS.repos);
+
+/** SM-23: the agent CLI that runs, or ran, in a terminal. */
+const HeldInTerminal = z.object({
+  agentId: AgentId,
+  /** The command line that started the CLI, the folder it started in and when. */
+  command: z.string().max(10_000),
+  cwd: AbsPath,
+  startedAt: z.number().nullable(),
+  /** The session the terminal belongs to, if any. */
+  sessionId: Id.nullable(),
+});
 
 export const CreateSessionInput = z.object({
   workspaceId: Id,
@@ -1270,18 +1281,9 @@ export const hostApi = defineApi({
   /** SM-23: ADE's agent stops so the CLI can go on in a terminal; `env` is what that terminal must run with. */
   'sessions.detach': method(z.object({ sessionId: Id }), z.object({ agentSessionId: z.string().nullable(), env: z.record(z.string(), z.string()) })),
   /** SM-23: the conversation of the agent CLI that runs, or ran, in a terminal goes on in a session. */
-  'sessions.fromTerminal': method(
-    z.object({
-      agentId: AgentId,
-      /** The command line that started the CLI, the folder it started in and when. */
-      command: z.string().max(10_000),
-      cwd: AbsPath,
-      startedAt: z.number().nullable(),
-      /** The session the terminal belongs to, if any. */
-      sessionId: Id.nullable(),
-    }),
-    z.object({ session: Session, created: z.boolean() }),
-  ),
+  'sessions.fromTerminal': method(HeldInTerminal, z.object({ session: Session, created: z.boolean() })),
+  /** SM-23: fails with the reason when that cannot work; asked before the CLI is closed. */
+  'sessions.checkFromTerminal': method(HeldInTerminal, Ok),
 
   'inbox.list': method(z.object({}), z.array(NeedsYouItem)),
   /** AP-12: dismisses every Needs you item that does not wait for an answer; returns how many went. */
@@ -1631,6 +1633,8 @@ export const hostTopics = defineTopics({
   'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.enum(['inbox', 'notices']).optional(), reviewUrl: z.string().optional(), openUrl: z.string().optional() }),
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
+  /** ST-01: an agent turned out to need a sign-in, or no longer does. */
+  'agents.changed': z.object({}),
   'integrate.changed': IntegrateChanged,
   'plans.changed': PlanChanged,
   'pullRequests.changed': PrChanged,
@@ -1744,6 +1748,8 @@ export const TerminalInfo = z.object({
   telegram: z.boolean().nullable().default(null),
   /** TM-01: the name the user gave this terminal; null shows `title`, the name ADE gives it. */
   name: TerminalName.nullable().default(null),
+  /** TM-02: the repository that was open when it started; its folder can change and its session may be gone. */
+  workspaceId: z.string().nullish(),
 });
 export type TerminalInfo = z.infer<typeof TerminalInfo>;
 
@@ -1768,6 +1774,7 @@ export const ptyApi = defineApi({
       telegram: z.boolean().optional(),
       /** TM-01: a restored terminal's name the user gave it. */
       name: TerminalName.optional(),
+      workspaceId: z.string().nullish(),
     }),
     TerminalInfo,
   ),
@@ -1781,7 +1788,7 @@ export const ptyApi = defineApi({
   /** HI-13: forgets a terminal's finished command blocks; a running one stays. */
   'pty.clearBlocks': method(z.object({ id: Id }), Ok),
   'pty.run': method(
-    z.object({ command: z.array(z.string()).min(1), cwd: AbsPath, sessionId: z.string().nullable(), runId: Id, env: z.record(z.string(), z.string()).optional() }),
+    z.object({ command: z.array(z.string()).min(1), cwd: AbsPath, sessionId: z.string().nullable(), runId: Id, env: z.record(z.string(), z.string()).optional(), workspaceId: z.string().nullish() }),
     /** CR-02: `terminal` so the run's terminal is known (and can be stopped) from anywhere in the app. */
     z.object({ terminalId: z.string(), terminal: TerminalInfo }),
   ),

@@ -3,6 +3,7 @@ import { host, main } from '../../lib/bridge.ts';
 import { copyText } from '../../lib/clipboard.ts';
 import { joinPath } from '../../lib/format.ts';
 import { openForm, shortHash, sideWords, splitRemoteBranch, useGitPage } from '../../lib/git-page.ts';
+import { openSession } from '../../lib/open-session.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { useTerminals } from '../../lib/terminals.ts';
 import * as form from './forms.ts';
@@ -100,7 +101,7 @@ export function branchEntries(b: GitBranch): MenuEntry[] {
     elsewhere
       ? { label: 'Work in its worktree', hint: elsewhere.path, onSelect: () => page().workIn(elsewhere.main ? null : elsewhere.path) }
       : { label: 'Switch to it', disabled: blocked || (current && 'You are on it'), onSelect: () => run({ kind: 'switch', branch: b.name }) },
-    ...(b.session ? [{ label: 'Open its session', onSelect: () => openSession(b.session!.id) }] : []),
+    ...(b.session ? [{ label: 'Open its session', onSelect: () => void openSession(b.session!.id) }] : []),
     { label: 'New branch from it…', onSelect: () => openForm(form.newBranchForm(rev, branch)) },
     ...(elsewhere || current ? [] : [{ label: 'Check out in a new worktree…', onSelect: () => openForm(form.worktreeForm(rootPath(), { branch: b.name, from: null })) }]),
     null,
@@ -163,18 +164,13 @@ export function remoteEntries(r: GitState['remotes'][number]): MenuEntry[] {
   ];
 }
 
-const openSession = (id: string) => {
-  useStore.getState().selectSession(id);
-  useStore.getState().setTab('sessions');
-};
-
 export function worktreeEntries(w: GitWorktree): MenuEntry[] {
   const inUse = page().state?.worktree === w.path;
   const owned = w.session ? `Belongs to the session "${w.session.title}"` : w.main ? 'This is your checkout' : null;
   return [
     w.path,
     { label: 'Work here', hint: 'Actions and changes are for this folder', disabled: (inUse && 'You are here') || (w.missing && 'The folder is gone'), onSelect: () => page().workIn(w.main ? null : w.path) },
-    ...(w.session ? [{ label: 'Open its session', onSelect: () => openSession(w.session!.id) }] : []),
+    ...(w.session ? [{ label: 'Open its session', onSelect: () => void openSession(w.session!.id) }] : []),
     {
       label: 'Open a terminal here',
       disabled: w.missing && 'The folder is gone',

@@ -48,5 +48,8 @@ describe('SM-22 Telegram alert button', () => {
     expect(terminalWorkspace({ sessionId: 's1', cwd: '/elsewhere' }, { s1: { workspaceId: 'w2' } }, workspaces, 'linux')).toBe('w2');
     expect(terminalWorkspace({ sessionId: null, cwd: '/repos/a/src' }, {}, workspaces, 'linux')).toBe('w1');
     expect(terminalWorkspace({ sessionId: null, cwd: '/tmp' }, {}, workspaces, 'linux')).toBeNull();
+    // The one it was opened in, wherever it is now; and of two that hold the folder, the nearest.
+    expect(terminalWorkspace({ sessionId: null, cwd: '/tmp', workspaceId: 'w2' }, {}, workspaces, 'linux')).toBe('w2');
+    expect(terminalWorkspace({ sessionId: null, cwd: '/repos/a/inner/src' }, {}, [...workspaces, { id: 'w3', rootPath: '/repos/a/inner' }], 'linux')).toBe('w3');
   });
 });

@@ -1,3 +1,4 @@
+import { releaseCli } from '../lib/handover.ts';
 import { SessionLabel } from './SessionMark.tsx';
 import { sessionNameNow } from '../lib/session-identity.ts';
 import { Archive, Check, Columns2, ListChecks, FileInput, FileQuestion, GitCommitHorizontal, GitCompareArrows, GitPullRequestArrow, History, ListTree, MessageSquarePlus, MessagesSquare, MousePointerClick, Pencil, Rows2, SendHorizontal, Sparkles, Trash2, Undo2 } from 'lucide-react';
@@ -449,7 +450,10 @@ export function ReviewScreen() {
   const sendComment = (mode: 'now') => {
     if (!comment) return;
     const text = `Review comment on ${comment.path}:${comment.line}\n${comment.text}`;
-    void attempt(() => host.call(mode === 'now' ? 'sessions.prompt' : 'sessions.queue', { sessionId: session.id, content: [{ type: 'text', text }], origin: 'review-comment' })).then((ok) => {
+    void attempt(async () => {
+      if (mode === 'now') await releaseCli(session.id);
+      return host.call(mode === 'now' ? 'sessions.prompt' : 'sessions.queue', { sessionId: session.id, content: [{ type: 'text', text }], origin: 'review-comment' });
+    }).then((ok) => {
       if (ok) {
         setComment(null);
         useStore.getState().toast(busy ? 'Comment queued for the agent.' : 'Comment sent to the agent.');

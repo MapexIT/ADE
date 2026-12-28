@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 
-export function makeRepo(): string {
+export function makeRepo(name = 'demo-repo'): string {
   const root = mkdtempSync(join(tmpdir(), 'ade-e2e-'));
-  const repo = join(root, 'demo-repo');
+  const repo = join(root, name);
   mkdirSync(repo);
   const git = (...args: string[]) => execFileSync('git', args, { windowsHide: true, cwd: repo });
   git('init', '-q', '-b', 'main');

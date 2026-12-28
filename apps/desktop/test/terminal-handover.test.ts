@@ -63,6 +63,9 @@ describe('SM-23 the CLI of a terminal', () => {
     expect(heldCli(term, [block('claude'), block('codex resume abc'), block('ls'), block('ade continue', null)])).toMatchObject({ agentId: 'codex', running: false, cwd: '/w' });
     expect(heldCli(term, [block('codex'), block('claude --resume x', null)])).toMatchObject({ agentId: 'claude-code', running: true });
     expect(heldCli(term, [block('ls')])).toBeNull();
+    // Signing in holds no conversation, and `cd` comes before the start.
+    expect(heldCli(term, [block('claude'), block('codex login'), block('claude --version')])).toMatchObject({ agentId: 'claude-code', command: 'claude' });
+    expect(heldCli(term, [block('cd api && claude')])).toMatchObject({ cwd: '/w/api' });
     expect(heldCli({ ...term, kind: 'agent-ui', agentId: 'gemini' }, [])).toMatchObject({ agentId: 'gemini', running: true });
   });
 });
@@ -147,6 +150,40 @@ describe('SM-23 continuing from a terminal', () => {
     store(agentSessionId!, ws.rootPath, said('say first answer', 'first answer'));
     const back = await host.handlers['sessions.fromTerminal']({ agentId: 'fake', command: `fake --resume ${agentSessionId}`, cwd: repo, startedAt: Date.now() - 60_000, sessionId: session.id });
     expect(back).toMatchObject({ created: false, session: { id: session.id } });
+  });
+
+  it('never takes a newer conversation of another folder', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const other = join(root, 'other');
+    mkdirSync(other);
+    store('cli-here', ws.rootPath, said('In this folder', 'Yes'));
+    store('cli-elsewhere', other, said('In another folder', 'No'));
+    const { session } = await host.handlers['sessions.fromTerminal']({ agentId: 'fake', command: 'fake', cwd: repo, startedAt: Date.now() - 60_000, sessionId: null });
+    expect(session.agentSessionId ?? host.repos.sessions.require(session.id).agentSessionId).not.toBe('cli-elsewhere');
+    await until(() => host.repos.sessions.require(session.id).state === 'ready');
+    expect(texts(session.id)).toEqual(['user: In this folder', 'agent: Yes']);
+  });
+
+  it('shows what was said in the terminal when a message brings the conversation back, also after a restart', async () => {
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const session = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'say first answer' }], permissionProfile: 'ask', bringChanges: false });
+    await until(() => host.repos.sessions.require(session.id).state === 'ready' && host.repos.turns.list(session.id)[0]?.endedAt);
+    const s = host.repos.sessions.require(session.id);
+    const { agentSessionId } = await host.handlers['sessions.detach']({ sessionId: session.id });
+    store(agentSessionId!, s.worktreePath!, [...said('say first answer', 'first answer'), ...said('asked in the terminal', 'answered in the terminal')]);
+    const before = texts(session.id);
+    await host.dispose();
+    host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+    await host.handlers['sessions.prompt']({ sessionId: session.id, content: [{ type: 'text', text: 'say and on' }] });
+    await until(() => texts(session.id).some((t) => t.startsWith('agent: and on')));
+    expect(texts(session.id).slice(0, before.length + 3)).toEqual([...before, 'user: asked in the terminal', 'agent: answered in the terminal', 'user: say and on']);
+  });
+
+  it('says before the CLI is closed whether it can go on', async () => {
+    const from = { agentId: 'fake' as const, command: 'fake', startedAt: null, sessionId: null };
+    await host.handlers['workspace.open']({ path: repo });
+    await expect(host.handlers['sessions.checkFromTerminal']({ ...from, cwd: root })).rejects.toThrow(/no repository open in ADE/);
+    await expect(host.handlers['sessions.checkFromTerminal']({ ...from, cwd: repo })).resolves.toEqual({ ok: true });
   });
 
   it('says why it cannot', async () => {

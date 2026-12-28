@@ -107,7 +107,7 @@ export function applyContextWatchEvent(prev: ContextWatchState, e: SessionEvent)
       return { ...prev, turnId: null, step: null };
     // Every agent (re)start announces itself; a reloaded conversation is not compared with what came before.
     case 'agent.features':
-      return { ...prev, last: null, step: null };
+      return e.conversation === 'new' ? { ...emptyContextWatch(), turnId: prev.turnId } : { ...prev, last: null, step: null };
     case 'context.fresh_start':
       return { ...emptyContextWatch(), turnId: prev.turnId };
     case 'context.warned':
@@ -166,6 +166,9 @@ export function applyContextEvent(prev: ContextFold, e: SessionEvent): ContextFo
       };
     case 'context.compaction_dismissed':
       return { ...prev, compactions: prev.compactions.map((c) => (c.seq === e.compactedSeq ? { ...c, dismissed: true } : c)) };
+    // A hand-off, or a conversation the agent could not reload: what the one before held says nothing about this one.
+    case 'agent.features':
+      return e.conversation === 'new' ? { ...prev, used: null, size: null, perTurn: [] } : prev;
     case 'context.fresh_start':
       return { ...prev, used: null, size: null, perTurn: [], freshStarts: prev.freshStarts + 1 };
     default:

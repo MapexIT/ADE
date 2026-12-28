@@ -44,6 +44,17 @@ describe('AcpAgentSession with the fake agent', () => {
     expect(session.modes.map((m) => m.id)).toEqual(['build', 'plan']);
   });
 
+  it('reads the modes of an agent that offers them only as an option, and holds it to the profile', async () => {
+    const env = { ...process.env, ADE_FAKE_STATE_DIR: join(dir, '.state'), ADE_FAKE_MODES_AS_OPTION: '1' };
+    const { session, events } = await start({ permissionProfile: 'read-only', baseEnv: env });
+    expect(session.modes.map((m) => m.id)).toEqual(['build', 'plan']);
+    expect(session.currentModeId).toBe('plan');
+    expect(session.options?.map((o) => o.id)).not.toContain('mode');
+    await session.setMode('build');
+    expect(session.currentModeId).toBe('build');
+    expect(events.filter((e) => e.type === 'mode.changed').at(-1)).toMatchObject({ modeId: 'build' });
+  });
+
   it('SR-12: forks a conversation into another process and cwd only when the agent advertises session/fork', async () => {
     const state = join(dir, '.state');
     const first = await start();

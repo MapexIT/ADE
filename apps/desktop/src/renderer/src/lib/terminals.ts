@@ -3,6 +3,7 @@ import { isSameOrInside } from '@ade/shell-integration/paths';
 import { watchReasonText } from '@ade/shell-integration/watch';
 import { create } from 'zustand';
 import { platform, pty } from './bridge.ts';
+import { useStore } from './store.ts';
 
 /** SM-19: a fired watch, shown as the attention ring and a reason in words until the terminal is selected. */
 export interface WatchAttention {
@@ -22,7 +23,10 @@ interface TerminalState {
   shells: { id: ShellKind; label: string; path: string }[];
   active: string | null;
   setActive(id: string | null): void;
-  create(opts: { kind: TerminalKind; cwd: string; sessionId: string | null; shell?: ShellKind; command?: string[]; title?: string; agentId?: AgentId; telegram?: boolean; env?: Record<string, string>; name?: string }): Promise<TerminalInfo>;
+  /** TM-02: a terminal something just opened or used: a panel that lists it shows it, whatever tab was chosen there. */
+  revealed: { id: string } | null;
+  reveal(id: string): void;
+  create(opts: { kind: TerminalKind; cwd: string; sessionId: string | null; shell?: ShellKind; command?: string[]; title?: string; agentId?: AgentId; telegram?: boolean; env?: Record<string, string>; name?: string; workspaceId?: string | null }): Promise<TerminalInfo>;
   close(id: string): Promise<void>;
 }
 
@@ -38,6 +42,11 @@ export const useTerminals = create<TerminalState>((set, get) => ({
   attention: {},
   shells: [],
   active: null,
+  revealed: null,
+  reveal(id) {
+    get().setActive(id);
+    set({ revealed: { id } });
+  },
   setActive(id) {
     set((s) => ({ active: id, attention: id && s.attention[id] ? omit(s.attention, id) : s.attention }));
   },
@@ -45,8 +54,8 @@ export const useTerminals = create<TerminalState>((set, get) => ({
     set((s) => (s.attention[id] ? { attention: omit(s.attention, id) } : {}));
   },
   async create(opts) {
-    const info = await pty.call('pty.create', { cols: 100, rows: 30, ...opts });
-    set((s) => ({ terminals: { ...s.terminals, [info.id]: { ...info, exited: false, exitCode: null } }, active: info.id }));
+    const info = await pty.call('pty.create', { cols: 100, rows: 30, workspaceId: useStore.getState().workspaceId, ...opts });
+    set((s) => ({ terminals: { ...s.terminals, [info.id]: { ...info, exited: false, exitCode: null } }, active: info.id, revealed: { id: info.id } }));
     return info;
   },
   async close(id) {
@@ -199,6 +208,18 @@ function syncTerminals() {
         }
         return { terminals };
       });
+      // A reloaded window has lost the command blocks; which CLI runs in a terminal is read from them.
+      for (const t of list)
+        if (t.smart)
+          void pty.call('pty.blocks', { id: t.id }).then((blocks) => {
+            // Those that ended were recorded when they did.
+            for (const b of blocks) if (b.endedAt !== null) finished.add(b.id);
+            useTerminals.setState((s) => {
+              const now = s.blocks[t.id] ?? [];
+              const older = blocks.filter((b) => !now.some((n) => n.id === b.id));
+              return older.length ? { blocks: { ...s.blocks, [t.id]: [...older, ...now].slice(-500) } } : {};
+            });
+          }).catch(() => undefined);
     })
     .catch(() => undefined);
 }
