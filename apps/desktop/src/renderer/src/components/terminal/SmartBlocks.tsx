@@ -1,3 +1,4 @@
+import { releaseCli } from '../../lib/handover.ts';
 import { ClearHistoryButton } from '../ClearHistoryButton.tsx';
 import { copyText } from '../../lib/clipboard.ts';
 import { CircleStop, Copy, GitCompareArrows, ListFilter, Play, RotateCcw, SendHorizontal, Wrench } from 'lucide-react';
@@ -55,12 +56,13 @@ export function SmartBlocks({ terminalId }: { terminalId: string }) {
   const fixWithAgent = async (b: CommandBlock) => {
     if (!sessionId) return toast('Open this terminal in a session worktree to send it to an agent.', 'danger');
     sendChecked(blockAsText(b), async () => {
-      const ok = await attempt(() =>
-        host.call('sessions.prompt', {
+      const ok = await attempt(async () => {
+        await releaseCli(sessionId);
+        return host.call('sessions.prompt', {
           sessionId,
           content: [{ type: 'text', text: `This command failed with exit code ${b.exitCode}. Find the cause and fix it.` }, attachmentText(`Command: ${b.command}`, blockAsText(b))],
-        }),
-      );
+        });
+      });
       if (ok) toast('Sent to the agent.');
     });
   };

@@ -1,3 +1,4 @@
+import { releaseCli } from './handover.ts';
 import type { CommandBlock, Problem, TerminalInfo } from '@ade/contracts';
 import { commandKey, countRows, diffProblems, extractProblems, problemsAsText, tagProblems, type ProblemCounts, type TaggedRow } from '@ade/shell-integration/problems';
 import { create } from 'zustand';
@@ -127,15 +128,16 @@ export function fixNewProblems(state: BlockProblemsState) {
   const text = problemsAsText(state.command, state.exitCode, fresh, 'New problems since the previous run');
   const one = fresh.length === 1;
   sendChecked(text, async () => {
-    const ok = await attempt(() =>
-      host.call('sessions.prompt', {
+    const ok = await attempt(async () => {
+      await releaseCli(sessionId);
+      return host.call('sessions.prompt', {
         sessionId,
         content: [
           { type: 'text', text: `${state.command} shows ${one ? 'a new problem' : `${fresh.length} new problems`} since the previous run. Find the cause and fix ${one ? 'it' : 'them'}.` },
           attachmentText(`New problems: ${state.command}`, text),
         ],
-      }),
-    );
+      });
+    });
     if (ok) useStore.getState().toast('Sent to the agent.');
   });
 }

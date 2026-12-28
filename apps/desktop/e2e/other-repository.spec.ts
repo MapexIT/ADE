@@ -10,7 +10,9 @@ test('PL-01: what was started in one repository stays its own when another is op
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('first-repo');
   // A session that waits for an answer, and a terminal.
   await page.keyboard.press('Control+n');
-  await page.getByLabel('What should the agent do?').fill('permission edit README.md');
+  await page.getByLabel('What should the agent do?').fill('ask npm test');
+  await page.getByRole('radio', { name: /Fake agent/ }).check();
+  await expect(page.getByRole('radio', { name: /Fake agent/ })).toBeChecked();
   await page.getByRole('button', { name: 'Start session' }).click();
   await expect(page.getByTestId('session-header')).toContainText(/Waiting|Needs/i, { timeout: 60_000 });
   await openPage(page, 'Terminals');
