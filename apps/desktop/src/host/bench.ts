@@ -27,7 +27,7 @@ import {
 import { editModels, MODEL_LISTS_SETTING, modelListEdit } from '@ade/contracts'; // ST-09
 import { LINKED_REFUSED } from '@ade/contracts'; // ST-12
 import { hasLinks } from './linked-repos.ts'; // ST-12
-import { copyFiles, deleteRefs, git } from '@ade/git';
+import { copyFiles, deleteRefs, git, snapshot } from '@ade/git';
 import {
   attemptDone,
   attemptOutcome,
@@ -358,6 +358,11 @@ export class BenchService {
     if (run.status === 'running') throw new RpcError('busy', 'This bench is still running.');
     const unfinished = run.attempts.filter((a) => a.status === 'interrupted' || a.status === 'cancelled');
     if (unfinished.length) {
+      // The attempt starts anew in a session of its own; the one before would belong to no run and stay for good.
+      for (const a of unfinished) {
+        const s = a.sessionId ? this.deps.repos.sessions.get(a.sessionId) : null;
+        if (s && s.state !== 'landed' && s.state !== 'discarded') await this.deps.discard(s.id).catch((err: unknown) => console.error('[host] bench: run again', err));
+      }
       this.update(runId, (r) => {
         r.status = 'running';
         r.note = null;
@@ -649,9 +654,12 @@ export class BenchService {
     const isolated = run.options.where === 'isolated';
     // The final checkpoint, kept in the repository under refs/ade/bench/ so it outlives the worktree.
     const turns = this.deps.repos.turns.list(session.id);
-    let final = [...turns].reverse().find((t) => t.endCheckpoint)?.endCheckpoint ?? null;
-    if (!final && session.worktreePath && existsSync(session.worktreePath)) {
-      final = (await git(['rev-parse', 'HEAD'], { cwd: session.worktreePath }).catch(() => '')).trim() || null;
+    const there = !!session.worktreePath && existsSync(session.worktreePath);
+    // Stopped in the middle of a turn: there is no checkpoint of its end, so the files count as they are now.
+    const cutOff = there && turns.length > 0 && !turns.at(-1)!.endCheckpoint ? await snapshot(session.worktreePath!, null, 'ADE bench').catch(() => null) : null;
+    let final = cutOff ?? [...turns].reverse().find((t) => t.endCheckpoint)?.endCheckpoint ?? null;
+    if (!final && there) {
+      final = (await git(['rev-parse', 'HEAD'], { cwd: session.worktreePath! }).catch(() => '')).trim() || null;
     }
     let base = session.baseCommit;
     if (!final || !base) throw new Error('the attempt has no checkpoint');
@@ -933,8 +941,11 @@ export class BenchService {
       if (!run) continue;
       run.status = 'interrupted';
       run.note = 'ADE closed while this bench ran.';
-      for (const a of run.attempts) if (!attemptDone(a)) Object.assign(a, { status: 'interrupted', note: 'Interrupted: ADE closed' });
+      const cut = run.attempts.filter((a) => !attemptDone(a));
+      for (const a of cut) Object.assign(a, { status: 'interrupted', note: 'Interrupted: ADE closed' });
       this.save(run);
+      // Before the first await, so before sessions are recovered: one that waited for a slot never starts by itself.
+      for (const a of cut) if (a.sessionId && this.deps.repos.sessions.get(a.sessionId)) this.deps.sessions.cancelQueued(a.sessionId);
     }
     // Temporary check worktrees and isolated copies of runs that cannot continue.
     await clearTempWorktrees(this.deps.tmpRoot, this.deps.repos.workspaces.list().map((ws) => ws.rootPath));
