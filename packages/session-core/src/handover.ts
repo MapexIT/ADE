@@ -1,10 +1,13 @@
-import type { SessionEvent } from '@ade/contracts';
+import type { AgentId, SessionEvent } from '@ade/contracts';
 
 /** SM-23: moving a conversation between a session in ADE and the agent's own CLI in a terminal. Pure. */
 
+/** How each CLI is told which conversation to open. `-s` is a sandbox in some of them, so each has only its own. */
+const OPENS: Record<AgentId, string> = { 'claude-code': '--resume|-r', gemini: '--resume|-r', codex: 'resume', opencode: '--session|-s', fake: '--resume' };
+
 /** The conversation a CLI was told to open: `claude --resume <id>`, `codex resume <id>`, `opencode --session <id>`. */
-export function resumedConversation(command: string): string | null {
-  return /(?:^|\s)(?:--resume|-r|resume|--session|-s)[=\s]+["']?([\w-]{6,200})["']?(?=\s|$)/.exec(command)?.[1] ?? null;
+export function resumedConversation(command: string, agentId: AgentId): string | null {
+  return new RegExp(`(?:^|\\s)(?:${OPENS[agentId]})[=\\s]+["']?(\\w[\\w-]{5,199})["']?(?=\\s|$)`).exec(command)?.[1] ?? null;
 }
 
 export interface ListedConversation {
@@ -17,10 +20,10 @@ export interface ListedConversation {
  * Which of a folder's conversations the CLI in a terminal was holding: the one it was told to open when that one moved
  * on, else the one that moved on last while the CLI ran, else the one it was told to open, else the newest.
  */
-export function heldConversation(listed: readonly ListedConversation[], command: string, startedAt: number | null): ListedConversation | null {
+export function heldConversation(listed: readonly ListedConversation[], command: string, agentId: AgentId, startedAt: number | null): ListedConversation | null {
   const when = (c: ListedConversation) => (c.updatedAt ? Date.parse(c.updatedAt) || 0 : 0);
   const newest = [...listed].sort((a, b) => when(b) - when(a));
-  const asked = resumedConversation(command);
+  const asked = resumedConversation(command, agentId);
   // Two seconds of slack: some agents store whole seconds.
   const moved = startedAt === null ? [] : newest.filter((c) => when(c) >= startedAt - 2000);
   return moved.find((c) => c.sessionId === asked) ?? moved[0] ?? newest.find((c) => c.sessionId === asked) ?? newest[0] ?? null;

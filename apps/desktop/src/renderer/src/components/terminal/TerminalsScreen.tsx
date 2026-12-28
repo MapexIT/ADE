@@ -66,6 +66,7 @@ export function NewTerminalMenu({ cwd, sessionId, compact, quiet }: { cwd: strin
   const shells = useTerminals((t) => t.shells);
   const createTerminal = useTerminals((t) => t.create);
   const agents = useStore((s) => s.agents);
+  const remote = useStore((s) => !!currentWorkspace(s)?.remote);
   if (!cwd) return null;
   const make = (kind: 'smart' | 'plain', shell?: ShellKind) => void attempt(() => createTerminal({ kind, cwd, sessionId, ...(shell ? { shell } : {}) }));
   return (
@@ -91,7 +92,7 @@ export function NewTerminalMenu({ cwd, sessionId, compact, quiet }: { cwd: strin
           {sessionId ? <Menu.Separator className="my-1 h-px bg-line" /> : null}
           {sessionId
             ? agents
-                .filter((a) => a.id !== 'fake' && a.path)
+                .filter((a) => a.id !== 'fake' && (a.path || remote))
                 .map((a) => (
                   <Menu.Item
                     key={a.id}

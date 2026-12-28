@@ -27,27 +27,67 @@ const PACKAGES: Record<string, AgentCli> = {
   '@google/gemini-cli': 'gemini',
 };
 
-/**
- * The agent CLI a command line starts: `claude`, `codex`, `opencode` or `gemini` (with a folder, `.exe`, `.cmd` or
- * `.ps1`, and PowerShell's `&` or `.\`), or one of their npm packages through `npx` (`-y` allowed). Null for anything
- * else. Pure.
- */
-export function detectAgentCli(command: string): AgentCli | null {
-  const line = command.trim().replace(/^&\s*/, '');
-  // A quoted program (`& "C:\Program Files\x\claude.exe"`) may hold spaces.
-  const quoted = /^(["'])(.*?)\1/.exec(line);
-  const words = line.split(/\s+/);
-  const first = quoted ? quoted[2]! : (words[0] ?? '');
-  if (!quoted && /^npx(?:\.cmd)?$/i.test(first)) {
-    const pkg = words.slice(1).find((w) => !w.startsWith('-')) ?? '';
-    return PACKAGES[pkg.replace(/@latest$/i, '').toLowerCase()] ?? null;
+/** The words of each command in a line, split at `&&`, `||` and `;`; a quoted part is one word without its quotes. */
+function commandsOf(line: string): string[][] {
+  const out: string[][] = [[]];
+  for (const m of line.matchAll(/&&|\|\||;|(?:"[^"]*"|'[^']*'|[^\s;"'&|]|&(?!&)|\|(?!\|))+/g)) {
+    if (['&&', '||', ';'].includes(m[0])) out.push([]);
+    else out.at(-1)!.push(m[0].replace(/"([^"]*)"|'([^']*)'/g, (_, a?: string, b?: string) => a ?? b ?? ''));
   }
-  const name = first
+  return out;
+}
+
+const bare = (word: string) =>
+  word
     .split(/[\\/]/)
     .at(-1)!
     .replace(/\.(?:exe|cmd|ps1)$/i, '')
     .toLowerCase();
-  return BINARIES[name] ?? null;
+
+/** Programs that only start the one after them. */
+const LAUNCHERS = new Set(['env', 'sudo', 'winpty', 'command', 'time', 'exec', 'nohup']);
+/** npm package runners, with the words after them that belong to them. */
+const RUNNERS: Record<string, string | null> = { npx: null, pnpx: null, bunx: null, npm: 'exec', pnpm: 'dlx', yarn: 'dlx', bun: 'x' };
+
+function cliOf(words: readonly string[]): AgentCli | null {
+  let i = 0;
+  // `NAME=value`, `$env:NAME = value` is a command of its own (`;`), and PowerShell's `&`.
+  while (i < words.length && (words[i] === '&' || /^[A-Za-z_]\w*=/.test(words[i]!) || LAUNCHERS.has(bare(words[i]!)))) i++;
+  const first = bare((words[i] ?? '').replace(/^&/, ''));
+  if (first in RUNNERS) {
+    let rest = words.slice(i + 1);
+    const verb = RUNNERS[first];
+    if (verb) {
+      if (rest[0] !== verb) return null;
+      rest = rest.slice(1);
+    }
+    // The package is the first word that is no option; an option's value (`--registry <url>`) can stand before it.
+    const plain = rest.filter((w) => !w.startsWith('-'));
+    const pkg = /^https?:/i.test(plain[0] ?? '') ? plain[1] : plain[0];
+    return PACKAGES[(pkg ?? '').replace(/(.)@[^@/]*$/, '$1').toLowerCase()] ?? null;
+  }
+  return BINARIES[first] ?? null;
+}
+
+/**
+ * The agent CLI a command line starts: `claude`, `codex`, `opencode` or `gemini` (with a folder, `.exe`, `.cmd` or
+ * `.ps1`, and PowerShell's `&` or `.\`), or one of their npm packages in any version through `npx` and its like. Also
+ * after variables, `sudo` and other launchers, and after `cd folder &&`. Null for anything else. Pure.
+ */
+export function detectAgentCli(command: string): AgentCli | null {
+  return commandsOf(command).map(cliOf).findLast((c) => c !== null) ?? null;
+}
+
+/** Whether the command only asks an agent CLI for something and holds no conversation (`codex login`, `claude --version`). Pure. */
+export function isAgentChore(command: string): boolean {
+  const words = commandsOf(command).findLast((w) => cliOf(w) !== null);
+  return !!words && words.some((w, i) => i > 0 && (/^(?:--version|--help|-h)$/.test(w) || (/^(?:login|logout|auth|mcp|update|upgrade|doctor|config|models)$/.test(w) && (cliOf(words.slice(0, i)) !== null && cliOf(words.slice(0, i - 1)) === null))));
+}
+
+/** The folder a command line changes to first (`cd api && claude`), as written; null when it does not. Pure. */
+export function firstCd(command: string): string | null {
+  const [first, ...others] = commandsOf(command);
+  return others.length && first!.length === 2 && /^(?:cd|set-location|sl|pushd)$/i.test(first![0]!) && !/^[-~$%]/.test(first![1]!) ? first![1]! : null;
 }
 
 /** The shells SM-22 is offered for: PowerShell (Windows PowerShell and pwsh) and bash (Git Bash included). */

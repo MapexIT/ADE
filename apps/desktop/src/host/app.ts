@@ -112,7 +112,7 @@ import { TourService } from './tour.ts'; // RV-27
 import { RemoteService } from './remote.ts'; // HI-17
 import { GitHubGraph } from './github-graph.ts'; // CO-17
 import { SentinelService } from './sentinel/service.ts'; // CO-17
-import { continueFromTerminal } from './terminal-handover.ts'; // SM-23
+import { checkFromTerminal, continueFromTerminal } from './terminal-handover.ts'; // SM-23
 import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
 import { Conversations } from './conversations.ts'; // WA-01
 import { seenAlready } from './seen-already.ts';
@@ -1047,6 +1047,17 @@ export function createHost(config: HostConfig) {
     return { patchPath: await review.discard(sessionId) };
   };
 
+  /** SM-23: agents that said they do not list their conversations; asking again would start them for nothing. */
+  const listsNone = new Set<AgentId>();
+  const conversationsKept = async (agentId: AgentId, cwd: string) => {
+    if (listsNone.has(agentId)) return null;
+    const runtime = runtimes.get(agentId);
+    if (!runtime) throw new RpcError('agent_unavailable', `${AGENT_LABELS[agentId]} is not available.`);
+    const kept = await runtime.listSessions(cwd, { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState });
+    if (!kept) listsNone.add(agentId);
+    return kept;
+  };
+
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
     // HI-17: remote workspaces over SSH.
@@ -1367,15 +1378,11 @@ export function createHost(config: HostConfig) {
     'sessions.detach': ({ sessionId }) => sessions.detach(sessionId),
     // SM-23
     'sessions.fromTerminal': (from) =>
-      continueFromTerminal(from, {
-        repos,
-        sessions,
-        list: async (agentId, cwd) => {
-          const runtime = runtimes.get(agentId);
-          if (!runtime) throw new RpcError('agent_unavailable', `${AGENT_LABELS[agentId]} is not available.`);
-          return runtime.listSessions(cwd, { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState });
-        },
-      }),
+      continueFromTerminal(from, { repos, sessions, list: conversationsKept }),
+    'sessions.checkFromTerminal': async (from) => {
+      await checkFromTerminal(from, { repos, list: conversationsKept });
+      return { ok: true };
+    },
     'sessions.retryStart': ({ sessionId }) => sessions.retryStart(sessionId),
     'sessions.slots': () => sessions.slots(),
     'sessions.overlaps': ({ workspaceId }) => sessions.overlaps(workspaceId),

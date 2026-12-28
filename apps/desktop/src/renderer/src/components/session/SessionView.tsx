@@ -1,3 +1,4 @@
+import { releaseCli } from '../../lib/handover.ts';
 import { Radar, Server, ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
 import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
 import { Badge, Button, cx, EmptyState } from '@ade/ui';
@@ -658,13 +659,14 @@ export function Composer({ session }: { session: Session }) {
       if (onItsWay.current.has(same)) return;
       onItsWay.current.add(same);
       // Interrupting sends the words as written: reasoning first would leave the agent idle meanwhile.
-      const ok = await attempt<unknown>(() =>
-        mode === 'interrupt'
+      const ok = await attempt<unknown>(async () => {
+        await releaseCli(session.id);
+        return mode === 'interrupt'
           ? host.call('sessions.interrupt', { sessionId: session.id, content })
           : method === 'io'
             ? host.call('sessions.prompt', { sessionId: session.id, content })
-            : host.call('sessions.promptReasoned', { sessionId: session.id, content, settings: composer.reasoning }),
-      ).finally(() => onItsWay.current.delete(same));
+            : host.call('sessions.promptReasoned', { sessionId: session.id, content, settings: composer.reasoning });
+      }).finally(() => onItsWay.current.delete(same));
       if (ok) {
         // The board stays as it is so it can be reused; the chat box is cleared, unless something new was typed in
         // it while the message was on its way. Only the attachments that went with it are removed.

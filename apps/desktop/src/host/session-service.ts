@@ -224,7 +224,9 @@ export class SessionService {
   /** WA-14: the sessions ADE is connecting to their agent: since when, and the start itself. */
   private readonly connecting = new Map<string, { since: string; done: Promise<LiveSession> }>();
   /** SR-08: sessions whose conversation went on in a terminal; only a message or Continue here takes it back. */
-  private readonly inTerminal = new Set<string>();
+  private readonly inTerminal = new SavedOrder((ids) => {
+    if (!this.disposed) this.repos.settings.set(IN_TERMINAL_KEY, ids);
+  });
   /** WA-12: set by the composition root; called when a session's agent process ended while ADE runs. */
   onAgentGone: ((sessionId: string) => void) | null = null;
   private disposed = false;
@@ -523,6 +525,11 @@ export class SessionService {
       if (s && !isTerminal(s.state) && !isLive(s.state) && this.repos.queue.list(id).length) this.waitingForSlot.add(id);
     }
     this.repos.settings.set(WAITING_FOR_SLOT_KEY, [...this.waitingForSlot]);
+    for (const id of this.repos.settings.get<string[]>(IN_TERMINAL_KEY, [])) {
+      const s = this.repos.sessions.get(id);
+      if (s && !isTerminal(s.state)) this.inTerminal.add(id);
+    }
+    this.repos.settings.set(IN_TERMINAL_KEY, [...this.inTerminal]);
     for (const s of this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user'])) {
       this.endOpenTurns(s.id, INTERRUPTED_STOP);
       this.cancelDanglingRequests(s.id);
@@ -1128,7 +1135,7 @@ export class SessionService {
   }
 
   /** `resume`: true reconnects ADE's own conversation; 'cli' continues one started in the agent's CLI (SR-10); 'terminal' takes ADE's own back from a terminal, with what was said there (SM-23). */
-  private async startAgent(sessionId: string, resume: boolean | 'cli' | 'terminal' = false, early = false): Promise<LiveSession> {
+  private async startAgent(sessionId: string, resume: boolean | 'cli' | 'terminal' | 'message-from-terminal' = false, early = false): Promise<LiveSession> {
     // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
     const abort = new AbortController();
     this.startingAgents.set(sessionId, abort);
@@ -1150,7 +1157,8 @@ export class SessionService {
   /** The session's running agent: the one there is, the one being started, or a new start of the same conversation. */
   private async connectedAgent(sessionId: string): Promise<LiveSession> {
     await this.connecting.get(sessionId)?.done.catch(() => undefined);
-    return this.live.get(sessionId) ?? (await this.startAgent(sessionId, true));
+    // SM-23: a message to a conversation that went on in a terminal brings back what was said there too.
+    return this.live.get(sessionId) ?? (await this.startAgent(sessionId, this.inTerminal.has(sessionId) ? 'message-from-terminal' : true));
   }
 
   /**
@@ -1168,7 +1176,8 @@ export class SessionService {
     void this.startAgent(sessionId, true, true).catch(() => undefined);
   }
 
-  private async launchAgent(sessionId: string, resume: boolean | 'cli' | 'terminal', abort: AbortController, early: boolean): Promise<LiveSession> {
+  private async launchAgent(sessionId: string, how: boolean | 'cli' | 'terminal' | 'message-from-terminal', abort: AbortController, early: boolean): Promise<LiveSession> {
+    let resume = how === 'message-from-terminal' ? 'terminal' : how;
     const session = this.repos.sessions.require(sessionId);
     const runtime = this.runtimes.get(session.agentId);
     if (!runtime) throw new Error(`Agent ${session.agentId} is not available`);
@@ -1238,7 +1247,9 @@ export class SessionService {
         } catch (err) {
           // A fresh start would drop the conversation the user is bringing back; it stays where it is, and can be tried again.
           // Nor does an early connect give it up: the message itself decides that.
-          if (abort.signal.aborted || resume === 'terminal' || early) throw err;
+          if (abort.signal.aborted || how === 'terminal' || early) throw err;
+          // A message must not wait for ever on a conversation that is gone: it starts fresh, and the timeline says so.
+          resume = true;
           agent = await launch(null);
         }
       } else agent = await launch(null);
@@ -2421,6 +2432,8 @@ const earlierAgentSessionsKey = (sessionId: string) => `agentSessions.earlier:${
 
 /** PL-02: the settings key of the sessions whose follow-up waits for a free slot, in order. */
 const WAITING_FOR_SLOT_KEY = 'waitingForSlot';
+/** SM-23: sessions whose conversation was in a terminal when ADE closed: what was said there still has to come back. */
+const IN_TERMINAL_KEY = 'sessionsInTerminal';
 
 /** An ordered set of session ids that saves itself on every change. */
 class SavedOrder extends Set<string> {

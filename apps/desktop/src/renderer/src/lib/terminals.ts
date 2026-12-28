@@ -208,6 +208,18 @@ function syncTerminals() {
         }
         return { terminals };
       });
+      // A reloaded window has lost the command blocks; which CLI runs in a terminal is read from them.
+      for (const t of list)
+        if (t.smart)
+          void pty.call('pty.blocks', { id: t.id }).then((blocks) => {
+            // Those that ended were recorded when they did.
+            for (const b of blocks) if (b.endedAt !== null) finished.add(b.id);
+            useTerminals.setState((s) => {
+              const now = s.blocks[t.id] ?? [];
+              const older = blocks.filter((b) => !now.some((n) => n.id === b.id));
+              return older.length ? { blocks: { ...s.blocks, [t.id]: [...older, ...now].slice(-500) } } : {};
+            });
+          }).catch(() => undefined);
     })
     .catch(() => undefined);
 }

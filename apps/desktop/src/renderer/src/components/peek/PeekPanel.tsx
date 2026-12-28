@@ -1,3 +1,4 @@
+import { releaseCli } from '../../lib/handover.ts';
 import { showsSession } from '../../lib/session-tabs.ts';
 import type { FileChange, Session } from '@ade/contracts';
 import { contextChipText, isLive, STATE_LABELS, type TimelineItem } from '@ade/session-core';
@@ -450,6 +451,7 @@ function MessageBox({ session }: { session: Session }) {
       const input = { sessionId: session.id, content, origin: 'composer' as const };
       let ok = false;
       try {
+        if (!busy) await releaseCli(session.id);
         if (busy) await host.call('sessions.queue', input);
         else await host.call('sessions.prompt', input);
         ok = true;

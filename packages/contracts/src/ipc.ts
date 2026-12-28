@@ -348,6 +348,17 @@ export type FileToAttach = z.infer<typeof FileToAttach>;
 /** ST-12: a linked repository of a session, 1 to 3. */
 const LinkedRepoPosition = z.number().int().min(1).max(LINKED_LIMITS.repos);
 
+/** SM-23: the agent CLI that runs, or ran, in a terminal. */
+const HeldInTerminal = z.object({
+  agentId: AgentId,
+  /** The command line that started the CLI, the folder it started in and when. */
+  command: z.string().max(10_000),
+  cwd: AbsPath,
+  startedAt: z.number().nullable(),
+  /** The session the terminal belongs to, if any. */
+  sessionId: Id.nullable(),
+});
+
 export const CreateSessionInput = z.object({
   workspaceId: Id,
   agentId: AgentId,
@@ -1270,18 +1281,9 @@ export const hostApi = defineApi({
   /** SM-23: ADE's agent stops so the CLI can go on in a terminal; `env` is what that terminal must run with. */
   'sessions.detach': method(z.object({ sessionId: Id }), z.object({ agentSessionId: z.string().nullable(), env: z.record(z.string(), z.string()) })),
   /** SM-23: the conversation of the agent CLI that runs, or ran, in a terminal goes on in a session. */
-  'sessions.fromTerminal': method(
-    z.object({
-      agentId: AgentId,
-      /** The command line that started the CLI, the folder it started in and when. */
-      command: z.string().max(10_000),
-      cwd: AbsPath,
-      startedAt: z.number().nullable(),
-      /** The session the terminal belongs to, if any. */
-      sessionId: Id.nullable(),
-    }),
-    z.object({ session: Session, created: z.boolean() }),
-  ),
+  'sessions.fromTerminal': method(HeldInTerminal, z.object({ session: Session, created: z.boolean() })),
+  /** SM-23: fails with the reason when that cannot work; asked before the CLI is closed. */
+  'sessions.checkFromTerminal': method(HeldInTerminal, Ok),
 
   'inbox.list': method(z.object({}), z.array(NeedsYouItem)),
   /** AP-12: dismisses every Needs you item that does not wait for an answer; returns how many went. */
