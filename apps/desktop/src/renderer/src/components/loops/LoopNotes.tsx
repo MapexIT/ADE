@@ -155,7 +155,7 @@ function LessonFromNote({ run, note, evidence, onClose }: { run: LoopRun; note: 
             Lesson
           </label>
           <textarea id={`${id}-t`} rows={3} maxLength={500} className={inputClass} value={text} onChange={(e) => setText(e.target.value)} />
-          <p className="m-0 text-[12px] text-ink-muted">{evidence ?? note.by === 'user' ? 'Your own note.' : `Said by ${from(note)}. Nothing shows yet that it is true.`}</p>
+          <p className="m-0 text-[12px] text-ink-muted">{evidence ?? (note.by === 'user' ? 'Your own note.' : `Said by ${from(note)}. Nothing shows yet that it is true.`)}</p>
         </div>
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
           <legend className="mb-1 text-[12px] font-semibold text-ink-muted">How agents get it</legend>
