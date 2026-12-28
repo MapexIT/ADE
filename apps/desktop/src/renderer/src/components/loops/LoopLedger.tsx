@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { agentLabel, liveDuration } from '../../lib/format.ts';
 import { layoutTransition, listItem } from '../../lib/motion.ts';
 import { useStore } from '../../lib/store.ts';
-import { StepStateIcon, STEP_WORDS } from './LoopTrack.tsx';
+import { StepStateIcon, STEP_WORDS } from './LoopRing.tsx';
 
 const TONE: Record<LoopRound['outcome'], 'neutral' | 'accent' | 'ok' | 'danger'> = { running: 'accent', passed: 'ok', 'not-yet': 'neutral', reverted: 'danger', interrupted: 'neutral' };
 

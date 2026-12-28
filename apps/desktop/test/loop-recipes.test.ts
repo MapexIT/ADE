@@ -14,7 +14,14 @@ const choices: Pick<LoopChoices, 'agents' | 'checks'> = {
 
 describe('PL-22: recipes of the New loop dialog', () => {
   it('starts from valid recipes: only the goal, and the command of a number, are left to say', () => {
-    for (const { id } of RECIPES) {
+    // The user's own loop is first and starts empty.
+    expect(RECIPES[0]!.id).toBe('custom');
+    expect(buildRecipe('custom', choices).steps).toEqual([]);
+    // Two of a kind can be told apart on the ring.
+    const agent = buildRecipe('checks', choices).steps.flatMap((s) => (s.kind === 'work' ? s.agents : []))[0]!;
+    const two = [newStep('check', [], agent)];
+    expect(newStep('check', two, agent).name).toBe('Check 2');
+    for (const { id } of RECIPES.slice(1)) {
       const r = { ...buildRecipe(id, choices), goal: 'x' };
       if (id === 'number') r.steps = r.steps.map((s) => (s.kind === 'check' && !s.command.length ? { ...s, command: ['size'] } : s));
       expect(recipeProblems(r), id).toEqual([]);

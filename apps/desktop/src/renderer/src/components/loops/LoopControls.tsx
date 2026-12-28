@@ -1,14 +1,14 @@
 import type { LoopRun } from '@ade/contracts';
 import { limitsReached } from '@ade/session-core';
 import { Button, Card } from '@ade/ui';
-import { CirclePause, GitPullRequestArrow, ListOrdered, Play, Send, Square } from 'lucide-react';
+import { CirclePause, GitPullRequestArrow, ListOrdered, Play, Send, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { inputClass } from '../Modal.tsx';
 import { openSession } from './LoopLedger.tsx';
 import { NumberInput } from './NumberInput.tsx';
-import { ChangeStepsDialog } from './StepList.tsx';
+import { ChangeStepsDialog } from './LoopDesigner.tsx';
 
 /** Stops the loop for good after a question that says what is lost. */
 export function askToStop(run: LoopRun) {
@@ -37,7 +37,7 @@ export function RunningControls({ run }: { run: LoopRun }) {
         {run.nextAt ? 'Pause' : run.pauseAfter ? 'Go on after this round' : 'Pause after this round'}
       </Button>
       {!run.nextAt ? (
-        <Button size="dense" variant="ghost" busy={busy} icon={<Square className="size-4" aria-hidden="true" />} onClick={() => pause(true)}>
+        <Button size="dense" variant="ghost" busy={busy} icon={<Undo2 className="size-4" aria-hidden="true" />} onClick={() => pause(true)}>
           Pause now, drop this round
         </Button>
       ) : null}

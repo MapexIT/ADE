@@ -7,7 +7,7 @@ import { agentLabel } from '../../lib/format.ts';
 import { commandLine, commandWords } from '../../lib/loop-recipes.ts';
 import { inputClass } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
-import { KIND_ICONS } from './LoopTrack.tsx';
+import { KIND_ICONS } from './LoopRing.tsx';
 import { NumberInput } from './NumberInput.tsx';
 
 const field = `${inputClass} min-h-9`;
@@ -113,21 +113,21 @@ function MetricFields({ value, onChange }: { value: LoopMetric; onChange: (m: Lo
 export function StepEditor({ step, index, count, choices, focus = false, onChange, onMove, onRemove }: { step: LoopStep; index: number; count: number; choices: LoopChoices; /** Just added: the keyboard goes to its name. */ focus?: boolean; onChange: (s: LoopStep) => void; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
   const Icon = KIND_ICONS[step.kind];
   return (
-    <li className="ade-item-in flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface-sunken/50 p-3" data-testid="loop-step">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-accent/40 bg-surface p-4 shadow-[var(--shadow-soft)]" data-testid="loop-step">
+      <div className="flex items-center gap-2">
         <Icon className="size-4 shrink-0 text-accent-soft" aria-hidden="true" />
-        <input autoFocus={focus} aria-label={`Name of step ${index + 1}`} className={`${field} w-48 font-semibold`} maxLength={60} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value })} />
-        <span className="min-w-0 flex-1 text-[12px] text-ink-muted">{KIND_WORDS[step.kind]}</span>
-        <Tooltip label="Move up">
-          <Button size="icon" variant="ghost" aria-label={`Move ${step.name} up`} aria-disabled={index === 0} className={index === 0 ? 'opacity-45' : undefined} icon={<ArrowUp className="size-4" aria-hidden="true" />} onClick={() => index > 0 && onMove(-1)} />
+        <input autoFocus={focus} aria-label={`Name of step ${index + 1}`} className={`${field} min-w-0 flex-1 font-semibold`} maxLength={60} value={step.name} onChange={(e) => onChange({ ...step, name: e.target.value })} />
+        <Tooltip label="Earlier in the round">
+          <Button size="icon" variant="ghost" aria-label={`Move ${step.name} earlier`} aria-disabled={index === 0} className={index === 0 ? 'opacity-45' : undefined} icon={<ArrowUp className="size-4" aria-hidden="true" />} onClick={() => index > 0 && onMove(-1)} />
         </Tooltip>
-        <Tooltip label="Move down">
-          <Button size="icon" variant="ghost" aria-label={`Move ${step.name} down`} aria-disabled={index === count - 1} className={index === count - 1 ? 'opacity-45' : undefined} icon={<ArrowDown className="size-4" aria-hidden="true" />} onClick={() => index < count - 1 && onMove(1)} />
+        <Tooltip label="Later in the round">
+          <Button size="icon" variant="ghost" aria-label={`Move ${step.name} later`} aria-disabled={index === count - 1} className={index === count - 1 ? 'opacity-45' : undefined} icon={<ArrowDown className="size-4" aria-hidden="true" />} onClick={() => index < count - 1 && onMove(1)} />
         </Tooltip>
         <Tooltip label="Remove the step">
-          <Button size="icon" variant="ghost" aria-label={`Remove ${step.name}`} disabled={count === 1} icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={onRemove} />
+          <Button size="icon" variant="ghost" aria-label={`Remove ${step.name}`} icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={onRemove} />
         </Tooltip>
       </div>
+      <p className="m-0 -mt-1 text-[12px] text-ink-muted">{KIND_WORDS[step.kind]}</p>
       {isAgentStep(step) ? (
         <>
           <div className="flex flex-col gap-2">
@@ -194,6 +194,6 @@ export function StepEditor({ step, index, count, choices, focus = false, onChang
           <input className={`${field} font-mono`} spellCheck={false} value={step.path} onChange={(e) => onChange({ ...step, path: e.target.value })} />
         </label>
       )}
-    </li>
+    </div>
   );
 }
