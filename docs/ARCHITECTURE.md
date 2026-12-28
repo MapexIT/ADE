@@ -1343,4 +1343,8 @@ The end discards every session but the one with the kept work, which loses its m
 While marked, a session cannot land, open a pull request or be tried in the checkout, sends no turn notifications, and is
 left out of Integrate, Territory, crosstalk, drift, overlaps and the review budget.
 
+**The page.** `lib/loop-ring.ts` has the ring's geometry and its light as pure functions; `LoopRing` draws both the
+builder's ring (`LoopDesigner`, shared with Change the steps) and the live one (`LiveRing`). `lib/loop-draft.ts` keeps the
+loop being made in each workspace.
+
 **Lessons.** `loops.addLesson` calls `LessonService.adopt` with occasions of the origin `loop`. Nothing else writes one.
