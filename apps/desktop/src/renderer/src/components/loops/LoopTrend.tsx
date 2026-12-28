@@ -1,7 +1,7 @@
 import type { LoopRun } from '@ade/contracts';
 import { Tooltip } from '../Tooltip.tsx';
+import { useBox } from './LoopStage.tsx';
 
-const W = 640;
 const H = 96;
 const PAD = 14;
 const nice = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -11,6 +11,8 @@ const nice = (n: number) => String(Math.round(n * 1000) / 1000);
  * The target is a dashed line. Every value is also in the ledger.
  */
 export function LoopTrend({ run }: { run: LoopRun }) {
+  const [ref, box] = useBox<HTMLElement>();
+  const W = Math.max(320, box.w);
   const step = run.recipe.steps.find((s) => s.kind === 'check' && s.metric);
   if (step?.kind !== 'check' || !step.metric) return null;
   const at = (steps: LoopRun['rounds'][number]['steps'] | null) => steps?.find((s) => s.stepId === step.id)?.value ?? null;
@@ -24,11 +26,11 @@ export function LoopTrend({ run }: { run: LoopRun }) {
   const x = (n: number) => PAD + (n / Math.max(1, last)) * (W - PAD * 2);
   const kept = points.filter((p) => p.kept);
   return (
-    <figure className="m-0 flex flex-col gap-1">
+    <figure ref={ref} className="m-0 flex w-full shrink-0 flex-col gap-1">
       <figcaption className="text-[12px] text-ink-muted">
         {step.name}: from {nice(points[0]!.value)} to {run.best !== null ? nice(run.best) : nice(kept.at(-1)!.value)}, {step.metric.better} is better{target !== null ? `, target ${nice(target)}` : ''}
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full max-w-3xl" role="img" aria-label={points.map((p) => `${p.n ? `round ${p.n}` : 'before'}: ${nice(p.value)}${p.kept ? '' : ', taken back'}`).join('; ')}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full" role="img" aria-label={points.map((p) => `${p.n ? `round ${p.n}` : 'before'}: ${nice(p.value)}${p.kept ? '' : ', taken back'}`).join('; ')}>
         {target !== null ? <line x1={PAD} x2={W - PAD} y1={y(target)} y2={y(target)} stroke="var(--line-control)" strokeDasharray="4 4" /> : null}
         <polyline points={kept.map((p) => `${x(p.n)},${y(p.value)}`).join(' ')} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />
         {points.map((p) => (

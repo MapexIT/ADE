@@ -13,15 +13,16 @@ import { forgetRecipe, savedRecipes, saveRecipe } from '../../lib/loop-saved.ts'
 import { pageIn } from '../../lib/motion.ts';
 import { attempt, useStore } from '../../lib/store.ts';
 import { inputClass } from '../Modal.tsx';
-import { DesignerRing, DesignerStep, useDesigner, Warnings } from './LoopDesigner.tsx';
+import { DesignerAdd, DesignerRing, DesignerStep, useDesigner, Warnings } from './LoopDesigner.tsx';
 import { LoopRing, MiniRing, recipeNodes, Rolling } from './LoopRing.tsx';
 import { Group, LoopSettings } from './LoopSettings.tsx';
+import { LoopColumns, RingRoom } from './LoopStage.tsx';
 
 const label = 'flex flex-col gap-1 text-[12px] text-ink-muted';
 const TOUR_MS = 3600;
 
 /**
- * PL-22: making a loop. The ring is always on the left: it shows the recipe under the pointer, the steps fly to their
+ * PL-22: making a loop. The ring keeps its place: it shows the recipe under the pointer, the steps fly to their
  * places when one is chosen, and then it is the editor. The user's own loop starts empty.
  */
 export function LoopBuilder({ workspaceId, onBack, onStarted }: { workspaceId: string; /** To the loops there are; null when there are none. */ onBack: (() => void) | null; onStarted: (run: LoopRun) => void }) {
@@ -70,18 +71,22 @@ export function LoopBuilder({ workspaceId, onBack, onStarted }: { workspaceId: s
   return (
     <section aria-label="New loop" className="flex min-h-0 flex-1 flex-col">
       {recipe ? (
-        <div className="flex min-h-0 flex-1">
-          <div className="ade-loop-stage flex w-[492px] shrink-0 flex-col items-center overflow-x-hidden overflow-y-auto border-r border-line px-2 py-4">
-            <DesignerRing designer={designer} rounds={recipe.stop.rounds} />
-          </div>
-          <motion.div variants={pageIn} initial="initial" animate="animate" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-            <div className="flex max-w-4xl flex-col gap-6 p-5">
+        <LoopColumns
+          key="maker"
+          ring={
+            <>
+              <RingRoom>{(scale) => <DesignerRing designer={designer} rounds={recipe.stop.rounds} scale={scale} />}</RingRoom>
+              <DesignerAdd designer={designer} />
+            </>
+          }
+          before={
+            <motion.div variants={pageIn} initial="initial" animate="animate" className="flex flex-col gap-6">
               <div className="flex flex-col gap-3">
                 <label className={label}>
                   Goal
-                  <textarea autoFocus rows={3} maxLength={8000} className={cx(inputClass, 'py-2 text-[15px]')} placeholder={RECIPES.find((r) => r.id === kind)!.goal} value={recipe.goal} onChange={(e) => set({ goal: e.target.value })} />
+                  <textarea autoFocus rows={3} maxLength={8000} className={cx(inputClass, 'py-2 text-[15px] [@container_(min-height:800px)]:min-h-[18cqh]')} placeholder={RECIPES.find((r) => r.id === kind)!.goal} value={recipe.goal} onChange={(e) => set({ goal: e.target.value })} />
                 </label>
-                <label className={cx(label, 'max-w-sm')}>
+                <label className={label}>
                   Name
                   <input className={`${inputClass} min-h-9`} maxLength={100} value={recipe.name} onChange={(e) => set({ name: e.target.value })} />
                 </label>
@@ -89,14 +94,18 @@ export function LoopBuilder({ workspaceId, onBack, onStarted }: { workspaceId: s
               <Group title={designer.steps.length ? `Step ${designer.steps.findIndex((s) => s.id === designer.selected) + 1} of ${designer.steps.length}` : 'Steps'}>
                 <DesignerStep designer={designer} />
               </Group>
+            </motion.div>
+          }
+          after={
+            <motion.div variants={pageIn} initial="initial" animate="animate" className="flex flex-col gap-6">
               <LoopSettings recipe={recipe} choices={choices} set={set} />
               <div className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface-sunken/60 px-3 py-2 text-[13px]" data-testid="loop-plan">
                 <p className="m-0 text-ink">{planWords(recipe)} The loop starts from your last commit; changes you have not committed are not in it.</p>
                 {recipe.steps.length ? <Warnings list={recipeWarnings(recipe)} /> : null}
               </div>
-            </div>
-          </motion.div>
-        </div>
+            </motion.div>
+          }
+        />
       ) : (
         <Picker
           choices={choices}
@@ -191,10 +200,11 @@ function Picker({ choices, saved, onPick, onForget }: { choices: LoopChoices; sa
         className={cx(
           'group flex min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-card)] border px-3 text-left transition-[border-color,background-color] duration-[var(--motion)] ease-[var(--ease)]',
           r.kind === 'custom' && !r.own ? 'min-h-20 py-3' : 'min-h-15 py-2',
+          '@min-[1400px]:min-h-[clamp(5rem,14cqh,10rem)] @min-[1400px]:gap-4 @min-[1400px]:px-4',
           r.key === at.key ? 'border-accent/70 bg-accent-tint/70' : 'border-line bg-surface hover:bg-surface-raised',
         )}
       >
-        <MiniRing steps={r.recipe.steps.length} live={r.key === at.key && moving} />
+        <MiniRing steps={r.recipe.steps.length} live={r.key === at.key && moving} className="[@container_(min-width:1400px)_and_(min-height:800px)]:size-14" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className={cx('truncate font-semibold text-ink', r.kind === 'custom' && !r.own ? 'text-[16px]' : 'text-[14px]')}>{r.title}</span>
           <span className="text-[13px] text-ink-muted">{r.line}</span>
@@ -204,50 +214,71 @@ function Picker({ choices, saved, onPick, onForget }: { choices: LoopChoices; sa
       {r.own ? <Button size="icon" variant="ghost" aria-label={`Delete the recipe ${r.title}`} icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => onForget(r.title)} /> : null}
     </li>
   );
-  return (
-    <div className="flex min-h-0 flex-1">
-      <div className="ade-loop-stage flex w-[492px] shrink-0 flex-col items-center gap-3 overflow-x-hidden overflow-y-auto border-r border-line px-2 py-4">
-        <LoopRing
-          testId="loop-ring"
-          nodes={recipeNodes(at.recipe.steps)}
-          mode="idle"
-          core={
-            at.recipe.steps.length ? (
-              <>
-                <span className="text-[12px] text-ink-muted">Up to</span>
-                <span className="text-[34px] leading-9 font-semibold text-ink tabular-nums">
-                  <Rolling value={rounds} />
-                </span>
-                <span className="text-[12px] text-ink-muted">rounds</span>
-              </>
-            ) : (
-              <span className="px-3 text-[13px] font-semibold text-ink">Yours to build</span>
-            )
-          }
-        />
-        <div className="relative h-10 w-full text-center">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.p key={at.key} variants={pageIn} initial="initial" animate="animate" exit={{ opacity: 0 }} className="m-0 text-[14px] font-semibold text-ink">
-              {at.title}
-            </motion.p>
-          </AnimatePresence>
-        </div>
-      </div>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="flex max-w-3xl flex-col gap-4 p-5">
-          <div className="flex flex-col gap-1">
-            <h2 className="m-0 text-[18px] font-semibold text-ink">Build a loop, or start from a recipe</h2>
-            <p className="m-0 text-ink-muted">An agent works, something checks the result, and what was wrong goes into the next round. ADE runs the checks, keeps every round, and stops to ask you at a limit or when nothing moves.</p>
-          </div>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">{all.filter((r) => !r.own).map(row)}</ul>
-          {saved.length ? (
-            <>
-              <SectionLabel>Yours</SectionLabel>
-              <ul className="m-0 flex list-none flex-col gap-2 p-0">{all.filter((r) => r.own).map(row)}</ul>
-            </>
-          ) : null}
-        </div>
-      </div>
+  // Half of them on each side of the ring in a wide window; one list under the other in a smaller one.
+  const half = Math.ceil(all.length / 2);
+  const side = (part: typeof all, label: boolean) => (
+    <>
+      {part.some((r) => !r.own) ? <ul className="m-0 flex list-none flex-col gap-2 p-0">{part.filter((r) => !r.own).map(row)}</ul> : null}
+      {part.some((r) => r.own) ? (
+        <>
+          {label ? <SectionLabel>Yours</SectionLabel> : null}
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">{part.filter((r) => r.own).map(row)}</ul>
+        </>
+      ) : null}
+    </>
+  );
+  const intro = (className: string) => (
+    <div className={cx('flex-col gap-1', className)}>
+      <h2 className="m-0 text-[18px] font-semibold text-ink">Build a loop, or start from a recipe</h2>
+      <p className="m-0 text-balance text-ink-muted">An agent works, something checks the result, and what was wrong goes into the next round. ADE runs the checks, keeps every round, and stops to ask you at a limit or when nothing moves.</p>
     </div>
+  );
+  return (
+    <LoopColumns
+      key="picker"
+      centred
+      ring={
+        <>
+          {intro('hidden max-w-xl shrink-0 pt-2 text-center @min-[1400px]:flex')}
+          <RingRoom>
+            {(scale) => (
+              <LoopRing
+                scale={scale}
+                testId="loop-ring"
+                nodes={recipeNodes(at.recipe.steps)}
+                mode="idle"
+                core={
+                  at.recipe.steps.length ? (
+                    <>
+                      <span className="text-[12px] text-ink-muted">Up to</span>
+                      <span className="text-[34px] leading-9 font-semibold text-ink tabular-nums">
+                        <Rolling value={rounds} />
+                      </span>
+                      <span className="text-[12px] text-ink-muted">rounds</span>
+                    </>
+                  ) : (
+                    <span className="px-3 text-[13px] font-semibold text-ink">Yours to build</span>
+                  )
+                }
+              />
+            )}
+          </RingRoom>
+          <div className="relative h-10 w-full shrink-0 text-center">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.p key={at.key} variants={pageIn} initial="initial" animate="animate" exit={{ opacity: 0 }} className="m-0 text-[14px] font-semibold text-ink @min-[1400px]:text-[16px]">
+                {at.title}
+              </motion.p>
+            </AnimatePresence>
+          </div>
+        </>
+      }
+      before={
+        <>
+          {intro('flex @min-[1400px]:hidden')}
+          {side(all.slice(0, half), true)}
+        </>
+      }
+      after={<div className="flex flex-col gap-4 @max-[1400px]:-mt-4">{side(all.slice(half), !all.slice(0, half).some((r) => r.own))}</div>}
+    />
   );
 }

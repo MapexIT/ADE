@@ -5,6 +5,8 @@ import { inOut, pick, range, wave } from '../components/ambient/pen.ts';
 
 /** The stage in CSS pixels; steps are laid out for this size. */
 export const RING = { w: 460, h: 460, x: 230, y: 214, r: 158, core: 66 } as const;
+/** The ring grows with the room it has, and shrinks a little before its page has to scroll. */
+export const ringScale = (w: number, h: number): number => (w > 0 && h > 0 ? Math.max(0.88, Math.min(1.9, w / RING.w, h / RING.h)) : 1);
 const TAU = Math.PI * 2;
 const TOP = -Math.PI / 2;
 

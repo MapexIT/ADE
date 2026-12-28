@@ -40,7 +40,9 @@ const TAU = Math.PI * 2;
  * PL-22: a loop drawn as a loop. The steps sit on a ring in the order they run and glide when that changes; the light on
  * it shows what the loop does. Everything the light says is also in words, and without animations the ring is still.
  */
-export function LoopRing({ nodes, mode, active = -1, lit = 0, core, segments, selected, onPick, pickLabel, onReorder, testId }: {
+export function LoopRing({ scale = 1, nodes, mode, active = -1, lit = 0, core, segments, selected, onPick, pickLabel, onReorder, testId }: {
+  /** 1 is the size it is drawn for. */
+  scale?: number;
   nodes: readonly RingNode[];
   mode: RingMode;
   /** The step at work. */
@@ -83,14 +85,15 @@ export function LoopRing({ nodes, mode, active = -1, lit = 0, core, segments, se
     if (!onReorder || !p || p.id !== id || !box) return;
     if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
     p.moved = true;
-    const at = { x: e.clientX - box.left, y: e.clientY - box.top };
+    const zoom = box.width / RING.w;
+    const at = { x: (e.clientX - box.left) / zoom, y: (e.clientY - box.top) / zoom };
     setDrag({ id, angle: Math.atan2(at.y - RING.y, at.x - RING.x) });
     const to = placeAt(at, n);
     if (to !== index) onReorder(id, to);
   };
 
   return (
-    <div ref={stage} data-testid={testId} data-mode={mode} className="relative shrink-0 select-none" style={{ width: RING.w, height: RING.h }}>
+    <div ref={stage} data-testid={testId} data-mode={mode} className="relative shrink-0 select-none" style={{ width: RING.w * scale, height: RING.h * scale }}>
       <svg viewBox={`0 0 ${RING.w} ${RING.h}`} className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
         <circle cx={RING.x} cy={RING.y} r={RING.r} fill="none" stroke="var(--line-strong)" strokeWidth="1.5" strokeDasharray={n ? undefined : '3 9'} strokeLinecap="round" />
         <motion.circle
@@ -109,79 +112,81 @@ export function LoopRing({ nodes, mode, active = -1, lit = 0, core, segments, se
         <circle cx={RING.x} cy={RING.y} r={RING.core} fill="var(--surface-sunken)" stroke="var(--line)" />
         {segments}
       </svg>
-      {on && !still ? <SceneCanvas scene={scene} testId="page-emblem" smooth /> : null}
-      <div className="absolute flex flex-col items-center justify-center text-center" style={{ left: RING.x - RING.core, top: RING.y - RING.core, width: RING.core * 2, height: RING.core * 2 }}>
-        {core}
+      {on && !still ? <SceneCanvas scene={scene} testId="page-emblem" width={RING.w} smooth /> : null}
+      <div className="absolute top-0 left-0" style={{ width: RING.w, height: RING.h, zoom: scale }}>
+        <div className="absolute flex flex-col items-center justify-center text-center" style={{ left: RING.x - RING.core, top: RING.y - RING.core, width: RING.core * 2, height: RING.core * 2 }}>
+          {core}
+        </div>
+        <ol className="m-0 list-none p-0" aria-label="Steps of a round">
+          <AnimatePresence>
+            {nodes.map((s, i) => {
+              const held = drag?.id === s.id;
+              const p = held ? onRing(drag.angle) : stepPoint(i, n);
+              const label = pickLabel ? pickLabel(s) : null;
+              const Icon = KIND_ICONS[s.kind];
+              const run = s.status === 'running';
+              const waits = run && mode === 'waiting';
+              const disc = cx(
+                'relative flex size-13 items-center justify-center rounded-full border bg-surface transition-[border-color,background-color,box-shadow,scale] duration-[var(--motion)] ease-[var(--ease)]',
+                waits ? 'border-attention bg-attention-tint shadow-[0_0_0_4px_var(--accent-glow)]' : run ? 'border-accent-soft bg-accent-tint shadow-[0_0_24px_var(--accent-glow)]' : s.status === 'failed' ? 'border-danger-line bg-danger-tint' : s.status === 'passed' || s.status === 'done' ? 'border-accent bg-accent-tint' : 'border-line-strong',
+                s.kind === 'review' && 'border-dashed',
+                selected === s.id && 'border-accent-soft bg-accent-tint shadow-[0_0_0_3px_var(--accent-glow)]',
+              );
+              const inner = (
+                <>
+                  <Icon className={cx('size-5', run || selected === s.id ? 'text-ink' : 'text-accent-soft')} aria-hidden="true" />
+                  <span aria-hidden="true" className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full border border-line-strong bg-surface-sunken text-[11px] font-semibold text-ink tabular-nums">
+                    {s.status && s.status !== 'running' ? <StepStateIcon status={s.status} /> : i + 1}
+                  </span>
+                </>
+              );
+              return (
+                <motion.li
+                  key={s.id}
+                  className={cx('absolute top-0 left-0', held ? 'z-20' : 'z-10')}
+                  initial={{ x: RING.x, y: RING.y, opacity: 0, scale: 0.3 }}
+                  animate={{ x: p.x, y: p.y, opacity: 1, scale: held ? 1.12 : 1 }}
+                  exit={{ x: RING.x, y: RING.y, opacity: 0, scale: 0.3, transition: transition.slow }}
+                  transition={held ? { duration: 0 } : { ...ringSpring, delay: seen.current.has(s.id) || n - seen.current.size < 2 ? 0 : i * 0.06 }}
+                >
+                  <div className="flex w-28 -translate-x-1/2 flex-col items-center" style={{ marginTop: -26 }}>
+                    {onPick && label ? (
+                      <button
+                        type="button"
+                        aria-label={label}
+                        aria-pressed={selected === undefined ? undefined : selected === s.id}
+                        className={cx(disc, 'hover:scale-106 hover:border-accent-soft', onReorder && n > 1 && 'cursor-grab touch-none active:cursor-grabbing')}
+                        onClick={(e) => {
+                          // The click that ends a drag picks nothing; one from the keyboard always does.
+                          if (e.detail === 0 || !press.current?.moved) onPick(s.id);
+                          press.current = null;
+                        }}
+                        onPointerDown={(e) => {
+                          press.current = { id: s.id, x: e.clientX, y: e.clientY, moved: false };
+                          if (onReorder && n > 1) e.currentTarget.setPointerCapture(e.pointerId);
+                        }}
+                        onPointerMove={(e) => follow(e, s.id, i)}
+                        onPointerUp={() => setDrag(null)}
+                        onPointerCancel={() => {
+                          press.current = null;
+                          setDrag(null);
+                        }}
+                      >
+                        {inner}
+                      </button>
+                    ) : (
+                      <span className={disc}>{inner}</span>
+                    )}
+                    <span className="mt-1 max-w-full truncate rounded-[var(--radius-small)] ade-ring-label px-1 text-[13px] leading-4 font-semibold text-ink">{s.name || 'No name'}</span>
+                    <span className="max-w-full truncate ade-ring-label px-1 text-[12px] leading-4 text-ink-muted">{s.line}</span>
+                    {s.word ? <span className={cx('ade-ring-label text-[12px] leading-4', run ? 'font-semibold text-accent-soft' : 'text-ink-muted')}>{s.word}</span> : null}
+                  </div>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
+        </ol>
       </div>
-      <ol className="m-0 list-none p-0" aria-label="Steps of a round">
-        <AnimatePresence>
-          {nodes.map((s, i) => {
-            const held = drag?.id === s.id;
-            const p = held ? onRing(drag.angle) : stepPoint(i, n);
-            const label = pickLabel ? pickLabel(s) : null;
-            const Icon = KIND_ICONS[s.kind];
-            const run = s.status === 'running';
-            const waits = run && mode === 'waiting';
-            const disc = cx(
-              'relative flex size-13 items-center justify-center rounded-full border bg-surface transition-[border-color,background-color,box-shadow,scale] duration-[var(--motion)] ease-[var(--ease)]',
-              waits ? 'border-attention bg-attention-tint shadow-[0_0_0_4px_var(--accent-glow)]' : run ? 'border-accent-soft bg-accent-tint shadow-[0_0_24px_var(--accent-glow)]' : s.status === 'failed' ? 'border-danger-line bg-danger-tint' : s.status === 'passed' || s.status === 'done' ? 'border-accent bg-accent-tint' : 'border-line-strong',
-              s.kind === 'review' && 'border-dashed',
-              selected === s.id && 'border-accent-soft bg-accent-tint shadow-[0_0_0_3px_var(--accent-glow)]',
-            );
-            const inner = (
-              <>
-                <Icon className={cx('size-5', run || selected === s.id ? 'text-ink' : 'text-accent-soft')} aria-hidden="true" />
-                <span aria-hidden="true" className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full border border-line-strong bg-surface-sunken text-[11px] font-semibold text-ink tabular-nums">
-                  {s.status && s.status !== 'running' ? <StepStateIcon status={s.status} /> : i + 1}
-                </span>
-              </>
-            );
-            return (
-              <motion.li
-                key={s.id}
-                className={cx('absolute top-0 left-0', held ? 'z-20' : 'z-10')}
-                initial={{ x: RING.x, y: RING.y, opacity: 0, scale: 0.3 }}
-                animate={{ x: p.x, y: p.y, opacity: 1, scale: held ? 1.12 : 1 }}
-                exit={{ x: RING.x, y: RING.y, opacity: 0, scale: 0.3, transition: transition.slow }}
-                transition={held ? { duration: 0 } : { ...ringSpring, delay: seen.current.has(s.id) || n - seen.current.size < 2 ? 0 : i * 0.06 }}
-              >
-                <div className="flex w-28 -translate-x-1/2 flex-col items-center" style={{ marginTop: -26 }}>
-                  {onPick && label ? (
-                    <button
-                      type="button"
-                      aria-label={label}
-                      aria-pressed={selected === undefined ? undefined : selected === s.id}
-                      className={cx(disc, 'hover:scale-106 hover:border-accent-soft', onReorder && n > 1 && 'cursor-grab touch-none active:cursor-grabbing')}
-                      onClick={(e) => {
-                        // The click that ends a drag picks nothing; one from the keyboard always does.
-                        if (e.detail === 0 || !press.current?.moved) onPick(s.id);
-                        press.current = null;
-                      }}
-                      onPointerDown={(e) => {
-                        press.current = { id: s.id, x: e.clientX, y: e.clientY, moved: false };
-                        if (onReorder && n > 1) e.currentTarget.setPointerCapture(e.pointerId);
-                      }}
-                      onPointerMove={(e) => follow(e, s.id, i)}
-                      onPointerUp={() => setDrag(null)}
-                      onPointerCancel={() => {
-                        press.current = null;
-                        setDrag(null);
-                      }}
-                    >
-                      {inner}
-                    </button>
-                  ) : (
-                    <span className={disc}>{inner}</span>
-                  )}
-                  <span className="mt-1 max-w-full truncate rounded-[var(--radius-small)] ade-ring-label px-1 text-[13px] leading-4 font-semibold text-ink">{s.name || 'No name'}</span>
-                  <span className="max-w-full truncate ade-ring-label px-1 text-[12px] leading-4 text-ink-muted">{s.line}</span>
-                  {s.word ? <span className={cx('ade-ring-label text-[12px] leading-4', run ? 'font-semibold text-accent-soft' : 'text-ink-muted')}>{s.word}</span> : null}
-                </div>
-              </motion.li>
-            );
-          })}
-        </AnimatePresence>
-      </ol>
     </div>
   );
 }
@@ -231,7 +236,7 @@ function RoundSegments({ run }: { run: LoopRun }) {
 const modelWords = (m: string | null) => (m ? ` · ${m}` : '');
 
 /** PL-22: the ring of a loop that runs or ran: the step at work, how the round went so far, and the rounds round the core. */
-export function LiveRing({ run, waiting, now, onOpen }: { run: LoopRun; /** The agent at work asked the user something. */ waiting: boolean; now: number; onOpen: (sessionId: string) => void }) {
+export function LiveRing({ scale, run, waiting, now, onOpen }: { scale: number; run: LoopRun; /** The agent at work asked the user something. */ waiting: boolean; now: number; onOpen: (sessionId: string) => void }) {
   const round = run.rounds.at(-1) ?? null;
   const live = run.status === 'running' && round?.outcome === 'running';
   const results = run.recipe.steps.map((s) => round?.steps.find((x) => x.stepId === s.id) ?? null);
@@ -256,6 +261,7 @@ export function LiveRing({ run, waiting, now, onOpen }: { run: LoopRun; /** The 
   return (
     <LoopRing
       testId="loop-track"
+      scale={scale}
       nodes={nodes}
       mode={mode}
       // Before its first step reports, a round begins at the top.

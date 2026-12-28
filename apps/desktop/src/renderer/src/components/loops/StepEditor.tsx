@@ -20,7 +20,7 @@ function AgentRow({ value, index, choices, onChange, onRemove }: { value: LoopAg
   const known = !value.modelId || models.some((m) => m.id === value.modelId);
   return (
     <div role="group" aria-label={`CLI ${index + 1}`} className="flex flex-wrap items-end gap-2">
-      <label className={`${label} w-48`}>
+      <label className={`${label} min-w-36 flex-1`}>
         CLI
         <select aria-label="CLI" className={field} value={value.agentId} onChange={(e) => onChange({ agentId: e.target.value as LoopAgent['agentId'], modelId: null })}>
           {choices.agents.map((a) => (
@@ -31,7 +31,7 @@ function AgentRow({ value, index, choices, onChange, onRemove }: { value: LoopAg
           ))}
         </select>
       </label>
-      <label className={`${label} w-72`}>
+      <label className={`${label} min-w-44 flex-[1.5]`}>
         Model
         <select aria-label="Model" className={field} value={value.modelId ?? ''} disabled={!models.length && known} onChange={(e) => onChange({ ...value, modelId: e.target.value || null })}>
           <option value="">{models.length ? 'Its default' : 'Its default (start it once to choose)'}</option>
@@ -148,7 +148,7 @@ export function StepEditor({ step, index, count, choices, focus = false, onChang
               Add a CLI that takes turns
             </Button>
             {step.agents.length > 1 ? (
-              <label className={`${label} w-64`}>
+              <label className={`${label} min-w-52 flex-1`}>
                 They take turns
                 <select aria-label="They take turns" className={field} value={step.turns} onChange={(e) => onChange({ ...step, turns: e.target.value as typeof step.turns })}>
                   <option value="round">Every round</option>
@@ -156,7 +156,7 @@ export function StepEditor({ step, index, count, choices, focus = false, onChang
                 </select>
               </label>
             ) : null}
-            <label className={`${label} w-64`}>
+            <label className={`${label} min-w-52 flex-1`}>
               Memory
               <select aria-label="Memory" className={field} value={step.memory} onChange={(e) => onChange({ ...step, memory: e.target.value as typeof step.memory })}>
                 <option value="fresh">Clean every round</option>
@@ -166,7 +166,7 @@ export function StepEditor({ step, index, count, choices, focus = false, onChang
           </div>
           <label className={label}>
             {step.kind === 'work' ? 'Instructions besides the goal (optional)' : 'What to look at (optional)'}
-            <textarea rows={2} maxLength={4000} className={inputClass} value={step.instructions} onChange={(e) => onChange({ ...step, instructions: e.target.value })} />
+            <textarea rows={2} maxLength={4000} className={`${inputClass} [@container_(min-height:800px)]:min-h-[16cqh]`} value={step.instructions} onChange={(e) => onChange({ ...step, instructions: e.target.value })} />
           </label>
         </>
       ) : step.kind === 'check' ? (
@@ -189,7 +189,7 @@ export function StepEditor({ step, index, count, choices, focus = false, onChang
           {step.metric ? <MetricFields value={step.metric} onChange={(metric) => onChange({ ...step, metric })} /> : null}
         </>
       ) : (
-        <label className={`${label} max-w-md`}>
+        <label className={label}>
           Markdown file with a list of boxes (- [ ] item)
           <input className={`${field} font-mono`} spellCheck={false} value={step.path} onChange={(e) => onChange({ ...step, path: e.target.value })} />
         </label>
