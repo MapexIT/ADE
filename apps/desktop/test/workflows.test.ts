@@ -573,4 +573,60 @@ edges:
         .some((e) => e.type === 'agent.message' && e.text === 'Fixing: $ pnpm test'),
     ).toBe(true);
   }, 60_000);
+
+  const userCommit = async () => {
+    writeFileSync(join(repo, 'README.md'), 'The user went on\n');
+    await git(['commit', '-qam', 'user'], { cwd: repo, env: ID });
+    return (await git(['rev-parse', 'HEAD'], { cwd: repo })).trim();
+  };
+
+  it('lands only its own files on the commit the user moved it onto (RV-11)', async () => {
+    writeWorkflow('moved', `
+name: Moved
+nodes:
+  - { id: build, type: agent, agent: codex, profile: auto-edit, prompt: "edit feature.txt built" }
+  - { id: review, type: gate, question: "ok?" }
+  - { id: land, type: land, mode: commit }
+edges:
+  - { from: build, to: review }
+  - { from: review, to: land, when: pass }
+`);
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const r = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:moved.yaml', workItem: { title: 'Run' }, agentOverrides: ALL_FAKE });
+    const sessionId = node(await until(r.id, 'waiting-gate'), 'build').sessionId!;
+    const head = await userCommit();
+    await host.handlers['sessions.rebase']({ sessionId, askAgent: false });
+    host.handlers['workflows.decideGate']({ runId: r.id, nodeId: 'review', approved: true });
+    await until(r.id, 'succeeded');
+    const branch = host.repos.sessions.require(sessionId).branch!;
+    expect((await git(['rev-parse', `${branch}^`], { cwd: repo })).trim()).toBe(head);
+    expect((await git(['show', '--name-only', '--format=', branch], { cwd: repo })).trim()).toBe('feature.txt');
+  }, 40_000);
+
+  it('a step that waited for a slot when ADE closed runs once, on Resume (WF-07)', async () => {
+    writeWorkflow('one', 'name: One\nnodes:\n  - { id: build, type: agent, agent: codex, profile: auto-edit, prompt: "edit feature.txt built" }\n');
+    host.repos.settings.set('concurrencyCap', 1);
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'hang' }], permissionProfile: 'ask', title: 'Other' });
+    const r = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:one.yaml', workItem: {}, agentOverrides: ALL_FAKE });
+    const waiting = await waitFor(() => node(run(r.id), 'build').sessionId);
+    expect(host.repos.sessions.require(waiting).state).toBe('queued');
+    await host.dispose();
+    host = makeHost();
+    expect(run(r.id).status).toBe('paused');
+    expect(host.repos.sessions.require(waiting).state).toBe('discarded');
+    host.handlers['workflows.resume']({ runId: r.id });
+    await until(r.id, 'succeeded');
+    expect(host.repos.turns.list(waiting)).toHaveLength(0);
+  }, 40_000);
+
+  it('removes the folder its first commands ran in when the run ends', async () => {
+    writeWorkflow('cmd', 'name: Cmd\nnodes:\n  - { id: t, type: command, run: [node, -e, "0"] }\n');
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const r = await host.workflows.start({ workspaceId: ws.id, workflowId: 'repo:cmd.yaml', workItem: {}, agentOverrides: ALL_FAKE });
+    await until(r.id, 'succeeded');
+    await host.dispose();
+    expect(await git(['worktree', 'list'], { cwd: repo })).not.toContain('workflow-runs');
+    host = makeHost();
+  }, 40_000);
 });

@@ -35,6 +35,9 @@ export class BranchService {
     const s = this.worktreeSession(sessionId);
     const root = this.repos.workspaces.get(s.workspaceId)!.rootPath;
     const head = await revParse(root, 'HEAD');
+    // A loop puts its own rounds back and a bench measures from its start: moved in between, their files would take back
+    // the commits the checkout brought. A loop's result can move once the loop has ended.
+    if (s.loopRunId || s.benchRunId) return { base: s.baseCommit, head, branch: await currentBranch(root), behind: 0, conflicts: [] };
     const branch = await currentBranch(root);
     if (head === s.baseCommit) return { base: s.baseCommit, head, branch, behind: 0, conflicts: [] };
     // The session started from somewhere else (a pull request, another branch, an earlier workflow step): the checkout
@@ -51,6 +54,8 @@ export class BranchService {
    */
   async rebase(sessionId: string, askAgent: boolean): Promise<BaseStatus> {
     const s = this.worktreeSession(sessionId);
+    if (s.loopRunId) throw new RpcError('loop', 'This session belongs to a loop. Finish the loop first, then move its result.');
+    if (s.benchRunId) throw new RpcError('bench', 'A bench attempt stays on the commit it started from.');
     if (this.sessions.hasActiveTurn(sessionId)) throw new RpcError('busy', 'Wait for the turn to finish or cancel it first.');
     const root = this.repos.workspaces.get(s.workspaceId)!.rootPath;
     const head = await revParse(root, 'HEAD');

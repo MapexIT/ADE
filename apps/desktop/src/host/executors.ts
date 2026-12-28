@@ -91,6 +91,17 @@ async function startCommit(ctx: RunContext): Promise<string> {
   return (await git(['diff', '--quiet', known, now], { cwd: at }).then(() => true, () => false)) ? known : now;
 }
 
+/**
+ * RV-11: when the user moved the run's session onto a newer commit ("Move onto it"), the run goes on from there. Measured
+ * from the commit it started from, the user's own commits would count as the run's work and land with it.
+ */
+function followMove(ctx: RunContext, repos: Repositories): void {
+  const session = ctx.head?.sessionId ? repos.sessions.get(ctx.head.sessionId) : null;
+  if (!session?.baseCommit || !repos.audit.movedFrom(session.id, session.createdAt)) return;
+  ctx.baseCommit = session.baseCommit;
+  ctx.head = { ...ctx.head!, base: session.baseCommit };
+}
+
 /** Last in the list, so the list also tells in which order the steps began. */
 const starting = (ctx: RunContext, nodeId: string) => {
   const { [nodeId]: _before, ...others } = ctx.starts ?? {};
@@ -116,6 +127,7 @@ export function rewind(ctx: RunContext, nodeId: string, again: ReadonlySet<strin
  * changes in place of those the step ended with. Null when nothing is new.
  */
 export async function renewedPacket(ctx: RunContext, repos: Repositories, input: HandOff): Promise<Partial<HandOff> | null> {
+  followMove(ctx, repos);
   const head = ctx.head;
   if (!head?.sessionId || !head.base || !existsSync(head.worktree)) return null;
   const summary = lastMessage(repos.events.list(head.sessionId));
@@ -142,6 +154,7 @@ export class AgentExecutor implements NodeExecutor<AgentNode> {
   async execute(node: AgentNode, packet: HandOff, exec: ExecutionContext): Promise<NodeResult> {
     const agentId = this.ctx.agentOverrides[node.agent] ?? node.agent;
     const prompt = renderPrompt(node.prompt, packet);
+    followMove(this.ctx, this.deps.repos);
     starting(this.ctx, node.id);
     const base = await startCommit(this.ctx);
     // A step that waited its turn while the run was cancelled never starts a session.
@@ -334,6 +347,7 @@ export class LandExecutor implements NodeExecutor<LandNode> {
   ) {}
 
   async execute(node: LandNode, packet: HandOff): Promise<NodeResult> {
+    followMove(this.ctx, this.deps.repos);
     const head = this.ctx.head;
     if (!head?.sessionId)
       return {

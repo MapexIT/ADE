@@ -268,4 +268,18 @@ describe('PL-22: loops', () => {
     const mine = await host.handlers['loops.notes']({ runId: r.id, notes: [{ id: null, text: 'My own note', carried: true }] });
     expect(mine.notes).toMatchObject([{ by: 'user', text: 'My own note' }]);
   }, 60_000);
+
+  it('never moves its session onto a newer commit, so a later round cannot take the user’s commits back (RV-11)', async () => {
+    const r = await until((await go(recipe([work('edit src/a.txt wrong'), test], { stop: { rounds: 1, minutes: 60, costUsd: null, tokens: null, stuck: 3 } }))).id, still);
+    expect(r.status).toBe('paused');
+    writeFileSync(join(repo, 'size.txt'), '5\n');
+    await git(['commit', '-qam', 'user'], { cwd: repo });
+    const sessionId = r.keptSessionId!;
+    expect((await host.handlers['sessions.baseStatus']({ sessionId })).behind).toBe(0);
+    await expect(host.handlers['sessions.rebase']({ sessionId, askAgent: false })).rejects.toThrow(/belongs to a loop/);
+    await host.handlers['loops.finish']({ runId: r.id });
+    expect((await host.handlers['sessions.baseStatus']({ sessionId })).behind).toBe(1);
+    await host.handlers['sessions.rebase']({ sessionId, askAgent: false });
+    expect((await host.handlers['sessions.changes']({ sessionId, turnIndex: null })).map((c) => c.path)).toEqual(['src/a.txt']);
+  });
 });
