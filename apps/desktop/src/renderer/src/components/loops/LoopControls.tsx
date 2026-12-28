@@ -134,7 +134,7 @@ export function SteerField({ run, steer: text, setSteer: setText }: { run: LoopR
   const saved = !!run.steer && run.steer === text.trim();
   return (
     <form
-      className="flex max-w-3xl items-end gap-2"
+      className="mx-auto flex w-full max-w-3xl items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         send();

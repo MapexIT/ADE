@@ -1019,7 +1019,7 @@ header[data-fit='5'] {
 
 /* PL-22: behind the ring, a still glow that fades into the page. */
 .ade-loop-stage {
-  background: radial-gradient(420px 380px at var(--stage-x, 246px) 230px, rgb(139 92 246 / 0.13), transparent 70%), var(--surface-sunken);
+  background: radial-gradient(ellipse 75% 65% at 50% 45%, rgb(139 92 246 / 0.13), transparent 70%), var(--surface-sunken);
 }
 /* Words on the ring stay readable where a light passes behind them. */
 .ade-ring-label {

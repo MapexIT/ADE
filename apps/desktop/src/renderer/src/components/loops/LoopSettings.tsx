@@ -9,7 +9,7 @@ const label = 'flex flex-col gap-1 text-[12px] text-ink-muted';
 
 function NumberField({ label: text, optional, ...rest }: { label: string; value: number | null; min: number; max: number; onChange: (n: number | null) => void; optional?: boolean; whole?: boolean }) {
   return (
-    <label className={cx(label, 'w-40')}>
+    <label className={cx(label, 'min-w-0 justify-end')}>
       {text}
       <NumberInput label={text} optional={optional} placeholder={optional ? 'No limit' : undefined} {...rest} />
     </label>
@@ -17,7 +17,7 @@ function NumberField({ label: text, optional, ...rest }: { label: string; value:
 }
 
 export const Group = ({ title, children }: { title: string; children: ReactNode }) => (
-  <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+  <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0 @container/settings">
     <legend className="mb-2 text-[13px] font-semibold text-ink">{title}</legend>
     {children}
   </fieldset>
@@ -30,7 +30,7 @@ export function LoopSettings({ recipe, choices, set }: { recipe: LoopRecipe; cho
   return (
     <>
       <Group title="When to stop and ask">
-        <div className="flex flex-wrap gap-3">
+        <div className="grid grid-cols-2 gap-3 @min-[440px]/settings:grid-cols-3">
           <NumberField whole label="Rounds at most" value={recipe.stop.rounds} min={1} max={LOOP_LIMITS.rounds} onChange={(n) => setStop({ rounds: n ?? 1 })} />
           <NumberField whole label="Minutes at most" value={recipe.stop.minutes} min={1} max={LOOP_LIMITS.minutes} onChange={(n) => setStop({ minutes: n ?? 1 })} />
           <NumberField whole label="Rounds without progress" value={recipe.stop.stuck} min={1} max={20} onChange={(n) => setStop({ stuck: n ?? 1 })} />
@@ -42,7 +42,7 @@ export function LoopSettings({ recipe, choices, set }: { recipe: LoopRecipe; cho
       </Group>
 
       <Group title="Safety">
-        <label className={cx(label, 'max-w-sm')}>
+        <label className={label}>
           What workers may do
           <select aria-label="What workers may do" className={field} value={recipe.permissionProfile} aria-describedby={`${id}-profile`} onChange={(e) => set({ permissionProfile: e.target.value as LoopRecipe['permissionProfile'], fullAccess: false })}>
             <option value="ask">Ask before each action</option>
@@ -61,7 +61,7 @@ export function LoopSettings({ recipe, choices, set }: { recipe: LoopRecipe; cho
         ) : null}
         <label className={label}>
           Protected files, one pattern per line
-          <textarea rows={3} className={`${inputClass} font-mono`} spellCheck={false} value={recipe.protect.join('\n')} onChange={(e) => set({ protect: e.target.value.split('\n').slice(0, LOOP_LIMITS.protect) })} onBlur={() => set({ protect: recipe.protect.map((p) => p.trim()).filter(Boolean) })} />
+          <textarea rows={3} className={`${inputClass} font-mono [@container_(min-height:800px)]:min-h-[14cqh]`} spellCheck={false} value={recipe.protect.join('\n')} onChange={(e) => set({ protect: e.target.value.split('\n').slice(0, LOOP_LIMITS.protect) })} onBlur={() => set({ protect: recipe.protect.map((p) => p.trim()).filter(Boolean) })} />
           <span>ADE puts these back before the checks run, so no agent can pass by changing a test. New files are allowed.</span>
         </label>
         <label className="flex min-h-6 items-center gap-2 text-[13px]">

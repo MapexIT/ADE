@@ -2,7 +2,7 @@ import type { LoopRun } from '@ade/contracts';
 import { countedRounds, LOOP_STATUS_WORDS, loopSentence } from '@ade/session-core';
 import { Button, Card, cx, EmptyState, PageHeader, Skeleton } from '@ade/ui';
 import { Copy, FolderTree, MessageCircleQuestion, GitPullRequestArrow, Plus, Repeat2, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { host } from '../lib/bridge.ts';
 import { agentLabel } from '../lib/format.ts';
 import { useLoopDrafts, withRecipe } from '../lib/loop-draft.ts';
@@ -16,6 +16,8 @@ import { LoopNotes } from './loops/LoopNotes.tsx';
 import { LiveRing, MiniRing } from './loops/LoopRing.tsx';
 import { LoopTrend } from './loops/LoopTrend.tsx';
 import { LoopBuilder } from './loops/LoopBuilder.tsx';
+import { useBox } from './loops/LoopStage.tsx';
+import { RING, ringScale } from '../lib/loop-ring.ts';
 import { OpenRepositoryButton } from './OpenRepositoryButton.tsx';
 import { useRunClock } from './workflows/RunProgress.tsx';
 
@@ -117,6 +119,34 @@ export function LoopsScreen() {
   );
 }
 
+/** The least a column of meters beside the ring needs, with its gap. */
+const METERS = 130;
+const BESIDE = 740;
+
+/** The ring in the middle and its limits on both sides; under it where there is no room. */
+function RunStage({ run, waiting, now, children }: { run: LoopRun; waiting: boolean; now: number; children: ReactNode }) {
+  const [ref, box] = useBox<HTMLDivElement>();
+  const beside = box.w >= BESIDE;
+  return (
+    <div className="ade-loop-stage shrink-0 rounded-[var(--radius-card)] border border-line p-4">
+      <div ref={ref} className={cx('grid gap-x-6 gap-y-4', beside ? 'items-center grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]' : 'items-start grid-cols-2')}>
+        <div className={cx('flex', beside && 'justify-end')}>
+          <div className={cx('w-full', beside && 'max-w-72')}>
+            <LoopMeters run={run} now={now} half="pace" mirrored={beside} />
+          </div>
+        </div>
+        <div className={cx('flex justify-center', !beside && 'order-first col-span-2')}>
+          <LiveRing scale={ringScale(beside ? box.w - 2 * METERS - 48 : Math.min(box.w, RING.w), box.window * 0.6)} run={run} waiting={waiting} now={now} onOpen={(id) => openSession(id)} />
+        </div>
+        <div className={cx('w-full', beside && 'max-w-72')}>
+          <LoopMeters run={run} now={now} half="use" />
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function LoopView({ run, onAgain }: { run: LoopRun; onAgain: () => void }) {
   const now = useRunClock(run.status === 'running');
   const ended = run.status === 'done' || run.status === 'stopped';
@@ -192,15 +222,13 @@ function LoopView({ run, onAgain }: { run: LoopRun; onAgain: () => void }) {
           </Card>
         ) : null}
         {run.status === 'paused' ? <PausedPanel key={`${run.rounds.length}-${run.reason?.kind}`} run={run} steer={steer} setSteer={setSteer} /> : null}
-        <div className="@container shrink-0">
-          <div className="ade-loop-stage flex flex-col items-center gap-x-6 gap-y-2 rounded-[var(--radius-card)] border border-line p-4 [--stage-x:50%] @min-[760px]:flex-row @min-[760px]:[--stage-x:246px]">
-            <LiveRing run={run} waiting={waiting} now={now} onOpen={(id) => openSession(id)} />
-            <div className="flex w-full min-w-0 flex-1 flex-col gap-5">
-              {run.status === 'running' ? <SteerField run={run} steer={steer} setSteer={setSteer} /> : null}
-              <LoopMeters run={run} now={now} />
+        <RunStage run={run} waiting={waiting} now={now}>
+          {run.status === 'running' ? (
+            <div className="mt-4">
+              <SteerField run={run} steer={steer} setSteer={setSteer} />
             </div>
-          </div>
-        </div>
+          ) : null}
+        </RunStage>
         <LoopTrend run={run} />
         <LoopLedger run={run} now={now} onGoBack={goBack} />
       </section>

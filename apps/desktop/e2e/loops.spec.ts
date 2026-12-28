@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { removeTemp } from '../test/cleanup.ts';
 import { launch, makeRepo, openPage, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
@@ -20,11 +20,35 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'check'], { cwd: repo, windowsHide: true });
   const { app, page } = await launch(userDataDir());
   const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  // Monaco's late menu of a closed diff is not an error of ADE (`isNoise`).
+  page.on('pageerror', (e) => e.message.startsWith('AbstractContextKeyService has been disposed') || errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const snap = async (name: string) => {
     const s = shot(name);
     if (s) await page.screenshot(s);
+  };
+  // A big window on any screen: the same pixels hold more of the page.
+  const zoom = (factor: number) => app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(f), factor);
+  /** The ring stands in the middle of its page, with as much on its left as on its right. */
+  const centred = async (ring: Locator, page: Locator) =>
+    expect
+      .poll(async () => {
+        const [r, p] = [(await ring.boundingBox())!, (await page.boundingBox())!];
+        return Math.abs(r.x + r.width / 2 - (p.x + p.width / 2));
+      })
+      .toBeLessThan(12);
+  /** Where a step is once it has stopped gliding. */
+  const settled = async (step: Locator) => {
+    let was = '';
+    await expect
+      .poll(async () => {
+        const now = JSON.stringify(await step.boundingBox());
+        const same = now === was;
+        was = now;
+        return same;
+      }, { intervals: [150] })
+      .toBe(true);
+    return (await step.boundingBox())!;
   };
   try {
     await page.getByRole('button', { name: 'Done' }).click();
@@ -47,6 +71,13 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
     await expect(ring).toContainText('Reviewer');
     if (process.env.ADE_SHOTS) await page.waitForTimeout(900);
     await snap('empty');
+    const small = (await ring.boundingBox())!.width;
+    await zoom(0.6);
+    await centred(ring, maker);
+    expect((await ring.boundingBox())!.width).toBeGreaterThan(small * 1.2);
+    if (process.env.ADE_SHOTS) await page.waitForTimeout(600);
+    await snap('empty-big');
+    await zoom(1);
 
     // A loop of the user's own starts empty and is built on the ring.
     await maker.getByRole('button', { name: /^Your own loop/ }).click();
@@ -59,10 +90,23 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
     await expect(ring.getByRole('listitem')).toHaveCount(5);
     if (process.env.ADE_SHOTS) await page.waitForTimeout(900);
     await snap('built');
+    // In a big window the ring grows and a step is still dragged to where the pointer is.
+    await zoom(0.6);
+    await centred(ring, maker);
+    if (process.env.ADE_SHOTS) await page.waitForTimeout(600);
+    await snap('built-big');
+    const last = await settled(ring.getByRole('button', { name: 'Edit Backlog' }));
+    const first = (await ring.getByRole('button', { name: 'Edit Worker', exact: true }).boundingBox())!;
+    await page.mouse.move(last.x + last.width / 2, last.y + last.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await expect(ring.getByRole('listitem').first()).toContainText('Backlog');
+    await zoom(1);
     // Dragged round the ring, the second worker goes to second place.
     const node = ring.getByRole('button', { name: 'Edit Worker 2' });
-    const from = (await node.boundingBox())!;
-    const to = (await ring.getByRole('button', { name: 'Edit Check' }).boundingBox())!;
+    const from = await settled(node);
+    const to = (await ring.getByRole('button', { name: 'Edit Worker', exact: true }).boundingBox())!;
     await page.mouse.move(from.x + 26, from.y + 26);
     await page.mouse.down();
     await page.mouse.move(to.x + 26, to.y + 26, { steps: 12 });
@@ -109,6 +153,11 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
     await snap('running');
     await expect(status).toContainText('made no progress', { timeout: 60_000 });
     await snap('stuck');
+    await zoom(0.6);
+    await centred(screen.getByTestId('loop-track'), screen.getByRole('region', { name: 'Fix until checks pass' }));
+    if (process.env.ADE_SHOTS) await page.waitForTimeout(600);
+    await snap('stuck-big');
+    await zoom(1);
     if (process.env.ADE_SHOTS) {
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(960, 800));
       await page.waitForTimeout(400);

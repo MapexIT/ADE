@@ -176,6 +176,7 @@ describe('HI-20: catching', () => {
         ['main.errors.report', 'RpcError: Gone', true],
       ]);
       expect(isNoise({ name: 'Canceled', message: 'Canceled' })).toBe(true);
+      expect(isNoise(new Error('AbstractContextKeyService has been disposed\n\nError: AbstractContextKeyService has been disposed'))).toBe(true);
       expect(isNoise(undefined)).toBe(false);
     } finally {
       vi.unstubAllGlobals();

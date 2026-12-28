@@ -9,11 +9,14 @@ const relay = new ErrorRelay((report: AppErrorReport) => {
   void Promise.resolve(window.ade?.main('main.errors.report', report)).catch(() => undefined);
 });
 
-/** Not problems: cancelled work (Monaco, fetch), a call whose connection was replaced, and a browser layout notice. */
+/** Monaco 0.57 updates the menu in the margin of a diff a moment late, also when the diff was closed in between. Nothing is lost. */
+const LATE_MENU = 'AbstractContextKeyService has been disposed';
+
+/** Not problems: cancelled work (Monaco, fetch), a call whose connection was replaced, a late menu, and a browser layout notice. */
 export function isNoise(error: unknown): boolean {
   if (error instanceof RpcError && error.code === 'disconnected') return true;
   const { name, message } = (typeof error === 'object' && error !== null ? error : { message: error }) as { name?: unknown; message?: unknown };
-  return name === 'Canceled' || name === 'AbortError' || (typeof message === 'string' && message.startsWith('ResizeObserver loop'));
+  return name === 'Canceled' || name === 'AbortError' || (typeof message === 'string' && (message.startsWith('ResizeObserver loop') || message.startsWith(LATE_MENU)));
 }
 
 export function reportError(error: unknown, where: string, opts: { extra?: string | null; quiet?: boolean } = {}): void {

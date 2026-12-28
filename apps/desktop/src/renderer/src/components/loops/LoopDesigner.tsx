@@ -69,35 +69,42 @@ export function useDesigner(steps: LoopStep[], choices: LoopChoices | null, onCh
 }
 
 /** The ring as an editor: pick a step, drag it to another place, add one after it. */
-export function DesignerRing({ designer: d, rounds }: { designer: Designer; rounds: number }) {
+export function DesignerRing({ designer: d, rounds, scale = 1 }: { designer: Designer; rounds: number; scale?: number }) {
+  return (
+    <LoopRing
+      scale={scale}
+      testId="loop-ring"
+      nodes={recipeNodes(d.steps)}
+      mode="idle"
+      selected={d.selected}
+      onPick={d.select}
+      pickLabel={(n) => `Edit ${n.name}`}
+      onReorder={d.move}
+      core={
+        d.steps.length ? (
+          <>
+            <span className="text-[12px] text-ink-muted">Up to</span>
+            <span className="text-[34px] leading-9 font-semibold text-ink tabular-nums">
+              <Rolling value={rounds} />
+            </span>
+            <span className="text-[12px] text-ink-muted">{rounds === 1 ? 'round' : 'rounds'}</span>
+          </>
+        ) : (
+          <button type="button" onClick={() => d.add('work')} className="flex size-28 flex-col items-center justify-center gap-1 rounded-full text-[13px] font-semibold text-ink transition-colors duration-[var(--motion)] hover:bg-accent-tint">
+            <Plus className="size-6 text-accent-soft" aria-hidden="true" />
+            First worker
+          </button>
+        )
+      }
+    />
+  );
+}
+
+/** What can be put on the ring, under it. */
+export function DesignerAdd({ designer: d }: { designer: Designer }) {
   const after = d.steps.find((s) => s.id === d.selected);
   return (
     <div className="flex shrink-0 flex-col items-center gap-3">
-      <LoopRing
-        testId="loop-ring"
-        nodes={recipeNodes(d.steps)}
-        mode="idle"
-        selected={d.selected}
-        onPick={d.select}
-        pickLabel={(n) => `Edit ${n.name}`}
-        onReorder={d.move}
-        core={
-          d.steps.length ? (
-            <>
-              <span className="text-[12px] text-ink-muted">Up to</span>
-              <span className="text-[34px] leading-9 font-semibold text-ink tabular-nums">
-                <Rolling value={rounds} />
-              </span>
-              <span className="text-[12px] text-ink-muted">{rounds === 1 ? 'round' : 'rounds'}</span>
-            </>
-          ) : (
-            <button type="button" onClick={() => d.add('work')} className="flex size-28 flex-col items-center justify-center gap-1 rounded-full text-[13px] font-semibold text-ink transition-colors duration-[var(--motion)] hover:bg-accent-tint">
-              <Plus className="size-6 text-accent-soft" aria-hidden="true" />
-              First worker
-            </button>
-          )
-        }
-      />
       <div className="flex max-w-[460px] flex-wrap items-center justify-center gap-2" role="group" aria-label="Add a step">
         <span className="text-[12px] text-ink-muted" aria-hidden="true">
           Add
@@ -199,7 +206,10 @@ export function ChangeStepsDialog({ run, onClose }: { run: LoopRun; onClose: () 
       {designer ? (
         <div className="@container">
           <div className="flex flex-col items-center gap-4 @min-[800px]:flex-row @min-[800px]:items-start">
-            <DesignerRing designer={designer} rounds={run.recipe.stop.rounds} />
+            <div className="flex shrink-0 flex-col items-center gap-3">
+              <DesignerRing designer={designer} rounds={run.recipe.stop.rounds} />
+              <DesignerAdd designer={designer} />
+            </div>
             <div className="flex w-full min-w-0 flex-1 flex-col gap-4">
               <DesignerStep designer={designer} />
               <Warnings list={recipeWarnings(next)} />

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Pen, Point, Scene } from '../src/renderer/src/components/ambient/pen.ts';
 import { EMBLEM, EMBLEMS } from '../src/renderer/src/components/ambient/emblems.ts';
 import { doing, minds } from '../src/renderer/src/components/ambient/minds.ts';
-import { onRing, placeAt, RING, ringScene, stepPoint, type RingMode } from '../src/renderer/src/lib/loop-ring.ts';
+import { onRing, placeAt, RING, ringScale, ringScene, stepPoint, type RingMode } from '../src/renderer/src/lib/loop-ring.ts';
 import { working } from '../src/renderer/src/components/ambient/working.ts';
 import { PAGES } from '../src/renderer/src/lib/pages.ts';
 
@@ -114,5 +114,13 @@ describe('page animations (PL-17, WA-20)', () => {
     expect(new Set(MINDS.slice(0, 4).map(([, m]) => JSON.stringify(frame(m, 300, 84, 3)))).size).toBe(4);
     expect(doing('command')).toBe('using');
     expect(doing('starting')).toBe('thinking');
+  });
+
+  it('sizes the ring of a loop to its room, within limits', () => {
+    expect(ringScale(0, 0)).toBe(1);
+    expect(ringScale(RING.w * 1.5, RING.h * 1.2)).toBeCloseTo(1.2);
+    expect(ringScale(RING.w * 1.1, 5000)).toBeCloseTo(1.1);
+    expect(ringScale(9000, 9000)).toBe(1.9);
+    expect(ringScale(200, 9000)).toBe(0.88);
   });
 });
