@@ -34,6 +34,9 @@ const REPLACED = 'reconnected';
 /** True for a call cancelled because its connection was replaced (the new connection carries on). */
 export const isReplacedConnection = (err: unknown) => err instanceof Error && err.message === REPLACED;
 
+/** Calls that change nothing. */
+const READS = /\.(?:get|list|choices)$/;
+
 /**
  * A reconnecting connection to one utility process (host or pty). Each restart delivers a new MessagePort;
  * calls wait for a port, and topic listeners survive reconnects (Proxy + Observer).
@@ -85,8 +88,16 @@ class ProcessConnection<A extends ApiDef, T extends TopicDef> {
   }
 
   async call<M extends keyof A & string>(method: M, input: InputOf<A, M>): Promise<OutputOf<A, M>> {
-    await this.ready();
-    return this.client!.call(method, input);
+    for (let tries = 1; ; tries++) {
+      await this.ready();
+      try {
+        return await this.client!.call(method, input);
+      } catch (err) {
+        // At start-up a connection can be replaced at once. What was only read is asked again on the new one; a call
+        // that changes something is not, because it may have been done.
+        if (tries === 3 || !READS.test(method) || !isReplacedConnection(err)) throw err;
+      }
+    }
   }
 
   on<K extends keyof T & string>(topic: K, listener: (payload: PayloadOf<T, K>) => void): () => void {
