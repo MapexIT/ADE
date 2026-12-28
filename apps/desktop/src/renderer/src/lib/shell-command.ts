@@ -29,10 +29,10 @@ function ready(id: string, timeoutMs = 4000): Promise<void> {
  */
 export async function runInSession(session: Pick<Session, 'id' | 'worktreePath'>, command: string): Promise<boolean> {
   if (!session.worktreePath) return false;
-  const { terminals, blocks, create, setActive } = useTerminals.getState();
+  const { terminals, blocks, create, reveal } = useTerminals.getState();
   const idle = Object.values(terminals).find((t) => t.kind === 'smart' && t.sessionId === session.id && !t.exited && !(blocks[t.id] ?? []).some((b) => b.endedAt === null));
   if (idle) {
-    setActive(idle.id);
+    reveal(idle.id);
     runInTerminal(idle.id, command);
     return true;
   }

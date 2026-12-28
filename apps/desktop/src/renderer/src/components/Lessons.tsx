@@ -23,6 +23,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react';
 import { host } from '../lib/bridge.ts';
 import { agentLabel } from '../lib/format.ts';
+import { openSession as showSession } from '../lib/open-session.ts';
 import { attempt, useStore } from '../lib/store.ts';
 import { Field, inputClass, Modal } from './Modal.tsx';
 
@@ -213,9 +214,8 @@ function LessonBody({
   const rehearsal = useLessonRehearsal(workspaceId, pattern);
   const occasions = suggestion?.occasions ?? lesson?.occasions ?? [];
   const openSession = (sessionId: string) => {
-    const s = useStore.getState();
-    s.selectSession(sessionId);
-    s.set({ tab: 'sessions', lessonDialog: null, settingsOpen: false });
+    useStore.getState().set({ lessonDialog: null, settingsOpen: false });
+    void showSession(sessionId);
   };
 
   const add = async () => {

@@ -70,7 +70,7 @@ export function IntegrateScreen() {
     const seq = ++loadSeq.current;
     setLoading(true);
     const o = await attempt(() => host.call('integrate.overview', { workspaceId }));
-    if (seq !== loadSeq.current) return;
+    if (seq !== loadSeq.current || useStore.getState().workspaceId !== workspaceId) return;
     setLoading(false);
     if (o) setOverview(o);
   }, [workspaceId]);
@@ -78,7 +78,8 @@ export function IntegrateScreen() {
   const loadTrial = useCallback(async () => {
     if (!workspaceId) return;
     const t = await host.call('integrate.current', { workspaceId }).catch(() => null);
-    setTrial(t);
+    // A slow answer for the repository before never shows its trial on this one.
+    if (useStore.getState().workspaceId === workspaceId) setTrial(t);
   }, [workspaceId]);
 
   // A new workspace starts afresh.
@@ -89,6 +90,8 @@ export function IntegrateScreen() {
     setExcluded(new Set());
     setSelection(null);
     setLandResult(null);
+    setLandItems(null);
+    setResolveFor(null);
     void loadTrial();
   }, [workspaceId, loadTrial]);
 

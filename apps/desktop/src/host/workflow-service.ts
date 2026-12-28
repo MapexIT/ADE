@@ -544,12 +544,14 @@ export class WorkflowService {
   /** WF-06 inbox side: one item per gate waiting (several branches can wait at once) and per paused run. */
   inbox(): NeedsYouItem[] {
     const items: NeedsYouItem[] = [];
+    const shown = new Set(this.repos.workspaces.shown().map((w) => w.id));
     for (const row of this.repos.workflowRuns.inStatuses(['waiting-gate', 'paused', 'running'])) {
+      if (!shown.has(row.workspaceId)) continue; // HI-19: off the list, out of Needs you
       const state = row.state as RunState | null;
       if (!state) continue;
       const ctx = row.context as RunContext;
       const wf = safeParse(row.yaml);
-      const base = { sessionId: ctx.head?.sessionId ?? '', sessionTitle: ctx.workflowName, createdAt: row.createdAt, runId: row.id };
+      const base = { sessionId: ctx.head?.sessionId ?? '', sessionTitle: ctx.workflowName, createdAt: row.createdAt, runId: row.id, workspaceId: row.workspaceId };
       if (row.status === 'paused') {
         items.push({ ...base, id: `workflow:${row.id}:${state.current ?? ''}`, kind: 'paused', title: state.pauseReason ?? 'The run paused', ...(state.current ? { nodeId: state.current } : {}) });
       }

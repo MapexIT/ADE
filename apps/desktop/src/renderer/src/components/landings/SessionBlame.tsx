@@ -7,6 +7,7 @@ import { host } from '../../lib/bridge.ts';
 import { relativeTime } from '../../lib/git-graph.ts';
 import { useGitPage } from '../../lib/git-page.ts';
 import { agentName, blameSummary, gutterWords, MATCH_WORDS, startsGroup, turnWords } from '../../lib/landed-blame.ts';
+import { openSession } from '../../lib/open-session.ts';
 import { useStore } from '../../lib/store.ts';
 import { Modal } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
@@ -40,10 +41,9 @@ export function GitSessionBlame({ path }: { path: string | null }) {
 
 /** Selects the session, switches to Sessions and scrolls its timeline to the turn's prompt or tool call. */
 async function openAt(sessionId: string, focusKey: string | null) {
-  const s = useStore.getState();
-  s.selectSession(sessionId);
-  await s.loadSession(sessionId).catch(() => undefined);
-  useStore.getState().set({ tab: 'sessions', timelineFocus: focusKey ? { sessionId, key: focusKey, seq: Date.now() } : null });
+  if (!(await openSession(sessionId))) return;
+  await useStore.getState().loadSession(sessionId).catch(() => undefined);
+  useStore.getState().set({ timelineFocus: focusKey ? { sessionId, key: focusKey, seq: Date.now() } : null });
 }
 
 export function SessionBlameDialog({ workspaceId, path, onClose }: { workspaceId: string; path: string; onClose(): void }) {

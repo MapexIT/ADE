@@ -6,16 +6,13 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { agentLabel, liveDuration } from '../../lib/format.ts';
 import { layoutTransition, listItem } from '../../lib/motion.ts';
+import { openSession as showSession } from '../../lib/open-session.ts';
 import { useStore } from '../../lib/store.ts';
 import { StepStateIcon, STEP_WORDS } from './LoopRing.tsx';
 
 const TONE: Record<LoopRound['outcome'], 'neutral' | 'accent' | 'ok' | 'danger'> = { running: 'accent', passed: 'ok', 'not-yet': 'neutral', reverted: 'danger', interrupted: 'neutral' };
 
-export function openSession(sessionId: string, tab: 'sessions' | 'review' = 'sessions') {
-  const s = useStore.getState();
-  s.selectSession(sessionId);
-  s.set({ tab });
-}
+export const openSession = (sessionId: string, tab: 'sessions' | 'review' = 'sessions') => void showSession(sessionId, null, tab);
 
 function StepRow({ step, now }: { step: LoopStepResult; now: number }) {
   const sessions = useStore((s) => s.sessions);

@@ -37,9 +37,12 @@ export function shouldSendAlert(terminal: Pick<TerminalInfo, 'telegram'> | undef
   return !!terminal && terminal.telegram === true && telegramReady(status);
 }
 
-/** The workspace a terminal belongs to: its session's, else the one whose folder holds it. Pure. */
-export function terminalWorkspace(terminal: Pick<TerminalInfo, 'sessionId' | 'cwd'>, sessions: Record<string, Pick<Session, 'workspaceId'>>, workspaces: readonly Pick<Workspace, 'id' | 'rootPath'>[], os: Parameters<typeof isSameOrInside>[2]): string | null {
+/** The workspace a terminal belongs to: its session's, else the one it was opened in, else the one whose folder holds it. Pure. */
+export function terminalWorkspace(terminal: Pick<TerminalInfo, 'sessionId' | 'cwd' | 'workspaceId'>, sessions: Record<string, Pick<Session, 'workspaceId'>>, workspaces: readonly Pick<Workspace, 'id' | 'rootPath'>[], os: Parameters<typeof isSameOrInside>[2]): string | null {
   const fromSession = terminal.sessionId ? sessions[terminal.sessionId]?.workspaceId : undefined;
   if (fromSession) return fromSession;
-  return workspaces.find((w) => isSameOrInside(terminal.cwd, w.rootPath, os))?.id ?? null;
+  if (terminal.workspaceId) return terminal.workspaceId;
+  // A repository can hold another one: the nearest folder is the terminal's.
+  const holding = workspaces.filter((w) => isSameOrInside(terminal.cwd, w.rootPath, os));
+  return holding.sort((a, b) => b.rootPath.length - a.rootPath.length)[0]?.id ?? null;
 }

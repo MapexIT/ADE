@@ -300,7 +300,7 @@ export const NeedsYouItem = z.object({
   bench: z.boolean().optional(),
   /** PL-22: a loop that paused and waits for the user; it opens on the Loops page. */
   loopRunId: z.string().optional(),
-  /** The loop's workspace, which may not be the open one. */
+  /** The workspace of the item's session, workflow run or loop, which may not be the open one. */
   workspaceId: z.string().optional(),
   /** CO-16: for `note` items, the note waiting for Deliver, Edit or Drop (`sessionId` is the target). */
   note: PendingNote.optional(),
@@ -1744,6 +1744,8 @@ export const TerminalInfo = z.object({
   telegram: z.boolean().nullable().default(null),
   /** TM-01: the name the user gave this terminal; null shows `title`, the name ADE gives it. */
   name: TerminalName.nullable().default(null),
+  /** TM-02: the repository that was open when it started; its folder can change and its session may be gone. */
+  workspaceId: z.string().nullish(),
 });
 export type TerminalInfo = z.infer<typeof TerminalInfo>;
 
@@ -1768,6 +1770,7 @@ export const ptyApi = defineApi({
       telegram: z.boolean().optional(),
       /** TM-01: a restored terminal's name the user gave it. */
       name: TerminalName.optional(),
+      workspaceId: z.string().nullish(),
     }),
     TerminalInfo,
   ),
@@ -1781,7 +1784,7 @@ export const ptyApi = defineApi({
   /** HI-13: forgets a terminal's finished command blocks; a running one stays. */
   'pty.clearBlocks': method(z.object({ id: Id }), Ok),
   'pty.run': method(
-    z.object({ command: z.array(z.string()).min(1), cwd: AbsPath, sessionId: z.string().nullable(), runId: Id, env: z.record(z.string(), z.string()).optional() }),
+    z.object({ command: z.array(z.string()).min(1), cwd: AbsPath, sessionId: z.string().nullable(), runId: Id, env: z.record(z.string(), z.string()).optional(), workspaceId: z.string().nullish() }),
     /** CR-02: `terminal` so the run's terminal is known (and can be stopped) from anywhere in the app. */
     z.object({ terminalId: z.string(), terminal: TerminalInfo }),
   ),

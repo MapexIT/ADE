@@ -1,7 +1,8 @@
 import type { CommandBlock, Problem, TerminalInfo } from '@ade/contracts';
 import { commandKey, countRows, diffProblems, extractProblems, problemsAsText, tagProblems, type ProblemCounts, type TaggedRow } from '@ade/shell-integration/problems';
 import { create } from 'zustand';
-import { host } from './bridge.ts';
+import { host, platform } from './bridge.ts';
+import { terminalWorkspace } from './telegram-alert-state.ts';
 import { attachmentText, clock } from './format.ts';
 import { sendChecked } from './guards.ts';
 import { attempt, useStore } from './store.ts';
@@ -55,7 +56,11 @@ export async function recordBlock(terminal: TerminalInfo, block: CommandBlock): 
   seen.add(key);
   try {
     const s = useStore.getState();
-    const workspace = s.workspaces.find((w) => w.id === s.workspaceId);
+    // The user may be in another repository by the time the command ends.
+    const home = terminalWorkspace(terminal, s.sessions, s.workspaces, platform());
+    // Its session's worktree is known only while its repository is open; the checkout would be the wrong folder.
+    if (terminal.sessionId && !s.sessions[terminal.sessionId] && home !== s.workspaceId) return;
+    const workspace = s.workspaces.find((w) => w.id === home);
     const session = terminal.sessionId ? s.sessions[terminal.sessionId] : undefined;
     const root = liveWorktree(session) ?? workspace?.rootPath ?? null;
     if (!workspace || !root || !block.command.trim()) return;

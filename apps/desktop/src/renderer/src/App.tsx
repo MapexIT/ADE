@@ -56,7 +56,9 @@ import { PeekRoot } from './components/peek/PeekRoot.tsx';
 import { WorkflowsScreen } from './components/workflows/WorkflowsScreen.tsx';
 import { SkillsScreen } from './components/SkillsScreen.tsx';
 import { WorkItemsScreen } from './components/WorkItemsScreen.tsx';
-import { host, isReplacedConnection, onMain, pty } from './lib/bridge.ts';
+import { host, isReplacedConnection, onMain, platform, pty } from './lib/bridge.ts';
+import { terminalWorkspace } from './lib/telegram-alert-state.ts';
+import { KeepTerminalLayout } from './components/terminal/TerminalExtras.tsx';
 import { foldFrom, SESSION_FOLD_SETTING, useSessionFold } from './lib/session-fold.ts';
 import { draftsFrom, PLAN_DRAFTS_SETTING, usePlanDrafts } from './lib/plan-review.ts';
 import { buildCommands } from './lib/commands.ts';
@@ -81,7 +83,9 @@ import { wireAsides } from './lib/aside.ts'; // SR-12
 // SM-11: every finished terminal command goes into the searchable history. SM-18: the same (single) listener reads
 // the block for problems; a second onBlockFinished registration would replace this one.
 onBlockFinished((terminal, block) => {
-  const workspaceId = useStore.getState().workspaceId;
+  const s = useStore.getState();
+  // The user may be in another repository by the time the command ends.
+  const workspaceId = terminalWorkspace(terminal, s.sessions, s.workspaces, platform()) ?? s.workspaceId;
   void host
     .call('history.record', {
       workspaceId,
@@ -341,6 +345,8 @@ export function App() {
     <div className="flex h-full flex-col">
       <ErrorBoundary where="The top bar" kind="part">
         <TopBar />
+        {/* SM-13: terminals opened on any page are remembered, not only while the Terminals page shows. */}
+        <KeepTerminalLayout />
       </ErrorBoundary>
       <ErrorBoundary where="A banner" kind="part">
         <ReconnectBanner />

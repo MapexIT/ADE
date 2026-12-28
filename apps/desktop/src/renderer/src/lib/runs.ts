@@ -12,6 +12,8 @@ export interface ActiveRun {
   command: string[];
   cwd: string;
   sessionId: string | null;
+  /** The repository it was started in, which may not be the open one. */
+  workspaceId: string | null;
   configId: string | null;
   label: string;
   previewUrl: string | null;
@@ -97,7 +99,7 @@ export async function startRun(o: { command: string[]; cwd: string; sessionId: s
   }
   const { env, secrets } = resolved;
   const runId = crypto.randomUUID();
-  const res = await attempt(() => pty.call('pty.run', { command: o.command, cwd: o.cwd, sessionId: o.sessionId, runId, env: { ...(o.env ?? {}), ...env } }));
+  const res = await attempt(() => pty.call('pty.run', { command: o.command, cwd: o.cwd, sessionId: o.sessionId, runId, env: { ...(o.env ?? {}), ...env }, workspaceId }));
   if (!res) {
     done();
     return null;
@@ -107,7 +109,7 @@ export async function startRun(o: { command: string[]; cwd: string; sessionId: s
     first();
     done();
   });
-  const run: ActiveRun = { runId, terminalId: res.terminalId, startedAt: new Date().toISOString(), command: o.command, cwd: o.cwd, sessionId: o.sessionId, configId: o.configId ?? null, label: o.label, previewUrl: null, ...(o.base ? { base: o.base } : {}), ...(o.envSetId ? { envSetId: o.envSetId } : {}) };
+  const run: ActiveRun = { runId, terminalId: res.terminalId, startedAt: new Date().toISOString(), command: o.command, cwd: o.cwd, sessionId: o.sessionId, workspaceId, configId: o.configId ?? null, label: o.label, previewUrl: null, ...(o.base ? { base: o.base } : {}), ...(o.envSetId ? { envSetId: o.envSetId } : {}) };
   pending.set(runId, { run, secrets, workspaceId });
   // The run's terminal joins the terminal list, so it shows (and can be stopped) wherever the user is.
   useTerminals.setState((s) => (s.terminals[res.terminalId] ? {} : { terminals: { ...s.terminals, [res.terminalId]: { ...res.terminal, exited: false, exitCode: null } } }));

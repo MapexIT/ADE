@@ -213,6 +213,7 @@ export class TerminalManager {
     telegram?: boolean;
     /** TM-01: a restored terminal's name the user gave it. */
     name?: string;
+    workspaceId?: string | null;
   }): TerminalInfo {
     const id = randomUUID();
     let file: string;
@@ -282,6 +283,7 @@ export class TerminalManager {
       // SM-22: on by default in smart PowerShell and bash; a restored terminal keeps its remembered choice.
       telegram: alertEligible({ kind: opts.kind, shell: shellName, smart }) ? (opts.telegram ?? true) : null,
       name: opts.name ?? null,
+      workspaceId: opts.workspaceId ?? null,
     };
     const term: Terminal = {
       info,
@@ -617,7 +619,7 @@ export class TerminalManager {
   }
 
   /** CR-02/03: a run is a program in a pty (no shell), reported as a terminal and as a run result. */
-  run(opts: { command: string[]; cwd: string; sessionId: string | null; runId: string; cols?: number; rows?: number; env?: Record<string, string> }): { terminalId: string; terminal: TerminalInfo } {
+  run(opts: { command: string[]; cwd: string; sessionId: string | null; runId: string; cols?: number; rows?: number; env?: Record<string, string>; workspaceId?: string | null }): { terminalId: string; terminal: TerminalInfo } {
     const info = this.create({
       kind: 'plain',
       cwd: opts.cwd,
@@ -627,6 +629,7 @@ export class TerminalManager {
       command: opts.command,
       title: `Run · ${opts.command.join(' ')}`,
       runId: opts.runId,
+      workspaceId: opts.workspaceId ?? null,
       ...(opts.env ? { env: opts.env } : {}),
     });
     return { terminalId: info.id, terminal: info };

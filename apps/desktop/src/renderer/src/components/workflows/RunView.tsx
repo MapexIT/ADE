@@ -6,7 +6,8 @@ import { useMemo, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { duration } from '../../lib/format.ts';
 import { runProgress, stepWord } from '../../lib/run-progress.ts';
-import { attempt, useStore } from '../../lib/store.ts';
+import { openSession } from '../../lib/open-session.ts';
+import { attempt } from '../../lib/store.ts';
 import { EDGE_TYPES, NODE_KINDS, buildGraph, fitOptions, hasLoops, useCanvasState } from './graph.tsx';
 import { FollowActive, RunStrip, useRunClock } from './RunProgress.tsx';
 import { PageEmblem } from '../ambient/PageEmblem.tsx';
@@ -73,8 +74,6 @@ export function RunView({ run }: { run: WorkflowRunView }) {
   const { sizes, onNodesChange } = useCanvasState();
   const progress = useMemo(() => runProgress(run), [run]);
   const now = useRunClock(live(run.status));
-  const selectSession = useStore((s) => s.selectSession);
-  const set = useStore((s) => s.set);
   const graph = useMemo(
     () =>
       buildGraph(
@@ -95,11 +94,6 @@ export function RunView({ run }: { run: WorkflowRunView }) {
     [...run.nodes]
       .filter((n) => n.sessionId && n.endedAt)
       .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0]?.sessionId ?? null;
-
-  const openSession = (id: string) => {
-    selectSession(id);
-    set({ tab: 'sessions' });
-  };
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -165,7 +159,7 @@ export function RunView({ run }: { run: WorkflowRunView }) {
             </p>
             <div className="flex flex-wrap gap-2">
               {latestSession ? (
-                <Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} size="dense" onClick={() => openSession(latestSession)}>
+                <Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} size="dense" onClick={() => void openSession(latestSession)}>
                   Open latest session
                 </Button>
               ) : null}
@@ -250,7 +244,7 @@ export function RunView({ run }: { run: WorkflowRunView }) {
             ) : null}
             <div className="flex flex-wrap gap-2">
               {node.sessionId ? (
-                <Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} size="dense" onClick={() => openSession(node.sessionId!)}>
+                <Button icon={<MessagesSquare className="size-4" aria-hidden="true" />} size="dense" onClick={() => void openSession(node.sessionId!)}>
                   Open session
                 </Button>
               ) : null}

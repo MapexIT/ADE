@@ -2,9 +2,9 @@ import { maybeTitle } from '@ade/session-core';
 import { ClearHistoryButton, DeleteEntryButton } from '../ClearHistoryButton.tsx';
 import { ClipboardPaste, Play, Sparkles, X } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
-import type { AgentId, HistoryEntry, TerminalInfo, TerminalLayout } from '@ade/contracts';
+import type { AgentId, HistoryEntry, Session, TerminalInfo, TerminalLayout } from '@ade/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { isSameOrInside } from '@ade/shell-integration/paths';
+import { terminalWorkspace } from '../../lib/telegram-alert-state.ts';
 import { host, platform } from '../../lib/bridge.ts';
 import { runInTerminal } from '../../lib/guards.ts';
 import { attempt, useStore } from '../../lib/store.ts';
@@ -216,31 +216,75 @@ export function HistoryDialog({ open, onClose, terminalId }: { open: boolean; on
  */
 export function useTerminalLayout() {
   const workspaceId = useStore((s) => s.workspaceId);
-  const workspaceRoot = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.rootPath ?? null);
+  const sessions = useStore((s) => s.sessions);
+  const [saved, setSaved] = useState<TerminalLayout | null>(null);
+  const none = useTerminals((t) => !ownShells(t.terminals, sessions, workspaceId).length);
+
+  useEffect(() => {
+    let live = true;
+    setSaved(null);
+    // Saved since ADE started: those terminals are open now, or the user closed them.
+    if (!workspaceId || savedNow.has(workspaceId)) return;
+    void host.call('layout.get', { workspaceId }).then((l) => live && setSaved(l)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [workspaceId]);
+
+  const offer = saved && none && saved.terminals.length ? saved : null;
+  const restore = async () => {
+    if (!offer) return;
+    restoring = true;
+    try {
+      const create = useTerminals.getState().create;
+      const ids: string[] = [];
+      for (const t of offer.terminals) {
+        if (t.sessionId && !sessions[t.sessionId]) continue;
+        const info = await attempt(() => create({ kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, workspaceId, ...(t.shell ? { shell: t.shell as never } : {}), title: t.title, ...(t.telegram !== undefined ? { telegram: t.telegram } : {}), ...(t.name ? { name: t.name } : {}) }));
+        if (info) {
+          seedScrollback(info.id, restoredScrollback(t.scrollback));
+          ids.push(info.id);
+        }
+      }
+      const pick = ids[offer.activeIndex] ?? ids[0];
+      if (pick) useTerminals.getState().setActive(pick);
+      setSaved(null);
+    } finally {
+      restoring = false;
+    }
+  };
+  return { offer, restore, dismiss: () => setSaved(null) };
+}
+
+/** True while saved terminals are being opened again: a layout with half of them must not replace the saved one. */
+let restoring = false;
+/** Workspaces whose layout was saved since ADE started. */
+const savedNow = new Set<string>();
+
+/** The shells of a workspace: those of its sessions, and those opened in it without one. */
+const ownShells = (all: ReturnType<typeof useTerminals.getState>['terminals'], sessions: Record<string, Session>, workspaceId: string | null) =>
+  Object.values(all).filter((t) => !t.exited && t.kind !== 'agent-ui' && (t.sessionId ? !!sessions[t.sessionId] : terminalWorkspace(t, sessions, useStore.getState().workspaces, platform()) === workspaceId));
+
+/** SM-13: saves the open workspace's terminals while ADE runs, whichever page is shown. */
+export function KeepTerminalLayout() {
+  const workspaceId = useStore((s) => s.workspaceId);
   const sessions = useStore((s) => s.sessions);
   const terminals = useTerminals((t) => t.terminals);
   const active = useTerminals((t) => t.active);
-  const [saved, setSaved] = useState<TerminalLayout | null>(null);
-  const restoring = useRef(false);
-
-  const own = (all: typeof terminals) =>
-    Object.values(all).filter((t) => !t.exited && t.kind !== 'agent-ui' && (t.sessionId ? !!sessions[t.sessionId] : !!workspaceRoot && isSameOrInside(t.cwd, workspaceRoot, platform())));
-  const mine = own(terminals);
-
-  useEffect(() => {
-    setSaved(null);
-    if (!workspaceId) return;
-    void host.call('layout.get', { workspaceId }).then(setSaved).catch(() => undefined);
-  }, [workspaceId]);
+  const mine = ownShells(terminals, sessions, workspaceId);
+  // Closed by the user, not ended with ADE (those stay in the list as exited): next time there is nothing to bring back.
+  const allClosed = !mine.length && !Object.values(terminals).some((t) => (t.sessionId ? !!sessions[t.sessionId] : terminalWorkspace(t, sessions, useStore.getState().workspaces, platform()) === workspaceId));
 
   // Save a few seconds after the terminals change, and every 30 seconds for the scrollback.
   // SM-22: a changed Telegram switch is saved with the terminal, like a new terminal; TM-01: so is a new name.
   const key = mine.map((t) => `${t.id}:${t.telegram}:${t.name ?? ''}`).join(',');
   useEffect(() => {
-    if (!workspaceId || restoring.current || !mine.length) return;
+    if (!workspaceId || (!mine.length && !(allClosed && savedNow.has(workspaceId)))) return;
     const save = () => {
+      if (restoring) return;
+      savedNow.add(workspaceId);
       // As they are now: a terminal may have moved to another folder since this effect ran.
-      const layout = layoutOf(own(useTerminals.getState().terminals), active, scrollback, isRunTerminal);
+      const layout = layoutOf(ownShells(useTerminals.getState().terminals, useStore.getState().sessions, workspaceId), active, scrollback, isRunTerminal);
       void host.call('layout.save', { workspaceId, layout }).catch(() => undefined);
     };
     const first = setTimeout(save, 3000);
@@ -250,26 +294,7 @@ export function useTerminalLayout() {
       clearInterval(every);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, key, active]);
+  }, [workspaceId, key, active, allClosed]);
 
-  const offer = saved && !mine.length && saved.terminals.length ? saved : null;
-  const restore = async () => {
-    if (!offer) return;
-    restoring.current = true;
-    const create = useTerminals.getState().create;
-    const ids: string[] = [];
-    for (const t of offer.terminals) {
-      if (t.sessionId && !sessions[t.sessionId]) continue;
-      const info = await attempt(() => create({ kind: t.kind, cwd: t.cwd, sessionId: t.sessionId, ...(t.shell ? { shell: t.shell as never } : {}), title: t.title, ...(t.telegram !== undefined ? { telegram: t.telegram } : {}), ...(t.name ? { name: t.name } : {}) }));
-      if (info) {
-        seedScrollback(info.id, restoredScrollback(t.scrollback));
-        ids.push(info.id);
-      }
-    }
-    const pick = ids[offer.activeIndex] ?? ids[0];
-    if (pick) useTerminals.getState().setActive(pick);
-    setSaved(null);
-    restoring.current = false;
-  };
-  return { offer, restore, dismiss: () => setSaved(null) };
+  return null;
 }
