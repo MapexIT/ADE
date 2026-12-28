@@ -20,7 +20,8 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'check'], { cwd: repo, windowsHide: true });
   const { app, page } = await launch(userDataDir());
   const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  // Monaco's late menu of a closed diff is not an error of ADE (`isNoise`).
+  page.on('pageerror', (e) => e.message.startsWith('AbstractContextKeyService has been disposed') || errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const snap = async (name: string) => {
     const s = shot(name);
