@@ -49,16 +49,21 @@ export interface UsageReporting {
   cachedInInput: boolean;
   /** Cost in US dollars on `usage_update` (cumulative per agent conversation). */
   cost: boolean;
+  /**
+   * The cost is counted over the stored conversation (OpenCode sums its messages), so it goes on after the agent starts
+   * again, and a fork begins with the cost of what it copied. Otherwise each start counts from 0.
+   */
+  costOfConversation: boolean;
   /** Plan limit windows (status, how much is used, reset) while it works. */
   limitWindows: boolean;
 }
 
 export const USAGE_REPORTING: Record<AgentId, UsageReporting> = {
-  'claude-code': { tokens: true, cachedInInput: false, cost: true, limitWindows: true },
-  codex: { tokens: true, cachedInInput: false, cost: false, limitWindows: false },
-  opencode: { tokens: true, cachedInInput: false, cost: true, limitWindows: false },
-  gemini: { tokens: true, cachedInInput: true, cost: false, limitWindows: false },
-  fake: { tokens: true, cachedInInput: false, cost: true, limitWindows: true },
+  'claude-code': { tokens: true, cachedInInput: false, cost: true, costOfConversation: false, limitWindows: true },
+  codex: { tokens: true, cachedInInput: false, cost: false, costOfConversation: false, limitWindows: false },
+  opencode: { tokens: true, cachedInInput: false, cost: true, costOfConversation: true, limitWindows: false },
+  gemini: { tokens: true, cachedInInput: true, cost: false, costOfConversation: false, limitWindows: false },
+  fake: { tokens: true, cachedInInput: false, cost: true, costOfConversation: false, limitWindows: true },
 };
 
 /** Totals over a period. A token or cost field is null when turns ran but none reported it. */

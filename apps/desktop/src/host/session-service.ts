@@ -229,6 +229,8 @@ export class SessionService {
   });
   /** WA-12: set by the composition root; called when a session's agent process ended while ADE runs. */
   onAgentGone: ((sessionId: string) => void) | null = null;
+  /** ST-01: set by the composition root; an agent on this computer refused to start because nobody is signed in, or started. */
+  onSignIn: ((agentId: AgentId, needed: boolean) => void) | null = null;
   private disposed = false;
   /** How long an agent may take to start, in ms; 0 for no limit. From `sessions.startTimeoutSeconds`; tests shorten it. */
   startTimeoutMs: () => number = () => readStartTimeout(this.repos.settings.raw(START_TIMEOUT_SETTING)) * 1000;
@@ -937,6 +939,7 @@ export class SessionService {
         if (opts.skills?.length) {
           if (!this.installSkills) throw new Error('Skills are not available.');
           const copied = await this.installSkills(workspace.rootPath, session.worktreePath!, session.agentId, opts.skills);
+          this.repos.settings.set(skillsKey(sessionId), opts.skills);
           this.append(sessionId, { type: 'notice', level: 'info', text: `Loaded skills for this session: ${opts.skills.join(', ')}${copied.length < opts.skills.length ? ' (the repository already has some of them)' : ''}.` });
         }
         this.append(sessionId, { type: 'setup.finished', ok: true });
@@ -1255,6 +1258,7 @@ export class SessionService {
       } else agent = await launch(null);
     } catch (err) {
       if (timedOut) throw new StartTimeoutError(limitMs);
+      if (err instanceof AgentAuthRequiredError && !workspace.remote) this.onSignIn?.(session.agentId, true);
       throw err;
     } finally {
       stopClock();
@@ -1264,7 +1268,8 @@ export class SessionService {
     this.live.set(sessionId, live);
     this.rememberAgentSession(sessionId, agent.agentSessionId);
     this.repos.sessions.update(sessionId, { agentSessionId: agent.agentSessionId });
-    this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false, images: agent.capabilities.promptImage });
+    this.append(sessionId, { type: 'agent.features', subagents: agent.capabilities.subagents ?? false, images: agent.capabilities.promptImage, conversation: reloaded ? 'same' : 'new' });
+    if (!workspace.remote) this.onSignIn?.(session.agentId, false);
     if (linked.length) {
       // ST-12: an agent that takes extra workspace roots got them on session/new; any other is told in the next prompt
       // of a new conversation, and the header says that nothing enforces it.
@@ -1747,6 +1752,8 @@ export class SessionService {
       stopReason = 'error';
       this.flush(sessionId, live);
       this.append(sessionId, { type: 'notice', level: 'error', text: errorText(err) }, turn.id);
+      // ACP's "authentication required" (-32000): some agents say so only at the first message.
+      if ((err as { code?: unknown }).code === -32000 && /auth|sign.?in|log.?in/i.test(errorText(err)) && !this.repos.workspaces.get(session.workspaceId)?.remote) this.onSignIn?.(session.agentId, true);
     }
     if (live.turnTimer) clearTimeout(live.turnTimer);
     live.turnTimer = null;
@@ -2105,6 +2112,14 @@ export class SessionService {
       }
       this.append(sessionId, { type: 'notice', level: 'info', text: `Handed off from ${AGENT_LABELS[from]} to ${AGENT_LABELS[agentId]}.` });
       this.audit(updated, 'session.handed_off', { from, to: agentId });
+      // A start that never finished is tried again with this agent: the model, mode and conversation were the other one's.
+      const boot = this.bootOptions.get(sessionId) ?? this.repos.settings.get<BootOptions | null>(bootKey(sessionId), null);
+      if (boot) {
+        const { modelId: _model, modeId: _mode, continued: _continued, ...rest } = boot;
+        this.bootOptions.delete(sessionId);
+        this.repos.settings.set(bootKey(sessionId), rest);
+      }
+      await this.bringSkills(updated);
       this.bus.emit('session.changed', { workspaceId: updated.workspaceId, session: updated });
       const prompt = [
         `You are continuing work that ${AGENT_LABELS[from]} started in this worktree. Do not redo what is already done.`,
@@ -2125,6 +2140,18 @@ export class SessionService {
       }
       return this.repos.sessions.require(sessionId);
     });
+  }
+
+  /** SK-01: each agent reads skills from its own folder, so the session's are copied for the agent it is handed to. */
+  private async bringSkills(session: Session): Promise<void> {
+    const names = this.repos.settings.get<string[]>(skillsKey(session.id), []);
+    const root = this.repos.workspaces.get(session.workspaceId)?.rootPath;
+    if (!names.length || !this.installSkills || !root || !session.worktreePath) return;
+    try {
+      await this.installSkills(root, session.worktreePath, session.agentId, names);
+    } catch (err) {
+      this.append(session.id, { type: 'notice', level: 'warning', text: `The skills of this session could not be loaded for ${AGENT_LABELS[session.agentId]}: ${(err as Error).message}` });
+    }
   }
 
   /**
@@ -2410,6 +2437,7 @@ export class SessionService {
     if (session.state === 'interrupted') this.fire(sessionId, 'reopen', 'Reopened at the last checkpoint');
     if (!this.fire(sessionId, trigger)) throw new RpcError('invalid_state', `A ${session.state} session cannot be ${trigger === 'land' ? 'landed' : 'discarded'}.`);
     this.repos.settings.delete(bootKey(sessionId));
+    this.repos.settings.delete(skillsKey(sessionId));
   }
 
   /** Waits (at most 5 s) until aborted agent starts have ended their processes. */
@@ -2431,6 +2459,8 @@ export class SessionService {
 const earlierAgentSessionsKey = (sessionId: string) => `agentSessions.earlier:${sessionId}`;
 
 /** PL-02: the settings key of the sessions whose follow-up waits for a free slot, in order. */
+/** SK-01: the skills a session was started with, for the agent it is handed to. */
+const skillsKey = (sessionId: string) => `session.skills:${sessionId}`;
 const WAITING_FOR_SLOT_KEY = 'waitingForSlot';
 /** SM-23: sessions whose conversation was in a terminal when ADE closed: what was said there still has to come back. */
 const IN_TERMINAL_KEY = 'sessionsInTerminal';

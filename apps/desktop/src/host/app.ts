@@ -278,6 +278,9 @@ export function createHost(config: HostConfig) {
   const trace = new TraceService(repos);
   const workspaces = new WorkspaceService(repos, gitTrust);
   const agents = new AgentService(runtimes);
+  sessions.onSignIn = (agentId, needed) => {
+    if (agents.setNeedsSignIn(agentId, needed)) bus.emit('agents.changed', {});
+  };
   // ST-07: installs a missing coding CLI when the user asks; health is detected again afterwards.
   const installer = new AgentInstaller({
     emit: (state) => bus.emit('agents.install', state),

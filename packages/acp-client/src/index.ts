@@ -5,4 +5,4 @@ export * from './mapping.ts';
 export { listAgentSessions, type ListedSession } from './session-list.ts';
 export { insideRoot, isWithin } from './inside.ts';
 export { AcpAgentSession, AgentAuthRequiredError, ADE_CLIENT_INFO } from './acp-session.ts';
-export { AcpRuntime, claudeSandbox, codexSandbox, CODEX_MODES, createRuntimes, modeRefusal, olderThan, pickModeForProfile, type AdapterLocator, type AgentSandbox } from './runtimes.ts';
+export { AcpRuntime, claudeSandbox, codexSandbox, CODEX_MODES, createRuntimes, modeRefusal, olderThan, openCodePermissionEnv, pickModeForProfile, type AdapterLocator, type AgentSandbox } from './runtimes.ts';

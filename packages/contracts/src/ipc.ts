@@ -1633,6 +1633,8 @@ export const hostTopics = defineTopics({
   'notify': z.object({ sessionId: z.string(), title: z.string(), body: z.string(), target: z.enum(['inbox', 'notices']).optional(), reviewUrl: z.string().optional(), openUrl: z.string().optional() }),
   'telegram.status': TelegramStatus,
   'agents.install': AgentInstallState,
+  /** ST-01: an agent turned out to need a sign-in, or no longer does. */
+  'agents.changed': z.object({}),
   'integrate.changed': IntegrateChanged,
   'plans.changed': PlanChanged,
   'pullRequests.changed': PrChanged,

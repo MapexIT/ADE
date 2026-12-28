@@ -153,7 +153,11 @@ describe('sessionFacts', () => {
 
   it('sums reported cost and says null when no turn reported one', () => {
     expect(sessionFacts(input({}, { events: [turnEnded('s1', null), turnEnded('s1', null)] })).costUsd).toBeNull();
-    expect(sessionFacts(input({}, { events: [turnEnded('s1', 0.25), turnEnded('s1', null), turnEnded('s1', 0.5)] })).costUsd).toBeCloseTo(0.75);
+    expect(sessionFacts(input({}, { events: [turnEnded('s1', 0.25), turnEnded('s1', null), turnEnded('s1', 0.5)] })).costUsd).toBeCloseTo(0.5);
+    // The agent's figure is a running total that starts again with the agent.
+    const again = ev('s1', { type: 'agent.features', subagents: false, conversation: 'same' });
+    expect(sessionFacts(input({}, { events: [turnEnded('s1', 1), turnEnded('s1', 2), again, turnEnded('s1', 3)] })).costUsd).toBeCloseTo(5);
+    expect(sessionFacts(input({ agentId: 'opencode' }, { events: [turnEnded('s1', 1), turnEnded('s1', 2), again, turnEnded('s1', 3)] })).costUsd).toBeCloseTo(3);
   });
 
   it('sums the durations of finished turns', () => {

@@ -127,6 +127,7 @@ host.bus.on('github.watchStatus', (e) => broadcast('github.watchStatus', e));
 host.bus.on('workflow.run', (e) => broadcast('workflow.run', e));
 host.bus.on('telegram.status', (e) => broadcast('telegram.status', e));
 host.bus.on('agents.install', (e) => broadcast('agents.install', e));
+host.bus.on('agents.changed', (e) => broadcast('agents.changed', e));
 host.bus.on('integrate.changed', (e) => broadcast('integrate.changed', e));
 host.bus.on('plans.changed', (e) => broadcast('plans.changed', e));
 host.bus.on('pullRequests.changed', (e) => broadcast('pullRequests.changed', e));

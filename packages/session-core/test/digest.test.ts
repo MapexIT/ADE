@@ -86,6 +86,7 @@ function session(): SessionEvent[] {
 const input = (over: Partial<DigestInput> = {}, changes: DigestChanges = { kind: 'patch', patch: PATCH, truncated: false, byPrompt: null, note: null }): DigestInput => ({
   title: 'Fix login',
   agent: 'Claude Code 2.1',
+  agentId: 'claude-code',
   workspaceName: 'repo',
   startedAt: '2026-12-19T09:59:00.000Z',
   endedAt: null,
@@ -116,7 +117,7 @@ describe('HI-21 digest model', () => {
   });
 
   it('sums the cost each turn reported, and says when none did', () => {
-    expect(m.costUsd).toBe(0.75);
+    expect(m.costUsd).toBe(0.5);
     const none = digestModel(input({ events: session().filter((e) => e.type !== 'turn.ended') }));
     expect(none.costUsd).toBeNull();
   });
@@ -273,7 +274,7 @@ describe('HI-21 HTML content', () => {
   const html = digestHtml(digestModel(input()), { secrets: 2, paths: 3 });
 
   it('has the facts, the conversation, the plan, approvals, checks and the diff', () => {
-    for (const s of ['Claude Code 2.1', 'repo', '2026-12-19 09:59 UTC', 'Not yet (Ready)', '$0.75', 'Fix the login bug', 'Fixed it. Tests pass.', '2 tool calls', 'Find the bug', '(Done)', 'Run npm test', 'Allow once', 'Supported', 'Failed (exit 2)', '4 files changed, 3 added and 2 removed lines.', 'src/a.ts', '+new line', '2 secrets and 3 paths redacted'])
+    for (const s of ['Claude Code 2.1', 'repo', '2026-12-19 09:59 UTC', 'Not yet (Ready)', '$0.50', 'Fix the login bug', 'Fixed it. Tests pass.', '2 tool calls', 'Find the bug', '(Done)', 'Run npm test', 'Allow once', 'Supported', 'Failed (exit 2)', '4 files changed, 3 added and 2 removed lines.', 'src/a.ts', '+new line', '2 secrets and 3 paths redacted'])
       expect(html).toContain(s);
     expect(html).not.toContain('Looking at it.');
     expect(html).not.toContain('Sub-agent says hi');
@@ -370,7 +371,7 @@ describe('HI-21 Markdown', () => {
   const md = digestMarkdown(digestModel(input()), { secrets: 0, paths: 1 });
 
   it('has every section, with prompts, answers and the diff fenced', () => {
-    for (const s of ['# Fix login', '- Agent: Claude Code 2.1', '- Cost: $0.75', '## Conversation', '### Prompt 1', '```text\nFix the login bug\n```', '```markdown\nFixed it. Tests pass.\n```', '## Plan', '1. Find the bug (Done)', '## Approvals', '| 2026-12-19 10:01 UTC | Run npm test | Allow once | You |', '## Checks', '**Failed (exit 2)**', '## Changes', '#### src/a.ts (+1 −1)', '```diff\ndiff --git a/src/a.ts b/src/a.ts'])
+    for (const s of ['# Fix login', '- Agent: Claude Code 2.1', '- Cost: $0.50', '## Conversation', '### Prompt 1', '```text\nFix the login bug\n```', '```markdown\nFixed it. Tests pass.\n```', '## Plan', '1. Find the bug (Done)', '## Approvals', '| 2026-12-19 10:01 UTC | Run npm test | Allow once | You |', '## Checks', '**Failed (exit 2)**', '## Changes', '#### src/a.ts (+1 −1)', '```diff\ndiff --git a/src/a.ts b/src/a.ts'])
       expect(md).toContain(s);
   });
 

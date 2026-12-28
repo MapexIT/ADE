@@ -24,7 +24,7 @@ import { clockText } from './quota.ts';
  * (`quota.reached`). A number nobody reported is null ("Not reported"), never 0.
  */
 
-/** The stored events the fold reads. `agent.features` marks every agent (re)start, where the cumulative cost restarts. */
+/** The stored events the fold reads. `agent.features` marks every agent (re)start, where the cumulative cost restarts (see `costOfConversation`). */
 export const USAGE_EVENTS = ['agent.features', 'turn.ended', 'quota.reached', 'usage.window', 'aside.answered'] as const satisfies readonly SessionEvent['type'][];
 
 export interface UsageSessionInput {
@@ -71,7 +71,7 @@ export function usageTurns(session: UsageSessionInput): UsageTurn[] {
   let costBase = 0;
   for (const e of session.events) {
     if (e.type === 'agent.features') {
-      costBase = 0;
+      if (!reporting.costOfConversation || e.conversation === 'new') costBase = 0;
       continue;
     }
     // SR-12: an aside is its own agent conversation, so its reported cost is its own and the session's count goes on.

@@ -186,6 +186,7 @@ function useWiring() {
       host.on('session.event', (e) => useStore.getState().onEvent(e)),
       // WA-14: live context and cost for the Now strip.
       host.on('session.usage', (u) => useStore.getState().onUsage(u)),
+      host.on('agents.changed', () => void useStore.getState().refreshAgents()),
       host.on('session.connecting', ({ sessionId, since }) => useStore.setState((s) => ({ connecting: { ...s.connecting, [sessionId]: since } }))),
       host.on('session.changed', ({ session }) => {
         const before = useStore.getState().sessions[session.id]?.state;

@@ -25,7 +25,7 @@ import type { AgentCapabilities as UnstableAgentCapabilities, ClientCapabilities
 import { redactSecrets } from './env.ts';
 import { insideRoot } from './inside.ts';
 import { redactSecrets as redactText } from '@ade/contracts';
-import { formQuestions, mapSessionUpdate, permissionDetail, readOptions, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
+import { formQuestions, mapSessionUpdate, permissionDetail, readModeOption, readOptions, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
 import type { AgentEvent, AgentSession, ChildLike, LaunchWrapper, McpServerSpec, PermissionHandler, QuestionHandler, StartOptions, StopReason } from './types.ts';
 
@@ -269,7 +269,9 @@ export class AcpAgentSession implements AgentSession {
         }
         if (update.sessionUpdate === 'current_mode_update') this.currentModeId = update.currentModeId;
         if (update.sessionUpdate === 'config_option_update') {
+          const mode = this.currentModeId;
           this.readModels(update.configOptions);
+          if (this.currentModeId && this.currentModeId !== mode) this.emit({ type: 'mode.changed', modeId: this.currentModeId, available: this.modes });
           this.emit({ type: 'options.changed', options: this.options, chosen: null });
         }
         // SR-10: what the user said in the CLI, only while a conversation is replayed; a live turn's words are ADE's own.
@@ -502,12 +504,13 @@ export class AcpAgentSession implements AgentSession {
       if (err instanceof RequestError && err.code === -32000) throw new AgentAuthRequiredError(err.message);
       throw err;
     }
+    this.ownModes = !!modes;
     this.readModels(configOptions);
     if (modes) {
       this.modes = modes.availableModes.map((m) => ({ id: m.id, name: m.name, description: m.description ?? null }));
       this.currentModeId = modes.currentModeId;
-      this.emit({ type: 'mode.changed', modeId: modes.currentModeId, available: this.modes });
     }
+    if (this.currentModeId) this.emit({ type: 'mode.changed', modeId: this.currentModeId, available: this.modes });
   }
 
   onEvent(listener: (event: AgentEvent) => void): () => void {
@@ -573,9 +576,16 @@ export class AcpAgentSession implements AgentSession {
   currentModelId: string | null = null;
 
   options: AgentOption[] = [];
+  /** The agent has ACP session modes. OpenCode has none and offers its modes only as the config option `mode`. */
+  private ownModes = false;
 
   private readModels(options: SessionConfigOption[] | null | undefined) {
     if (options) this.options = readOptions(options);
+    const mode = this.ownModes ? null : options && readModeOption(options);
+    if (mode) {
+      this.modes = mode.modes;
+      this.currentModeId = mode.current;
+    }
     const opt = options?.find((o) => o.category === 'model' && o.type === 'select');
     if (!opt || opt.type !== 'select') return;
     this.modelOptionId = opt.id;

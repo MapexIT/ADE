@@ -62,6 +62,7 @@ export async function sessionDigest(deps: DigestDeps, sessionId: string): Promis
     {
       title,
       agent: AGENT_LABELS[s.agentId],
+      agentId: s.agentId,
       workspaceName: ws?.name ?? 'Unknown workspace',
       startedAt: s.createdAt,
       endedAt: s.endedAt,

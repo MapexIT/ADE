@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { describe, expect, it } from 'vitest';
-import { AcpAgentSession, claudeSandbox, codexSandbox, createRuntimes, modeRefusal, olderThan, pickModeForProfile, type AdapterLocator } from '../src/index.ts';
+import { AcpAgentSession, claudeSandbox, codexSandbox, createRuntimes, modeRefusal, olderThan, openCodePermissionEnv, pickModeForProfile, type AdapterLocator } from '../src/index.ts';
 
 const PROFILES = ['ask', 'read-only', 'auto-edit', 'autonomous'] as const;
 
@@ -40,6 +40,17 @@ describe('agent sandbox pass-through (CN-04, CN-05)', () => {
     expect(runtimes.get('opencode')!.sandboxFor('auto-edit', 'linux')).toBe('not-sandboxed');
     for (const p of PROFILES) expect(runtimes.get('gemini')!.sandboxFor(p, 'linux')).toBe('not-sandboxed');
     expect(runtimes.get('fake')!.sandboxFor('autonomous', 'linux')).toBe('not-sandboxed');
+  });
+
+  it('makes OpenCode ask, over what the user allows, but keeps the rest of their rules', () => {
+    const rules = (profile: (typeof PROFILES)[number], own?: string) => JSON.parse(openCodePermissionEnv(profile, own === undefined ? {} : { OPENCODE_PERMISSION: own }).OPENCODE_PERMISSION ?? 'null') as unknown;
+    expect(rules('ask')).toEqual({ edit: 'ask', bash: 'ask' });
+    expect(rules('read-only')).toEqual({ edit: 'ask', bash: 'ask' });
+    expect(rules('auto-edit', '{"edit":"deny"}')).toEqual({ edit: 'deny', bash: 'ask' });
+    expect(rules('autonomous')).toBeNull();
+    // The last matching rule wins in OpenCode, so ADE's come last.
+    expect(Object.keys(rules('ask', '{"bash":"allow","*":"allow","webfetch":"deny"}') as object)).toEqual(['*', 'webfetch', 'edit', 'bash']);
+    expect(rules('ask', 'not json')).toEqual({ edit: 'ask', bash: 'ask' });
   });
 
   it('maps profiles to the modes Gemini CLI advertises', () => {

@@ -1,6 +1,7 @@
-import type { PlanEntry, PromptGroup, SessionEvent, VerifyCategory } from '@ade/contracts';
+import type { AgentId, PlanEntry, PromptGroup, SessionEvent, VerifyCategory } from '@ade/contracts';
 import type { Redactor } from './redact.ts';
 import { turnsOf } from './trace.ts';
+import { usageTotals, usageTurns } from './usage.ts';
 
 /**
  * HI-21: a session digest, one file a person who does not run ADE can read: what was asked, what the agent answered,
@@ -23,6 +24,7 @@ export type DigestChanges =
   | { kind: 'none'; reason: string };
 
 export interface DigestInput {
+  agentId: AgentId;
   title: string;
   /** The agent's name and version, in words. */
   agent: string;
@@ -132,7 +134,9 @@ const STOPS: Record<string, string> = {
 export function digestModel(input: DigestInput): DigestModel {
   const events = input.events;
   const endedTurns = new Map<string, string>();
-  let costUsd: number | null = null;
+  // As the Scorecard counts it (HI-14).
+  const costs = events.filter((e) => e.type === 'agent.features' || e.type === 'turn.ended');
+  const costUsd = costs.some((e) => e.type === 'turn.ended') ? usageTotals(usageTurns({ id: '', agentId: input.agentId, events: costs })).cost : null;
   let plan: PlanEntry[] | null = null;
   const requests = new Map<string, Extract<SessionEvent, { type: 'permission.requested' }>>();
   const approvals: DigestApproval[] = [];
@@ -141,8 +145,6 @@ export function digestModel(input: DigestInput): DigestModel {
   for (const e of events) {
     if (e.type === 'turn.ended') {
       endedTurns.set(e.turnId, e.stopReason);
-      // As the Scorecard counts it (HI-14): the sum of what each turn reported.
-      if (e.usage?.costUsd != null) costUsd = (costUsd ?? 0) + e.usage.costUsd;
     } else if (e.type === 'plan.updated') plan = e.entries.length ? e.entries : null;
     else if (e.type === 'permission.requested') requests.set(e.requestId, e);
     else if (e.type === 'permission.decided') {
