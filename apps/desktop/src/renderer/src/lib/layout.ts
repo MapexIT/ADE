@@ -201,6 +201,8 @@ export const workspaceLayout = {
   get api() {
     return live.get(front)?.api ?? null;
   },
+  /** The panels of one page, in front or not. */
+  apiOf: (id: string) => live.get(id)?.api ?? null,
   dockOf: (api: DockviewApi): Dock => [...live.values()].find((l) => l.api === api)?.dock ?? sessionsDock,
   isLive: (api: DockviewApi) => [...live.values()].some((l) => l.api === api),
   /** Called whenever panels open or close, for menus that show which are open. */
