@@ -13,7 +13,7 @@ const STILL = '(prefers-reduced-motion: reduce)';
  * Plays a scene over its container for as long as it is mounted. Clicks go through it and a screen reader does not see
  * it. It draws nothing under reduced motion, and no frames while the window or the container is hidden.
  */
-export function SceneCanvas({ scene, testId, className, width }: { scene: Scene; testId: string; className?: string; /** The width the scene is drawn for; it is scaled to the canvas. Without it, the scene gets the real size. */ width?: number }) {
+export function SceneCanvas({ scene, testId, className, width, smooth = false }: { scene: Scene; testId: string; className?: string; /** The width the scene is drawn for; it is scaled to the canvas. Without it, the scene gets the real size. */ width?: number; /** Every frame of the screen, for lights that move fast. */ smooth?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // Read on every frame, so a scene can change without a new canvas or a jump.
   const playing = useRef(scene);
@@ -42,7 +42,7 @@ export function SceneCanvas({ scene, testId, className, width }: { scene: Scene;
     let last = 0;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
-      if (now - last < FRAME_MS || !pen.w || !pen.h) return;
+      if ((!smooth && now - last < FRAME_MS) || !pen.w || !pen.h) return;
       last = now;
       pen.t = now / 1000;
       ctx.clearRect(0, 0, pen.w, pen.h);
@@ -64,6 +64,6 @@ export function SceneCanvas({ scene, testId, className, width }: { scene: Scene;
       observer.disconnect();
       still.removeEventListener('change', start);
     };
-  }, [width]);
+  }, [width, smooth]);
   return <canvas ref={ref} aria-hidden="true" data-testid={testId} className={cx('ade-fade-in pointer-events-none absolute inset-0 size-full', className)} />;
 }

@@ -52,3 +52,6 @@ export const layoutTransition: Transition = transition.slow;
 
 /** A bar or number growing to its value (progress, meters). Short, so a live value never lags behind. */
 export const meter: Transition = transition.slow;
+
+/** The steps on the ring of a loop (PL-22): the one place where things travel far, so they glide and settle. */
+export const ringSpring: Transition = { type: 'spring', stiffness: 210, damping: 24, mass: 0.9 };
