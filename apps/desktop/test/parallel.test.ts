@@ -117,7 +117,8 @@ describe('SR-06 fork, SR-07 hand-off, SR-08 detach', () => {
     await host.sessions.prompt(session.id, text('say second'));
     await ready(session.id, 2);
     expect(messages(session.id).join(' ')).toContain('second');
-    expect(notices(session.id)).toContain('Reconnected to the agent session.');
+    // SM-23: the message brings back what was said in the terminal, here nothing.
+    expect(notices(session.id)).toContain('Back from the terminal. Nothing new was said there.');
   }, 40_000);
 });
 
