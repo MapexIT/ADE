@@ -4,8 +4,8 @@ import {
   ALERT_QUIET_MS,
   alertEligible,
   alertStep,
+  agentCliFolder,
   detectAgentCli,
-  firstCd,
   isAgentChore,
   initialAlert,
   nextAlertWakeAt,
@@ -66,13 +66,14 @@ describe('detectAgentCli (SM-22)', () => {
       ['cd api && claude', 'claude-code'],
       ['cd "my api"; gemini', 'gemini'],
       ['winpty claude', 'claude-code'],
+      ['echo hi\nclaude', 'claude-code'],
       ['sudo -E true; claude', 'claude-code'],
     ];
     for (const [command, cli] of cases) expect(detectAgentCli(command), command).toBe(cli);
   });
 
   it('ignores other commands, including ones that only mention an agent', () => {
-    for (const c of ['claudette', 'echo claude', 'pnpm test', 'git commit -m claude', 'npx prettier', 'codexx', '', 'npm run claude', 'npm install @openai/codex', 'echo "x && claude"', 'grep claude a.txt | sort']) expect(detectAgentCli(c), c).toBeNull();
+    for (const c of ['claudette', 'echo claude', 'pnpm test', 'git commit -m claude', 'npx prettier', 'codexx', '', 'npm run claude', 'npx constructor', 'constructor x', 'npm install @openai/codex', 'echo "x && claude"', 'grep claude a.txt | sort']) expect(detectAgentCli(c), c).toBeNull();
   });
 });
 
@@ -82,10 +83,15 @@ describe('what a CLI command is for (SM-23)', () => {
     for (const c of ['claude', 'codex resume abcdef', 'claude "login page is broken"', 'claude login-page', 'claude -p "fix" config', 'ls --help']) expect(isAgentChore(c), c).toBe(false);
   });
 
-  it('reads the folder it changes to first', () => {
-    expect(firstCd('cd api && claude')).toBe('api');
-    expect(firstCd('cd "my api"; gemini')).toBe('my api');
-    for (const c of ['claude', 'cd api', 'cd ~/x && claude', 'cd - && claude']) expect(firstCd(c), c).toBeNull();
+  it('reads the folder it starts in', () => {
+    const from = (command: string, cwd = '/r') => agentCliFolder(command, cwd);
+    expect(from('cd api && claude')).toBe('/r/api');
+    expect(from('cd "my api"; gemini')).toBe('/r/my api');
+    expect(from('cd a && cd b && claude')).toBe('/r/a/b');
+    expect(from('cd /srv && claude && cd later')).toBe('/srv');
+    expect(from('cd /d D:\\x && claude', 'C:\\r')).toBe('D:\\x');
+    expect(from('cd /c/x && claude', 'C:\\r')).toBe('c:/x');
+    for (const c of ['claude', 'claude && cd api', 'cd ~/x && claude', 'cd - && claude', 'cd "$HOME" && claude']) expect(from(c), c).toBe('/r');
   });
 });
 

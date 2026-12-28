@@ -27,11 +27,11 @@ const PACKAGES: Record<string, AgentCli> = {
   '@google/gemini-cli': 'gemini',
 };
 
-/** The words of each command in a line, split at `&&`, `||` and `;`; a quoted part is one word without its quotes. */
+/** The words of each command, split at `&&`, `||`, `;` and new lines; a quoted part is one word without its quotes. */
 function commandsOf(line: string): string[][] {
   const out: string[][] = [[]];
-  for (const m of line.matchAll(/&&|\|\||;|(?:"[^"]*"|'[^']*'|[^\s;"'&|]|&(?!&)|\|(?!\|))+/g)) {
-    if (['&&', '||', ';'].includes(m[0])) out.push([]);
+  for (const m of line.trim().matchAll(/&&|\|\||;|[\r\n]+|(?:"[^"]*"|'[^']*'|[^\s;"'&|]|&(?!&)|\|(?!\|))+/g)) {
+    if (/^(?:&&|\|\||;|[\r\n]+)$/.test(m[0])) out.push([]);
     else out.at(-1)!.push(m[0].replace(/"([^"]*)"|'([^']*)'/g, (_, a?: string, b?: string) => a ?? b ?? ''));
   }
   return out;
@@ -54,7 +54,7 @@ function cliOf(words: readonly string[]): AgentCli | null {
   // `NAME=value`, `$env:NAME = value` is a command of its own (`;`), and PowerShell's `&`.
   while (i < words.length && (words[i] === '&' || /^[A-Za-z_]\w*=/.test(words[i]!) || LAUNCHERS.has(bare(words[i]!)))) i++;
   const first = bare((words[i] ?? '').replace(/^&/, ''));
-  if (first in RUNNERS) {
+  if (Object.hasOwn(RUNNERS, first)) {
     let rest = words.slice(i + 1);
     const verb = RUNNERS[first];
     if (verb) {
@@ -64,9 +64,10 @@ function cliOf(words: readonly string[]): AgentCli | null {
     // The package is the first word that is no option; an option's value (`--registry <url>`) can stand before it.
     const plain = rest.filter((w) => !w.startsWith('-'));
     const pkg = /^https?:/i.test(plain[0] ?? '') ? plain[1] : plain[0];
-    return PACKAGES[(pkg ?? '').replace(/(.)@[^@/]*$/, '$1').toLowerCase()] ?? null;
+    const name = (pkg ?? '').replace(/(.)@[^@/]*$/, '$1').toLowerCase();
+    return Object.hasOwn(PACKAGES, name) ? PACKAGES[name]! : null;
   }
-  return BINARIES[first] ?? null;
+  return Object.hasOwn(BINARIES, first) ? BINARIES[first]! : null;
 }
 
 /**
@@ -84,10 +85,23 @@ export function isAgentChore(command: string): boolean {
   return !!words && words.some((w, i) => i > 0 && (/^(?:--version|--help|-h)$/.test(w) || (/^(?:login|logout|auth|mcp|update|upgrade|doctor|config|models)$/.test(w) && (cliOf(words.slice(0, i)) !== null && cliOf(words.slice(0, i - 1)) === null))));
 }
 
-/** The folder a command line changes to first (`cd api && claude`), as written; null when it does not. Pure. */
-export function firstCd(command: string): string | null {
-  const [first, ...others] = commandsOf(command);
-  return others.length && first!.length === 2 && /^(?:cd|set-location|sl|pushd)$/i.test(first![0]!) && !/^[-~$%]/.test(first![1]!) ? first![1]! : null;
+/**
+ * The folder an agent CLI starts in when its command line changes folder first (`cd api && claude`), from the folder the
+ * line was typed in. A folder only the shell can work out (`~`, `-`, a variable) leaves the one it was typed in. Pure.
+ */
+export function agentCliFolder(command: string, cwd: string): string {
+  const commands = commandsOf(command);
+  const windows = /^[A-Za-z]:/.test(cwd);
+  let folder = cwd;
+  for (const words of commands.slice(0, commands.findLastIndex((w) => cliOf(w) !== null))) {
+    if (!/^(?:cd|chdir|set-location|sl|pushd)$/i.test(words[0] ?? '')) continue;
+    const args = words.slice(1).filter((w) => !/^(?:\/d|--|-path|-literalpath)$/i.test(w));
+    if (args.length !== 1 || /^[-~]|[$%`]/.test(args[0]!)) return cwd;
+    // Git Bash writes `C:\x` as `/c/x`.
+    const to = windows ? args[0]!.replace(/^\/([A-Za-z])(?=\/|$)/, '$1:') : args[0]!;
+    folder = /^(?:[A-Za-z]:|[\\/])/.test(to) ? to : `${folder.replace(/[\\/]+$/, '')}/${to}`;
+  }
+  return folder;
 }
 
 /** The shells SM-22 is offered for: PowerShell (Windows PowerShell and pwsh) and bash (Git Bash included). */

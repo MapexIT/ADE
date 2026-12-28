@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import type { CommandBlock } from '@ade/contracts';
+import type { CommandBlock, Session } from '@ade/contracts';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { DEFAULT_SCRIPTS_DIR } from '@ade/shell-integration';
@@ -10,7 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
 import { RUN_IN_PLACE_SETTING } from '../src/host/session-service.ts';
 import { openInbox } from '../src/pty/inbox.ts';
-import { heldCli } from '../src/renderer/src/lib/handover.ts';
+import { heldCli, terminalOf } from '../src/renderer/src/lib/handover.ts';
+import { useStore } from '../src/renderer/src/lib/store.ts';
+import { useTerminals } from '../src/renderer/src/lib/terminals.ts';
 import { removeTemp } from './cleanup.ts';
 
 vi.mock('../src/renderer/src/lib/bridge.ts', () => ({ host: {}, pty: {}, platform: () => process.platform, onMain: () => undefined, isReplacedConnection: () => false }));
@@ -67,6 +69,25 @@ describe('SM-23 the CLI of a terminal', () => {
     expect(heldCli(term, [block('claude'), block('codex login'), block('claude --version')])).toMatchObject({ agentId: 'claude-code', command: 'claude' });
     expect(heldCli(term, [block('cd api && claude')])).toMatchObject({ cwd: '/w/api' });
     expect(heldCli({ ...term, kind: 'agent-ui', agentId: 'gemini' }, [])).toMatchObject({ agentId: 'gemini', running: true });
+  });
+});
+
+describe('SM-23 the terminal that has a session’s conversation', () => {
+  const show = (command: string, endedAt: number | null, patch: object = {}) => {
+    useStore.setState({ sessions: { s1: { id: 's1', agentId: 'claude-code', agentSessionId: 'own-1234' } as Session } });
+    useTerminals.setState({
+      terminals: { t1: { id: 't1', kind: 'smart', cwd: '/r', sessionId: 's1', agentId: null, exited: false, ...patch } as never },
+      blocks: { t1: [{ id: 'b', command, cwd: '/r', startedAt: 1, endedAt, exitCode: null, output: '', truncated: false }] },
+    });
+    return terminalOf('s1');
+  };
+  it('is one whose CLI opened it and still runs, not any CLI of the session', () => {
+    expect(show('claude --resume own-1234', null)).toBe('t1');
+    expect(show('claude --resume own-1234', 2)).toBeNull();
+    expect(show('claude', null)).toBeNull();
+    expect(show('claude --resume other-99', null)).toBeNull();
+    expect(show('', 2, { kind: 'agent-ui', agentId: 'claude-code', command: 'claude --resume own-1234' })).toBe('t1');
+    expect(show('', 2, { kind: 'agent-ui', agentId: 'claude-code', command: 'claude' })).toBeNull();
   });
 });
 
