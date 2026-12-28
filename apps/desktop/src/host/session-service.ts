@@ -1553,6 +1553,8 @@ export class SessionService {
 
   /** Sessions whose next turn is being set up; `live.turn` is only set after the start checkpoint. */
   private readonly sending = new Set<string>();
+  /** Sessions whose files are landing now: nothing starts a turn in them until that is done. True: a message waits for it. */
+  private readonly landing = new Map<string, boolean>();
 
   /** SR-02: sessions whose turn the user cancelled while messages were queued: nothing more goes out by itself. */
   private readonly held = new Set<string>();
@@ -1611,10 +1613,17 @@ export class SessionService {
     }
   }
 
+  /** True while the session lands; its queue goes on afterwards. */
+  private waitsForLanding(sessionId: string): boolean {
+    if (!this.landing.has(sessionId)) return false;
+    this.landing.set(sessionId, true);
+    return true;
+  }
+
   private async sendNext(sessionId: string): Promise<void> {
     // SR-02: the hold is on the queue it was set for; once that is empty it holds nothing more.
     this.releaseEmptyHold(sessionId);
-    if (this.held.has(sessionId)) return;
+    if (this.waitsForLanding(sessionId) || this.held.has(sessionId)) return;
     const live = this.live.get(sessionId);
     if (live?.turn || this.sending.has(sessionId)) return;
     const session = this.repos.sessions.require(sessionId);
@@ -1639,7 +1648,7 @@ export class SessionService {
       this.append(sessionId, { type: 'notice', level: 'warning', text: `This session reached its limit of ${maxTurns} turns, so the message was not sent. It stays in the queue: raise the limit in Settings, Agent limits, then send again.` });
       return;
     }
-    if (!(await this.connectForQueue(sessionId))) return;
+    if (!(await this.connectForQueue(sessionId)) || this.waitsForLanding(sessionId)) return;
     const next = this.repos.queue.shift(sessionId);
     if (!next) return;
     this.sending.add(sessionId);
@@ -1790,6 +1799,7 @@ export class SessionService {
   async prompt(sessionId: string, content: PromptBlock[], origin: MessageOrigin = 'composer', noteFrom?: NoteFrom): Promise<{ id: string; queued: boolean }> {
     const session = this.repos.sessions.require(sessionId);
     if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
+    if (this.landing.has(sessionId)) throw new RpcError('busy', 'This session is landing, so the message was not sent.');
     const id = this.repos.queue.push(sessionId, content);
     this.origins.set(id, origin);
     if (noteFrom) this.noteFroms.set(id, noteFrom);
@@ -1853,6 +1863,25 @@ export class SessionService {
     if (this.cancelQueued(sessionId)) return;
     if (!this.hasActiveTurn(sessionId)) for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
     await this.cancelAndHold(sessionId);
+  }
+
+  /**
+   * RV-07: a landing reads the files, writes the checkout and ends the session. A turn that starts in between would leave
+   * it landed and working at once, and a second landing would write everything twice.
+   */
+  async whileLanding<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
+    if (this.landing.has(sessionId)) throw new RpcError('busy', 'This session is landing already.');
+    // Asked before anything is written: `finish` would refuse a live session only after its files had landed.
+    if (this.hasActiveTurn(sessionId) || this.sending.has(sessionId) || isLive(this.repos.sessions.require(sessionId).state)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
+    this.landing.set(sessionId, false);
+    try {
+      return await work();
+    } finally {
+      const waited = this.landing.get(sessionId);
+      this.landing.delete(sessionId);
+      const s = this.repos.sessions.get(sessionId);
+      if (waited && s && !this.disposed && !isTerminal(s.state)) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
+    }
   }
 
   /** SR-03: cancel the turn and send `content` as soon as it has ended. */

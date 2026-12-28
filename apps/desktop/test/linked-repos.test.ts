@@ -164,4 +164,15 @@ describe('ST-12 linked repositories', () => {
     expect(events(plain.id).some((e) => e.type === 'links.directories')).toBe(false);
     expect(await host.handlers['sessions.links']({ sessionId: plain.id })).toEqual({ repos: [], directories: null });
   });
+
+  it('does not end over work done in a repository after it landed, and names the files', async () => {
+    process.env.ADE_FAKE_ADDITIONAL_DIRS = '1';
+    const { session } = await start(['edit a.txt app', 'linkedit 1 b.txt api'].join('\n'));
+    await host.handlers['sessions.land']({ sessionId: session.id, mode: 'apply', files: ['a.txt'] });
+    await host.sessions.prompt(session.id, text('edit later.txt more'));
+    await waitFor(() => ready(session.id, 2));
+    await host.handlers['sessions.land']({ sessionId: session.id, mode: 'apply', files: ['b.txt'], repo: 1 });
+    expect(host.repos.sessions.require(session.id).state).toBe('ready');
+    expect(events(session.id).some((e) => e.type === 'notice' && e.text.includes('app/later.txt'))).toBe(true);
+  });
 });
