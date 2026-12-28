@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   node-pty@1.1.0:
-    hash: 23834bfa4056433eb8cd83e93824c447d3a09862834318444647ea2083fc2c85
+    hash: 5626356bc195e537b49f9e1fe153db4d97f1997e9f72d3d3e0873045a2a372fb
     path: patches/node-pty@1.1.0.patch
 
 importers:
@@ -54,7 +54,7 @@ importers:
         version: 1.70.0(@types/react@19.3.0)(react@19.3.1)
       node-pty:
         specifier: ^1.1.0
-        version: 1.1.0(patch_hash=23834bfa4056433eb8cd83e93824c447d3a09862834318444647ea2083fc2c85)
+        version: 1.1.0(patch_hash=5626356bc195e537b49f9e1fe153db4d97f1997e9f72d3d3e0873045a2a372fb)
     devDependencies:
       '@ade/acp-client':
         specifier: workspace:*
@@ -5925,7 +5925,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-pty@1.1.0(patch_hash=23834bfa4056433eb8cd83e93824c447d3a09862834318444647ea2083fc2c85):
+  node-pty@1.1.0(patch_hash=5626356bc195e537b49f9e1fe153db4d97f1997e9f72d3d3e0873045a2a372fb):
     dependencies:
       node-addon-api: 7.1.1
 
