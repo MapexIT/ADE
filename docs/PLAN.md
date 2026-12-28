@@ -826,6 +826,8 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **PL-19-T01** Panels, session tabs and lists per page. Done when `apps/desktop/test/own-pages.test.ts` and
   `session-tabs.test.ts` pass.
 - [x] **PL-19-T02** The pages, their tabs, names, saving and deleting. Done when `e2e/own-pages.spec.ts` passes.
+- [x] **PL-24-T01** Pages of your own that scroll. Done when `apps/desktop/test/page-sheet.test.ts` and
+  `e2e/own-pages.spec.ts` pass.
 
 ## Eleven decisions (2026-12-16)
 

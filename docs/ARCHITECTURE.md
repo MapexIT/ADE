@@ -262,6 +262,7 @@ deleted files, renames, binary files and CRLF line endings.
 - Pages of panels (PL-14, PL-19): a `Dock` (`lib/session-tabs.ts`) is Sessions or a page of the user's, with its own session
   tabs, lists and settings keys; `PanelDock` draws one. `workspaceLayout` is the one in front, and `session-tabs-wire.ts`
   hands the selected session from page to page. `useStore().page` is the user's page in front, while `tab` is `sessions`.
+  `PageSheet` (PL-24) wraps the dock of a user's page only and sizes it with the pure `lib/page-sheet.ts`.
 - Help with commands (SM-24): `followPrompt` (renderer) marks where the prompt ends (OSC 133;B) and reads the typed line
   from xterm's own buffer up to the cursor; nothing is asked of the shell. `@ade/shell-integration/command-help` is
   pure: a catalogue written as plain text (`common.ts`, `shells.ts`), `suggestions` and `helpFor`.
