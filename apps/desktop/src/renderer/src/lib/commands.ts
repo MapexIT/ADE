@@ -10,7 +10,7 @@ import { askForProof, receiptsOf } from './receipts.ts';
 import { host, main } from './bridge.ts';
 import { PAGES } from './pages.ts';
 import { shortcut as keysOf } from './shortcuts.ts';
-import { namePage, useOwnPages } from './own-pages.ts';
+import { AS_NEEDED, namePage, setPageScroll, useOwnPages } from './own-pages.ts';
 import { setHomePage } from './home-page.ts';
 import { addAnotherPanel, defaultLayout, PANELS, PINNABLE, showPanel, workspaceLayout } from './layout.ts';
 import { reviewActions } from './review.ts';
@@ -121,6 +121,11 @@ export function buildCommands(): Command[] {
     // PL-19: the user's own pages.
     ...useOwnPages.getState().pages.map((p) => ({ id: `page.${p.id}`, title: `Go to ${p.name} (your page)`, group: 'Navigate' as const, run: () => s.openPage(p.id) })),
     { id: 'page.new', title: 'New page of your own', group: 'Navigate', run: () => void setTimeout(() => namePage(null), 50) },
+    // PL-24: only a page of the user's can scroll.
+    ...useOwnPages
+      .getState()
+      .pages.filter((p) => p.id === s.page)
+      .map((p) => ({ id: 'page.scroll', title: p.scroll ? 'Fit this page to the window' : 'Let this page scroll', group: 'Navigate' as const, run: () => void setPageScroll(p.id, p.scroll ? undefined : AS_NEEDED) })),
     // PL-20: the page open now becomes the one ADE starts on.
     { id: 'page.home', title: 'Make this page the home page', group: 'Navigate', run: () => void setHomePage(s.page ?? s.tab) },
     ...PANELS.map((p) => ({

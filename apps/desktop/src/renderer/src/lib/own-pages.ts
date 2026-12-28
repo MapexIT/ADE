@@ -1,4 +1,4 @@
-import { OWN_PAGES_SETTING, OwnPages, type OwnPage } from '@ade/contracts';
+import { OWN_PAGES_SETTING, OwnPages, type OwnPage, type OwnPageScroll } from '@ade/contracts';
 import { create } from 'zustand';
 import { host } from './bridge.ts';
 import { layoutKeys, unwireSessionTabs } from './session-tabs-wire.ts';
@@ -53,6 +53,12 @@ export async function createPage(name: string): Promise<boolean> {
 }
 
 export const renamePage = (id: string, name: string) => change((pages) => pages.map((p) => (p.id === id ? { ...p, name: name.trim() } : p)));
+
+/** PL-24: a page that scrolls and is only as large as its panels need. */
+export const AS_NEEDED: OwnPageScroll = { height: 1, width: 1 };
+/** Lets a page scroll, or without `scroll` makes it fit the window. */
+export const setPageScroll = (id: string, scroll: OwnPageScroll | undefined) =>
+  change((pages) => pages.map((p) => (p.id === id ? { id: p.id, name: p.name, ...(scroll ? { scroll } : {}) } : p)));
 
 /** Asks, then removes a page and what was saved of its panels. The sessions in them are not touched. */
 export function askDeletePage(page: OwnPage): void {

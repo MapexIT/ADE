@@ -140,3 +140,95 @@ test('PL-19: a file opened on a page of your own opens there, and unsaved text g
   // Ends without the question about unsaved text.
   await app.evaluate(({ app: a }) => a.exit(0));
 });
+
+test('PL-24: a page of your own scrolls when its panels do not fit, and Sessions never does', async () => {
+  test.setTimeout(120_000);
+  const data = userDataDir();
+  const first = await launch(data);
+  let page = first.page;
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.getByRole('button', { name: 'Done' }).click();
+  await stubDirectoryPicker(first.app, makeRepo());
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+  await newPage(page, 'Wall');
+  await create(page).click();
+  const wall = own(page, 'Wall');
+  const sheet = wall.getByTestId('page-sheet');
+  const over = () => sheet.evaluate((el) => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight, left: el.scrollLeft, top: el.scrollTop }));
+  await wall.getByRole('button', { name: 'Add session', exact: true }).click();
+  const menu = async (name: string) => {
+    await page.getByRole('button', { name: 'Panels', exact: true }).click();
+    await page.getByRole('menuitem', { name }).click();
+  };
+  await page.waitForTimeout(600);
+  for (let i = 0; i < 3; i++) await menu('Session panel');
+  await page.getByRole('button', { name: 'Panels', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Terminal', exact: true }).click();
+
+  // Fitting, the panels are squeezed, and the page offers the way out.
+  expect(await over()).toMatchObject({ x: 0, y: 0 });
+  await expect(wall.getByText('The panels are tight.')).toBeVisible();
+  await shot(page, 'tight');
+  await wall.getByRole('button', { name: 'Let it scroll' }).click();
+  await expect.poll(async () => (await over()).x).toBeGreaterThan(200);
+  await expect(wall.getByTestId('page-map')).toBeVisible();
+  await expect(wall.getByRole('button', { name: 'Let it scroll' })).toHaveCount(0);
+  for (const g of await wall.locator('.dv-groupview').all()) expect((await g.boundingBox())!.width).toBeGreaterThanOrEqual(339);
+
+  // Go to brings a panel into view; so does adding one.
+  await wall.getByRole('button', { name: /^Page size/ }).click();
+  await shot(page, 'size');
+  await page.getByRole('menuitemradio', { name: 'Height: 2 windows' }).click();
+  await expect.poll(async () => (await over()).y).toBeGreaterThan(300);
+  await page.getByRole('menuitem').first().click();
+  await expect.poll(async () => (await over()).left).toBe(0);
+  await page.waitForTimeout(700);
+  await menu('Session panel');
+  await expect.poll(async () => (await over()).left).toBeGreaterThan(300);
+  await page.waitForTimeout(500);
+  await shot(page, 'scrolls');
+
+  // The map moves the page, and the wheel does over the tabs of a panel.
+  const map = (await wall.getByTestId('page-map').boundingBox())!;
+  await page.mouse.click(map.x + 2, map.y + 2);
+  await expect.poll(async () => (await over()).left).toBe(0);
+  const strip = (await wall.locator('.dv-tabs-and-actions-container').first().boundingBox())!;
+  await page.mouse.move(strip.x + 60, strip.y + 15);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(async () => (await over()).top).toBeGreaterThan(100);
+
+  // Another page and back: it is where it was. Sessions has none of this.
+  const at = await over();
+  await openPage(page, 'Sessions');
+  await expect(page.getByRole('button', { name: /^Page size/ })).toHaveCount(0);
+  await nav(page).getByRole('button', { name: 'Wall, your page' }).click();
+  await expect.poll(over).toEqual(at);
+
+  const widths = () => own(page, 'Wall').locator('.dv-groupview').evaluateAll((all) => all.map((g) => Math.round(g.getBoundingClientRect().width)));
+  // A size the user gave a panel comes back after a restart.
+  const sash = own(page, 'Wall').locator('.dv-sash.dv-enabled, .dv-sash:not(.dv-disabled)').first();
+  const s = (await sash.boundingBox())!;
+  await page.mouse.move(s.x + s.width / 2, s.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(s.x + 90, s.y + 100, { steps: 6 });
+  await page.mouse.up();
+  const kept = await widths();
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+  await first.app.close();
+  const second = await launch(data);
+  page = second.page;
+  await nav(page).getByRole('button', { name: 'Wall, your page' }).click();
+  await expect(own(page, 'Wall').locator('.dv-groupview')).toHaveCount(kept.length, { timeout: 20_000 });
+  await expect.poll(async () => Math.max(...(await widths()).map((w, i) => Math.abs(w - kept[i]!)))).toBeLessThanOrEqual(2);
+
+  // Back to fitting.
+  await own(page, 'Wall').getByRole('button', { name: /^Page size/ }).click();
+  await page.getByRole('menuitemradio', { name: /^Fit the window/ }).click();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => own(page, 'Wall').getByTestId('page-sheet').evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight])).toEqual([0, 0]);
+  await second.app.close();
+});

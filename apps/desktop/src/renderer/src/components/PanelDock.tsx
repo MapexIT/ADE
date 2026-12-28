@@ -167,7 +167,7 @@ async function readSaved(key: string): Promise<unknown> {
 }
 
 /** A page of panels: Sessions, or one of the user's (PL-19). Its layout is saved in the host and survives a restart. */
-export function PanelDock({ dock }: { dock: Dock }) {
+export function PanelDock({ dock, onRestore }: { dock: Dock; /** Before a saved layout is put back: the size it had. */ onRestore?: (api: DockviewApi, size: { width: number; height: number }) => void }) {
   const apiRef = useRef<DockviewApi | null>(null);
   const editor = useStore((s) => s.editor);
   const [editorBefore] = useState(editor);
@@ -189,7 +189,11 @@ export function PanelDock({ dock }: { dock: Dock }) {
       .then((value) => {
         read = true;
         try {
-          if (value) event.api.fromJSON(value as Parameters<DockviewApi['fromJSON']>[0]);
+          if (value) {
+            const saved = value as Parameters<DockviewApi['fromJSON']>[0];
+            onRestore?.(event.api, { width: saved.grid.width, height: saved.grid.height });
+            event.api.fromJSON(saved);
+          }
           else defaultLayout(event.api);
         } catch {
           defaultLayout(event.api);

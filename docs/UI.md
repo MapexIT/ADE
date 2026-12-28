@@ -134,6 +134,10 @@ A Dockview workspace with a fixed top bar:
   `--accent-soft` frame; name in italics, cut at 128 px. The names go at fit level 3, the tabs but the open one at level 4.
   The page has a 48 px header: icon, name, a dashed Your page pill, its small animation, Rename and Delete. Empty, it offers
   one button per kind of panel.
+- Scrolling pages of your own (PL-24, `PageSheet`, `PageScroll`): before Rename, Page size reads Fits or Scrolls and opens a
+  menu with both choices, Height and Width (Auto, 1.5, 2, 3 windows) and Go to. The map left of it is at most 120 x 36 px:
+  panels in `--line-strong`, the part in sight framed in violet; it is hidden from screen readers, as Go to does the same.
+  Edges with more behind them have a 20 px violet shade. Below 1,100 px "The panels are tight." goes and its button stays.
 - The top bar never hides a control. Every page tab and button is on screen and uncovered at every window width from
   the 960 px minimum, with the peek open or pinned. The bar fits itself in steps (`lib/topbar-fit.ts`): the words on the right-hand
   buttons go first (their counts stay), then the page names (the More menu keeps its word longer), then space, and

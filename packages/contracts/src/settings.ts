@@ -125,7 +125,17 @@ export const HomePage = z.string().regex(/^(?:[a-z][a-z-]{1,30}|p[a-z0-9]{1,40})
 export const OWN_PAGES_SETTING = 'pages.own';
 export const OWN_PAGE_NAME_MAX = 40;
 export const ownPageKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
-export const OwnPage = z.object({ id: z.string().regex(/^p[a-z0-9]{1,40}$/), name: z.string().trim().min(1).max(OWN_PAGE_NAME_MAX) });
+/** PL-24: how many windows high or wide a page is at least; 1 is as large as its panels need. */
+export const PAGE_SCREENS = [1, 1.5, 2, 3] as const;
+const Screens = z.literal([...PAGE_SCREENS]);
+export const OwnPageScroll = z.object({ height: Screens, width: Screens });
+export type OwnPageScroll = z.infer<typeof OwnPageScroll>;
+export const OwnPage = z.object({
+  id: z.string().regex(/^p[a-z0-9]{1,40}$/),
+  name: z.string().trim().min(1).max(OWN_PAGE_NAME_MAX),
+  /** PL-24: the page scrolls when its panels do not fit. Without it, they share the window. */
+  scroll: OwnPageScroll.optional(),
+});
 export type OwnPage = z.infer<typeof OwnPage>;
 export const OwnPages = z
   .array(OwnPage)
