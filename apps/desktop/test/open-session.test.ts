@@ -39,6 +39,21 @@ describe('opening a session of another repository', () => {
   });
 });
 
+describe('opening a session whose repository nobody named', () => {
+  it('asks where it lives, and opens that repository', async () => {
+    bridge.answers['sessions.brief'] = { session: { workspaceId: 'b' } };
+    useStore.setState({ selectWorkspace: async (id: string) => useStore.setState({ workspaceId: id }) });
+    expect(await openSession('theirs')).toBe(true);
+    expect(useStore.getState()).toMatchObject({ workspaceId: 'b', selectedSessionId: 'theirs' });
+  });
+
+  it('opens nothing for one that is gone', async () => {
+    bridge.answers['sessions.brief'] = null;
+    expect(await openSession('gone')).toBe(false);
+    expect(useStore.getState()).toMatchObject({ workspaceId: 'a', selectedSessionId: 'mine', tab: 'plan' });
+  });
+});
+
 describe('what is kept live over a restart of the host', () => {
   it('a failed read keeps what is shown, and a new read replaces it', async () => {
     const run = (status: string) => ({ id: 'r', workspaceId: 'a', status }) as unknown as BulkRun;
