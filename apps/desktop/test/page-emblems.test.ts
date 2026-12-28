@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Pen, Point, Scene } from '../src/renderer/src/components/ambient/pen.ts';
 import { EMBLEM, EMBLEMS } from '../src/renderer/src/components/ambient/emblems.ts';
 import { doing, minds } from '../src/renderer/src/components/ambient/minds.ts';
+import { onRing, placeAt, RING, ringScene, stepPoint, type RingMode } from '../src/renderer/src/lib/loop-ring.ts';
 import { working } from '../src/renderer/src/components/ambient/working.ts';
 import { PAGES } from '../src/renderer/src/lib/pages.ts';
 
@@ -39,15 +40,40 @@ const MINDS: [string, Scene][] = [
   ['Sessions, three at work', minds(['thinking', 'writing', 'using'])],
 ];
 
+describe('PL-22: the ring of a loop', () => {
+  const modes: RingMode[] = ['idle', 'running', 'waiting', 'resting', 'paused', 'done'];
+  it.each(modes)('%s: draws at every time and for any number of steps, within limits', (mode) => {
+    for (const n of [0, 1, 2, 8])
+      for (const t of [0.01, 1.3, 7.3, 100, 101.5, 100_000]) {
+        const f = frame(ringScene({ n, mode, active: n - 1, since: 100 }), RING.w, RING.h, t);
+        expect(f.numbers.every(Number.isFinite)).toBe(true);
+        expect(f.alphas.every((a) => a >= -1e-9 && a <= 1 + 1e-9)).toBe(true);
+        expect(f.strokes).toBeLessThan(220);
+      }
+  });
+
+  it('bursts once, when the goal is reached', () => {
+    const at = (t: number) => frame(ringScene({ n: 3, mode: 'done', active: 0, since: 100 }), RING.w, RING.h, t).strokes;
+    expect(at(100.5)).toBeGreaterThan(at(99));
+    expect(at(103)).toBe(at(99));
+  });
+
+  it('puts a dragged step at the nearest place, and starts at the top', () => {
+    expect(stepPoint(0, 5)).toMatchObject({ x: RING.x, y: RING.y - RING.r });
+    for (const n of [1, 2, 3, 8]) for (let i = 0; i < n; i++) expect(placeAt(stepPoint(i, n), n)).toBe(i);
+    expect(placeAt(onRing(-Math.PI / 2 - 0.1), 4)).toBe(0);
+  });
+});
+
 describe('page animations (PL-17, WA-20)', () => {
-  const pages = PAGES.flatMap((p): [string, Scene][] => (p.tab === 'sessions' ? [] : [[p.title, EMBLEMS[p.tab]]])).concat([['A page of the user’s', EMBLEMS['own-page']]]);
+  const pages = PAGES.flatMap((p): [string, Scene][] => (p.tab === 'sessions' || p.tab === 'loops' ? [] : [[p.title, EMBLEMS[p.tab]]])).concat([['A page of the user’s', EMBLEMS['own-page']]]);
   const all: [string, Scene][] = [...pages, ...MINDS, ['An agent works', working]];
   const isMinds = (scene: Scene) => MINDS.some(([, m]) => m === scene);
   const sizes = (scene: Scene): readonly (readonly [number, number])[] =>
     scene === working ? [[960, 520], [2560, 1300], [40, 30]] : isMinds(scene) ? [[300, 84], [520, 84], [200, 60]] : [[EMBLEM.w, EMBLEM.h]];
 
   it('gives every page an animation of its own', () => {
-    expect(new Set(pages.map(([, s]) => s)).size).toBe(PAGES.length); // All but Sessions, and the user's own pages (PL-19).
+    expect(new Set(pages.map(([, s]) => s)).size).toBe(PAGES.length - 1); // All but Sessions and Loops, and the user's own pages (PL-19).
   });
 
   it.each(all)('%s: draws at every time, within limits', (_name, scene) => {

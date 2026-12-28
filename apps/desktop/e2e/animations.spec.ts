@@ -49,10 +49,10 @@ test('PL-17, WA-20: every page has a small animation of its own, a working sessi
     await expect(emblem, title).toHaveCount(1);
     await expect(emblem, title).toHaveAttribute('data-moving', 'true');
     const box = (await emblem.boundingBox())!;
-    expect(box.width * box.height, `${title} stays small`).toBeLessThan(title === 'Sessions' ? 40_000 : 8000);
+    expect(box.width * box.height, `${title} stays small`).toBeLessThan(title === 'Loops' ? 220_000 : title === 'Sessions' ? 40_000 : 8000);
     places.add(`${Math.round(box.x / 40)},${Math.round(box.y / 40)}`);
   }
-  // No two pages have it in the same place.
+  // Loops is the exception in size: its ring is the loop itself (PL-22). No two pages have it in the same place.
   expect(places.size).toBe(PAGES.length - 1);
   await openPage(page, 'Git');
   await expect(emblem).toHaveAttribute('data-moving', 'true');

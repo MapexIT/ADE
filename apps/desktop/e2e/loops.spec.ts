@@ -38,19 +38,51 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
     await page.keyboard.press('Control+1');
     await openPage(page, /^Loops/);
     const screen = page.getByRole('main', { name: 'Loops' });
-    await expect(screen.getByRole('heading', { name: 'Pick a recipe for your first loop' })).toBeVisible();
+    const maker = screen.getByRole('region', { name: 'New loop' });
+    const ring = maker.getByTestId('loop-ring');
+    await expect(maker.getByRole('heading', { name: 'Build a loop, or start from a recipe' })).toBeVisible();
+    // The ring shows the recipe under the pointer.
+    await maker.getByRole('button', { name: /^Writer and reviewer/ }).hover();
+    await expect(ring.getByRole('listitem')).toHaveCount(2);
+    await expect(ring).toContainText('Reviewer');
+    if (process.env.ADE_SHOTS) await page.waitForTimeout(900);
     await snap('empty');
 
-    // From a recipe on the empty page.
-    await screen.getByRole('button', { name: /^Fix until checks pass/ }).click();
-    const dialog = page.getByRole('dialog', { name: 'New loop' });
+    // A loop of the user's own starts empty and is built on the ring.
+    await maker.getByRole('button', { name: /^Your own loop/ }).click();
+    await expect(ring.getByRole('listitem')).toHaveCount(0);
+    await expect(maker.getByRole('status')).toContainText('Put a worker on the ring first');
+    await snap('own');
+    await ring.getByRole('button', { name: 'First worker' }).click();
+    const add = maker.getByRole('group', { name: 'Add a step' });
+    for (const what of ['Add check', 'Add reviewer', 'Add worker', 'Add backlog']) await add.getByRole('button', { name: what }).click();
+    await expect(ring.getByRole('listitem')).toHaveCount(5);
+    if (process.env.ADE_SHOTS) await page.waitForTimeout(900);
+    await snap('built');
+    // Dragged round the ring, the second worker goes to second place.
+    const node = ring.getByRole('button', { name: 'Edit Worker 2' });
+    const from = (await node.boundingBox())!;
+    const to = (await ring.getByRole('button', { name: 'Edit Check' }).boundingBox())!;
+    await page.mouse.move(from.x + 26, from.y + 26);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 26, to.y + 26, { steps: 12 });
+    await page.mouse.up();
+    await expect(ring.getByRole('listitem').nth(1)).toContainText('Worker 2');
+    await maker.getByRole('button', { name: 'Other recipes' }).click();
+
+    // From a recipe.
+    await maker.getByRole('button', { name: /^Fix until checks pass/ }).click();
+    const dialog = maker;
     await expect(dialog.getByTestId('loop-start')).toBeDisabled();
     await dialog.getByRole('textbox', { name: 'Goal', exact: true }).fill('out.txt says right');
-    const steps = dialog.getByTestId('loop-step');
-    const worker = steps.first();
+    const worker = dialog.getByTestId('loop-step');
+    const check = async () => {
+      await ring.getByRole('button', { name: 'Edit Check' }).click();
+      return dialog.getByLabel('Command');
+    };
     await worker.getByLabel('CLI', { exact: true }).selectOption('fake');
     await worker.getByLabel(/^Instructions/).fill('edit out.txt round one\nsay LEARNED: The check reads the file out.txt in the root folder.');
-    await steps.nth(1).getByLabel('Command').fill('node check.js');
+    await (await check()).fill('node check.js');
     await expect(dialog.getByTestId('loop-plan')).toContainText('At most 10 rounds');
     await dialog.getByLabel('Rounds without progress').fill('2');
     // A small amount stays what was typed, key by key.
@@ -58,14 +90,13 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
     await dollars.pressSequentially('0.05');
     await expect(dollars).toHaveValue('0.05');
     await dollars.fill('');
-    await steps.nth(1).getByLabel('Command').fill('node check.js && echo hi');
+    await dialog.getByLabel('Command').fill('node check.js && echo hi');
     await expect(dialog.getByRole('status')).toContainText('only a shell understands');
-    await steps.nth(1).getByLabel('Command').fill('node check.js');
+    await dialog.getByLabel('Command').fill('node check.js');
     await snap('dialog');
-    // Closed by mistake: what was written is still there.
-    await page.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
-    await screen.getByRole('button', { name: 'New loop' }).click();
+    // Another page and back: what was written is still there.
+    await page.keyboard.press('Control+1');
+    await page.keyboard.press('Control+Shift+N');
     await expect(dialog.getByRole('textbox', { name: 'Goal', exact: true })).toHaveValue('out.txt says right');
     await dialog.getByRole('button', { name: 'Save as recipe' }).click();
     await dialog.getByTestId('loop-start').click();
@@ -73,6 +104,8 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
 
     const status = screen.getByTestId('loop-status');
     await expect(screen.getByTestId('loop-track')).toContainText('Worker');
+    await expect(screen.getByTestId('loop-track')).toHaveAttribute('data-mode', 'running');
+    if (process.env.ADE_SHOTS) await page.waitForTimeout(900);
     await snap('running');
     await expect(status).toContainText('made no progress', { timeout: 60_000 });
     await snap('stuck');
@@ -92,9 +125,10 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
     await screen.getByRole('button', { name: 'Change the steps' }).click();
     const change = page.getByRole('dialog', { name: 'Change the steps' });
     await change.getByRole('button', { name: 'Add check' }).click();
-    await expect(change.getByLabel('Name of step 3')).toBeFocused();
+    await expect(change.getByLabel('Name of step 2')).toBeFocused();
     await snap('change');
-    await change.getByRole('button', { name: 'Remove Check', exact: true }).last().click();
+    await change.getByRole('button', { name: 'Remove Check 2', exact: true }).click();
+    await change.getByRole('button', { name: 'Edit Worker' }).click();
     await change.getByLabel('Name of step 1').fill('Fixer');
     await change.getByRole('button', { name: 'Save steps' }).click();
     await expect(screen.getByTestId('loop-track')).toContainText('Fixer');
@@ -106,6 +140,8 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
     await expect(status).toContainText('Done after', { timeout: 60_000 });
     const ledger = screen.getByTestId('loop-ledger');
     await expect(ledger).toContainText('You told this round: edit out.txt right');
+    await expect(screen.getByTestId('loop-track')).toHaveAttribute('data-mode', 'done');
+    if (process.env.ADE_SHOTS) await page.waitForTimeout(500);
     await snap('done');
 
     // What it learned becomes a lesson only here.
@@ -121,7 +157,7 @@ test('PL-22: a loop gets stuck, is resumed with a word from the user, passes, an
     // The saved recipe is offered for the next loop.
     await page.keyboard.press('Control+Shift+N');
     await screen.getByRole('button', { name: 'New loop' }).click();
-    await page.getByRole('dialog', { name: 'What kind of loop?' }).getByRole('button', { name: /^Fix until checks pass Worker/ }).click();
+    await maker.getByRole('button', { name: /^Fix until checks pass Worker/ }).click();
     await expect(dialog.getByRole('textbox', { name: 'Goal', exact: true })).toHaveValue('out.txt says right');
     expect(errors).toEqual([]);
   } finally {

@@ -6,12 +6,12 @@ import { TEST_FILES } from '@ade/session-core';
 export type RecipeId = 'checks' | 'backlog' | 'reviewed' | 'number' | 'interval' | 'custom';
 
 export const RECIPES: readonly { id: RecipeId; title: string; line: string; goal: string }[] = [
+  { id: 'custom', title: 'Your own loop', line: 'Start from an empty ring and put agents and checks on it in any order.', goal: 'What should the loop reach?' },
   { id: 'checks', title: 'Fix until checks pass', line: 'An agent works, ADE runs your checks, and what failed goes into the next round.', goal: 'Which checks should pass, and what must not change on the way?' },
   { id: 'reviewed', title: 'Writer and reviewer', line: 'One CLI writes, another reads it with fresh eyes, until the reviewer passes it.', goal: 'What should be built, and what does good look like?' },
   { id: 'backlog', title: 'Work through a backlog', line: 'One item of a Markdown list per round, each with a clean memory, until every box is ticked.', goal: 'What is the list for, and what counts as finished for one item?' },
   { id: 'number', title: 'Improve a number', line: 'Size, speed, coverage: a round that does not make it better is taken back.', goal: 'Which number should get better, and what must keep working?' },
   { id: 'interval', title: 'Repeat on an interval', line: 'The same task every so many minutes, for as many rounds as you allow.', goal: 'What should be done each time?' },
-  { id: 'custom', title: 'Your own loop', line: 'Put agents and checks in any order, with any CLI in each step.', goal: 'What should the loop reach?' },
 ];
 
 /** The first CLIs that can be chosen, a different one for a second role where there is one. */
@@ -30,17 +30,24 @@ export function freeId(steps: readonly LoopStep[], kind: string): string {
   return `${kind}-${n}`;
 }
 
+/** A name nothing else in the recipe has, so two checks can be told apart on the ring. */
+function freeName(steps: readonly LoopStep[], name: string): string {
+  let n = 1;
+  while (steps.some((s) => s.name === (n === 1 ? name : `${name} ${n}`))) n++;
+  return n === 1 ? name : `${name} ${n}`;
+}
+
 export function newStep(kind: LoopStep['kind'], steps: readonly LoopStep[], agent: LoopAgent): LoopStep {
   const id = freeId(steps, kind);
   switch (kind) {
     case 'work':
-      return { kind, id, name: steps.some((s) => s.kind === 'work') ? 'Second worker' : 'Worker', agents: [agent], turns: 'round', memory: 'fresh', instructions: '' };
+      return { kind, id, name: freeName(steps, 'Worker'), agents: [agent], turns: 'round', memory: 'fresh', instructions: '' };
     case 'review':
-      return { kind, id, name: 'Reviewer', agents: [agent], turns: 'round', memory: 'fresh', instructions: '' };
+      return { kind, id, name: freeName(steps, 'Reviewer'), agents: [agent], turns: 'round', memory: 'fresh', instructions: '' };
     case 'check':
-      return { kind, id, name: 'Check', command: [], cwd: '.', minutes: 15, metric: null };
+      return { kind, id, name: freeName(steps, 'Check'), command: [], cwd: '.', minutes: 15, metric: null };
     case 'backlog':
-      return { kind, id, name: 'Backlog', path: 'TODO.md' };
+      return { kind, id, name: freeName(steps, 'Backlog'), path: 'TODO.md' };
   }
 }
 
@@ -52,7 +59,8 @@ export function buildRecipe(id: RecipeId, choices: Pick<LoopChoices, 'agents' | 
     const chosen = choices.checks.filter((c) => c.chosen);
     for (const c of chosen.length ? chosen : choices.checks.slice(0, 1)) add('check', first, { name: c.name.slice(0, 60), command: c.command, cwd: c.cwd || '.' });
   };
-  add('work');
+  // The user's own loop starts empty: nothing to undo first.
+  if (id !== 'custom') add('work');
   if (id === 'checks') {
     checks();
     if (steps.length === 1) add('check');

@@ -856,4 +856,6 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **PL-22-T02** `LoopRunService`, its table and the session mark. Done when `apps/desktop/test/loop-run.test.ts` passes.
 - [x] **PL-22-T03** The Loops page and New loop. Done when `apps/desktop/test/loop-recipes.test.ts` and `e2e/loops.spec.ts`
   pass.
+- [x] **PL-22-T04** The loop as a ring: a builder that starts from an empty ring or a recipe, and the live ring. Done when
+  `apps/desktop/test/page-emblems.test.ts` and `e2e/loops.spec.ts` pass.
 - [x] **PL-23-T01** Notes and lessons from a loop. Done when the PL-23 tests in the same files pass.
