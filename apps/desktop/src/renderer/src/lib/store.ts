@@ -363,7 +363,8 @@ function withLeaveGuard<T extends { tab: string; workspaceId: string | null }>(c
  */
 const pageItems = () => listUnsaved().filter((i) => i.kind !== 'file');
 export function confirmLeavePlan(reason: 'page' | 'workspace'): Promise<boolean> {
-  const items = pageItems();
+  // The editor keeps its text while the user looks at another page, but not in another repository.
+  const items = reason === 'workspace' ? listUnsaved() : pageItems();
   if (!items.length) return Promise.resolve(true);
   const forget = () => {
     for (const item of items) {
@@ -476,7 +477,7 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     const current = get().workspaceId;
     if (!current || workspaces.some((w) => w.id === current)) return;
     if (workspaces[0]) await get().selectWorkspace(workspaces[0].id);
-    else set({ workspaceId: null, sessions: {}, selectedSessionId: null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {}, connecting: {} });
+    else set({ ...(get().editorDirty ? {} : { editor: null }), workspaceId: null, sessions: {}, selectedSessionId: null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {}, connecting: {} });
   },
 
   async openWorkspace(path) {
@@ -502,7 +503,11 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     void host.call('settings.set', { key: 'lastWorkspaceId', value: id });
     // Reopen the session the user last had open in this workspace; the newest only when that one is gone.
     const first = list.find((s) => s.id === last?.value) ?? list[0];
-    set({ workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: first?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {}, connecting: {} });
+    // The editor's file belongs to its repository: this one's own comes back.
+    const from = get().workspaceId;
+    if (from && from !== id) editors.set(from, get().editor);
+    const editor = from && from !== id ? { editor: editors.get(id) ?? null, editorDirty: false } : {};
+    set({ ...editor, workspaceId: id, sessions: Object.fromEntries(list.map((s) => [s.id, s])), selectedSessionId: first?.id ?? null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {}, connecting: {} });
     get().refreshRuleAdvice(id);
     get().refreshLessonAdvice(id);
     if (first) await get().loadSession(first.id);
@@ -738,6 +743,8 @@ export const currentWorkspace = (s: State) => s.workspaces.find((w) => w.id === 
 /** Runs an async action and turns failures into a toast instead of an unhandled rejection. */
 /** Counts selectWorkspace calls, so a stale answer is dropped. */
 let workspaceRequest = 0;
+/** ED-01: the file each repository's editor had open, for when the user comes back to it. */
+const editors = new Map<string, State['editor']>();
 
 export async function attempt<T>(fn: () => Promise<T>): Promise<T | undefined> {
   try {

@@ -1,3 +1,4 @@
+import { useComposer } from '../lib/composer.ts';
 import { Download, Upload } from 'lucide-react';
 import { Badge, Button, SectionLabel } from '@ade/ui';
 import { ownerLabel, SHARE_KIND_LABELS, ShareKind, type ImportPreview, type ImportResolution, type WorkflowSummary } from '@ade/contracts';
@@ -60,7 +61,7 @@ export function ImportButton({ workspaceId, onImported, label = 'Import' }: { wo
     if (!file) return;
     setBusy(true);
     const decisions = file.preview.items.map((i) => ({ index: i.index, resolution: choice[i.index] ?? 'skip' }));
-    const res = await attempt(() => host.call('sharing.import', { workspaceId, content: file.content, decisions }));
+    const res = await attempt(() => useComposer.getState().aroundBoard(workspaceId, () => host.call('sharing.import', { workspaceId, content: file.content, decisions })));
     setBusy(false);
     if (!res) return;
     setFile(null);

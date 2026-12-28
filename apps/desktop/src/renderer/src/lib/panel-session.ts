@@ -37,6 +37,12 @@ export const useTabSuffix = (): string => {
   return id === 'session' ? '' : `-${id}`;
 };
 
+/** Names the panel a body is drawn in, among every page's panels and session tabs. */
+export function usePanelKey(): string {
+  const { id } = useContext(DockContext);
+  return [id, useContext(PanelApiContext)?.id ?? '', useContext(SessionTabContext)?.id ?? ''].join('/');
+}
+
 /** The session this panel shows. A pinned session's timeline is loaded if nothing has loaded it yet. */
 export function usePanelSession(): Session | null {
   const pinned = useContext(PanelSessionContext);
