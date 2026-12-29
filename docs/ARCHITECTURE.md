@@ -196,7 +196,10 @@ the variables each agent documents), not the user's full environment.
 Sandbox badge per session, derived at start: `sandboxed`, `commands-sandboxed` or `not-sandboxed`.
 The host sandbox (CN-07, `apps/desktop/src/host/containment.ts`) makes a session `sandboxed` on Linux
 (bubblewrap) and, when chosen, on Windows (WSL2 plus bubblewrap), after a probe proves it; see
-`docs/DECISIONS.md` for exactly what it enforces.
+`docs/DECISIONS.md` for exactly what it enforces. In WSL2 the agent is the CLI installed there, run through ADE's own
+adapter (`REMOTE_CLIS` in `remote-agents.ts`, shared with remote machines).
+CLIs on this computer are found through `UserPath` (`packages/acp-client/src/user-path.ts`), which extends the PATH of
+the host and pty processes.
 Known today: Claude Code's sandbox covers shell commands on Linux, macOS and WSL2 and does not exist on
 native Windows; OpenCode has no sandbox; Gemini CLI's own container sandbox (`--sandbox`) is not switched on or
 claimed by ADE. `VERIFY` Codex's sandbox on Windows and Linux and how each adapter
