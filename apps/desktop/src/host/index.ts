@@ -4,6 +4,7 @@
  */
 import type { MessagePortMain } from 'electron';
 import { AgentId, NOTIFICATIONS_MUTED_SETTING, createPublisher, emitterPort, hostApi, hostTopics, serveApi, type ConnectorSecret, type SessionUsage } from '@ade/contracts';
+import { UserPath } from '@ade/acp-client';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { FileCliLimitsReader } from './cli-limits.ts';
@@ -53,7 +54,12 @@ function startHost(config: Parameters<typeof createHost>[0]): Host {
   }
 }
 
+// ST-01: before anything looks for a program. End-to-end runs keep the PATH they were given and ask no shell.
+const userPath = process.env.ADE_ENABLE_FAKE_AGENT === '1' ? null : new UserPath();
+void userPath?.ready();
+
 const host = startHost({
+  ...(userPath ? { userPath } : {}),
   userData,
   node: { command: process.execPath, args: [] },
   nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },

@@ -3,7 +3,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { readFile, readFile as readLocal, readdir, stat, writeFile } from 'node:fs/promises';
 import { remoteFor } from '@ade/remote';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { AcpRuntime } from '@ade/acp-client';
+import type { AcpRuntime, UserPath } from '@ade/acp-client';
 import { AGENT_LABELS, isDevicePath, isNetworkPath, RpcError, type AgentId, type AgentStatus, type AttachableFiles, type AttachScope, type FileContent, type FileToAttach, type FileEntry, type RunConfig, type Workspace } from '@ade/contracts';
 import { git, gitPlace, isGitRepo, repoRoot } from '@ade/git';
 import { isLive, isTerminal } from '@ade/session-core';
@@ -129,7 +129,11 @@ export class AgentService {
   private cache: AgentStatus[] | null = null;
   private readonly needsSignIn = new Set<AgentId>();
 
-  constructor(private readonly runtimes: Map<AgentId, AcpRuntime>) {}
+  constructor(
+    private readonly runtimes: Map<AgentId, AcpRuntime>,
+    /** Finds the folders the user's CLIs are in; asked again on Check again. */
+    private readonly userPath: Pick<UserPath, 'ready'> | null = null,
+  ) {}
 
   /** What the last start of an agent said about its sign-in. True when that changed. */
   setNeedsSignIn(id: AgentId, needed: boolean): boolean {
@@ -144,6 +148,7 @@ export class AgentService {
     if (this.cache && !refresh) return this.cache;
     // The user may have signed in since, which only a start can tell: Check again offers the agent again.
     if (refresh) this.needsSignIn.clear();
+    await this.userPath?.ready(refresh);
     const out: AgentStatus[] = [];
     for (const rt of this.runtimes.values()) {
       const [install, launch] = await Promise.all([rt.detect(), rt.launchable()]);
