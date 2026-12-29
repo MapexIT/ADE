@@ -1195,7 +1195,7 @@ export function SettingsDialog() {
             </label>
           ) : null}
           {containment?.kind === 'wsl' ? (
-            <p className="m-0 text-[12px] text-ink-muted">Choose "Run inside WSL" when you start a session. Each agent's ACP adapter must be installed inside the distribution.</p>
+            <p className="m-0 text-[12px] text-ink-muted">Choose "Run inside WSL" when you start a session. The agent's CLI and Node.js must be installed inside the distribution.</p>
           ) : null}
           <label className="flex min-h-11 items-start gap-2">
             <input type="checkbox" checked={runInPlace} onChange={(e) => mine('sessions.runInPlace', setRunInPlace)(e.target.checked)} className="mt-1 size-5 accent-[var(--accent)]" />

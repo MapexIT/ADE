@@ -18,9 +18,9 @@ describe('CN-12: steps to turn on the host sandbox', () => {
     expect(steps.at(-1)?.text).toMatch(/^Select Check again/);
   });
 
-  it('Windows without WSL2: install it, bubblewrap and the adapter', () => {
+  it('Windows without WSL2: install it, bubblewrap and the CLI', () => {
     const steps = sandboxSteps(status({ kind: 'wsl' }), claude);
-    expect(steps.map((s) => s.command)).toEqual(['wsl --install', 'sudo apt update && sudo apt install bubblewrap', 'npm i -g @agentclientprotocol/claude-agent-acp', undefined]);
+    expect(steps.map((s) => s.command)).toEqual(['wsl --install', 'sudo apt update && sudo apt install bubblewrap', 'npm i -g @anthropic-ai/claude-code', undefined]);
   });
 
   it('Windows with a distribution: no WSL install step', () => {
@@ -28,7 +28,7 @@ describe('CN-12: steps to turn on the host sandbox', () => {
     expect(steps[0]).toMatchObject({ text: 'Open Debian and install bubblewrap.' });
   });
 
-  it('WSL works but the agent is not installed inside: only the adapter', () => {
+  it('WSL works but the agent is not installed inside: only that', () => {
     const steps = sandboxSteps(status({ kind: 'wsl', available: true, distro: 'Ubuntu' }), { id: 'opencode', label: 'OpenCode', missing: true });
     expect(steps).toHaveLength(2);
     expect(steps[0]?.text).toContain('`opencode` is on the PATH');

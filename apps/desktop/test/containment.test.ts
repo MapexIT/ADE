@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AgentId } from '@ade/contracts';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -13,6 +14,7 @@ import {
   parseWslList,
   probeBubblewrap,
   probeWsl,
+  runsInWsl,
   windowsToWslPath,
   WslWrapper,
   wslToWindowsPath,
@@ -99,6 +101,29 @@ describe('WSL paths and wrapper', () => {
     expect(spec.env.WSLENV).toBe('ANTHROPIC_BASE_URL:ADE_FAKE_STATE_DIR');
     expect(spec.env.ADE_FAKE_STATE_DIR).toBe('/mnt/c/ud/fake');
     expect(spec.cwd).toBe('C:\\wt');
+  });
+
+  it('runs the CLI installed there through the adapter ADE brings', () => {
+    const agent = { replaces: 'codex-acp', command: 'node', args: ['/mnt/c/ud/adapters/codex-acp-1.mjs'], env: { CODEX_PATH: '/home/me/bin/codex' } };
+    const w = new WslWrapper({ distro: 'Ubuntu', writable: [], tmp: 'C:\\ud\\tmp', path: '/home/me/bin:/usr/bin', agent });
+    const spec = w.wrap({ command: 'codex-acp', args: [] }, { cwd: 'C:\\wt', env: { CODEX_PATH: 'C:\\codex.exe' } });
+    expect(spec.cmd.args.slice(-3)).toEqual(['--', 'node', '/mnt/c/ud/adapters/codex-acp-1.mjs']);
+    expect(spec.cmd.args.join(' ')).toContain('--setenv PATH /home/me/bin:/usr/bin');
+    expect(spec.env).toMatchObject({ CODEX_PATH: '/home/me/bin/codex', WSLENV: 'CODEX_PATH' });
+    // A command the agent asks for is itself, with that PATH.
+    expect(w.wrap({ command: 'ls', args: ['-l'] }, { cwd: 'C:\\wt', env: {} }).cmd.args.slice(-3)).toEqual(['--', 'ls', '-l']);
+  });
+
+  it('an agent can start there with its CLI alone, and Node.js new enough for the adapter', () => {
+    const can = (id: AgentId, commands: Record<string, string>, node: string | null, has = true) => runsInWsl(id, { commands, node }, () => has);
+    expect(can('codex', { codex: '/usr/bin/codex' }, 'v20.1.0')).toBe(true);
+    expect(can('codex', { codex: '/usr/bin/codex' }, null)).toBe(false);
+    expect(can('codex', { codex: '/usr/bin/codex' }, 'v20.1.0', false)).toBe(false);
+    expect(can('codex', { 'codex-acp': '/usr/bin/codex-acp' }, null, false)).toBe(true);
+    expect(can('claude-code', { claude: '/usr/bin/claude' }, 'v20.1.0')).toBe(false);
+    expect(can('claude-code', { claude: '/usr/bin/claude' }, 'v22.1.0')).toBe(true);
+    expect(can('gemini', { gemini: '/usr/bin/gemini' }, null)).toBe(true);
+    expect(can('opencode', {}, 'v22.1.0')).toBe(false);
   });
 });
 
@@ -210,5 +235,9 @@ describe.runIf(process.platform === 'win32' && !!process.env.ADE_TEST_WSL)('CN-0
     const res = await probeWsl(execRunner, join(root, 'probe'), null);
     expect(res).toMatchObject({ ok: true, reason: null });
     expect(res.home).toMatch(/^\//);
+    // Windows' own programs are on WSL's PATH, and cannot run in the sandbox.
+    expect(res.path).toMatch(/\/usr\/bin/);
+    expect(JSON.stringify([res.path, res.commands])).not.toContain('/mnt/');
+    if (process.env.ADE_TEST_WSL === 'print') console.log(res);
   }, 60_000);
 });

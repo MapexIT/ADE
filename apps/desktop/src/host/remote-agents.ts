@@ -17,6 +17,7 @@ type AdapterPackage = Parameters<AdapterLocator['adapterEntry']>[0];
 /** An adapter as one JavaScript file that needs nothing beside it, or null when this build has none. */
 export type AdapterFile = (pkg: AdapterPackage) => Buffer | null;
 
+/** How ADE starts an agent whose CLI the user has on another system (a remote machine, WSL). */
 interface RemoteCli {
   cli: string;
   install: string;
@@ -24,7 +25,7 @@ interface RemoteCli {
   adapter?: { command: string; pkg: AdapterPackage; env: string; minNode?: number };
 }
 
-const REMOTE_CLIS: Record<RemoteAgentId, RemoteCli> = {
+export const REMOTE_CLIS: Record<RemoteAgentId, RemoteCli> = {
   'claude-code': {
     cli: 'claude',
     install: 'run npm install -g @anthropic-ai/claude-code there',
@@ -57,6 +58,9 @@ export interface RemoteLaunch {
   args: string[];
   env: Record<string, string>;
 }
+
+/** An adapter's file name carries its hash: a new version is a new file. */
+export const adapterFileName = (command: string, source: Buffer) => `${command}-${createHash('sha256').update(source).digest('hex').slice(0, 16)}.mjs`;
 
 export class RemoteAgents {
   /** Versions already asked for, by path: asking runs the CLI. */
@@ -127,11 +131,11 @@ export class RemoteAgents {
     return { replaces: adapter.command, command: 'node', args: [await this.upload(t, adapter.command, adapter.pkg)], env: { [adapter.env]: found.path! } };
   }
 
-  /** The adapter's path there, put there first when it is missing. Its name carries its hash: a new one is a new file. */
+  /** The adapter's path there, put there first when it is missing. */
   private async upload(t: RemoteTarget, name: string, pkg: AdapterPackage): Promise<string> {
     const source = this.adapterFile(pkg);
     if (!source) throw new RpcError('agent_unavailable', `This build of ADE has no ${name} to run on a remote machine.`);
-    const file = `${name}-${createHash('sha256').update(source).digest('hex').slice(0, 16)}.mjs`;
+    const file = adapterFileName(name, source);
     const underway = this.uploads.get(t) ?? new Map<string, Promise<string>>();
     this.uploads.set(t, underway);
     const running = underway.get(file);
