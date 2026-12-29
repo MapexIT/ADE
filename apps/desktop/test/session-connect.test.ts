@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
@@ -135,6 +135,22 @@ describe('WA-14 connecting to a session’s agent', () => {
     } finally {
       await host.dispose();
     }
+  }, 60_000);
+
+  it('starts no agent once the session was stopped, or ADE closed, while its worktree was still being made', async () => {
+    const { host, id } = await rested();
+    const { workspaceId } = host.repos.sessions.require(id);
+    const begin = () => host.sessions.create({ workspaceId, agentId: 'fake', prompt: [{ type: 'text', text: 'hang' }], permissionProfile: 'ask', hostSandbox: false });
+    const stopped = await begin();
+    expect(host.repos.sessions.require(stopped.id).state).toBe('starting');
+    await host.sessions.stopAgent(stopped.id);
+    expect(host.repos.sessions.require(stopped.id).state).toBe('interrupted');
+    const closed = await begin();
+    await host.dispose();
+    await new Promise((r) => setTimeout(r, 1500));
+    // On Windows an agent that runs in the folder keeps it from being removed.
+    for (const s of [stopped, closed]) rmSync(s.worktreePath!, { recursive: true, force: true });
+    expect(existsSync(closed.worktreePath!)).toBe(false);
   }, 60_000);
 
   it('shows as starting on the orb, also from Interrupted', () => {

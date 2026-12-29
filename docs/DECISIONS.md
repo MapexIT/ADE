@@ -1593,3 +1593,4 @@ Standing notes from the user:
 - **Nothing starts by itself after a restart (WF-07, HI-16, 2026-12-28).** A workflow step or bench attempt that waited for a slot when ADE closed is cancelled, and starts once, on Resume or Run again. An attempt stopped in the middle of a turn is scored on its files as they were then.
 - **One landing at a time (RV-07, 2026-12-28).** While a session lands it takes no message and no second landing.
 - **Linked repositories land once (ST-12, 2026-12-28).** Work done in a repository after it landed used to stay in the worktree unsaid when the last one landed. The session now stays open and names the files. *Open:* whether a repository should be able to land a second time.
+- **No agent without an owner (CN-11, 2026-12-29).** Stopping a session, or closing ADE, while its worktree was still being made let the start go on afterwards and leave an agent process running. The start now ends there, and closing waits for it.

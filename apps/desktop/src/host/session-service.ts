@@ -919,7 +919,7 @@ export class SessionService {
         }
         const setup = await this.runSetup(session, workspace.rootPath, rerun, (warm as WarmClaim | null)?.reused === true);
         // Closed or discarded meanwhile: nothing more is started, and nobody is told that it failed.
-        if (setup.stopped || this.ending.has(sessionId) || this.repos.sessions.require(sessionId).state !== 'starting') {
+        if (setup.stopped || this.disposed || this.ending.has(sessionId) || this.repos.sessions.require(sessionId).state !== 'starting') {
           this.fire(sessionId, 'crashed', 'Stopped during the workspace setup');
           return;
         }
@@ -1139,6 +1139,8 @@ export class SessionService {
 
   /** `resume`: true reconnects ADE's own conversation; 'cli' continues one started in the agent's CLI (SR-10); 'terminal' takes ADE's own back from a terminal, with what was said there (SM-23). */
   private async startAgent(sessionId: string, resume: boolean | 'cli' | 'terminal' | 'message-from-terminal' = false, early = false): Promise<LiveSession> {
+    // Nothing would end an agent that starts after its session, or ADE, was closed.
+    if (this.disposed || this.ending.has(sessionId)) throw new Error('The agent start was stopped.');
     // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
     const abort = new AbortController();
     this.startingAgents.set(sessionId, abort);
@@ -2367,6 +2369,18 @@ export class SessionService {
 
   /** Stops the agent process tree (used before landing or discarding, and on shutdown). */
   async stopAgent(sessionId: string): Promise<void> {
+    const making = this.making.get(sessionId);
+    if (making && !this.ending.has(sessionId)) {
+      // No agent yet, only a worktree being made for it: the start ends there instead of going on afterwards.
+      this.ending.add(sessionId);
+      try {
+        await making.catch(() => undefined);
+        const until = Date.now() + 5000;
+        while (this.booting.has(sessionId) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+      } finally {
+        this.ending.delete(sessionId);
+      }
+    }
     const setup = this.settingUp.get(sessionId);
     if (setup) {
       // The setup works in the worktree, so on Windows nothing can remove that folder before it has ended.
@@ -2479,7 +2493,11 @@ export class SessionService {
     this.disposed = true;
     for (const abort of [...this.startingAgents.values(), ...this.settingUp.values()]) abort.abort();
     await this.untilStarted((m) => m.size === 0);
+    await Promise.allSettled([...this.making.values()]);
     await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
+    // Starts that were cut short write their last events before the database closes.
+    const until = Date.now() + 5000;
+    while (this.booting.size && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
     await Promise.all([...this.pending]);
   }
 }
