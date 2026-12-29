@@ -1,5 +1,6 @@
 import { existsSync, type Dirent } from 'node:fs';
-import { lstat, readdir, rm, stat, statfs } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { lstat, readdir, realpath, rm, stat, statfs } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   RpcError,
@@ -18,7 +19,8 @@ import {
   type WorktreesLive,
   type WorktreesView,
 } from '@ade/contracts';
-import { discardWorktree, git, removeWorktree, slugify } from '@ade/git';
+import { discardWorktree, git, listWorktrees, removeWorktree, slugify, type WorktreeEntry } from '@ade/git';
+import { REMOVED_REFS } from './git-ops.ts';
 import { purgeLater, trashDir } from './trash.ts';
 import {
   givenTitle,
@@ -816,6 +818,18 @@ export class WorktreesService {
       if (item.changes !== 0) throw new RpcError('busy', item.changes ? `That worktree has ${item.changes} uncommitted ${item.changes === 1 ? 'file' : 'files'}. Commit or discard them in it first.` : 'Git could not say whether that worktree has uncommitted work, so it stays.');
       const common = await git(['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: item.path }).catch(() => '');
       const repo = common.trim() ? dirname(common.trim()) : ws.rootPath;
+      // In a folder that is no worktree of its own, Git answers for the repository around it, and "no changes" says
+      // nothing about what is in the folder.
+      const real = async (p: string) => this.key(await realpath(p).catch(() => p));
+      const here = await real(item.path);
+      let own: WorktreeEntry | null = null;
+      for (const w of await listWorktrees(repo).catch(() => [])) if ((await real(w.path)) === here) own = w;
+      if (!own) throw new RpcError('refused', 'Git does not know that folder as a worktree, so ADE cannot tell whether it holds work. Look inside and delete it yourself.');
+      if (own.locked !== null) throw new RpcError('busy', `That worktree is locked${own.locked ? ` (${own.locked})` : ''}: something still needs it. Unlock it on the Git page first.`);
+      if (!own.branch && own.head && !(await git(['for-each-ref', '--count=1', `--contains=${own.head}`, 'refs/heads', 'refs/tags', 'refs/remotes'], { cwd: repo })).trim()) {
+        // Commits on no branch go with the worktree: kept as the Git page keeps them.
+        await git(['update-ref', `${REMOVED_REFS}/${randomUUID()}/head`, own.head], { cwd: repo });
+      }
       await removeWorktree(repo, item.path, null);
       this.deps.repos.audit.append({ workspaceId, sessionId: null, actor: 'user', action: 'worktree.removeLeftover', detail: { path: item.path, kind: item.kind, bytes: item.bytes } });
       this.forgetSize(workspaceId, item.path);

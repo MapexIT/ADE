@@ -389,7 +389,7 @@ export class LandingsService {
       try {
         if (verdict === 'already') continue;
         if (verdict === 'clean') {
-          await writeBlob(root, path, to);
+          await writeBlob(root, path, to, { like: landingRef(r.id, direction === 'back' ? 'from' : 'to') });
           files.push({ path, how: 'clean', message: null });
           continue;
         }
@@ -591,7 +591,7 @@ export class LandingsService {
         if (current === before) continue;
         touched.add(path);
         try {
-          if (current === after) await writeBlob(tmp, path, before);
+          if (current === after) await writeBlob(tmp, path, before, { like: landingRef(r.id, 'from') });
           else {
             const conflicts = await mergeInto(tmp, path, after, before);
             if (conflicts !== 0) bad.push(path);

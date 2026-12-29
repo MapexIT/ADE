@@ -29,6 +29,8 @@ export const unlink = (path: string): Promise<void> => on(path)?.unlink(path) ??
 export const rmdir = (path: string): Promise<void> => on(path)?.rmdir(path) ?? local.rmdir(path);
 export const rm = (path: string, opts?: { recursive?: boolean; force?: boolean }): Promise<void> => on(path)?.rm(path, opts) ?? local.rm(path, opts);
 export const stat = (path: string): Promise<{ atime: Date; mtime: Date; size: number; isFile(): boolean; isDirectory(): boolean }> => on(path)?.stat(path) ?? local.stat(path);
+/** The entry itself: a symbolic link is not followed. */
+export const lstat = (path: string): Promise<{ isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }> => on(path)?.lstat(path) ?? local.lstat(path);
 export const utimes = (path: string, atime: Date, mtime: Date): Promise<void> => on(path)?.utimes(path, atime, mtime) ?? local.utimes(path, atime, mtime);
 export const copyFile = (from: string, to: string): Promise<void> => same(from, to)?.copyFile(from, to) ?? local.copyFile(from, to);
 export const rename = (from: string, to: string): Promise<void> => same(from, to)?.rename(from, to) ?? local.rename(from, to);

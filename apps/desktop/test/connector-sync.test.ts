@@ -295,6 +295,10 @@ describe('CO-06, CO-07 and pushing to the pull request', () => {
 
     await host.sessions.prompt(session.id, text('edit feature.txt second'));
     await ready(session.id, 4);
+    // The agent went to another branch: nothing is committed there, or said to be pushed.
+    await git(['switch', '-q', '-c', 'elsewhere'], { cwd: session.worktreePath! });
+    await expect(host.handlers['sessions.pushUpdate']({ sessionId: session.id, message: 'Address review' })).rejects.toMatchObject({ code: 'other_branch' });
+    await git(['switch', '-q', session.branch!], { cwd: session.worktreePath! });
     await host.handlers['sessions.pushUpdate']({ sessionId: session.id, message: 'Address review' });
     const log = (await git(['log', '--format=%s', session.branch!], { cwd: join(root, 'remote.git') })).trim().split('\n');
     expect(log.slice(0, 2)).toEqual(['Address review', 'Add it']);

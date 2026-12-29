@@ -60,7 +60,7 @@ const MAX_FILES = 5000;
 const MAX_HISTORY = 60;
 const MAX_DIFF = 2_000_000;
 /** What removed worktrees held that nothing else has. Never cleared: it is the only copy. */
-const REMOVED_REFS = 'refs/ade/removed-worktrees';
+export const REMOVED_REFS = 'refs/ade/removed-worktrees';
 
 /** Actions that leave the folder's files, index and HEAD alone, so a busy session or a trial there does not matter. */
 const OUTSIDE: ReadonlySet<GitOpKind> = new Set<GitOpKind>([

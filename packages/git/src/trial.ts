@@ -1,5 +1,5 @@
 import { dirname, join, resolve, sep } from 'node:path';
-import { rm, rmdir, stat, tempDir } from './fs.ts';
+import { lstat, rm, rmdir, stat, tempDir } from './fs.ts';
 import { PATCH_FLAGS, RAW_CONFIG, rawEnv, statusPaths, workingBlobs, blobsAt, writeBlob, type BlobId } from './repo.ts';
 import { git, GitError } from './runner.ts';
 
@@ -263,6 +263,9 @@ export async function keepEditsIn(worktree: string, checkout: string, before: st
     else refused.push(path);
   }
   if (refused.length) return { written: [], refused };
-  for (const path of write) await writeBlob(worktree, path, now.get(path) ?? null);
+  for (const path of write) {
+    const link = (await lstat(join(checkout, path)).catch(() => null))?.isSymbolicLink();
+    await writeBlob(worktree, path, now.get(path) ?? null, link ? { mode: '120000' } : {});
+  }
   return { written: write, refused };
 }

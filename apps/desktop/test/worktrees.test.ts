@@ -314,4 +314,28 @@ describe('worktrees: actions', () => {
     expect(await git(['branch', '--list', 'claude/one'], { cwd: repo })).toContain('claude/one');
     expect(await git(['worktree', 'list'], { cwd: repo })).not.toContain('agent-1');
   });
+
+  it("keeps an agent worktree's commits that are on no branch, and leaves a locked one and a folder that is none", async () => {
+    await makeRepo();
+    const dir = join(realpathSync.native(repo), '.claude', 'worktrees');
+    writeFileSync(join(repo, '.git', 'info', 'exclude'), '.claude\n');
+    const remove = (name: string) => host.handlers['worktrees.removeLeftover']({ workspaceId, path: join(dir, name) });
+    for (const name of ['loose', 'locked']) await git(['worktree', 'add', '-q', '--detach', join(dir, name)], { cwd: repo });
+    writeFileSync(join(dir, 'loose', 'work.txt'), 'only here\n');
+    await git(['add', '-A'], { cwd: join(dir, 'loose') });
+    await git(['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', 'work'], { cwd: join(dir, 'loose') });
+    const head = (await git(['rev-parse', 'HEAD'], { cwd: join(dir, 'loose') })).trim();
+    await git(['worktree', 'lock', '--reason', 'in use', join(dir, 'locked')], { cwd: repo });
+    mkdirSync(join(dir, 'plain'));
+    writeFileSync(join(dir, 'plain', 'notes.txt'), 'mine\n');
+
+    await remove('loose');
+    expect(existsSync(join(dir, 'loose'))).toBe(false);
+    expect(await git(['for-each-ref', '--format=%(objectname)', 'refs/ade/removed-worktrees'], { cwd: repo })).toContain(head);
+    await expect(remove('locked')).rejects.toThrow(/locked \(in use\)/);
+    await expect(remove('plain')).rejects.toThrow(/does not know that folder as a worktree/);
+    expect(existsSync(join(dir, 'plain', 'notes.txt'))).toBe(true);
+    expect(existsSync(join(dir, 'locked'))).toBe(true);
+    await git(['worktree', 'unlock', join(dir, 'locked')], { cwd: repo });
+  });
 });
