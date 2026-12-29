@@ -12,6 +12,7 @@ import { followGitHubStatus, useGitHubStatus } from '../lib/github-status.ts';
 import { agoText, leftText, limitsNote, pageActive, refreshLine, resetText, tightest } from '../lib/cli-page.ts';
 import { CliRow, GitHubCliRow } from './CliStatus.tsx';
 import { UsageCard } from './UsagePanel.tsx';
+import { RemoteClis } from './remote/RemoteClis.tsx';
 import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 /**
@@ -124,6 +125,7 @@ export function ClisScreen() {
         }
       />
       <div className="min-h-0 flex-1 overflow-auto p-4">
+        <RemoteClis active={active} wide />
         <ul className="m-0 grid list-none grid-cols-1 items-start gap-4 p-0 xl:grid-cols-2" aria-label="Coding CLIs">
           {shown.map((a) => {
             const usage = view?.agents.find((u) => u.agentId === a.id) ?? null;

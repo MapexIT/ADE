@@ -951,7 +951,8 @@ export const hostApi = defineApi({
   'settings.get': method(z.object({ key: z.string().min(1).max(100) }), z.object({ value: z.unknown() })),
   'settings.set': method(z.object({ key: z.string().min(1).max(100), value: z.unknown() }), Ok),
 
-  'agents.status': method(z.object({ refresh: z.boolean().default(false) }), z.array(AgentStatus)),
+  /** With a remote workspace (HI-17): the agents on its machine. Rejects, in words, when that is not connected. */
+  'agents.status': method(z.object({ refresh: z.boolean().default(false), workspaceId: z.string().optional() }), z.array(AgentStatus)),
   'agents.installPlans': method(z.object({}), z.array(AgentInstallPlan)),
   /** Starts the install and returns at once; progress arrives on the `agents.install` topic. */
   'agents.install': method(z.object({ agentId: AgentId }), AgentInstallState),

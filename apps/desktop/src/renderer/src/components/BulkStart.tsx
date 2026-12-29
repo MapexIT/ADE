@@ -1,3 +1,4 @@
+import { useAgentsHere } from '../lib/agents-here.ts';
 import { ChevronDown, ChevronRight, ListChecks, Play, RotateCcw, Trash2, X } from 'lucide-react';
 import { Badge, Button, cx, Tabs, Waiting } from '@ade/ui';
 import type { AgentId, BulkItemInput, BulkRun, PermissionProfile, WorkItem, WorkflowSummary } from '@ade/contracts';
@@ -142,12 +143,12 @@ interface Planned {
 /** CO-15: one dialog for every bulk start: work items or a task list, with an agent or a workflow. */
 export function BulkStartDialog() {
   const req = useStore((s) => s.bulkStart);
-  const agents = useStore((s) => s.agents);
   const sessions = useStore((s) => s.sessions);
   const workspaceId = useStore((s) => s.workspaceId);
   const set = useStore((s) => s.set);
   const toast = useStore((s) => s.toast);
   const open = req !== null;
+  const { agents } = useAgentsHere(open);
 
   const [source, setSource] = useState<BulkSource>('work-items');
   const [workItems, setWorkItems] = useState<WorkItem[]>([]);

@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { toVirtual, wrapForLoginShell } from '@ade/remote';
+import { toVirtual, terminalCommand, wrapForLoginShell } from '@ade/remote';
 import { describe, expect, it } from 'vitest';
 import { TerminalManager, type PtyLike } from '../src/pty/terminal-manager.ts';
 
@@ -68,7 +68,7 @@ describe('remote terminals (HI-17)', () => {
     const { manager, spawned, base } = setup();
     const cwd = toVirtual(base, 'devbox', '/srv/app');
     manager.run({ command: ['npm', 'test', '--', '--grep', 'a b'], cwd, sessionId: null, runId: 'r1' });
-    expect(spawned[0]!.args.slice(-1)[0]).toBe(wrapForLoginShell(`exec /bin/sh -c 'cd "$1" && shift && exec "$@"' sh /srv/app npm test -- --grep 'a b'`));
+    expect(spawned[0]!.args.slice(-1)[0]).toBe(terminalCommand('/srv/app', ['npm', 'test', '--', '--grep', 'a b']));
     expect(spawned[0]!.args).not.toContain('BatchMode=yes');
   });
 

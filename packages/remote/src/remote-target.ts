@@ -1,7 +1,7 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import nodePath from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { parseAskpassPrompt, type AskpassKind, type AskpassPrompt } from './askpass.ts';
@@ -98,6 +98,13 @@ export interface SignInPrompt extends AskpassPrompt {
   repeat: boolean;
 }
 
+/** The environment without the PATH folders that hold a coding CLI: a test never finds, or runs, the developer's
+ * own. The CLIs a test wants there go in `<home>/bin`. */
+function withoutClis(env: Record<string, string>, home: string): Record<string, string> {
+  const holds = (dir: string) => ['claude', 'claude-agent-acp', 'codex', 'codex-acp', 'opencode', 'gemini'].some((cli) => ['', '.exe', '.cmd'].some((ext) => existsSync(nodePath.join(dir, cli + ext))));
+  return Object.fromEntries(Object.entries(env).map(([k, v]) => [k, k.toUpperCase() === 'PATH' ? [nodePath.join(home, 'bin'), ...v.split(nodePath.delimiter).filter((d) => d && !holds(d))].join(nodePath.delimiter) : v]));
+}
+
 /**
  * HI-17 tests only: runs the helper's loader directly with a local `node`, as if `ssh` had started it on the remote
  * machine. `home` stands in for the remote home folder (worktrees and the helper go under it).
@@ -106,7 +113,7 @@ export function localNodeTransport(opts: { node: string; nodeEnv?: Record<string
   return () => {
     const cwd = nodePath.join(opts.home, '.ade-remote', HELPER_VERSION);
     mkdirSync(cwd, { recursive: true });
-    const env = { ...(process.env as Record<string, string>), ...opts.nodeEnv, ADE_REMOTE_HOME: opts.home };
+    const env = { ...withoutClis(process.env as Record<string, string>, opts.home), ...opts.nodeEnv, ADE_REMOTE_HOME: opts.home };
     return { command: opts.node, args: ['-e', HELPER_LOADER, HELPER_VERSION], cwd, env, probe: { command: opts.node, args: ['-e', '0'], cwd, env } };
   };
 }
@@ -856,9 +863,12 @@ export class RemoteTarget extends EventEmitter {
     await Promise.race([exited, new Promise((r) => setTimeout(r, 3000))]);
   }
 
-  /** Which of `names` are on the remote PATH (with `node`'s folder added), and where. */
-  which(names: string[]): Promise<Record<string, string | null>> {
-    return this.call('which', { names });
+  /**
+   * Which of `names` are installed on the remote machine, and where: on the PATH of the user's own login shell, then in
+   * the folders CLIs are usually installed in. `refresh` asks the shell again (something was installed meanwhile).
+   */
+  which(names: string[], refresh = false): Promise<Record<string, string | null>> {
+    return this.call('which', { names, refresh });
   }
 
   /** The remote temporary folder, as a host path. */

@@ -9,6 +9,7 @@ import { useAgentQuota, useNow } from '../lib/quota.ts';
 import { useStore } from '../lib/store.ts';
 import { openUsage } from '../lib/usage.ts';
 import { followGitHubStatus, gitHubStatusText, useGitHubStatus } from '../lib/github-status.ts';
+import { RemoteClis } from './remote/RemoteClis.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
 const COMMANDS: Partial<Record<AgentId, string>> = { 'claude-code': 'claude', codex: 'codex', opencode: 'opencode', gemini: 'gemini' };
@@ -89,6 +90,7 @@ export function CliStatus() {
             ))}
             <GitHubCliRow />
           </ul>
+          <RemoteClis active={open} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

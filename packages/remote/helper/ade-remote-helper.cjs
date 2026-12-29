@@ -26,8 +26,100 @@ function withNodeDir(env) {
   return env;
 }
 
-function envFor(extra) {
-  return withNodeDir(Object.assign({}, process.env, extra || {}));
+const HOME = process.env.ADE_REMOTE_HOME || os.homedir();
+
+/**
+ * Where CLIs are installed that a PATH may lack: the native installers of Claude Code, OpenCode and Codex, npm with a
+ * prefix of its own, bun, pnpm, volta, Homebrew (Linux and macOS) and each Node that nvm keeps, newest first.
+ */
+function usualDirs() {
+  const at = (...p) => path.join(HOME, ...p);
+  let nvm = [];
+  try {
+    const root = at('.nvm', 'versions', 'node');
+    nvm = fs
+      .readdirSync(root)
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+      .map((v) => path.join(root, v, 'bin'));
+  } catch {
+    // no nvm
+  }
+  return [
+    at('.local', 'bin'), at('bin'), at('.npm-global', 'bin'), at('.npm-packages', 'bin'), at('.opencode', 'bin'), at('.claude', 'local'),
+    at('.bun', 'bin'), at('.local', 'share', 'pnpm'), at('.volta', 'bin'), at('.local', 'share', 'mise', 'shims'), at('.asdf', 'shims'),
+    '/usr/local/bin', '/opt/homebrew/bin', '/home/linuxbrew/.linuxbrew/bin', '/snap/bin', ...nvm,
+  ];
+}
+
+const PATH_BEGIN = 'ADE_PATH_BEGIN';
+const PATH_END = 'ADE_PATH_END';
+
+/** The PATH the user's own shell has, or null. `ssh host command` runs no profile, so it is not in the environment. */
+function askShell(shell, flags, timeoutMs) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      // Words every shell reads alike (bash, zsh, fish). A session of its own and no input: it can take no terminal.
+      child = cp.spawn(shell, [flags, `echo ${PATH_BEGIN}; printenv PATH; echo ${PATH_END}`], {
+        cwd: HOME,
+        env: Object.assign({}, process.env, { HOME, TERM: 'dumb' }),
+        stdio: ['ignore', 'pipe', 'ignore'],
+        detached: true,
+        windowsHide: true,
+      });
+    } catch {
+      return resolve(null);
+    }
+    let text = '';
+    let timer = null;
+    const finish = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      const from = text.lastIndexOf(`${PATH_BEGIN}\n`);
+      const to = text.indexOf(`\n${PATH_END}`, from);
+      const found = from === -1 || to === -1 ? '' : text.slice(from + PATH_BEGIN.length + 1, to).trim();
+      resolve(found || null);
+    };
+    timer = setTimeout(() => {
+      void killTree(child.pid);
+      finish();
+    }, timeoutMs);
+    child.stdout.on('data', (d) => {
+      if (text.length < 1024 * 1024) text += d.toString('utf8');
+      // What a profile left running keeps the pipe open: the answer is all that is waited for.
+      if (text.includes(`\n${PATH_END}`)) finish();
+    });
+    child.on('error', finish);
+    child.on('close', finish);
+  });
+}
+
+let userPath = null;
+
+/** The PATH programs are looked up and started with: the user's shell's, then this process's, then the usual folders. */
+function resolveUserPath(refresh) {
+  if (!userPath || refresh) {
+    userPath = (async () => {
+      const own = (process.env.PATH || '').split(path.delimiter);
+      // ADE_REMOTE_HOME: ADE's tests, where this is the developer's own computer; its shell and CLIs are left alone.
+      if (WIN || process.env.ADE_REMOTE_HOME) return null;
+      let shell = process.env.SHELL;
+      try {
+        shell = shell || os.userInfo().shell;
+      } catch {
+        // no entry for this user
+      }
+      shell = shell || '/bin/sh';
+      const asked = (await askShell(shell, '-ilc', 5000)) || (await askShell(shell, '-lc', 3000)) || '';
+      return [...new Set([...asked.split(path.delimiter), ...own, ...usualDirs()])].filter((d) => path.isAbsolute(d)).join(path.delimiter);
+    })().catch(() => null);
+  }
+  return userPath;
+}
+
+async function envFor(extra) {
+  const found = await resolveUserPath(false);
+  return withNodeDir(Object.assign({}, process.env, found ? { PATH: found } : {}, extra || {}));
 }
 
 function killTree(pid) {
@@ -89,6 +181,7 @@ function errorOf(err) {
 }
 
 function start(leftover) {
+  void resolveUserPath(false);
   const procs = new Map();
   let nextHandle = 1;
   let closing = false;
@@ -119,27 +212,29 @@ function start(leftover) {
         platform: process.platform,
         arch: process.arch,
         node: process.version,
-        home: process.env.ADE_REMOTE_HOME || os.homedir(),
+        home: HOME,
         tmp: os.tmpdir(),
         hostname: os.hostname(),
         shell: process.env.SHELL || null,
         pid: process.pid,
       };
     },
-    which(p) {
-      const env = envFor({});
+    async which(p) {
+      if (p.refresh) await resolveUserPath(true);
+      const env = await envFor({});
       const out = {};
       for (const name of p.names || []) out[name] = which(String(name), env);
       return out;
     },
-    exec(p) {
+    async exec(p) {
+      const env = await envFor(p.env);
       return new Promise((resolve) => {
         const max = p.maxBuffer || 512 * 1024 * 1024;
         let child;
         try {
           child = cp.spawn(p.cmd, p.args || [], {
             cwd: p.cwd,
-            env: envFor(p.env),
+            env,
             stdio: ['pipe', 'pipe', 'pipe'],
             detached: !WIN,
             windowsHide: true,
@@ -197,11 +292,13 @@ function start(leftover) {
         else child.stdin.end();
       });
     },
-    spawn(p) {
+    async spawn(p) {
+      const env = await envFor(p.env);
+      if (closing) throw new Error('The connection is closing.');
       const h = `p${nextHandle++}`;
       const child = cp.spawn(p.cmd, p.args || [], {
         cwd: p.cwd,
-        env: envFor(p.env),
+        env,
         stdio: [p.stdin === false ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         detached: !WIN,
         windowsHide: true,

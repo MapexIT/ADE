@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
@@ -12,6 +12,11 @@ import { launch, makeRepo, openPage, userDataDir } from './helpers.ts';
 test('HI-17: add a remote workspace, run a session there, land a file into the remote checkout', async () => {
   const repo = makeRepo();
   const remoteHome = mkdtempSync(join(tmpdir(), 'ade-e2e-remote-home-'));
+  // Codex is installed there under its own name, as npm installs it; nothing else is.
+  mkdirSync(join(remoteHome, 'bin'));
+  const codex = join(remoteHome, 'bin', process.platform === 'win32' ? 'codex.cmd' : 'codex');
+  writeFileSync(codex, process.platform === 'win32' ? '@echo codex-cli 0.170.0\r\n' : '#!/bin/sh\necho codex-cli 0.170.0\n');
+  chmodSync(codex, 0o755);
   const { app, page } = await launch(userDataDir(), { ADE_REMOTE_TEST_HOME: remoteHome });
   await page.getByRole('button', { name: 'Done' }).click();
 
@@ -23,6 +28,7 @@ test('HI-17: add a remote workspace, run a session there, land a file into the r
   await dialog.getByRole('button', { name: 'Test connection' }).click();
   const checks = dialog.getByRole('region', { name: 'Connection test' });
   await expect(checks).toContainText('Connected to devbox');
+  await expect(checks).toContainText(`Codex (${codex})`);
   await expect(checks).toContainText('Ready to add.');
   await expect(checks).toContainText(/Folder: Passed. .*is a Git repository/);
   await dialog.getByRole('button', { name: 'Add workspace' }).click();
@@ -31,9 +37,19 @@ test('HI-17: add a remote workspace, run a session there, land a file into the r
   await expect(switcher).toContainText('demo-repo');
   await expect(switcher).toContainText('on devbox');
 
+  // The CLIs page and the agent picker show that machine's CLIs, not this computer's.
+  await openPage(page, /^CLIs/);
+  const there = page.getByRole('region', { name: 'Coding CLIs on devbox' });
+  await expect(there.getByTestId('remote-cli-codex')).toContainText('Installed');
+  await expect(there.getByTestId('remote-cli-codex')).toContainText(codex);
+  await expect(there.getByTestId('remote-cli-claude-code')).toContainText('claude was not found there');
+  await page.screenshot({ path: join(process.env.ADE_REMOTE_SHOTS ?? tmpdir(), 'ade-remote-clis.png') });
+
   // The new session says the truth about the sandbox on the remote computer.
   await page.keyboard.press('Control+n');
   await expect(page.getByText('Not available for remote workspaces: the session runs on devbox, not sandboxed.')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^Codex/ })).toBeEnabled();
+  await expect(page.getByRole('radio', { name: /^Claude Code/ })).toBeDisabled();
   await page.getByLabel('What should the agent do?').fill('edit one.txt first');
   await page.getByLabel('Title (optional)').fill('Remote edit');
   await page.getByRole('radio', { name: /Fake agent/ }).check();

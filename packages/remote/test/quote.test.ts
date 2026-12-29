@@ -71,9 +71,10 @@ describe('shQuote (HI-17)', () => {
   it.skipIf(!sh)('a terminal command passes the folder and the program through sh unchanged', () => {
     const folder = "/tmp/it's a $dir `x`";
     const script = terminalScript(folder, ['printf', '%s|', '-n', '$HOME', 'a b', ...NASTY.filter((a) => a !== '')]);
-    // Replace `cd` with printing, so nothing has to exist: the outer string is what the remote login shell runs.
-    const probe = wrapForLoginShell(script.replace('cd "$1" && shift && exec "$@"', 'printf "%s|" "$1"; shift; exec "$@"'));
-    const out = execFileSync(sh!, ['-c', probe], { encoding: 'utf8', windowsHide: true });
+    // Replace `cd` with printing, so nothing has to exist, and leave the user's own
+    // shell and its profile out: the outer string is what the remote login shell runs.
+    const probe = wrapForLoginShell(script.replace('cd "$1" || exit', 'printf "%s|" "$1"'));
+    const out = execFileSync(sh!, ['-c', probe], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SHELL: '' } });
     expect(out).toBe(`${folder}|-n|$HOME|a b|${NASTY.filter((a) => a !== '').join('|')}|`);
   });
 
