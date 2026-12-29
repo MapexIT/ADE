@@ -354,7 +354,7 @@ export class SessionService {
   private liveCount(): number {
     const live = this.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']);
     // A follow-up whose turn is being set up already has its slot, although its session still reads Ready.
-    const settingUp = [...this.sending].filter((id) => !live.some((s) => s.id === id)).length;
+    const settingUp = [...new Set([...this.sending, ...this.reserved])].filter((id) => !live.some((s) => s.id === id)).length;
     return live.length + settingUp;
   }
 
@@ -540,6 +540,11 @@ export class SessionService {
       // CN-11: a workspace setup that ADE closed in the middle of runs again before the next message.
       const reason = this.setupProgress(s.id) === 'unfinished' ? 'ADE was closed during the workspace setup. It runs again before the next message.' : 'ADE was closed while the session was running';
       this.setState(s, 'interrupted', reason);
+    }
+    // A background agent can ask after its session's turn ended, so the session was Ready: nobody waits for that answer.
+    for (const id of new Set(this.repos.permissions.pending().map((p) => p.sessionId))) {
+      this.cancelDanglingRequests(id);
+      this.repos.permissions.cancelDangling(id);
     }
     setImmediate(() => this.maybeDequeue());
   }
@@ -812,7 +817,7 @@ export class SessionService {
       throw new RpcError(
         'sandbox_unavailable',
         status.kind === 'wsl'
-          ? `${AGENT_LABELS[agentId]} is not installed inside ${status.distro}. Install its ACP adapter there first.`
+          ? `${AGENT_LABELS[agentId]} is not installed inside ${status.distro}. Install its CLI and Node.js 22 or newer there first.`
           : `${AGENT_LABELS[agentId]} cannot run inside the sandbox.`,
       );
     }
@@ -992,7 +997,7 @@ export class SessionService {
   /** SR-10: a session that started with nothing to send (a continued CLI conversation) waits ready for the user. */
   private readyIfIdle(sessionId: string): void {
     if (this.repos.sessions.require(sessionId).state !== 'starting') return;
-    if (this.live.get(sessionId)?.turn || this.sending.has(sessionId) || this.repos.queue.list(sessionId).length) return;
+    if (this.live.get(sessionId)?.turn || this.sending.has(sessionId) || (this.repos.queue.list(sessionId).length && !this.held.has(sessionId))) return;
     this.fire(sessionId, 'agent-ready', 'The conversation is loaded; write the next message');
   }
 
@@ -1556,11 +1561,13 @@ export class SessionService {
 
   /** Sessions whose next turn is being set up; `live.turn` is only set after the start checkpoint. */
   private readonly sending = new Set<string>();
+  /** PL-02: sessions given a slot for their next message, from the look at the cap until `sending` has them. */
+  private readonly reserved = new Set<string>();
   /** Sessions whose files are landing now: nothing starts a turn in them until that is done. True: a message waits for it. */
   private readonly landing = new Map<string, boolean>();
 
-  /** SR-02: sessions whose turn the user cancelled while messages were queued: nothing more goes out by itself. */
-  private readonly held = new Set<string>();
+  /** SR-02: sessions whose turn the user cancelled, or failed, while messages were queued: nothing more goes out by itself. */
+  private readonly held = new Map<string, 'cancelled' | 'failed'>();
   /** PL-02: sessions with a follow-up that waits for a free slot, in the order they asked. Kept across a restart. */
   private readonly waitingForSlot = new SavedOrder((ids) => {
     if (!this.disposed) this.repos.settings.set(WAITING_FOR_SLOT_KEY, ids);
@@ -1572,9 +1579,9 @@ export class SessionService {
   }
 
   /** Why the queue of a session is not sent by itself, or null. */
-  queueHeld(sessionId: string): 'cancelled' | 'slot' | null {
+  queueHeld(sessionId: string): 'cancelled' | 'failed' | 'slot' | null {
     if (!this.repos.queue.list(sessionId).length) return null;
-    return this.held.has(sessionId) ? 'cancelled' : this.waitingForSlot.has(sessionId) ? 'slot' : null;
+    return this.held.get(sessionId) ?? (this.waitingForSlot.has(sessionId) ? 'slot' : null);
   }
 
   /** PL-02: true when the session's next turn would go over the cap; it then waits for a slot. */
@@ -1637,8 +1644,20 @@ export class SessionService {
       this.restartBoot(sessionId);
       return;
     }
-    if (this.waitsForSlot(session)) return;
+    // Another call is on its way with what is queued.
+    if (this.reserved.has(sessionId) || this.waitsForSlot(session)) return;
     this.waitingForSlot.delete(sessionId);
+    if (!this.repos.queue.list(sessionId).length) return;
+    // Taken in the same step as the look at the cap: another session's message would see the slot as free meanwhile.
+    this.reserved.add(sessionId);
+    try {
+      await this.sendReserved(sessionId, session);
+    } finally {
+      if (this.reserved.delete(sessionId)) setImmediate(() => this.maybeDequeue());
+    }
+  }
+
+  private async sendReserved(sessionId: string, session: Session): Promise<void> {
     // CN-11: a slimmed worktree runs the workspace setup before its next prompt; a failure keeps the message queued.
     if (this.needsSetup?.(sessionId) && this.repos.queue.list(sessionId).length && !(await this.setupBeforePrompt(sessionId))) return;
     // A worktree removed outside ADE: the agent cannot start in it, so the message waits in the queue, said in words.
@@ -1655,6 +1674,7 @@ export class SessionService {
     const next = this.repos.queue.shift(sessionId);
     if (!next) return;
     this.sending.add(sessionId);
+    this.reserved.delete(sessionId);
     let started = false;
     const origin = this.origins.get(next.id);
     this.origins.delete(next.id);
@@ -1783,15 +1803,17 @@ export class SessionService {
     if (endCommit) this.append(sessionId, { type: 'checkpoint.created', turnId: turn.id, ref: endCommit, at: 'end' }, turn.id);
     this.append(sessionId, { type: 'turn.ended', turnId: turn.id, stopReason, usage: live.agent.usage, tokens: live.agent.turnTokens ?? null }, turn.id);
     live.turn = null;
+    // SR-02: what stopped this turn (a usage limit, a sign-in) would use up every waiting message, one after the other.
+    if (stopReason === 'error' && !session.loopRunId && this.repos.queue.list(sessionId).length) this.held.set(sessionId, 'failed');
     const state = this.repos.sessions.require(sessionId).state;
     if (state === 'waiting-on-user') this.fire(sessionId, 'user-answered');
     this.fire(sessionId, 'turn-ended');
 
     const queued = this.repos.queue.list(sessionId).length;
-    if (queued === 0 && !session.loopRunId) {
+    if (!session.loopRunId) {
       // PL-22: the loop itself says when it needs the user.
       if (stopReason === 'error') this.notify(sessionId, 'turn-failed', 'Turn failed', sessionName(this.repos, session));
-      else if (stopReason !== 'cancelled') this.notify(sessionId, 'turn-finished', 'Session finished a turn', sessionName(this.repos, session));
+      else if (queued === 0 && stopReason !== 'cancelled') this.notify(sessionId, 'turn-finished', 'Session finished a turn', sessionName(this.repos, session));
     }
     await this.sendNext(sessionId);
   }
@@ -1853,7 +1875,12 @@ export class SessionService {
 
   /** SR-02: the user's Cancel turn. Messages already queued wait until the user sends again or presses Send now. */
   async cancelAndHold(sessionId: string): Promise<void> {
-    if (this.hasActiveTurn(sessionId) && this.repos.queue.list(sessionId).length) this.held.add(sessionId);
+    // Also with no turn yet: a message on its way while the agent starts is held, not sent after the cancel.
+    if (this.repos.queue.list(sessionId).length) {
+      this.held.set(sessionId, 'cancelled');
+      const session = this.repos.sessions.require(sessionId);
+      this.bus.emit('session.changed', { workspaceId: session.workspaceId, session });
+    }
     await this.cancel(sessionId);
   }
 
@@ -1909,6 +1936,8 @@ export class SessionService {
     if (toFullAccess) this.nowFullAccess(sessionId);
     // Queued only once the request was really answered, so a repeated press does not send the note twice.
     if (note?.trim()) this.origins.set(this.repos.queue.push(sessionId, [{ type: 'text', text: note.trim() }]), 'reject-note');
+    // Asked outside a turn: no turn ends that would send the note.
+    if (note?.trim() && !this.hasActiveTurn(sessionId)) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
   }
 
   /**

@@ -765,7 +765,7 @@ export const SessionDetail = z.object({
   events: z.array(SessionEvent),
   queued: z.array(z.object({ id: z.string(), content: z.array(PromptBlock) })),
   /** SR-02, PL-02: why the queue is not sent by itself: the user cancelled the turn, or no agent slot is free. */
-  queueHeld: z.enum(['cancelled', 'slot']).nullable(),
+  queueHeld: z.enum(['cancelled', 'failed', 'slot']).nullable(),
   /** WA-14: since when ADE is connecting to the session's agent, or null when it is not. */
   connecting: z.string().nullable(),
 });
