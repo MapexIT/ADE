@@ -7,22 +7,22 @@ export interface SandboxStep {
 }
 
 /**
- * CN-12: the ACP adapter an agent needs inside WSL, by the commands ADE looks for there (`WSL_COMMANDS` in
- * host/containment.ts). npm packages are the ones ADE bundles; other agents only name their command.
+ * CN-12: the CLI an agent needs inside WSL, by the commands ADE looks for there (`REMOTE_CLIS` in
+ * host/remote-agents.ts). ADE brings the ACP adapters of Claude Code and Codex; they run with the Node.js there.
  */
-const WSL_ADAPTERS: Partial<Record<AgentId, { command: string; install?: string }>> = {
-  'claude-code': { command: 'claude-agent-acp', install: 'npm i -g @agentclientprotocol/claude-agent-acp' },
-  codex: { command: 'codex-acp', install: 'npm i -g @agentclientprotocol/codex-acp' },
+const WSL_CLIS: Partial<Record<AgentId, { command: string; install?: string }>> = {
+  'claude-code': { command: 'claude', install: 'npm i -g @anthropic-ai/claude-code' },
+  codex: { command: 'codex', install: 'npm i -g @openai/codex' },
   opencode: { command: 'opencode' },
   gemini: { command: 'gemini' },
 };
 
-function adapterStep(agentId: AgentId | null, agentLabel: string, distro: string): SandboxStep {
-  const adapter = agentId ? WSL_ADAPTERS[agentId] : undefined;
-  if (adapter?.install)
-    return { text: `Inside ${distro}, install Node.js and ${agentLabel}'s ACP adapter, then sign in to ${agentLabel} there once in its own terminal UI.`, command: adapter.install };
-  if (adapter) return { text: `Inside ${distro}, install ${agentLabel} so that \`${adapter.command}\` is on the PATH, then sign in to it there once.` };
-  return { text: `Inside ${distro}, install the agent and its ACP adapter, then sign in to it there once.` };
+function cliStep(agentId: AgentId | null, agentLabel: string, distro: string): SandboxStep {
+  const cli = agentId ? WSL_CLIS[agentId] : undefined;
+  if (cli?.install)
+    return { text: `Inside ${distro}, install Node.js 22 or newer and ${agentLabel}, then sign in to ${agentLabel} there once in its own terminal UI.`, command: cli.install };
+  if (cli) return { text: `Inside ${distro}, install ${agentLabel} so that \`${cli.command}\` is on the PATH, then sign in to it there once.` };
+  return { text: `Inside ${distro}, install the agent, then sign in to it there once.` };
 }
 
 /**
@@ -45,11 +45,11 @@ export function sandboxSteps(status: ContainmentStatus, agent: { id: AgentId | n
   }
   if (status.kind === 'wsl') {
     const distro = status.distro ?? 'the distribution';
-    if (status.available) return agent.missing ? [adapterStep(agent.id, agent.label, distro), recheck] : [];
+    if (status.available) return agent.missing ? [cliStep(agent.id, agent.label, distro), recheck] : [];
     const steps: SandboxStep[] = [];
     if (!status.distro) steps.push({ text: 'Install WSL2 with Ubuntu from PowerShell, then restart Windows.', command: 'wsl --install' });
     steps.push({ text: `Open ${status.distro ?? 'Ubuntu'} and install bubblewrap.`, command: 'sudo apt update && sudo apt install bubblewrap' });
-    steps.push(adapterStep(agent.id, agent.label, status.distro ?? 'Ubuntu'));
+    steps.push(cliStep(agent.id, agent.label, status.distro ?? 'Ubuntu'));
     steps.push(recheck);
     return steps;
   }

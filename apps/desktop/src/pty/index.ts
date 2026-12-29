@@ -3,6 +3,7 @@ import type { MessagePortMain } from 'electron';
 import { existsSync } from 'node:fs';
 import { spawn } from 'node-pty';
 import { createPublisher, emitterPort, isDevicePath, ptyApi, ptyTopics, RpcError, serveApi, type Handlers, type PtyApi } from '@ade/contracts';
+import { UserPath } from '@ade/acp-client';
 import { TerminalManager } from './terminal-manager.ts';
 import { join } from 'node:path';
 import { DEFAULT_SCRIPTS_DIR } from '@ade/shell-integration'; // SM-23
@@ -29,6 +30,9 @@ const broadcast: Publish = (topic, payload) => {
     }
   }
 };
+
+// ST-01: a CLI the host finds is found here too (Continue in terminal, run configurations).
+if (process.env.ADE_ENABLE_FAKE_AGENT !== '1') void new UserPath().ready();
 
 const manager = new TerminalManager(
   (file, args, opts) => {

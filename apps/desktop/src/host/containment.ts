@@ -1,12 +1,14 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import type { LaunchWrapper } from '@ade/acp-client';
 import { readSetting, type AgentId, type ContainmentStatus, type Session } from '@ade/contracts';
 import { gitCommonDir } from '@ade/git';
+import { nodeMajor } from '@ade/remote';
+import { adapterFileName, isRemoteAgent, REMOTE_CLIS, type AdapterFile, type RemoteLaunch } from './remote-agents.ts';
 
 /**
  * CN-07: the host sandbox. On Linux every agent process runs inside bubblewrap; on Windows a session can run
@@ -119,7 +121,8 @@ export class WslWrapper implements LaunchWrapper {
   readonly kind = 'wsl' as const;
   readonly foreign = true;
 
-  constructor(private readonly opts: { distro: string; writable: string[]; tmp: string; mountRoot?: string }) {}
+  /** `path`: the PATH of the user's own shell there. `agent`: what runs in place of an adapter not installed there. */
+  constructor(private readonly opts: { distro: string; writable: string[]; tmp: string; mountRoot?: string; path?: string | null; agent?: RemoteLaunch | null }) {}
 
   toAgentPath(p: string) {
     return windowsToWslPath(p, this.opts.mountRoot);
@@ -134,13 +137,17 @@ export class WslWrapper implements LaunchWrapper {
     // WSLENV names the variables that cross into Linux. Path values are translated here because the `/p`
     // flag did not translate them reliably (see docs/DECISIONS.md).
     const passed = Object.entries(env).filter(([k]) => WSL_PASS.test(k));
-    const translated = Object.fromEntries(passed.map(([k, v]) => [k, isWindowsAbsolute(v) ? this.toAgentPath(v) : v]));
+    const own = this.opts.agent?.replaces === cmd.command ? this.opts.agent : null;
+    const translated = { ...Object.fromEntries(passed.map(([k, v]) => [k, isWindowsAbsolute(v) ? this.toAgentPath(v) : v])), ...own?.env };
+    const sandbox = bubblewrapArgs({ writable: this.opts.writable.map((p) => this.toAgentPath(p)), tmp: this.toAgentPath(this.opts.tmp), cwd: agentCwd });
     const args = [
       '-d', this.opts.distro,
       '--cd', agentCwd,
       '--exec', 'bwrap',
-      ...bubblewrapArgs({ writable: this.opts.writable.map((p) => this.toAgentPath(p)), tmp: this.toAgentPath(this.opts.tmp), cwd: agentCwd }),
-      cmd.command,
+      ...(this.opts.path ? ['--setenv', 'PATH', this.opts.path] : []),
+      ...sandbox,
+      own?.command ?? cmd.command,
+      ...(own?.args ?? []),
       ...cmd.args,
     ];
     return { cmd: { command: 'wsl.exe', args }, cwd, env: { ...env, ...translated, WSLENV: Object.keys(translated).join(':') } };
@@ -233,19 +240,34 @@ const WSL_PROBE_SCRIPT = [
   `bwrap "$@" /bin/sh -c 'touch ./ok; touch "$1" 2>/dev/null; exit 0' sh "$d" || { echo "bwrapfailed"; exit 6; }`,
   'if [ -e "$d" ]; then rm -f "$d"; echo "leaked"; exit 5; fi',
   'echo "home=$HOME"',
-  'for c in claude-agent-acp codex-acp opencode gemini node; do command -v "$c" >/dev/null 2>&1 && echo "has=$c"; done',
+  // In a session of its own (`setsid`): WSL gives this a terminal, and an interactive shell stops when it cannot have it.
+  // `wsl --exec` reads no profile: the user's own shell says its PATH, and the usual install folders follow. Windows'
+  // folders (/mnt) are left out, as its CLIs cannot run in the sandbox here.
+  's="${SHELL:-$(getent passwd "$(id -un)" | cut -d: -f7)}"',
+  'p=$(setsid -w timeout -k 1 5 "${s:-/bin/sh}" -ilc "echo ADE_PATH; printenv PATH" </dev/null 2>/dev/null | sed -n "/^ADE_PATH$/{n;p;}" | tail -n 1)',
+  'p="$p:$PATH:$HOME/.local/bin:$HOME/bin:$HOME/.npm-global/bin:$HOME/.opencode/bin:$HOME/.bun/bin:$HOME/.volta/bin:/usr/local/bin:/home/linuxbrew/.linuxbrew/bin"',
+  'for d in "$HOME"/.nvm/versions/node/*/bin; do [ -d "$d" ] && p="$p:$d"; done',
+  'PATH=$(printf %s "$p" | tr ":" "\\n" | grep "^/" | grep -v "^/mnt/" | awk "!seen[\\$0]++" | paste -sd: -)',
+  'echo "path=$PATH"',
+  'for c in claude claude-agent-acp codex codex-acp opencode gemini node; do f=$(command -v "$c" 2>/dev/null) && echo "has=$c=$f"; done',
+  'echo "node=$(node --version 2>/dev/null)"',
   'exit 0',
 ].join('\n');
 
 export interface WslProbe extends ProbeResult {
   distro: string | null;
   home: string | null;
-  commands: string[];
+  /** The PATH of the user's shell there, without Windows' folders. */
+  path: string | null;
+  /** Where each program ADE looks for is, by name. */
+  commands: Record<string, string>;
+  /** Node.js there (`v22.1.0`), or null. */
+  node: string | null;
 }
 
 /** Same proof as `probeBubblewrap`, run inside a WSL2 distribution, plus which agent adapters it has. */
 export async function probeWsl(exec: Exec, workDir: string, preferred: string | null): Promise<WslProbe> {
-  const none = (reason: string, distro: string | null = null): WslProbe => ({ ok: false, reason, distro, home: null, commands: [] });
+  const none = (reason: string, distro: string | null = null): WslProbe => ({ ok: false, reason, distro, home: null, path: null, commands: {}, node: null });
   const list = await exec('wsl.exe', ['-l', '-v'], 15_000);
   if (list.spawnError) return none('WSL is not installed.');
   const distros = parseWslList(list.stdout).filter((d) => d.version === 2);
@@ -264,8 +286,8 @@ export async function probeWsl(exec: Exec, workDir: string, preferred: string | 
     if (res.code !== 0) return none(`bubblewrap could not start in ${distro.name}: ${firstLine(res.stderr) || firstLine(out) || `exit ${res.code}`}`, distro.name);
     if (!existsSync(join(allowed, 'ok'))) return none(`The worktree was not writable from ${distro.name}.`, distro.name);
     const home = /^home=(.+)$/m.exec(out)?.[1]?.trim() ?? null;
-    const commands = [...out.matchAll(/^has=(.+)$/gm)].map((m) => m[1]!.trim());
-    return { ok: true, reason: null, distro: distro.name, home, commands };
+    const commands = Object.fromEntries([...out.matchAll(/^has=([^=]+)=(.+)$/gm)].map((m) => [m[1]!, m[2]!.trim()]));
+    return { ok: true, reason: null, distro: distro.name, home, path: /^path=(.+)$/m.exec(out)?.[1]?.trim() ?? null, commands, node: /^node=(v.+)$/m.exec(out)?.[1]?.trim() ?? null };
   } finally {
     await rm(allowed, { recursive: true, force: true });
   }
@@ -273,14 +295,20 @@ export async function probeWsl(exec: Exec, workDir: string, preferred: string | 
 
 // ------------------------------------------------------------------ service
 
-/** Which agents can run inside WSL, by the adapter command found in the distribution. */
-const WSL_COMMANDS: Partial<Record<AgentId, string>> = {
-  'claude-code': 'claude-agent-acp',
-  codex: 'codex-acp',
-  opencode: 'opencode',
-  gemini: 'gemini',
-  fake: 'node',
-};
+/** ADE's own adapters, for a distribution that has only the CLI, and the folder (on this computer) they are kept in. */
+export interface WslAdapters {
+  file: AdapterFile;
+  dir: string;
+}
+
+/** Whether an agent can start in the distribution: its own command there, or its CLI with an adapter ADE brings. Pure. */
+export function runsInWsl(id: AgentId, probe: Pick<WslProbe, 'commands' | 'node'>, hasAdapter: (id: AgentId) => boolean): boolean {
+  if (!isRemoteAgent(id)) return id === 'fake' && !!probe.commands.node;
+  const { cli, adapter } = REMOTE_CLIS[id];
+  if (!adapter) return !!probe.commands[cli];
+  if (probe.commands[adapter.command]) return true;
+  return !!probe.commands[cli] && !!probe.node && (nodeMajor(probe.node) ?? 0) >= (adapter.minNode ?? 0) && hasAdapter(id);
+}
 
 export interface SettingsReader {
   get<T>(key: string, fallback: T): T;
@@ -292,7 +320,7 @@ export interface SettingsReader {
  */
 export class ContainmentService {
   private cached: Promise<ContainmentStatus> | null = null;
-  private wslHome: string | null = null;
+  private wsl: WslProbe | null = null;
 
   constructor(
     private readonly settings: SettingsReader,
@@ -301,6 +329,7 @@ export class ContainmentService {
     private readonly platform: NodeJS.Platform = process.platform,
     private readonly exec: Exec = execRunner,
     private readonly home: string = homedir(),
+    private readonly adapters: WslAdapters | null = null,
   ) {}
 
   get mayDefaultOn(): boolean {
@@ -327,11 +356,8 @@ export class ContainmentService {
     }
     if (this.platform === 'win32') {
       const probe = await probeWsl(this.exec, this.dirs.probe, this.settings.get<string | null>('sandbox.wslDistro', null));
-      this.wslHome = probe.home;
-      const agents = this.agentIds().filter((id) => {
-        const cmd = WSL_COMMANDS[id];
-        return !!cmd && probe.commands.includes(cmd);
-      });
+      this.wsl = probe;
+      const agents = this.agentIds().filter((id) => runsInWsl(id, probe, (a) => isRemoteAgent(a) && !!this.adapters?.file(REMOTE_CLIS[a].adapter!.pkg)));
       return { kind: 'wsl', available: probe.ok, reason: probe.reason, distro: probe.distro, defaultOn: false, agents };
     }
     return { ...base, kind: 'none', available: false, reason: 'The host sandbox is not available on this platform yet.', defaultOn: false };
@@ -352,10 +378,28 @@ export class ContainmentService {
       const writable = [worktree, git, ...extraWritable, ...AGENT_STATE_DIRS.map((d) => join(this.home, d))];
       return new BubblewrapWrapper({ bwrap: 'bwrap', writable, tmp, readonly: appPathsUnderTmp(process.execPath, process.env.APPDIR) });
     }
-    const linuxHome = this.wslHome;
+    const linuxHome = this.wsl?.home;
     const state = linuxHome ? AGENT_STATE_DIRS.map((d) => posix.join(linuxHome, d)) : [];
     // Linux paths pass through `toAgentPath` unchanged, so the writable list can mix both kinds.
-    return new WslWrapper({ distro: status.distro!, writable: [worktree, git, ...extraWritable, ...state], tmp });
+    return new WslWrapper({ distro: status.distro!, writable: [worktree, git, ...extraWritable, ...state], tmp, path: this.wsl?.path ?? null, agent: this.wslAgent(session.agentId) });
+  }
+
+  /** ADE's adapter with the CLI installed in the distribution, when the adapter is not installed there itself. */
+  private wslAgent(id: AgentId): RemoteLaunch | null {
+    const adapter = isRemoteAgent(id) ? REMOTE_CLIS[id].adapter : undefined;
+    const cli = isRemoteAgent(id) ? this.wsl?.commands[REMOTE_CLIS[id].cli] : undefined;
+    if (!adapter || !cli || !this.adapters || this.wsl!.commands[adapter.command]) return null;
+    const source = this.adapters.file(adapter.pkg);
+    if (!source) return null;
+    // The distribution reads it through /mnt. In ADE's data folder, as a packaged build keeps its own files in an archive.
+    const path = join(this.adapters.dir, adapterFileName(adapter.command, source));
+    if (!existsSync(path)) {
+      mkdirSync(this.adapters.dir, { recursive: true });
+      const part = `${path}.${process.pid}.part`;
+      writeFileSync(part, source);
+      renameSync(part, path);
+    }
+    return { replaces: adapter.command, command: 'node', args: [windowsToWslPath(path)], env: { [adapter.env]: cli } };
   }
 
   /** Removes a session's private /tmp. */

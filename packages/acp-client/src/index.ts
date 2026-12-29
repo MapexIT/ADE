@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './env.ts';
 export * from './process.ts';
+export * from './user-path.ts';
 export * from './mapping.ts';
 export { listAgentSessions, type ListedSession } from './session-list.ts';
 export { insideRoot, isWithin } from './inside.ts';

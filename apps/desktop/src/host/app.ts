@@ -118,6 +118,7 @@ import { Conversations } from './conversations.ts'; // WA-01
 import { seenAlready } from './seen-already.ts';
 import { NoticeStore } from './notices.ts'; // AP-15
 import { remoteAdapterFile, type AdapterFile } from './remote-agents.ts';
+import type { UserPath } from '@ade/acp-client';
 import { placeIn, realPath, worktreePaths } from './cli-list.ts'; // SR-10
 import { remoteFor, type SshProgram, type TransportFactory } from '@ade/remote';
 import { REMOTE_UNSUPPORTED } from '@ade/contracts';
@@ -172,7 +173,9 @@ export interface HostConfig {
    * this machine stands in for the remote one).
    */
   remoteTransport?: (host: string) => TransportFactory;
-  /** Where the build put the adapters made into one file for remote machines (HI-17). */
+  /** ST-01: extends this process's PATH with the folders the user's CLIs are in; tests leave the PATH alone. */
+  userPath?: Pick<UserPath, 'ready'>;
+  /** Where the build put the adapters made into one file for remote machines and WSL (HI-17, CN-07). */
   remoteAdaptersDir?: string;
   /** Tests only: the adapter files ADE puts on a remote machine (HI-17). */
   remoteAdapter?: AdapterFile;
@@ -224,6 +227,7 @@ export function createHost(config: HostConfig) {
   const sessions = new SessionService(repos, bus, runtimes, paths);
   const conversations = new Conversations(repos.events); // WA-01
   // HI-17: remote workspaces over SSH; every remote host is registered before any Git call on its paths.
+  const adapterFile = config.remoteAdapter ?? remoteAdapterFile(config.adapterEntry ?? defaultAdapterEntry, config.remoteAdaptersDir ?? null);
   const remote = new RemoteService({
     userData: config.userData,
     repos,
@@ -232,7 +236,7 @@ export function createHost(config: HostConfig) {
     ...(config.homeDir ? { homeDir: config.homeDir } : {}),
     ...(config.remoteUnusedIdleMs !== undefined ? { unusedIdleMs: config.remoteUnusedIdleMs } : {}),
     ...(config.remoteSsh ? { ssh: config.remoteSsh } : {}),
-    adapterFile: config.remoteAdapter ?? remoteAdapterFile(config.adapterEntry ?? defaultAdapterEntry, config.remoteAdaptersDir ?? null),
+    adapterFile,
   });
   sessions.remote = remote;
   const isRemoteSession = (sessionId: string) => {
@@ -249,6 +253,8 @@ export function createHost(config: HostConfig) {
     () => [...runtimes.keys()],
     config.sandbox?.platform ?? process.platform,
     config.sandbox?.exec,
+    undefined,
+    { file: adapterFile, dir: join(config.userData, 'adapters') },
   );
   sessions.sandbox = containment;
   const review = new ReviewService(repos, sessions, paths);
@@ -283,7 +289,7 @@ export function createHost(config: HostConfig) {
   });
   const trace = new TraceService(repos);
   const workspaces = new WorkspaceService(repos, gitTrust);
-  const agents = new AgentService(runtimes);
+  const agents = new AgentService(runtimes, config.userPath);
   sessions.onSignIn = (agentId, needed) => {
     if (agents.setNeedsSignIn(agentId, needed)) bus.emit('agents.changed', {});
   };
