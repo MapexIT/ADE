@@ -4,9 +4,10 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { FAKE_AGENT_ENTRY } from '@ade/fake-agent';
 import { git } from '@ade/git';
-import { localNodeTransport } from '@ade/remote';
+import { localNodeTransport, type RemoteTarget } from '@ade/remote';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHost, type Host } from '../src/host/app.ts';
+import { RemoteAgents } from '../src/host/remote-agents.ts';
 import { remoteEnv } from '../src/host/remote.ts';
 import { removeTemp } from './cleanup.ts';
 
@@ -109,6 +110,35 @@ describe('CLIs on a remote machine (HI-17)', () => {
     const adapter = program('codex-acp', '2.8.0');
     expect((await agentsThere(ws.id)).codex).toMatchObject({ health: 'ready', path: adapter, version: null });
     expect(dirname(adapter)).toBe(bin);
+  });
+
+  it('refuses a hand-over to an agent missing there before it stops the one that runs', async () => {
+    program('codex', 'codex-cli 0.170.0');
+    const ws = await host.handlers['remote.open']({ host: 'fedora', path: repo });
+    const s = await host.handlers['sessions.create']({ workspaceId: ws.id, agentId: 'codex', prompt: text('say hello'), permissionProfile: 'ask', bringChanges: false });
+    await expect.poll(() => host.repos.sessions.require(s.id).state, { timeout: 20_000 }).toBe('ready');
+    const before = host.repos.sessions.require(s.id);
+    const preview = await host.handlers['quota.switchPreview']({ sessionId: s.id });
+    expect(preview.agents.find((a) => a.agentId === 'claude-code')).toMatchObject({ ready: false });
+    await expect(host.handlers['sessions.handOff']({ sessionId: s.id, agentId: 'claude-code' })).rejects.toThrow(/^Claude Code is not installed on fedora/);
+    expect(host.repos.sessions.require(s.id)).toMatchObject({ agentId: 'codex', state: 'ready', agentSessionId: before.agentSessionId });
+    await expect((async () => host.handlers['terminal.draftCommand']({ agentId: 'fake', question: 'x', cwd: s.worktreePath ?? ws.rootPath, shell: 'bash' }))()).rejects.toThrow(/Asking for a command/);
+  }, 40_000);
+
+  it('asks the Node.js the adapter runs on, not the one the helper found', async () => {
+    const at: Record<string, string> = { claude: '/home/me/.local/bin/claude', node: '/home/me/.nvm/versions/node/v22.1.0/bin/node' };
+    let version = 'v22.1.0';
+    const target = {
+      destination: 'fedora',
+      info: { node: 'v18.0.0' },
+      which: async (names: string[]) => Object.fromEntries(names.map((n) => [n, at[n] ?? null])),
+      home: async () => '/home/me',
+      exec: async () => ({ code: 0, signal: null, stdout: Buffer.from(`${version}\n`), stderr: Buffer.alloc(0), error: null }),
+    } as unknown as RemoteTarget;
+    const clis = new RemoteAgents(() => null);
+    expect((await clis.find(target))['claude-code']).toMatchObject({ problem: null, node: at.node });
+    version = 'v20.0.0';
+    expect((await clis.find(target, true))['claude-code'].problem).toBe('Claude Code on fedora needs Node.js 22 or newer there; it has v20.0.0.');
   });
 
   it('keeps the places of this computer on this computer', () => {

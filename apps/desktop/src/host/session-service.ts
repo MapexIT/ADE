@@ -2123,7 +2123,10 @@ export class SessionService {
     }
     // Rule 5: the new agent's own sandbox, not the one the session started with. CN-12: full access without a sandbox
     // was confirmed for an agent that offers it; another one gets Ask.
-    const remote = !!this.repos.workspaces.get(session.workspaceId)?.remote;
+    const workspace = this.repos.workspaces.get(session.workspaceId);
+    const remote = !!workspace?.remote;
+    // HI-17: asked before the running agent is stopped and its conversation let go.
+    if (workspace?.remote && this.remote) await this.remote.checkAgent(workspace, runtime);
     const sandboxed = (profile: PermissionProfile): SandboxState => (remote ? 'not-sandboxed' : session.containment !== 'none' ? 'sandboxed' : runtime.sandboxFor(profile, this.platform));
     const fits = session.permissionProfile !== 'autonomous' || sandboxed('autonomous') === 'sandboxed' || runtime.fullAccessWithoutSandbox === true;
     const permissionProfile: PermissionProfile = fits ? session.permissionProfile : 'ask';

@@ -147,6 +147,7 @@ const supervisors: Record<ProcessName, ProcessSupervisor> = {
         if (supervisors.pty.pid === undefined) supervisors.host.post({ type: 'kill-terminals-done', id: m.id, killed: [] });
         else supervisors.pty.post(msg);
       }
+      if (m.type === 'user-path' && supervisors.pty.pid !== undefined) supervisors.pty.post(msg); // ST-01
       if (m.type === 'notify' && m.sessionId) notify(m.title ?? 'ADE', m.body ?? '', m.sessionId);
       else if (m.type === 'notify' && m.target === 'inbox') notify(m.title ?? 'ADE', m.body ?? '', undefined, true, m.reviewUrl, m.openUrl);
       else if (m.type === 'notify' && m.target === 'notices') notify(m.title ?? 'ADE', m.body ?? '', undefined, false, undefined, undefined, true); // AP-17

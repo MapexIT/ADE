@@ -103,7 +103,7 @@ export function CompareDialog() {
 export function HandOffDialog() {
   const sessionId = useStore((s) => s.handOffSessionId);
   const session = useStore((s) => (sessionId ? s.sessions[sessionId] : null));
-  const { agents } = useAgentsHere(!!sessionId);
+  const { agents } = useAgentsHere(!!sessionId, session?.workspaceId);
   const set = useStore((s) => s.set);
   const upsert = useStore((s) => s.upsertSession);
   const [agentId, setAgentId] = useState<AgentId | ''>('');
@@ -114,9 +114,15 @@ export function HandOffDialog() {
   useEffect(() => {
     if (!sessionId) return;
     setNote('');
-    setAgentId(preferredAgentId(choices));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setAgentId('');
   }, [sessionId]);
+  // A remote machine's agents arrive after the dialog opened.
+  const from = session?.agentId;
+  useEffect(() => {
+    if (!sessionId) return;
+    const others = agents.filter((a) => a.health === 'ready' && a.id !== from);
+    setAgentId((cur) => (others.some((a) => a.id === cur) ? cur : preferredAgentId(others)));
+  }, [sessionId, agents, from]);
 
   const go = async () => {
     if (!sessionId || !agentId) return;

@@ -3,9 +3,9 @@ import type { MessagePortMain } from 'electron';
 import { existsSync } from 'node:fs';
 import { spawn } from 'node-pty';
 import { createPublisher, emitterPort, isDevicePath, ptyApi, ptyTopics, RpcError, serveApi, type Handlers, type PtyApi } from '@ade/contracts';
-import { UserPath } from '@ade/acp-client';
+import { extendPath, UserPath } from '@ade/acp-client';
 import { TerminalManager } from './terminal-manager.ts';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { DEFAULT_SCRIPTS_DIR } from '@ade/shell-integration'; // SM-23
 import { openInbox } from './inbox.ts'; // SM-23
 import { controlPath, findSsh, REMOTE_HOSTS_FOLDER, sshRuntimeDir } from '@ade/remote';
@@ -128,6 +128,10 @@ parent.on('message', (event: { data: unknown; ports: MessagePortMain[] }) => {
   } else if (msg?.type === 'smoke') {
     // M5-T07: the native terminal module loads and a real shell starts and prints something.
     void smokeShell().then((check) => parent.postMessage({ type: 'smoke-result', checks: [check] }));
+  } else if (msg?.type === 'user-path') {
+    // ST-01: Check again found folders that were not there when this process started.
+    const path = (msg as { path?: unknown }).path;
+    if (typeof path === 'string') process.env.PATH = extendPath(process.env.PATH ?? '', path.split(delimiter));
   } else if (msg?.type === 'kill-terminals') {
     // TM-06: the host ends a session's terminals (relayed by main) before its worktree is removed, and waits for this.
     const m = msg as { id?: number; sessionId?: string; path?: string | null };

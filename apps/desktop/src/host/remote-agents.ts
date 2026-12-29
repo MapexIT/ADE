@@ -46,6 +46,8 @@ export interface FoundCli {
   path: string | null;
   /** The adapter installed there. */
   adapter: string | null;
+  /** The Node.js its adapter runs on there: the one on the user's own PATH, not the one the helper found. */
+  node: string | null;
   /** Why ADE cannot start it there, in words, or null. */
   problem: string | null;
 }
@@ -72,8 +74,11 @@ export class RemoteAgents {
 
   /** Looks for every CLI there. `refresh` asks the user's shell for its PATH again. */
   async find(t: RemoteTarget, refresh = false): Promise<RemoteClis> {
-    const at = await t.which(IDS.flatMap((id) => [REMOTE_CLIS[id].cli, ...(REMOTE_CLIS[id].adapter ? [REMOTE_CLIS[id].adapter!.command] : [])]), refresh);
-    const node = nodeMajor(t.info?.node ?? '');
+    const at = await t.which(['node', ...IDS.flatMap((id) => [REMOTE_CLIS[id].cli, ...(REMOTE_CLIS[id].adapter ? [REMOTE_CLIS[id].adapter!.command] : [])])], refresh);
+    if (refresh) this.versions.delete(t);
+    const nodePath = at.node ?? null;
+    const nodeVersion = (nodePath ? await this.version(t, nodePath) : null) ?? t.info?.node ?? '';
+    const node = nodeMajor(nodeVersion);
     const found = (id: RemoteAgentId): FoundCli => {
       const { cli, install, adapter } = REMOTE_CLIS[id];
       const own = adapter ? (at[adapter.command] ?? null) : null;
@@ -82,16 +87,15 @@ export class RemoteAgents {
       const problem = !path
         ? `${label} is not installed on ${t.destination}: ${cli} was not found there. To add it, ${install}.`
         : adapter?.minNode && !own && node !== null && node < adapter.minNode
-          ? `${label} on ${t.destination} needs Node.js ${adapter.minNode} or newer there; it has ${t.info!.node}.`
+          ? `${label} on ${t.destination} needs Node.js ${adapter.minNode} or newer there; it has ${nodeVersion}.`
           : null;
-      return { id, path, adapter: own, problem };
+      return { id, path, adapter: own, node: nodePath, problem };
     };
     return Object.fromEntries(IDS.map((id) => [id, found(id)])) as RemoteClis;
   }
 
   /** The agents there as the pickers show them. */
   async status(t: RemoteTarget, agents: { id: AgentId; runsThere: boolean; fullAccessWithoutSandbox?: boolean | undefined }[], refresh: boolean): Promise<AgentStatus[]> {
-    if (refresh) this.versions.delete(t);
     const clis = await this.find(t, refresh);
     return Promise.all(
       agents.map(async ({ id, runsThere, fullAccessWithoutSandbox }): Promise<AgentStatus> => {
@@ -128,7 +132,7 @@ export class RemoteAgents {
     const found = (await this.find(t))[id];
     if (found.problem) throw new RpcError('agent_unavailable', found.problem);
     if (found.adapter) return null;
-    return { replaces: adapter.command, command: 'node', args: [await this.upload(t, adapter.command, adapter.pkg)], env: { [adapter.env]: found.path! } };
+    return { replaces: adapter.command, command: found.node ?? 'node', args: [await this.upload(t, adapter.command, adapter.pkg)], env: { [adapter.env]: found.path! } };
   }
 
   /** The adapter's path there, put there first when it is missing. */

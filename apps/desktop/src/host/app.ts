@@ -929,6 +929,11 @@ export function createHost(config: HostConfig) {
     const parsed = QuotaSettings.safeParse(repos.settings.raw('quota') ?? {});
     return parsed.success ? parsed.data : QuotaSettings.parse({});
   };
+  /** HI-17: the agents where a workspace's sessions run; without one, this computer's. */
+  const agentsOf = (workspaceId: string | undefined, refresh: boolean) => {
+    const workspace = workspaceId ? repos.workspaces.get(workspaceId) : null;
+    return workspace?.remote ? remote.agents(workspace, [...runtimes.values()], refresh) : agents.status(refresh);
+  };
   const quota = new QuotaWatch({
     bus,
     record: (sessionId, event, turnId) => sessions.record(sessionId, event, turnId ?? null),
@@ -949,7 +954,7 @@ export function createHost(config: HostConfig) {
       const now = await snapshot(s.worktreePath, null, 'ADE usage limit brief', s.inPlace);
       return (await changedFiles(s.worktreePath, s.baseCommit, now)).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions, status: f.status }));
     },
-    agents: () => agents.status(false),
+    agents: (workspaceId) => agentsOf(workspaceId, false),
     refreshInbox: () => sessions.refreshInbox(),
     audit: (entry) => repos.audit.append(entry),
     ...(config.quotaClock ? { clock: config.quotaClock } : {}),
@@ -1126,10 +1131,7 @@ export function createHost(config: HostConfig) {
       if (key === ATTENTION_WINDOW_SETTING) attention.settingChanged(); // AP-17: off delivers what is held; a new period times from now
       return { ok: true };
     },
-    'agents.status': ({ refresh, workspaceId }) => {
-      const workspace = workspaceId ? repos.workspaces.get(workspaceId) : null;
-      return workspace?.remote ? remote.agents(workspace, [...runtimes.values()], refresh) : agents.status(refresh);
-    },
+    'agents.status': ({ refresh, workspaceId }) => agentsOf(workspaceId, refresh),
     'agents.installPlans': () => installer.plans(),
     'agents.install': ({ agentId }) => installer.install(agentId),
     'agents.installStates': () => installer.list(),
@@ -2300,6 +2302,7 @@ export const REMOTE_GATES: [RegExp, string][] = [
   [/^workflows\.(start|testNode)$/, 'Running workflows'],
   [/^plans\.(start|startPreview)$/, 'Starting sessions from a plan'],
   [/^aside\.ask$/, 'Ask aside'],
+  [/^terminal\.draftCommand$/, 'Asking for a command'], // SM-10
   [/^trial\.(preflight|start|update)$/, 'Try in checkout'], // RV-26
   [/^sessions\.(pullRequest|pullRequestStatus|pushUpdate|sendReviewComments|sendFailedChecks)$/, 'Pull requests'],
   [/^sessions\.(draftCommitMessage|reviewAssist|reviewAssessment)$/, 'The review assistant'],

@@ -60,7 +60,9 @@ export function AskBar({ terminal }: { terminal: TerminalInfo }) {
   useEffect(() => {
     setAgentId((cur) => (cur && agents.some((a) => a.id === cur) ? cur : preferredAgentId(agents)));
   }, [agents]);
-  if (terminal.kind === 'agent-ui' || !agents.length) return null;
+  // HI-17: the drafting agent runs on this computer, where a remote folder does not exist.
+  const remote = useStore((s) => !!s.workspaces.find((w) => w.id === terminal.workspaceId)?.remote);
+  if (terminal.kind === 'agent-ui' || remote || !agents.length) return null;
   const ask = async () => {
     if (!agentId || !question.trim()) return;
     setWorking(true);

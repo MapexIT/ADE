@@ -57,9 +57,16 @@ function startHost(config: Parameters<typeof createHost>[0]): Host {
 // ST-01: before anything looks for a program. End-to-end runs keep the PATH they were given and ask no shell.
 const userPath = process.env.ADE_ENABLE_FAKE_AGENT === '1' ? null : new UserPath();
 void userPath?.ready();
+/** Check again, or a CLI just installed: the terminals get the PATH found here too (relayed by main). */
+const sharedPath: Pick<UserPath, 'ready'> | null = userPath && {
+  ready: async (refresh) => {
+    await userPath.ready(refresh);
+    if (refresh) parent.postMessage({ type: 'user-path', path: process.env.PATH ?? '' });
+  },
+};
 
 const host = startHost({
-  ...(userPath ? { userPath } : {}),
+  ...(sharedPath ? { userPath: sharedPath } : {}),
   userData,
   node: { command: process.execPath, args: [] },
   nodeEnv: { ELECTRON_RUN_AS_NODE: '1' },
