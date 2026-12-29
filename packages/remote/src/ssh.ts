@@ -114,13 +114,23 @@ export function bootstrapLine(version: string, loader: string): string {
   return search.join('; ');
 }
 
+const USUAL_PATH = [
+  'PATH="$PATH:$HOME/.local/bin:$HOME/bin:$HOME/.npm-global/bin:$HOME/.opencode/bin:$HOME/.bun/bin:$HOME/.volta/bin:/usr/local/bin:/opt/homebrew/bin:/home/linuxbrew/.linuxbrew/bin"',
+  'for d in "$HOME"/.nvm/versions/node/*/bin; do [ -d "$d" ] && PATH="$PATH:$d"; done',
+  'export PATH',
+].join('; ');
+
 /**
  * HI-17 / SM-16: the POSIX `sh` script of a terminal: `cd` into the folder, then the user's login shell, or a program
  * (a run configuration, an agent's own terminal interface) in its place. Pure.
  */
 export function terminalScript(remotePath: string, program?: readonly string[]): string {
-  const inner = program?.length ? `cd "$1" && shift && exec "$@"` : `cd "$1" && exec "\${SHELL:-/bin/sh}" -l`;
-  return `exec /bin/sh -c ${shQuote(inner)} sh ${shJoin([remotePath, ...(program ?? [])])}`;
+  if (!program?.length) return `exec /bin/sh -c ${shQuote('cd "$1" && exec "${SHELL:-/bin/sh}" -l')} sh ${shQuote(remotePath)}`;
+  // `ssh host command` reads no profile, so a CLI that only the user's own shell has on its PATH would not be found: that
+  // shell starts the program, as when it is typed there. It reads one plain word (see REMOTE_DECODER). csh takes no `-ilc`.
+  const start = wrapForLoginShell(`${USUAL_PATH}; exec ${shJoin(program)}`);
+  const inner = `cd "$1" || exit; case "\${SHELL:-}" in *csh|"") exec /bin/sh -c "$2";; *) exec "$SHELL" -ilc "$2";; esac`;
+  return `exec /bin/sh -c ${shQuote(inner)} sh ${shJoin([remotePath, start])}`;
 }
 
 /**
