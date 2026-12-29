@@ -48,12 +48,14 @@ export class AskpassServer {
   private readonly sessions = new Map<string, { handler: AskpassHandler; aborts: Set<AbortController> }>();
   private readonly platform: NodeJS.Platform;
   readonly endpoint: string;
-  private readonly opts: { dir: string; execPath: string; platform?: NodeJS.Platform };
+  private readonly opts: { dir: string; programDir?: string; execPath: string; platform?: NodeJS.Platform };
 
   constructor(
     opts: {
-      /** Owner-only folder for the program (and, off Windows, the socket); see `sshRuntimeDir`. */
+      /** Owner-only folder for the socket (off Windows); see `sshRuntimeDir`. */
       dir: string;
+      /** Owner-only folder for the program (default `dir`). Some systems mount `$XDG_RUNTIME_DIR` noexec, and ssh cannot start it there. */
+      programDir?: string;
       /** Electron's executable (run as Node), or Node in tests. */
       execPath: string;
       platform?: NodeJS.Platform;
@@ -64,18 +66,23 @@ export class AskpassServer {
     this.endpoint = askpassEndpoint(opts.dir, this.nonce, this.platform);
   }
 
+  private get programDir(): string {
+    return this.opts.programDir ?? this.opts.dir;
+  }
+
   private get scriptPath(): string {
-    return nodePath.join(this.opts.dir, 'ade-askpass.cjs');
+    return nodePath.join(this.programDir, 'ade-askpass.cjs');
   }
 
   private get shellPath(): string {
-    return nodePath.join(this.opts.dir, 'ade-askpass.sh');
+    return nodePath.join(this.programDir, 'ade-askpass.sh');
   }
 
   /** Writes the program and starts listening; resolves once ssh can reach it. */
   ready(): Promise<void> {
     this.starting ??= new Promise<void>((resolve, reject) => {
       ensureRuntimeDir(this.opts.dir, this.platform);
+      ensureRuntimeDir(this.programDir, this.platform);
       writeFileSync(this.scriptPath, ASKPASS_SOURCE, { mode: 0o600 });
       if (this.platform !== 'win32') {
         writeFileSync(this.shellPath, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 ADE_ASKPASS_MODE=main exec ${shQuote(this.opts.execPath)} ${shQuote(this.scriptPath)} "$@"\n`, { mode: 0o700 });

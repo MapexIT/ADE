@@ -132,7 +132,7 @@ export class RemoteService {
   }
 
   private askpassServer(): AskpassServer {
-    this.askpass ??= new AskpassServer({ dir: this.runtimeDir, execPath: this.deps.execPath ?? process.execPath });
+    this.askpass ??= new AskpassServer({ dir: this.runtimeDir, programDir: join(this.deps.userData, 'ssh-runtime'), execPath: this.deps.execPath ?? process.execPath });
     return this.askpass;
   }
 
