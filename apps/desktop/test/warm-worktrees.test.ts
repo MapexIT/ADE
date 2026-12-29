@@ -12,6 +12,11 @@ let root: string;
 let repo: string;
 let host: Host;
 let workspaceId: string;
+/**
+ * Where setup counts its runs. In the repository's `.git`, because on Linux a spare's setup runs in the host sandbox:
+ * its /tmp is private, so a file beside the repository would be written there and never seen here.
+ */
+const runsFile = () => join(repo, '.git', 'ade-test-runs.txt');
 
 /** Setup writes a stamp into `node_modules` (ignored) and counts its runs, so a reused setup can be told apart. */
 const SETUP_JS = `
@@ -37,7 +42,7 @@ async function makeRepo() {
   await git(['add', '-A'], { cwd: repo });
   await git(['commit', '-q', '-m', 'init'], { cwd: repo });
   writeFileSync(join(repo, '.env'), 'TOKEN=local\n');
-  process.env.ADE_TEST_RUNS = join(root, 'runs.txt');
+  process.env.ADE_TEST_RUNS = runsFile();
   // The timer never fires in a test; a pass runs on a setting, a session change or `kick()`.
   host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY, warmTickMs: 3_600_000 });
   workspaceId = (await host.handlers['workspace.open']({ path: repo })).id;
@@ -67,7 +72,7 @@ const ready = async (n: number) => waitFor(async () => {
   const v = await warmView();
   return v.spares.filter((s) => s.state === 'ready').length === n && !v.spares.some((s) => s.state === 'preparing') && v;
 });
-const runs = () => (existsSync(join(root, 'runs.txt')) ? readFileSync(join(root, 'runs.txt'), 'utf8').trim().split('\n').filter(Boolean) : []);
+const runs = () => (existsSync(runsFile()) ? readFileSync(runsFile(), 'utf8').trim().split('\n').filter(Boolean) : []);
 const text = (t: string) => [{ type: 'text' as const, text: t }];
 const notices = (id: string) => host.repos.events.listOfTypes(id, ['notice']).map((e) => (e.type === 'notice' ? e.text : ''));
 
