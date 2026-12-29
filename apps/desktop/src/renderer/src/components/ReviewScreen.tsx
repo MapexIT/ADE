@@ -499,7 +499,7 @@ export function ReviewScreen() {
       {!ended && linkedOn && repoPos > 0 ? (
         <LinkedRepoReview session={session} view={linkedView} position={repoPos} />
       ) : ended ? (
-        <EmptyState icon={<Archive className="size-5" />} title={`This session has ${session.state === 'landed' ? 'landed' : 'been discarded'}`} body="Its worktree is gone. The audit log records what landed and who decided." />
+        <EmptyState icon={<Archive className="size-5" />} title={`This session has ${session.state === 'landed' ? 'landed' : 'been discarded'}`} body={`${session.state === 'landed' ? 'Its worktree stays until you remove it on the Worktrees page.' : 'Its worktree is gone.'} The audit log records what landed and who decided.`} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-wrap">
           <aside aria-label="Changed files" className={"flex min-h-0 w-(--rail) flex-col gap-3 overflow-auto border-r border-line bg-surface p-4"}>

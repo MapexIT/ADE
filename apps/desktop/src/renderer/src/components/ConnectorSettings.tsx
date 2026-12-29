@@ -80,13 +80,12 @@ export function WorkItemSyncSettings({ workspaceId }: { workspaceId: string }) {
 }
 
 /** CO-10 / CO-13: personal MCP servers now live in the MCP servers dialog; Settings links to it. */
-export function PersonalMcpSettings() {
-  const set = useStore((s) => s.set);
+export function PersonalMcpSettings({ onOpen }: { onOpen: () => void }) {
   return (
     <section className="flex flex-col gap-2" aria-label="MCP servers">
       <SectionLabel>MCP servers</SectionLabel>
       <p className="m-0 text-[12px] text-ink-muted">See every server sessions receive (your own, this repository&apos;s and ADE&apos;s), check them, switch them off, and add or remove your own.</p>
-      <Button icon={<Plug className="size-4" aria-hidden="true" />} size="dense" variant="primary" className="self-start" onClick={() => set({ settingsOpen: false, mcpOpen: true })}>
+      <Button icon={<Plug className="size-4" aria-hidden="true" />} size="dense" variant="primary" className="self-start" onClick={onOpen}>
         Manage MCP servers
       </Button>
     </section>

@@ -1,4 +1,4 @@
-import { copyDir, copyFile, mkdir, outputPath, readFile, rename, rm, rmdir, stat, tempDir, unlink, utimes, writeFile } from './fs.ts';
+import { copyDir, copyFile, lstat, mkdir, outputPath, readFile, rename, rm, rmdir, stat, tempDir, unlink, utimes, writeFile } from './fs.ts';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { FileChange } from '@ade/contracts';
 import { insideFolder } from './guard.ts';
@@ -105,15 +105,59 @@ export async function deleteRefs(repo: string, prefix: string): Promise<void> {
 /** Puts `files` back to how they were in `commit`, deleting the ones it lacks. Never touches the index. */
 export async function restoreFiles(cwd: string, commit: string, files: string[]): Promise<void> {
   const own = await ignoredAt(cwd, commit, files);
+  const entries = await entriesAt(cwd, commit, files);
   for (const f of files) {
     if (own.has(f)) continue;
     const content = await fileAt(cwd, commit, f);
     const full = join(cwd, f);
     if (content === null) await unlink(full).catch(() => undefined);
     else {
+      const entry = entries.get(f);
+      if (entry && (await needsGit(full, entry.mode))) await placeEntry(cwd, f, entry);
+      if (entry?.mode === LINK) continue;
       await mkdir(dirname(full), { recursive: true });
       await writeFile(full, content);
     }
+  }
+}
+
+const LINK = '120000';
+const EXECUTABLE = '100755';
+interface TreeEntry {
+  mode: string;
+  sha: string;
+}
+
+/** The files among `paths` in a commit's tree, each with its mode. */
+async function entriesAt(cwd: string, commit: string, paths: readonly string[]): Promise<Map<string, TreeEntry>> {
+  const out = new Map<string, TreeEntry>();
+  for (const part of portions([...paths])) {
+    if (!part.length) continue;
+    const text = await git(['--literal-pathspecs', 'ls-tree', '-z', '--full-tree', commit, '--', ...part.map((p) => p.replace(/\\/g, '/'))], { cwd }).catch(() => '');
+    for (const line of text.split('\0')) {
+      const m = /^(\d+) blob ([0-9a-f]+)\t([\s\S]*)$/.exec(line);
+      if (m) out.set(m[3]!, { mode: m[1]!, sha: m[2]! });
+    }
+  }
+  return out;
+}
+
+/** Writing the bytes is not enough: it goes through a symbolic link that is there, and makes neither a link nor a program. */
+async function needsGit(full: string, mode: string): Promise<boolean> {
+  const there = await lstat(full).catch(() => null);
+  return mode === LINK || !!there?.isSymbolicLink() || (mode === EXECUTABLE && !(there?.isFile() && process.platform === 'win32'));
+}
+
+/** Git itself puts one entry in the folder, as a checkout does: a link as a link, a program as one. Not in the index. */
+async function placeEntry(cwd: string, path: string, entry: TreeEntry): Promise<void> {
+  const dir = await tempDir(cwd, 'ade-index-');
+  try {
+    const env = { GIT_INDEX_FILE: join(dir, 'index') };
+    await git(['update-index', '--add', '-z', '--index-info'], { cwd, env, input: `${entry.mode} ${entry.sha}\t${path.replace(/\\/g, '/')}\0` });
+    // From the top folder: `-a` leaves out what is above the folder it runs in.
+    await git(['checkout-index', '-a', '-f'], { cwd, env });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -700,16 +744,16 @@ async function indexMatches(checkout: string, paths: string[]): Promise<boolean>
  */
 async function mergeIntoWorking(worktree: string, checkout: string, entries: Entry[]): Promise<string[] | null> {
   const clash: string[] = [];
-  const write: { path: string; blob: string | null; merged?: Buffer }[] = [];
+  const write: { path: string; blob: string | null; mode?: string; merged?: Buffer }[] = [];
   const dir = await tempDir(checkout, 'ade-merge-');
   try {
     for (const e of entries) {
       const full = join(checkout, e.path);
-      const there = await stat(full).catch(() => null);
+      const there = await lstat(full).catch(() => null);
       const mine = there?.isFile() ? (await git(['hash-object', `--path=${e.path}`, '--', full], { cwd: checkout })).trim() : null;
       if ((there && !there.isFile()) || e.fromMode === '160000' || e.toMode === '160000' || e.fromMode === '120000' || e.toMode === '120000') clash.push(e.path);
       else if (mine === e.to) continue;
-      else if (mine === e.from) write.push({ path: e.path, blob: e.to });
+      else if (mine === e.from) write.push({ path: e.path, blob: e.to, mode: e.toMode });
       else if (!mine || !e.from || !e.to) clash.push(e.path);
       else {
         const [now, base, theirs] = [await readFile(full), await blobContent(worktree, e.from), await blobContent(worktree, e.to)];
@@ -733,7 +777,7 @@ async function mergeIntoWorking(worktree: string, checkout: string, entries: Ent
   if (clash.length) return clash;
   for (const w of write) {
     if (w.merged) await writeFile(join(checkout, w.path), w.merged);
-    else await writeBlob(checkout, w.path, w.blob);
+    else await writeBlob(checkout, w.path, w.blob, { mode: w.mode });
   }
   return null;
 }
@@ -897,6 +941,7 @@ export async function statusPaths(cwd: string): Promise<{ head: string | null; b
 export async function workingBlobs(cwd: string, paths: readonly string[], write = false): Promise<Map<string, BlobId>> {
   const out = new Map<string, BlobId>();
   const present: string[] = [];
+  const links: string[] = [];
   const root = resolve(cwd);
   for (const p of new Set(paths)) {
     const full = resolve(root, p);
@@ -904,15 +949,31 @@ export async function workingBlobs(cwd: string, paths: readonly string[], write 
       out.set(p, null);
       continue;
     }
-    const st = await stat(full).catch(() => null);
+    const st = await lstat(full).catch(() => null);
     if (st?.isFile()) present.push(p);
+    else if (st?.isSymbolicLink()) links.push(p);
     else out.set(p, null);
   }
+  for (const p of links) out.set(p, await linkBlob(root, p));
   if (!present.length) return out;
   const res = await git(['hash-object', ...(write ? ['-w'] : []), '--stdin-paths'], { cwd: root, input: `${present.join('\n')}\n` });
   const ids = res.split('\n').map((l) => l.trim()).filter(Boolean);
   present.forEach((p, i) => out.set(p, ids[i] ?? null));
   return out;
+}
+
+/** The blob Git stores for a symbolic link: where it points, not what is there. */
+async function linkBlob(cwd: string, path: string): Promise<BlobId> {
+  const dir = await tempDir(cwd, 'ade-index-');
+  try {
+    const env = { GIT_INDEX_FILE: join(dir, 'index') };
+    await git(['update-index', '--add', '-z', '--stdin'], { cwd, env, input: `${path.replace(/\\/g, '/')}\0` });
+    return /^\d+ ([0-9a-f]+) /.exec(await git(['ls-files', '-s', '-z'], { cwd, env }))?.[1] ?? null;
+  } catch {
+    return null; // a folder on the way there is a link itself
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 /** RV-22: the blob of each path in a commit (one `cat-file --batch-check`), null where the commit has no file. */
@@ -961,9 +1022,10 @@ async function workingForm(cwd: string, path: string, sha: string): Promise<Buff
 
 /**
  * RV-22: puts one working file to a blob through the path's filters, or deletes it (and folders it leaves empty)
- * for null. Never touches the index.
+ * for null. Never touches the index. `mode` says whether it is a link or a program; without it, the same file in the
+ * commit `like` or HEAD does, and a link that is there stays one.
  */
-export async function writeBlob(cwd: string, path: string, sha: BlobId): Promise<void> {
+export async function writeBlob(cwd: string, path: string, sha: BlobId, as: { mode?: string | undefined; like?: string } = {}): Promise<void> {
   const full = insideRoot(cwd, path);
   if (sha === null) {
     await rm(full, { force: true });
@@ -973,9 +1035,20 @@ export async function writeBlob(cwd: string, path: string, sha: BlobId): Promise
     }
     return;
   }
+  const mode = as.mode ?? (await modeOf(cwd, path, sha, as.like, full));
+  if (await needsGit(full, mode)) return placeEntry(cwd, path, { mode, sha });
   const content = await workingForm(cwd, path, sha);
   await mkdir(dirname(full), { recursive: true });
   await writeFile(full, content);
+}
+
+async function modeOf(cwd: string, path: string, sha: string, like: string | undefined, full: string): Promise<string> {
+  const name = path.replace(/\\/g, '/');
+  const known = await Promise.all([...(like ? [like] : []), 'HEAD'].map(async (c) => (await entriesAt(cwd, c, [name])).get(name)));
+  const same = known.find((e) => e?.sha === sha);
+  if (same) return same.mode;
+  if ((await lstat(full).catch(() => null))?.isSymbolicLink()) return LINK;
+  return known.some((e) => e?.mode === EXECUTABLE) ? EXECUTABLE : '100644';
 }
 
 /**

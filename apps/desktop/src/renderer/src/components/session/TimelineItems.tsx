@@ -374,7 +374,7 @@ export function QueuedMessages({ sessionId }: { sessionId: string }) {
   const resting = state === 'ready' || state === 'interrupted';
   // WA-14: it goes out by itself once the agent is there, so there is nothing to press.
   const connecting = useStore((s) => !!s.connecting[sessionId]);
-  const words = connecting && held !== 'cancelled' ? 'Queued · sent when the agent is connected' : !resting ? 'Queued · sent when the turn ends' : held === 'slot' ? 'Queued · sent when an agent slot is free' : held === 'cancelled' ? 'Held · you cancelled the turn' : 'Held · not sent yet';
+  const words = connecting && held !== 'cancelled' ? 'Queued · sent when the agent is connected' : held === 'cancelled' && !resting ? 'Held · you cancelled the turn' : !resting ? 'Queued · sent when the turn ends' : held === 'slot' ? 'Queued · sent when an agent slot is free' : held === 'cancelled' ? 'Held · you cancelled the turn' : held === 'failed' ? 'Held · the turn before it failed' : 'Held · not sent yet';
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const before = useRef('');

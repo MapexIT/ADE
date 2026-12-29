@@ -50,7 +50,7 @@ Linux.
 | ID | Feature | Phase | Acceptance criteria / description |
 | --- | --- | --- | --- |
 | SR-01 | Follow-up | MVP | A Ready session accepts another prompt and returns to Working. |
-| SR-02 | Queued message | MVP | A message typed while Working is stored, shown as queued and sent when the turn ends. It can be edited or removed first. Cancel turn holds the queue: the messages wait until the user sends again or presses Send now. |
+| SR-02 | Queued message | MVP | A message typed while Working is stored, shown as queued and sent when the turn ends. It can be edited or removed first. Cancel turn, or a turn that fails, holds the queue: the messages wait until the user sends again or presses Send now. |
 | SR-03 | Interrupt and redirect | MVP | One action cancels the turn, answers pending permission requests as cancelled, takes a checkpoint and sends the new prompt. |
 | SR-04 | Answer questions | MVP | Agent questions render inline and in the Needs-you inbox; answering resumes the turn. |
 | SR-05 | Mode switch | MVP | Modes the agent advertises can be switched mid-session; the header reflects the change. |

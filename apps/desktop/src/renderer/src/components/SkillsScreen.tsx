@@ -8,6 +8,7 @@ import { attempt, useStore } from '../lib/store.ts';
 import { inputClass } from './Modal.tsx';
 import { ExportPickerButton, ImportButton } from './Sharing.tsx';
 import { preferredAgentId } from '../lib/default-agent.ts';
+import { useAgentsHere } from '../lib/agents-here.ts';
 import { PageEmblem } from './ambient/PageEmblem.tsx';
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -449,13 +450,17 @@ function SkillBuilder({
 }
 
 function SkillDraft({ workspaceId }: { workspaceId: string }) {
-  const agents = useStore((s) => s.agents);
+  const { agents } = useAgentsHere(true, workspaceId);
   const sessions = useStore((s) => s.sessions);
   const set = useStore((s) => s.set);
   const selectSession = useStore((s) => s.selectSession);
   const upsert = useStore((s) => s.upsertSession);
   const ready = agents.filter((a) => a.health === 'ready');
   const [agentId, setAgentId] = useState<AgentId | ''>(preferredAgentId(ready));
+  useEffect(() => {
+    const now = agents.filter((a) => a.health === 'ready');
+    if (agents.length) setAgentId((cur) => (now.some((a) => a.id === cur) ? cur : preferredAgentId(now)));
+  }, [agents]);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [from, setFrom] = useState('');

@@ -45,10 +45,22 @@ export function withRenameSources(files: readonly string[], changes: readonly Fi
 }
 
 /**
+ * An agent can switch its worktree to another branch. A commit would then go there, while ADE pushes and records the
+ * session's branch as if it held the work.
+ */
+export async function requireBranch(worktree: string, branch: string | null): Promise<void> {
+  if (!branch) return;
+  const on = (await git(['symbolic-ref', '-q', 'HEAD'], { cwd: worktree, okCodes: [1] })).trim().replace(/^refs\/heads\//, '');
+  if (on === branch) return;
+  throw new RpcError('other_branch', `This worktree is on ${on ? `the branch ${on}` : 'no branch'}, not on the session's branch ${branch}, so nothing was committed. Ask the agent to bring its work back to ${branch}, or switch in the session's terminal, then try again.`);
+}
+
+/**
  * RV-07: commits the chosen files on the branch of `worktree`, as one commit on top of `base` (a workflow run's base,
  * else `baseCommit`). ST-12 uses it for linked repositories too.
  */
 export async function commitChosen(worktree: string, branch: string | null, baseCommit: string, files: string[], message: string, base?: string): Promise<{ commit: string; files: string[] }> {
+  await requireBranch(worktree, branch);
   if (base && base !== baseCommit) await git(['reset', '--soft', base], { cwd: worktree });
   const now = await snapshot(worktree, null, 'ADE land');
   const onto = base ?? baseCommit;
@@ -406,8 +418,9 @@ export class ReviewService {
       const p = join(this.paths.patches, name);
       const info = await stat(p).catch(() => null);
       if (info && nowMs - info.mtimeMs > PATCH_RETENTION_MS) {
-        await rm(p, { force: true });
-        removed++;
+        // A discarded session's nested repositories are kept as a folder. One that cannot go does not stop the rest.
+        const gone = await rm(p, { recursive: true, force: true }).then(() => true, () => false);
+        if (gone) removed++;
       }
     }
     return removed;

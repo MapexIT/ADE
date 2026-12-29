@@ -74,7 +74,8 @@ export interface QuotaWatchDeps {
   turnFiles(sessionId: string, turnId: string): Promise<string[]>;
   /** The files the session changed against its base, with line counts. */
   changedFiles(sessionId: string): Promise<BriefFile[]>;
-  agents(): Promise<AgentStatus[]>;
+  /** The agents where the workspace's sessions run: this computer, or its remote machine. */
+  agents(workspaceId: string): Promise<AgentStatus[]>;
   refreshInbox(): void;
   audit(entry: { workspaceId: string; sessionId: string; actor: string; action: string; detail: Record<string, unknown> }): void;
   clock?: QuotaClock;
@@ -166,7 +167,7 @@ export class QuotaWatch {
     const changed = await this.deps.changedFiles(sessionId).catch(() => []);
     const text = switchBrief(briefInputFrom(events), changed, cutOffFiles, v.reached?.kind ?? 'usage', AGENT_LABELS[session.agentId]);
     const quotas = new Map(this.agents().map((q) => [q.agentId, q]));
-    const statuses = await this.deps.agents().catch(() => []);
+    const statuses = await this.deps.agents(session.workspaceId).catch(() => []);
     const agents = statuses
       .filter((a) => a.id !== session.agentId)
       .map((a) => ({

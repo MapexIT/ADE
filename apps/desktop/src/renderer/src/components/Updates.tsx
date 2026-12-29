@@ -29,7 +29,7 @@ const words = (s: UpdateState): string => {
 function NextStep({ state }: { state: UpdateState }) {
   if (state.status === 'ready') {
     return (
-      <Button size="dense" variant="primary" onClick={installUpdate} icon={<RotateCw className="size-4" aria-hidden="true" />}>
+      <Button size="dense" variant="primary" onClick={() => void installUpdate()} icon={<RotateCw className="size-4" aria-hidden="true" />}>
         Restart and install
       </Button>
     );

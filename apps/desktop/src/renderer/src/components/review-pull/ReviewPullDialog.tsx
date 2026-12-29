@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAgentCommands } from '../../lib/agent-commands.ts';
 import { host } from '../../lib/bridge.ts';
 import { preferredAgentId } from '../../lib/default-agent.ts';
+import { useAgentsHere } from '../../lib/agents-here.ts';
 import { inAgentOrder, textPrompt } from '../../lib/format.ts';
 import { lastReviewChoice, rememberReviewChoice, rewritten, skillsToLoad, startingChoice } from '../../lib/review-pull.ts';
 import { attempt, useStore } from '../../lib/store.ts';
@@ -32,9 +33,7 @@ export function ReviewPullDialog() {
 
 function ReviewPullWindow({ url }: { url: string }) {
   const set = useStore((s) => s.set);
-  const storeAgents = useStore((s) => s.agents);
   const openWorkspaces = useStore((s) => s.workspaces);
-  const agents = useMemo(() => inAgentOrder(storeAgents), [storeAgents]);
   const close = () => set({ reviewPullUrl: null });
 
   const [pull, setPull] = useState<ReviewPull | null>(null);
@@ -74,6 +73,8 @@ function ReviewPullWindow({ url }: { url: string }) {
   const homes = pull?.workspaces ?? [];
   const current = useStore((s) => s.workspaceId);
   const workspaceId = [pickedWorkspace, current].find((id) => homes.some((w) => w.id === id)) ?? homes[0]?.id ?? null;
+  const { agents: agentsThere } = useAgentsHere(!!workspaceId, workspaceId);
+  const agents = useMemo(() => inAgentOrder(agentsThere), [agentsThere]);
   useEffect(() => {
     if (!workspaceId) return;
     let live = true;

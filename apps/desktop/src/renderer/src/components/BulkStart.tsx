@@ -194,7 +194,7 @@ export function BulkStartDialog() {
   }, [open, workspaceId]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !agents.length) return; // not known yet: keep the choice
     const ready = agents.filter((a) => a.health === 'ready');
     setAgentId((cur) => (cur && ready.some((a) => a.id === cur) ? cur : preferredAgentId(ready)));
   }, [open, agents]);

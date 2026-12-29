@@ -120,8 +120,11 @@ export function FileTree({ root, sessionId, changes = [] }: { root: string; sess
   const windows = platform() === 'win32';
   const id = useMemo(() => `ft-${Math.random().toString(36).slice(2, 8)}`, []);
 
-  const load = useCallback(() => void attempt(() => host.call('files.list', { root })).then((f) => setEntries(f ?? [])), [root]);
+  // Another worktree's slow answer is dropped: its files would open from this one's folder.
+  const shownRoot = useRef(root);
+  const load = useCallback(() => void attempt(() => host.call('files.list', { root })).then((f) => shownRoot.current === root && setEntries(f ?? [])), [root]);
   useEffect(() => {
+    shownRoot.current = root;
     setExpanded(expandedByRoot.get(root) ?? new Set());
     setEntries(null);
     load();

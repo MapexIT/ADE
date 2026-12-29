@@ -47,6 +47,11 @@ function EditorPane() {
   const ask = useStore((s) => s.ask);
   const toast = useStore((s) => s.toast);
   const [restored] = useState(() => (keptText && keptText.path === editor?.path ? keptText : null));
+  // Another file is open: the text kept for the one before was discarded when it was chosen.
+  useEffect(() => {
+    const open = useStore.getState().editor?.path;
+    if (open && keptText && keptText.path !== open) keptText = null;
+  }, []);
   const [content, setContent] = useState<string | null>(restored?.content ?? null);
   const [saved, setSaved] = useState(restored?.saved ?? '');
   const [mtime, setMtime] = useState<number | null>(restored?.mtime ?? null);

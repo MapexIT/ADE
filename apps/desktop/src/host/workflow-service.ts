@@ -108,7 +108,9 @@ export class WorkflowService {
       bus.on('session.changed', ({ session }) => {
         const prev = this.lastState.get(session.id);
         this.lastState.set(session.id, session.state);
-        if (session.state === 'ready' && prev === 'working') {
+        // A loop's step and a bench attempt are ADE's own turns, and one that was cancelled or failed finished nothing.
+        const stop = session.state === 'ready' && prev === 'working' ? this.repos.turns.list(session.id).at(-1)?.stopReason : null;
+        if (session.state === 'ready' && prev === 'working' && !session.loopRunId && !session.benchRunId && stop !== 'cancelled' && stop !== 'error') {
           void this.fire('ready-session', session.workspaceId, {
             sessionId: session.id,
             title: givenTitle(session),
@@ -484,6 +486,11 @@ export class WorkflowService {
       throw new RpcError('not_waiting', 'That step is not waiting for a decision.');
     const head = run.ctx.head?.sessionId;
     if (approved && head && this.deps.sessions.hasActiveTurn(head)) throw new RpcError('busy', 'The session is still working on it. Wait for it to finish, or stop it, then approve.');
+    // A parallel agent's changes would land together with the approved ones, seen by nobody.
+    const after = new Set(downstream(run.wf, nodeId));
+    const working = run.wf.nodes.find((n) => n.type === 'agent' && n.id !== nodeId && s.nodes[n.id]?.status === 'running');
+    if (approved && working && run.wf.nodes.some((n) => n.type === 'land' && after.has(n.id)))
+      throw new RpcError('busy', `${working.id} is still working in this run, and its changes would land with these. Wait for it to finish, then review and approve.`);
     this.repos.audit.append({
       workspaceId: run.ctx.workspaceId,
       sessionId: run.ctx.head?.sessionId ?? null,

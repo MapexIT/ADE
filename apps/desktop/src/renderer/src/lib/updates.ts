@@ -22,13 +22,14 @@ export async function setDailyCheck(daily: boolean) {
 }
 
 /** Restarts into the new version. Agents that are working are named first, since quitting stops them. */
-export function installUpdate() {
-  const running = Object.values(useStore.getState().sessions).filter((s) => isLive(s.state)).length;
+export async function installUpdate() {
+  // In every repository: the window only has the open one's sessions.
+  const running = await host.call('sessions.slots', {}).then((r) => r.live, () => Object.values(useStore.getState().sessions).filter((s) => isLive(s.state)).length);
   const install = () => attempt(() => main('main.updates.install', {}));
   if (!running) return void install();
   useStore.getState().ask({
     title: 'Restart ADE now?',
-    body: `${running === 1 ? 'A session is' : `${running} sessions are`} open in this workspace, and restarting stops the agents. You can resume the sessions afterwards.`,
+    body: `${running === 1 ? 'A session is' : `${running} sessions are`} working, and restarting stops the agents. You can resume the sessions afterwards.`,
     confirmLabel: 'Restart and install',
     cancelLabel: 'Not now',
     onConfirm: async () => void (await install()),

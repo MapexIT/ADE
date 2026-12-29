@@ -2,7 +2,7 @@ import type { AgentStatus } from '@ade/contracts';
 import { create } from 'zustand';
 import { host } from './bridge.ts';
 import { useRemote } from './remote.ts';
-import { currentWorkspace, useStore } from './store.ts';
+import { useStore } from './store.ts';
 import { useEffect } from 'react';
 
 /**
@@ -47,11 +47,11 @@ export interface AgentsHere {
   recheck(): Promise<void>;
 }
 
-/** `active`: the picker is open. Nothing is asked of a remote machine otherwise. */
-export function useAgentsHere(active: boolean): AgentsHere {
+/** `active`: the picker is open. Nothing is asked of a remote machine otherwise. `of`: another workspace than the open one. */
+export function useAgentsHere(active: boolean, of?: string | null): AgentsHere {
   const local = useStore((s) => s.agents);
-  const workspaceId = useStore((s) => s.workspaceId);
-  const remoteHost = useStore((s) => currentWorkspace(s)?.remote?.host ?? null);
+  const workspaceId = useStore((s) => of ?? s.workspaceId);
+  const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === (of ?? s.workspaceId))?.remote?.host ?? null);
   const kind = useRemote((s) => (remoteHost ? (s.statuses[remoteHost]?.kind ?? null) : null));
   const there = useRemoteAgents((s) => (remoteHost ? s.byHost[remoteHost] : undefined)) ?? NOTHING;
   const load = useRemoteAgents((s) => s.load);

@@ -299,6 +299,9 @@ export class PlanService {
   async remove(workspaceId: string, path: string): Promise<void> {
     await this.store.remove(workspaceId, path);
     const links = this.links.removePlan(workspaceId, path);
+    // A new plan may take the file name: its waves are announced from the first.
+    const { [path]: _gone, ...notified } = this.deps.settings.get<Record<string, number>>(notifiedKey(workspaceId), {});
+    this.deps.settings.set(notifiedKey(workspaceId), notified);
     this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: 'plan.deleted', detail: { plan: path, links } });
     this.changed(workspaceId, path);
   }

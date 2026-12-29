@@ -491,6 +491,28 @@ edges:
     ).rejects.toMatchObject({ code: 'not_testable' });
   }, 30_000);
 
+  it('a gate before Land cannot be approved while a parallel agent still works', async () => {
+    writeWorkflow(
+      'two',
+      `name: Two
+nodes:
+  - { id: a, type: agent, agent: fake, profile: auto-edit, prompt: "edit a.txt a" }
+  - { id: b, type: agent, agent: fake, prompt: "hang" }
+  - { id: ok, type: gate }
+  - { id: ship, type: land, mode: commit }
+edges:
+  - { from: a, to: ok }
+  - { from: ok, to: ship }
+`,
+    );
+    const ws = await host.handlers['workspace.open']({ path: repo });
+    const { id } = await host.handlers['workflows.start']({ workspaceId: ws.id, workflowId: 'repo:two.yaml', workItem: { title: 'T' }, agentOverrides: {} });
+    await waitFor(() => node(run(id), 'ok').status === 'waiting' && node(run(id), 'b').status === 'running');
+    expect(() => host.workflows.decideGate(id, 'ok', true)).toThrow(/b is still working in this run/);
+    expect(node(run(id), 'ok').status).toBe('waiting');
+    await host.workflows.cancel(id);
+  }, 40_000);
+
   it('event triggers start repository workflows only when allowed, and never from their own sessions (WF-10)', async () => {
     writeWorkflow(
       'on-ready',
@@ -552,6 +574,14 @@ edges:
     expect(
       host.repos.audit.list(ws.id).some((a) => a.action === 'workflow.triggered' && a.actor === 'workflow'),
     ).toBe(true);
+
+    // A turn that was cancelled finished nothing.
+    const stopped = await start('hang');
+    await waitFor(() => host.repos.sessions.require(stopped.id).state === 'working');
+    await host.handlers['sessions.cancel']({ sessionId: stopped.id });
+    await waitFor(() => host.repos.sessions.require(stopped.id).state === 'ready');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(host.workflows.list(ws.id).filter((x) => x.workflowName === 'Second opinion')).toHaveLength(1);
 
     // A failed run starts the failed-check workflow with the output as {{checkOutput}}.
     host.handlers['runs.record']({

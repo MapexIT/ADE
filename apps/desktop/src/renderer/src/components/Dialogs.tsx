@@ -411,6 +411,8 @@ export function InboxDialog() {
         autoFocus
         className="flex flex-col gap-4 rounded-[var(--radius)] outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/50"
         onKeyDown={(e) => {
+          // Ctrl A selects text and Ctrl R reloads: neither answers a request.
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
           const cur = items[selected];
           // A key held down would answer the next request as soon as it moves up, before anyone has read it.
           if (e.repeat && !e.key.startsWith('Arrow')) return e.preventDefault();
@@ -1258,7 +1260,13 @@ export function SettingsDialog() {
           </SettingsPart>
         ) : null}
         <SettingsPart id="settings-mcp">
-          <PersonalMcpSettings />
+          <PersonalMcpSettings
+            onOpen={() => {
+              if (rulesDirty) return setConfirmClose(true);
+              close();
+              set({ mcpOpen: true });
+            }}
+          />
         </SettingsPart>
       </SettingsLayout>
     </Modal>

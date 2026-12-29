@@ -8,7 +8,7 @@ import { runFile, type CredentialCache, type Runner } from './connectors.ts';
 import { onCurrentBase } from './moved-base.ts';
 import type { PullRequestBoard } from './pull-request-board.ts';
 import type { Repositories } from './repositories.ts';
-import type { ReviewService } from './review-service.ts';
+import { requireBranch, type ReviewService } from './review-service.ts';
 import type { SessionService } from './session-service.ts';
 import type { WorkItemSync } from './work-item-sync.ts';
 
@@ -173,6 +173,7 @@ export class PullRequestService {
     const view = this.gh ? await this.run(this.gh, ['pr', 'view', pr.url, '--json', 'state'], this.env(), s.worktreePath).catch(() => null) : null;
     const state = json<{ state?: string }>(view?.stdout ?? '')?.state;
     if (state === 'MERGED' || state === 'CLOSED') throw new RpcError('not_open', `The pull request is ${state.toLowerCase()} already, so nothing was pushed. Land the new changes from Review instead.`);
+    await requireBranch(s.worktreePath, pr.branch);
     const changed = (await git(['status', '--porcelain'], { cwd: s.worktreePath })).trim();
     if (changed) {
       await git(['add', '-A'], { cwd: s.worktreePath });

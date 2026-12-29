@@ -133,7 +133,8 @@ export function NewSessionDialog() {
 
   // Pick a ready agent when the list arrives; never reset the typed fields (the list refreshes in the background).
   useEffect(() => {
-    if (!open) return;
+    // An empty list is one not known yet (a remote machine being asked): the choice is kept for when it arrives.
+    if (!open || !agents.length) return;
     // Claude Code when it is ready (lib/default-agent.ts).
     const fallback = preferredAgentId(agents.filter((a) => a.health === 'ready'));
     setAgentId((current) => (current && agents.some((a) => a.id === current && a.health === 'ready') ? current : fallback));

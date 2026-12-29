@@ -74,6 +74,33 @@ describe('SR-02: Cancel turn holds the queue', () => {
     expect(await held(s.id)).toBeNull();
   });
 
+  it('keeps what waits when the turn before it failed, instead of using it up', async () => {
+    const s = await start('sleep 400\nfail The usage limit was reached.');
+    await waitFor(() => state(s.id) === 'working');
+    await host.handlers['sessions.queue']({ sessionId: s.id, content: text('say first') });
+    await host.handlers['sessions.queue']({ sessionId: s.id, content: text('say second') });
+    await ready(s.id);
+    await pause(300);
+    expect(turns(s.id)).toHaveLength(1);
+    expect(await held(s.id)).toBe('failed');
+    await host.handlers['sessions.sendQueued']({ sessionId: s.id });
+    await ready(s.id, 3);
+    expect(sent(s.id).slice(1)).toEqual(['say first', 'say second']);
+  });
+
+  it('a cancel while the session still starts holds its first message', async () => {
+    const s = await start('say too soon');
+    expect(state(s.id)).toBe('starting');
+    await host.handlers['sessions.cancel']({ sessionId: s.id });
+    await waitFor(() => state(s.id) === 'ready');
+    await pause(300);
+    expect(turns(s.id)).toHaveLength(0);
+    expect(await held(s.id)).toBe('cancelled');
+    await host.handlers['sessions.sendQueued']({ sessionId: s.id });
+    await ready(s.id);
+    expect(sent(s.id)).toEqual(['say too soon']);
+  });
+
   it('sends what was held when the user presses Send now, and Interrupt and send still goes out at once', async () => {
     const s = await start('hang');
     await waitFor(() => state(s.id) === 'working' && turns(s.id).length === 1);
@@ -124,6 +151,25 @@ describe('PL-02: a follow-up respects the cap', () => {
     expect(sent(a.id)).toEqual(['say hi', 'say again']);
     expect(await held(a.id)).toBeNull();
   });
+
+  it('gives one free slot to one of the sessions that wait, and one of two messages sent together', async () => {
+    const [b, c] = [await start('say b'), await start('say c')];
+    await Promise.all([ready(b.id), ready(c.id)]);
+    await host.handlers['settings.set']({ key: 'concurrencyCap', value: 1 });
+    const a = await start('hang');
+    await waitFor(() => state(a.id) === 'working');
+    for (const id of [b.id, c.id]) await host.handlers['sessions.prompt']({ sessionId: id, content: text('sleep 200') });
+    const d = await start('say d');
+    let most = 0;
+    const off = host.bus.on('session.changed', () => (most = Math.max(most, host.repos.sessions.inStates(['starting', 'working', 'waiting-on-user']).length)));
+    await host.handlers['sessions.cancel']({ sessionId: a.id });
+    await Promise.all([ready(b.id, 2), ready(c.id, 2), ready(d.id)]);
+    // Two at once, with the slot free.
+    await Promise.all([b.id, c.id].map((sessionId) => host.handlers['sessions.prompt']({ sessionId, content: text('sleep 200') })));
+    await Promise.all([ready(b.id, 3), ready(c.id, 3)]);
+    off();
+    expect(most).toBe(1);
+  }, 40_000);
 
   it('still sends a follow-up that waited for a slot when ADE closed, once one is free', async () => {
     const a = await start('say hi');

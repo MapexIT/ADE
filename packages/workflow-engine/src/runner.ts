@@ -1,4 +1,4 @@
-import { emptyHandOff, initialState, reduce, type Effect, type HandOff, type RunEvent, type RunState } from './engine.ts';
+import { downstream, emptyHandOff, initialState, reduce, type Effect, type HandOff, type RunEvent, type RunState } from './engine.ts';
 import type { NodeType, Workflow, WorkflowNode } from './schema.ts';
 
 export interface NodeResult {
@@ -73,6 +73,8 @@ export class WorkflowRunner {
   private idle: Promise<void> = Promise.resolve();
   /** Set by `abandon`: nothing more is applied or saved. */
   private abandoned = false;
+  /** The newest execution of each node, so a retry can end the one before it. */
+  private readonly launches = new Map<string, AbortController>();
   /** Node executions in flight (parallel branches). */
   private readonly inflight = new Set<Promise<void>>();
   /** The turn-taking chain for exclusive node types. */
@@ -122,16 +124,18 @@ export class WorkflowRunner {
   private launch(nodeId: string, packet: HandOff, launch: number) {
     const node = this.wf.nodes.find((n) => n.id === nodeId)!;
     const executor = this.executors.get(node.type);
+    const own = new AbortController();
+    this.launches.set(nodeId, own);
     const work = async () => {
       // A step that waited its turn (exclusive types) while the run was cancelled must not start.
-      if (this.abort.signal.aborted) return;
+      if (this.abort.signal.aborted || own.signal.aborted) return;
       let result: NodeResult;
       if (!executor) result = { outcome: 'fail', packet: { summary: `No executor for ${node.type} nodes.` } };
       else {
         try {
           let reported = false;
           const ctx: ExecutionContext = {
-            signal: this.abort.signal,
+            signal: AbortSignal.any([this.abort.signal, own.signal]),
             reportSession: (sessionId) => {
               reported = true;
               this.post({ type: 'node.session', nodeId: node.id, sessionId, launch }).catch((err: unknown) => this.report(err));
@@ -204,8 +208,12 @@ export class WorkflowRunner {
     return this.enqueue({ type: 'resume', ...(costLimitUsd !== undefined ? { costLimitUsd } : {}), at: Date.now() });
   }
 
-  retryFrom(nodeId: string): Promise<void> {
-    return this.enqueue({ type: 'retry-from', nodeId, at: Date.now() });
+  async retryFrom(nodeId: string): Promise<void> {
+    // A try that still runs (a command that hangs) would keep its place among the exclusive steps, and the new one waits.
+    const before = downstream(this.wf, nodeId).flatMap((id) => this.launches.get(id) ?? []);
+    await this.post({ type: 'retry-from', nodeId, at: Date.now() });
+    for (const launch of before) launch.abort();
+    await this.settled();
   }
 
   tick(minutes: number): Promise<void> {

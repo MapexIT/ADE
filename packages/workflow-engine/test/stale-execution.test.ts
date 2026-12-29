@@ -34,4 +34,26 @@ describe('an execution the run no longer waits for (WF-08)', () => {
     await tick();
     expect(runner.current.nodes.a?.output?.summary).toBe('new');
   });
+
+  it('is ended by a retry, so that a step that hangs does not keep the new try waiting', async () => {
+    const signals: AbortSignal[] = [];
+    const hangs: NodeExecutor = {
+      type: 'agent',
+      execute: (_n, _p, { signal }) =>
+        new Promise((done) => {
+          signals.push(signal);
+          if (signals.length > 1) return done({ outcome: 'pass', packet: { summary: 'new' } });
+          signal.addEventListener('abort', () => done({ outcome: 'fail', packet: { summary: 'old' } }));
+        }),
+    };
+    const runner = new WorkflowRunner(wf, 'r', new MemoryRunStore(), [hangs], {}, undefined, { exclusive: ['agent'] });
+    void runner.start();
+    await tick();
+    void runner.tick(2);
+    await tick();
+    void runner.retryFrom('a');
+    await tick();
+    expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+    expect(runner.current.nodes.a?.output?.summary).toBe('new');
+  });
 });
