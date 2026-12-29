@@ -102,7 +102,7 @@ interface State {
   turns: Record<string, Turn[]>;
   queued: Record<string, { id: string; content: PromptBlock[] }[]>;
   /** SR-02, PL-02: why a session's queue is not sent by itself. */
-  queueHeld: Record<string, 'cancelled' | 'slot' | null>;
+  queueHeld: Record<string, 'cancelled' | 'failed' | 'slot' | null>;
   /** WA-14: since when ADE is connecting to a session's agent (ISO time); null or missing when it is not. */
   connecting: Record<string, string | null>;
   inbox: NeedsYouItem[];
@@ -502,7 +502,9 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     if (request !== workspaceRequest) return;
     void host.call('settings.set', { key: 'lastWorkspaceId', value: id });
     // Reopen the session the user last had open in this workspace; the newest only when that one is gone.
-    const first = list.find((s) => s.id === last?.value) ?? list[0];
+    // The workspace that is open already (chosen again, or the host restarted) keeps the session that is selected.
+    const now = get().workspaceId === id ? get().selectedSessionId : null;
+    const first = list.find((s) => s.id === now) ?? list.find((s) => s.id === last?.value) ?? list[0];
     // The editor's file belongs to its repository: this one's own comes back.
     const from = get().workspaceId;
     if (from && from !== id) editors.set(from, get().editor);

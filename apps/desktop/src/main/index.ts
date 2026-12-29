@@ -10,6 +10,7 @@ import { SmokeRun, type SmokeCheck, type SmokeReport } from './smoke.ts';
 import { EXPORT_MAX_BYTES, gitHubOpenUrl, mainApi, RpcError, type Handlers, type MainApi } from '@ade/contracts';
 import { CredentialStore } from './credentials.ts';
 import { setDatabaseAside } from './database-recovery.ts';
+import { appMenu } from './app-menu.ts'; // PL-05
 import { Updates, type Updater } from './updates.ts'; // PK-03
 import { batchCommand, findOnPath, toSpawnable } from '@ade/acp-client/process';
 import { ProcessSupervisor, type ProcessName } from './supervisor.ts';
@@ -760,6 +761,18 @@ void app.whenReady().then(() => {
   startStayAwake(); // PL-16: powerMonitor may only be used once the app is ready
   supervisors.host.start();
   supervisors.pty.start();
+  // macOS keeps Electron's menu (its first menu is the app's own).
+  if (process.platform !== 'darwin')
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate(
+        appMenu((ignoringCache) => {
+          const win = BrowserWindow.getFocusedWindow();
+          if (!win || (win === window && unsaved.length)) return;
+          if (ignoringCache) win.webContents.reloadIgnoringCache();
+          else win.webContents.reload();
+        }),
+      ),
+    );
   createWindow();
   started = true;
 });

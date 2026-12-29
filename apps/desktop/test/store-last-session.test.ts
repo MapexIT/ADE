@@ -40,6 +40,17 @@ describe('reopening the last session after a restart', () => {
     expect(call).toHaveBeenCalledWith('sessions.open', { sessionId: 'older' });
   });
 
+  it('keeps the selected session when the workspace that is open is chosen again', async () => {
+    await useStore.getState().selectWorkspace('w1');
+    useStore.getState().selectSession('older');
+    // A page of the user's selects without storing it as the last one of Sessions.
+    useStore.setState({ page: 'mine' });
+    useStore.getState().selectSession('oldest');
+    await useStore.getState().selectWorkspace('w1');
+    expect(useStore.getState().selectedSessionId).toBe('oldest');
+    useStore.setState({ page: null });
+  });
+
   it('falls back to the newest session when the remembered one is gone', async () => {
     settings[lastSessionKey('w1')] = 'deleted';
     await useStore.getState().selectWorkspace('w1');

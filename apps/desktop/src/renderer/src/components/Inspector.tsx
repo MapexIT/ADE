@@ -124,7 +124,7 @@ export function Inspector() {
       {tab === 'changes' ? (
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
           {ended ? (
-            <p className="m-0 text-ink-muted">The worktree is gone; the audit log keeps what landed.</p>
+            <p className="m-0 text-ink-muted">{session.state === 'landed' ? 'This session has landed. Its worktree stays until you remove it on the Worktrees page.' : 'The worktree is gone; the audit log keeps what happened.'}</p>
           ) : (
             <>
               <TurnPicker sessionId={session.id} value={turnIndex} onChange={setTurnIndex} />
