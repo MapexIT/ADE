@@ -1804,7 +1804,8 @@ export class SessionService {
     this.append(sessionId, { type: 'turn.ended', turnId: turn.id, stopReason, usage: live.agent.usage, tokens: live.agent.turnTokens ?? null }, turn.id);
     live.turn = null;
     // SR-02: what stopped this turn (a usage limit, a sign-in) would use up every waiting message, one after the other.
-    if (stopReason === 'error' && !session.loopRunId && this.repos.queue.list(sessionId).length) this.held.set(sessionId, 'failed');
+    // Not after a crash meanwhile: what is queued by now was sent by the user since, to start the agent again.
+    if (stopReason === 'error' && this.live.get(sessionId) === live && !session.loopRunId && this.repos.queue.list(sessionId).length) this.held.set(sessionId, 'failed');
     const state = this.repos.sessions.require(sessionId).state;
     if (state === 'waiting-on-user') this.fire(sessionId, 'user-answered');
     this.fire(sessionId, 'turn-ended');

@@ -506,7 +506,7 @@ edges:
 `,
     );
     const ws = await host.handlers['workspace.open']({ path: repo });
-    const { id } = await host.handlers['workflows.start']({ workspaceId: ws.id, workflowId: 'two', workItem: { title: 'T' }, agentOverrides: {} });
+    const { id } = await host.handlers['workflows.start']({ workspaceId: ws.id, workflowId: 'repo:two.yaml', workItem: { title: 'T' }, agentOverrides: {} });
     await waitFor(() => node(run(id), 'ok').status === 'waiting' && node(run(id), 'b').status === 'running');
     expect(() => host.workflows.decideGate(id, 'ok', true)).toThrow(/b is still working in this run/);
     expect(node(run(id), 'ok').status).toBe('waiting');
