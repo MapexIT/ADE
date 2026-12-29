@@ -600,17 +600,16 @@ export class BenchService {
     });
     if (!run) return;
     this.deps.repos.audit.append({ workspaceId: run.workspaceId, sessionId: null, actor: note === 'Stopped by you.' ? 'user' : 'ade', action: 'bench.stopped', detail: { runId, note } });
-    for (const a of run.attempts) {
-      if (!a.sessionId) continue;
-      if (a.status === 'cancelled') {
-        this.deps.sessions.cancelQueued(a.sessionId);
-        continue;
-      }
-      if (attemptDone(a) || a.status === 'scoring') continue;
-      this.disarm(a.sessionId);
-      await this.halt(a.sessionId);
-      await this.score(runId, a.id);
-    }
+    for (const a of run.attempts) if (a.sessionId && a.status === 'cancelled') this.deps.sessions.cancelQueued(a.sessionId);
+    const working = run.attempts.filter((a) => a.sessionId && !attemptDone(a) && a.status !== 'scoring');
+    // Every agent first: scoring one attempt runs its checks, and the others would work and spend on meanwhile.
+    await Promise.all(
+      working.map((a) => {
+        this.disarm(a.sessionId!);
+        return this.halt(a.sessionId!);
+      }),
+    );
+    for (const a of working) await this.score(runId, a.id);
     await this.maybeFinish(runId);
   }
 

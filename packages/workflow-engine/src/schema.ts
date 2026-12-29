@@ -191,7 +191,9 @@ export function validate(wf: Workflow): Problem[] {
   const byId = new Map(wf.nodes.map((n) => [n.id, n]));
   // A gate must stand between the last agent and any land node, on every path (docs/ARCHITECTURE.md section 8).
   const visited = new Set<string>();
-  const stack: { id: string; gated: boolean }[] = starts.map((id) => ({ id, gated: true }));
+  // Started by an event, a run begins with a session's work, which nobody has reviewed: that counts as an agent's.
+  const seeded = wf.trigger === 'ready-session' || wf.trigger === 'failed-check';
+  const stack: { id: string; gated: boolean }[] = starts.map((id) => ({ id, gated: !seeded }));
   while (stack.length) {
     const { id, gated: before } = stack.pop()!;
     const node = byId.get(id)!;

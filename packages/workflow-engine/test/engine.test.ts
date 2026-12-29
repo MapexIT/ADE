@@ -37,6 +37,12 @@ describe('templates', () => {
 describe('validation', () => {
   const wf = (nodes: unknown[], edges: unknown[], budgets = {}) => Workflow.parse({ name: 't', nodes, edges, budgets });
 
+  it('refuses to land the work of the session that started the run without a gate', () => {
+    const yaml = (trigger: string) => `name: x\ntrigger: ${trigger}\nnodes:\n  - { id: test, type: command, run: [node, -v] }\n  - { id: ship, type: land, mode: commit }\nedges:\n  - { from: test, to: ship }\n`;
+    for (const t of ['ready-session', 'failed-check']) expect(() => parseWorkflow(yaml(t))).toThrow(/no gate reviewed/);
+    expect(() => parseWorkflow(yaml('manual'))).not.toThrow();
+  });
+
   it('refuses a land node that no gate protects after the last agent', () => {
     const w = wf(
       [
