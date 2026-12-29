@@ -1010,7 +1010,8 @@ with its words (`ENOTCONN`) and a session start refuses before launching anythin
 through the program in `SSH_ASKPASS` when `SSH_ASKPASS_REQUIRE=force` (OpenSSH 8.4+). `AskpassServer`, one per ADE
 launch, created on the first user-started attempt, listens on a random named pipe (`\\.\pipe\ade-askpass-<128-bit
 hex>`) on Windows or a socket in the owner-only runtime folder (`$XDG_RUNTIME_DIR/ade-<profile hash>`, else
-`<userData>/ssh-runtime`, mode 0700) elsewhere, and writes `ade-askpass.cjs` there. Each attempt gets a session:
+`<userData>/ssh-runtime`, mode 0700) elsewhere, and writes `ade-askpass.cjs` to
+`<userData>/ssh-runtime` (some systems mount `$XDG_RUNTIME_DIR` noexec). Each attempt gets a session:
 `ADE_ASKPASS_SOCKET`, `ADE_ASKPASS_TOKEN` (32 random bytes per launch, compared in constant time) and
 `ADE_ASKPASS_ID` in that ssh's environment only. Linux: `SSH_ASKPASS` is a 0700 sh script running
 `ELECTRON_RUN_AS_NODE=1 <electron> ade-askpass.cjs "$@"`. Windows: `SSH_ASKPASS` is Electron's executable itself

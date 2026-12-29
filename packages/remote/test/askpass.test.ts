@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -145,6 +145,16 @@ describe('AskpassServer (HI-17)', () => {
       child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')));
       child.on('close', (code) => resolve({ code, out }));
     });
+
+  it('keeps the program out of the runtime folder when given its own (some systems mount that one noexec)', async () => {
+    server = new AskpassServer({ dir: join(dir, 'rt'), programDir: join(dir, 'data', 'ssh-runtime'), execPath: process.execPath });
+    await server.ready();
+    expect(readdirSync(join(dir, 'rt')).filter((f) => f.startsWith('ade-askpass'))).toEqual([]);
+    if (process.platform !== 'win32') expect(statSync(join(dir, 'data', 'ssh-runtime')).mode & 0o777).toBe(0o700);
+    const session = server.session(async () => 'from the data folder');
+    expect(await runAskpass(session.env, 'Password: ')).toEqual({ code: 0, out: 'from the data folder\n' });
+    session.close();
+  });
 
   it('passes the exact prompt to ADE and the answer back to ssh, through the real program', async () => {
     await server.ready();
