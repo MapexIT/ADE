@@ -1,3 +1,4 @@
+import { useRemoteAgents } from '../../lib/agents-here.ts';
 import { releaseCli } from '../../lib/handover.ts';
 import { Radar, Server, ChevronRight, CircleStop, KeyRound, LayoutGrid, ListPlus, LoaderCircle, MessageSquareText, MessagesSquare, Paperclip, Plus, ReceiptText, Repeat2, SendHorizontal, Shield, ShieldCheck, ShieldOff, SquareTerminal, Zap } from 'lucide-react';
 import { OpenRepositoryButton } from '../OpenRepositoryButton.tsx';
@@ -81,7 +82,11 @@ function stateTone(s: Session['state']) {
 /** WA-04: state, agent and version, branch, sandbox badge, elapsed time, usage or "not reported". */
 export function SessionHeader({ session }: { session: Session }) {
   const view = useStore((s) => s.views[session.id]);
-  const agent = useStore((s) => s.agents.find((a) => a.id === session.agentId));
+  // HI-17: the version of the CLI that runs it: on a remote machine, the one there (once it is known).
+  const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === session.workspaceId)?.remote?.host ?? null);
+  const localAgent = useStore((s) => s.agents.find((a) => a.id === session.agentId));
+  const remoteAgent = useRemoteAgents((s) => (remoteHost ? s.byHost[remoteHost]?.agents?.find((a) => a.id === session.agentId) : undefined));
+  const agent = remoteHost ? remoteAgent : localAgent;
   const loop = useStore((s) => s.activity[session.id]?.loop ?? null);
   const { open: receiptOpen } = useReceipts(session.id);
   const ended = session.state === 'landed' || session.state === 'discarded';

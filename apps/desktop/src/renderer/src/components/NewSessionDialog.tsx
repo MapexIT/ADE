@@ -23,6 +23,7 @@ import { CommandBrowser, CommandInputHint, SlashMenu, useSlashMenu } from './ses
 // ST-12
 import { LinkedRepoPicker } from './session/LinkedRepos.tsx';
 import { linkBlockedReason } from '../lib/linked.ts';
+import { useAgentsHere } from '../lib/agents-here.ts';
 
 const PROFILES: { id: PermissionProfile; hint: string }[] = [
   { id: 'ask', hint: 'Ask before edits and commands.' },
@@ -46,15 +47,14 @@ export const SANDBOX_SCOPE = 'Writes are limited to the worktree, its Git data a
  */
 export function NewSessionDialog() {
   const prefill = useStore((s) => s.newSession);
-  const storeAgents = useStore((s) => s.agents);
-  const agents = useMemo(() => inAgentOrder(storeAgents), [storeAgents]);
   const workspaceId = useStore((s) => s.workspaceId);
-  // HI-17: a remote workspace runs its agents on that computer, where ADE has no sandbox to offer.
-  const remoteHost = useStore((s) => s.workspaces.find((w) => w.id === s.workspaceId)?.remote?.host ?? null);
   const set = useStore((s) => s.set);
   const selectSession = useStore((s) => s.selectSession);
   const upsert = useStore((s) => s.upsertSession);
   const open = prefill !== null;
+  // HI-17: a remote workspace runs its agents on that computer, where ADE has no sandbox to offer.
+  const { agents: agentsHere, remoteHost, problem: agentsProblem } = useAgentsHere(open);
+  const agents = useMemo(() => inAgentOrder(agentsHere), [agentsHere]);
 
   const usable = agents.filter((a) => a.health !== 'not-installed');
   const [agentId, setAgentId] = useState<AgentId | ''>('');
@@ -539,7 +539,7 @@ export function NewSessionDialog() {
           <div className="flex min-w-0 flex-col gap-4">
             <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
               <legend className="mb-1.5 text-[12px] font-semibold text-ink-muted">{mode === 'compare' ? 'Agents (two or three)' : 'Agent'}</legend>
-              {agents.length === 0 ? <Waiting>Checking agents…</Waiting> : null}
+              {agentsProblem ? <p className="m-0 text-[12px] text-ink-muted">{agentsProblem}</p> : agents.length === 0 ? <Waiting>{remoteHost ? `Checking the agents on ${remoteHost}…` : 'Checking agents…'}</Waiting> : null}
               {agents.map((a) => (
                 <label
                   key={a.id}
@@ -584,7 +584,7 @@ export function NewSessionDialog() {
                 </label>
               ))}
               {usable.length === 0 && agents.length ? (
-                <span className="text-[12px] text-ink-muted">Install an agent from first-run setup.</span>
+                <span className="text-[12px] text-ink-muted">{remoteHost ? `Install an agent on ${remoteHost}, then open this window again.` : 'Install an agent from first-run setup.'}</span>
               ) : null}
               {mode !== 'compare' && agentId ? <AgentQuotaLine agentId={agentId} /> : null}
             </fieldset>

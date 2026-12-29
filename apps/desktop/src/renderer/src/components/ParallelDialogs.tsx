@@ -1,3 +1,4 @@
+import { useAgentsHere } from '../lib/agents-here.ts';
 import { ArrowRightLeft, GitCompareArrows, MessagesSquare } from 'lucide-react';
 import { Badge, Button, cx } from '@ade/ui';
 import type { AgentId, FileChange, Session } from '@ade/contracts';
@@ -102,7 +103,7 @@ export function CompareDialog() {
 export function HandOffDialog() {
   const sessionId = useStore((s) => s.handOffSessionId);
   const session = useStore((s) => (sessionId ? s.sessions[sessionId] : null));
-  const agents = useStore((s) => s.agents);
+  const { agents } = useAgentsHere(!!sessionId);
   const set = useStore((s) => s.set);
   const upsert = useStore((s) => s.upsertSession);
   const [agentId, setAgentId] = useState<AgentId | ''>('');
