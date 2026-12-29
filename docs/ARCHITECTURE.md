@@ -974,9 +974,17 @@ cached helper; ADE uploads the helper source once per version (`~/.ade-remote/<s
 answers requests `{id, m, p}` with `{id, ok|err}` and streams process output as events: `hello`, `which`, `exec`,
 `spawn`/`write`/`end`/`kill`, and `fs.*`. Spawned processes are detached into their own process group; `kill` ends the
 group (SIGTERM, SIGKILL after 1.5 s), and the helper ends every process when its stdin closes, so closing the
-connection ends the whole remote tree. A drop rejects pending calls, ends every remote process with a line saying so,
+connection ends the whole remote tree. Programs are looked up and started with the PATH of the user's own shell: the
+helper asks it once per connection (`$SHELL -ilc`, no terminal, 5 s at most, then `-lc`), and adds its own PATH and the
+folders CLIs are usually installed in (npm prefixes, nvm, bun, pnpm, volta, Homebrew). A drop rejects pending calls, ends every remote process with a line saying so,
 and the state machine reconnects with exponential back-off; host key, authentication, missing Node.js and unknown
 host failures stop with an action instead (`classifySshFailure`).
+
+**CLIs there.** `host/remote-agents.ts` (`RemoteAgents`) looks for each CLI by its own name. For Claude Code and Codex
+it uploads ADE's ACP adapter once per version to `~/.ade-remote/adapters/<name>-<sha256 prefix>.mjs` and `SshWrapper`
+runs it with the remote `node`, with the CLI's path in `CLAUDE_CODE_EXECUTABLE` or `CODEX_PATH`. codex-acp ships as one
+file; the build makes one of claude-agent-acp (`out/remote`, `electron.vite.config.ts`). `agents.status` with a remote
+`workspaceId` answers for that machine; the renderer reads it through `useAgentsHere`.
 
 **Reconnect state machine.** `connectionStep(state, event, options)` is pure. States: `idle`, `connecting{attempt}`,
 `connected`, `waiting{attempt, delayMs, reason, wasConnected}`, `failed{reason, action}` and `disconnected` (by the

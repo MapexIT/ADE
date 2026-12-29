@@ -997,9 +997,6 @@ Standing notes from the user:
 - **Remote Windows computers (HI-17).** The helper, quoting and terminals assume a POSIX shell on the remote side
   (Linux and macOS). Windows over OpenSSH Server would need PowerShell quoting and a different bootstrap. Default: not
   supported; Test connection reports the remote OS.
-- **The agent picker shows this computer's agents (HI-17).** New session lists agents by their local health; a remote
-  workspace checks the chosen agent on the remote computer when the session starts and says "<Agent> is not installed
-  on <host>" with the install hint. Should the picker show remote health? Default: check at start.
 - **Reconnect does not reattach remote agents (HI-17).** After a dropped connection the agent process is gone and the
   next prompt starts it again (with `session/load` where the agent supports it). Default: keep; a long-lived remote
   daemon would outlive ADE and is out of scope.
@@ -1594,3 +1591,4 @@ Standing notes from the user:
 - **One landing at a time (RV-07, 2026-12-28).** While a session lands it takes no message and no second landing.
 - **Linked repositories land once (ST-12, 2026-12-28).** Work done in a repository after it landed used to stay in the worktree unsaid when the last one landed. The session now stays open and names the files. *Open:* whether a repository should be able to land a second time.
 - **No agent without an owner (CN-11, 2026-12-29).** Stopping a session, or closing ADE, while its worktree was still being made let the start go on afterwards and leave an agent process running. The start now ends there, and closing waits for it.
+- **CLIs on a remote machine (HI-17, 2026-12-29).** Reported by the user: Codex, installed on a Fedora machine, was not found. *Cause:* ADE looked there for the ACP adapters (`codex-acp`, `claude-agent-acp`), which nobody installs with the CLI, and on the PATH of `ssh host command`, which reads no profile. *Now:* installed means the CLI itself (`codex`, `claude`, `opencode`, `gemini`) on the PATH of the user's own login shell, or in the usual install folders. ADE puts its own adapter there, one file in `~/.ade-remote/adapters/`, and names the user's CLI to it (`CODEX_PATH`, `CLAUDE_CODE_EXECUTABLE`, both in the adapters' READMEs). An adapter installed there is still used as it is. Claude Code's adapter needs Node.js 22 there (`engines`). The agent pickers and the CLIs page show that machine's CLIs. Checked in a Linux container with stand-ins for the CLIs, through the real bootstrap and helper; the real Codex was not run. WSL (CN-07) still needs the adapters installed. *Open:* an old Codex there runs with ADE's newer adapter, and ADE does not compare the two.
