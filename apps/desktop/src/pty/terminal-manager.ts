@@ -279,6 +279,7 @@ export class TerminalManager {
       smart,
       agentState: opts.kind === 'agent-ui' ? 'working' : 'none',
       agentId: opts.kind === 'agent-ui' ? (opts.agentId ?? null) : null,
+      command: opts.kind === 'agent-ui' ? (opts.command?.join(' ') ?? null) : null,
       watch: null,
       // SM-22: on by default in smart PowerShell and bash; a restored terminal keeps its remembered choice.
       telegram: alertEligible({ kind: opts.kind, shell: shellName, smart }) ? (opts.telegram ?? true) : null,

@@ -191,6 +191,11 @@ export class ReviewService {
     const s = this.requireWorktree(sessionId);
     if (s.loopRunId) throw new RpcError('loop', LOOP_NO_LAND); // PL-22
     if (s.benchRunId) throw new RpcError('bench', BENCH_NO_LAND); // HI-16: nothing lands from a bench attempt
+    return this.sessions.whileLanding(sessionId, () => this.landNow(sessionId, mode, files, message, base));
+  }
+
+  private async landNow(sessionId: string, mode: 'apply' | 'commit', files: string[], message?: string, base?: string): Promise<'clean' | 'three-way' | null> {
+    const s = this.requireWorktree(sessionId);
     this.linked?.beforePrimaryLand(sessionId); // ST-12
     // RV-26: the tried session cannot land, and nothing is applied into a checkout that shows a trial.
     this.trialGuard?.session(sessionId);

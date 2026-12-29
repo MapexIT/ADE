@@ -1,6 +1,6 @@
 import { AGENT_LABELS, type AgentCli, type CommandBlock, type Session, type TerminalInfo } from '@ade/contracts';
-import { isLive, isTerminal } from '@ade/session-core';
-import { detectAgentCli, firstCd, isAgentChore } from '@ade/shell-integration/agent-alert';
+import { isLive, isTerminal, resumedConversation } from '@ade/session-core';
+import { agentCliFolder, detectAgentCli, isAgentChore } from '@ade/shell-integration/agent-alert';
 import { create } from 'zustand';
 import { agentUiCommand } from './agent-ui.ts';
 import { host, pty } from './bridge.ts';
@@ -23,11 +23,13 @@ export function terminalBlocked(session: Session, installed: boolean, remote = f
   return null;
 }
 
-/** The terminal where the CLI of a session holds its conversation now, if any. */
+/** The terminal where the CLI of a session holds its conversation now, if any. A CLI with a conversation of its own there is left alone. */
 export function terminalOf(sessionId: string): string | null {
   const { terminals, blocks } = useTerminals.getState();
-  const agentId = useStore.getState().sessions[sessionId]?.agentId;
-  return Object.values(terminals).find((t) => t.sessionId === sessionId && !t.exited && ((c) => c?.running && c.agentId === agentId)(heldCli(t, blocks[t.id] ?? [])))?.id ?? null;
+  const session = useStore.getState().sessions[sessionId];
+  if (!session?.agentSessionId) return null;
+  const holds = (c: HeldCli | null) => !!c?.running && c.agentId === session.agentId && resumedConversation(c.command, c.agentId) === session.agentSessionId;
+  return Object.values(terminals).find((t) => !t.exited && holds(heldCli(t, blocks[t.id] ?? [])))?.id ?? null;
 }
 
 /** Before ADE's agent takes a conversation: its CLI in a terminal is closed, so two programs never write to one conversation. */
@@ -91,23 +93,16 @@ export interface HeldCli {
   running: boolean;
 }
 
-/** Where the CLI of a command line runs: `cd api && claude` starts in the folder before the `cd`. */
-function folderOf(command: string, cwd: string): string {
-  const to = firstCd(command);
-  if (!to) return cwd;
-  return /^(?:[A-Za-z]:[\\/]|[\\/])/.test(to) ? to : `${cwd.replace(/[\\/]+$/, '')}/${to}`;
-}
-
 /** The agent CLI that runs in a terminal, or else the one that ran there last. Pure. */
-export function heldCli(terminal: Pick<TerminalInfo, 'kind' | 'cwd' | 'agentId'> & { exited: boolean }, blocks: readonly CommandBlock[]): HeldCli | null {
+export function heldCli(terminal: Pick<TerminalInfo, 'kind' | 'cwd' | 'agentId' | 'command'> & { exited: boolean }, blocks: readonly CommandBlock[]): HeldCli | null {
   if (terminal.kind === 'agent-ui') {
     const agentId = terminal.agentId;
-    return agentId && agentId !== 'fake' ? { agentId, command: '', cwd: terminal.cwd, startedAt: null, running: !terminal.exited } : null;
+    return agentId && agentId !== 'fake' ? { agentId, command: terminal.command ?? '', cwd: terminal.cwd, startedAt: null, running: !terminal.exited } : null;
   }
   for (const b of [...blocks].reverse()) {
     const agentId = detectAgentCli(b.command);
     // `codex login` holds no conversation: the one before it is the one that is meant.
-    if (agentId && !isAgentChore(b.command)) return { agentId, command: b.command, cwd: folderOf(b.command, b.cwd ?? terminal.cwd), startedAt: b.startedAt, running: b.endedAt === null && !terminal.exited };
+    if (agentId && !isAgentChore(b.command)) return { agentId, command: b.command, cwd: agentCliFolder(b.command, b.cwd ?? terminal.cwd), startedAt: b.startedAt, running: b.endedAt === null && !terminal.exited };
   }
   return null;
 }

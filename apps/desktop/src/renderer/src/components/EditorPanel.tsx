@@ -204,7 +204,7 @@ function EditorPane() {
   const editorPath = editor?.path ?? null;
   useEffect(() => {
     if (!dirtyNow || !editorPath) return setUnsaved('editor', null);
-    setUnsaved('editor', { kind: 'file', name: basename(editorPath), save: notText ? null : () => saveRef.current() });
+    setUnsaved('editor', { kind: 'file', name: basename(editorPath), save: notText ? null : () => saveRef.current(), discard: () => void (keptText = null) });
   }, [dirtyNow, editorPath, notText]);
   // Closing the panel keeps unsaved text (and the question before ADE closes); opening another file lets it go.
   const now = useRef({ path: editorPath, rev: editor?.rev, content, saved, mtime, bom, dirty: dirtyNow });

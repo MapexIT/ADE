@@ -55,6 +55,8 @@ export const LinkedEventFields = {
     files: z.array(z.string().max(4096)).max(20_000),
     how: z.enum(['clean', 'three-way']).nullable(),
     commit: z.string().max(100).nullable(),
+    /** The files as they were then, to tell what the agent changed after it. */
+    snapshot: z.string().max(100).optional(),
   },
 } as const;
 

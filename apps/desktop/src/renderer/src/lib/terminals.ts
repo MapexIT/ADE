@@ -212,12 +212,21 @@ function syncTerminals() {
       for (const t of list)
         if (t.smart)
           void pty.call('pty.blocks', { id: t.id }).then((blocks) => {
-            // Those that ended were recorded when they did.
-            for (const b of blocks) if (b.endedAt !== null) finished.add(b.id);
+            // A window that was only cut off records what ended meanwhile; a reloaded one knows none of these, and they
+            // were recorded when they ended.
+            const before = useTerminals.getState().blocks[t.id] ?? [];
+            for (const b of blocks) {
+              if (b.endedAt === null || finished.has(b.id)) continue;
+              finished.add(b.id);
+              if (b.command.trim() && before.length && !before.some((n) => n.id === b.id && n.endedAt !== null)) blockFinished?.(t, b);
+            }
             useTerminals.setState((s) => {
               const now = s.blocks[t.id] ?? [];
-              const older = blocks.filter((b) => !now.some((n) => n.id === b.id));
-              return older.length ? { blocks: { ...s.blocks, [t.id]: [...older, ...now].slice(-500) } } : {};
+              const newer = new Map(blocks.map((b) => [b.id, b]));
+              // Of a command known here, the end is what matters: it may have come while nothing was heard.
+              const kept = now.map((n) => (n.endedAt === null ? (newer.get(n.id) ?? n) : n));
+              const missing = blocks.filter((b) => !now.some((n) => n.id === b.id));
+              return { blocks: { ...s.blocks, [t.id]: [...missing, ...kept].sort((a, b) => a.startedAt - b.startedAt).slice(-500) } };
             });
           }).catch(() => undefined);
     })

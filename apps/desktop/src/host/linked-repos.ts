@@ -120,7 +120,11 @@ export class LinkedRepos implements LinkedLandingHooks {
   }
 
   /** RV-07 for a linked repository: apply to its checkout, or commit on its session branch. Never automatic. */
-  async land(sessionId: string, position: number, mode: 'apply' | 'commit', files: string[], message?: string): Promise<'clean' | 'three-way' | null> {
+  land(sessionId: string, position: number, mode: 'apply' | 'commit', files: string[], message?: string): Promise<'clean' | 'three-way' | null> {
+    return this.deps.sessions.whileLanding(sessionId, () => this.landNow(sessionId, position, mode, files, message));
+  }
+
+  private async landNow(sessionId: string, position: number, mode: 'apply' | 'commit', files: string[], message?: string): Promise<'clean' | 'three-way' | null> {
     const { s, repo } = this.repo(sessionId, position);
     if (this.deps.sessions.hasActiveTurn(sessionId) || isLive(s.state)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
     if (this.landed(sessionId).has(position)) throw new RpcError('already_landed', `${repo.name} has already landed.`);
@@ -138,7 +142,7 @@ export class LinkedRepos implements LinkedLandingHooks {
       commit = done.commit;
       landed = done.files;
     }
-    this.deps.sessions.record(sessionId, { type: 'link.landed', position, name: repo.name, mode, files: landed, how, commit });
+    this.deps.sessions.record(sessionId, { type: 'link.landed', position, name: repo.name, mode, files: landed, how, commit, ...(await this.landedAs(repo.worktree)) });
     this.deps.repos.audit.append({ workspaceId: s.workspaceId, sessionId, actor: 'user', action: `session.land.linked.${mode}`, detail: { repository: repo.name, root: repo.root, files: landed, how, commit, branch: repo.branch, agent: s.agentId, title: redactSecrets(s.title) } });
     await this.finishIfDone(sessionId, mode);
     return how;
@@ -155,11 +159,33 @@ export class LinkedRepos implements LinkedLandingHooks {
     );
   }
 
+  private async landedAs(worktree: string): Promise<{ snapshot?: string }> {
+    const now = await snapshot(worktree, null, 'ADE landed').catch(() => null);
+    return now ? { snapshot: now } : {};
+  }
+
+  /**
+   * Work the agent did in a repository after that repository landed is only in the session's worktree. The session does
+   * not end over it: the timeline names the files, and the user decides.
+   */
+  private async changedSince(sessionId: string): Promise<boolean> {
+    const landed = this.landed(sessionId);
+    const newer: string[] = [];
+    for (const r of this.all(this.deps.repos.sessions.require(sessionId))) {
+      const then = landed.get(r.position)?.snapshot;
+      const now = then ? (await this.landedAs(r.worktree)).snapshot : undefined;
+      if (then && now) newer.push(...(await changedFiles(r.worktree, then, now).catch(() => [])).map((c) => `${r.name}/${c.path}`));
+    }
+    if (!newer.length) return false;
+    this.deps.sessions.record(sessionId, { type: 'notice', level: 'warning', text: `Every repository has landed, but these files changed after theirs did and are not in your checkout: ${newer.slice(0, 10).join(', ')}${newer.length > 10 ? ` and ${newer.length - 10} more` : ''}. The session stays open. A repository lands once, so take them from the worktree yourself, then discard the session.` });
+    return true;
+  }
+
   /** Ends the session once every repository with changes has landed. */
   private async finishIfDone(sessionId: string, mode: 'apply' | 'commit'): Promise<void> {
     const s = this.deps.repos.sessions.require(sessionId);
     const state = await this.state(s);
-    if (leftToLand(state.map((r) => ({ position: r.repo.position, files: r.files.length, landed: r.landed }))).length) return;
+    if (leftToLand(state.map((r) => ({ position: r.repo.position, files: r.files.length, landed: r.landed }))).length || (await this.changedSince(sessionId))) return;
     const files = this.deps.repos.events.listOfTypes(sessionId, ['link.landed']).flatMap((e) => (e.type === 'link.landed' ? e.files.map((f) => (e.position ? `${e.name}/${f}` : f)) : []));
     this.deps.sessions.record(sessionId, { type: 'session.landed', mode, files });
     await this.deps.sessions.finish(sessionId, 'land');
@@ -175,9 +201,9 @@ export class LinkedRepos implements LinkedLandingHooks {
   async primaryLanded(session: Session, mode: 'apply' | 'commit', files: string[], commit: string | null, how: 'clean' | 'three-way' | null): Promise<boolean> {
     if (!this.has(session.id)) return false;
     const name = this.deps.repos.workspaces.get(session.workspaceId)?.name ?? 'This repository';
-    this.deps.sessions.record(session.id, { type: 'link.landed', position: 0, name, mode, files, how, commit });
+    this.deps.sessions.record(session.id, { type: 'link.landed', position: 0, name, mode, files, how, commit, ...(await this.landedAs(session.worktreePath ?? '')) });
     const state = await this.state(this.deps.repos.sessions.require(session.id));
-    return leftToLand(state.map((r) => ({ position: r.repo.position, files: r.files.length, landed: r.landed }))).length > 0;
+    return leftToLand(state.map((r) => ({ position: r.repo.position, files: r.files.length, landed: r.landed }))).length > 0 || (await this.changedSince(session.id));
   }
 
   keepsBranch(sessionId: string, position: number): boolean {

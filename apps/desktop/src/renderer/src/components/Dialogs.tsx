@@ -1,3 +1,4 @@
+import type { OpenedSession } from '@ade/session-core';
 import { terminalLabel } from '../lib/terminal-name.ts';
 import { useSendGuardSetting } from '../lib/session-identity.ts';
 import { unreadSettings, type SettingLoad } from '../lib/settings-loads.ts';
@@ -354,10 +355,11 @@ export function InboxDialog() {
     set({ timelineFocus: { sessionId, key: permissionItemKey(requestId), seq: Date.now() } });
     go(sessionId);
   };
-  const answer = (sessionId: string, requestId: string, kind: 'allow' | 'reject') => {
-    if (planOf(sessionId, requestId)) return openPlan(sessionId, requestId);
-    const view = views[sessionId];
+  const answer = async (sessionId: string, requestId: string, kind: 'allow' | 'reject') => {
+    // A session that is not loaded (another repository's) is read here: the answer is given, whatever is open.
+    const view = views[sessionId] ?? ((await attempt(() => host.call('sessions.open', { sessionId })))?.opened as OpenedSession | undefined)?.view;
     const item = view?.items.find((i) => i.kind === 'permission' && i.requestId === requestId);
+    if (item?.kind === 'permission' && isPlanItem(item)) return openPlan(sessionId, requestId);
     const option = item?.kind === 'permission' ? item.options.find((o) => o.kind === `${kind}_once`) : undefined;
     // A key never gives a standing answer: with only those on offer, the session opens and the user reads them.
     if (!option) return go(sessionId);
@@ -417,7 +419,7 @@ export function InboxDialog() {
           else if (e.key === 'Enter' && cur?.loop) openLoop(cur.loop);
           else if (e.key === 'Enter' && cur) go(cur.sessionId, cur.runId, cur.url, cur.terminalId, cur.workspaceId);
           // A and R answer approvals only: a question is never answered with an option the user has not seen.
-          else if ((e.key === 'a' || e.key === 'r') && cur?.kind === 'permission' && cur.requestId && cur.sessionId) answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
+          else if ((e.key === 'a' || e.key === 'r') && cur?.kind === 'permission' && cur.requestId && cur.sessionId) void answer(cur.sessionId, cur.requestId, e.key === 'a' ? 'allow' : 'reject');
           else return;
           e.preventDefault();
         }}
@@ -434,7 +436,7 @@ export function InboxDialog() {
           const kind = (it.outcome && REVIEW_OUTCOMES[it.outcome]) ?? KINDS[it.kind] ?? { label: it.kind, icon: Info };
           const Icon = kind.icon;
           return (
-            <motion.div key={it.key} role="option" aria-selected={i === selected} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
+            <motion.div key={it.key} role="option" onFocus={() => select(i)} aria-selected={i === selected} data-kind={it.kind} layout="position" variants={listItem} initial="initial" animate="animate" exit="exit" transition={{ layout: layoutTransition }}>
               <button
                 type="button"
                 aria-keyshortcuts={shortcut('inbox.go').aria}

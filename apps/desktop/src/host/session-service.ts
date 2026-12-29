@@ -919,7 +919,7 @@ export class SessionService {
         }
         const setup = await this.runSetup(session, workspace.rootPath, rerun, (warm as WarmClaim | null)?.reused === true);
         // Closed or discarded meanwhile: nothing more is started, and nobody is told that it failed.
-        if (setup.stopped || this.ending.has(sessionId) || this.repos.sessions.require(sessionId).state !== 'starting') {
+        if (setup.stopped || this.disposed || this.ending.has(sessionId) || this.repos.sessions.require(sessionId).state !== 'starting') {
           this.fire(sessionId, 'crashed', 'Stopped during the workspace setup');
           return;
         }
@@ -1139,6 +1139,8 @@ export class SessionService {
 
   /** `resume`: true reconnects ADE's own conversation; 'cli' continues one started in the agent's CLI (SR-10); 'terminal' takes ADE's own back from a terminal, with what was said there (SM-23). */
   private async startAgent(sessionId: string, resume: boolean | 'cli' | 'terminal' | 'message-from-terminal' = false, early = false): Promise<LiveSession> {
+    // Nothing would end an agent that starts after its session, or ADE, was closed.
+    if (this.disposed || this.ending.has(sessionId)) throw new Error('The agent start was stopped.');
     // An agent that hangs while starting is stopped by Close, hand-off and shutdown (stopAgent) through this signal.
     const abort = new AbortController();
     this.startingAgents.set(sessionId, abort);
@@ -1553,6 +1555,8 @@ export class SessionService {
 
   /** Sessions whose next turn is being set up; `live.turn` is only set after the start checkpoint. */
   private readonly sending = new Set<string>();
+  /** Sessions whose files are landing now: nothing starts a turn in them until that is done. True: a message waits for it. */
+  private readonly landing = new Map<string, boolean>();
 
   /** SR-02: sessions whose turn the user cancelled while messages were queued: nothing more goes out by itself. */
   private readonly held = new Set<string>();
@@ -1611,10 +1615,17 @@ export class SessionService {
     }
   }
 
+  /** True while the session lands; its queue goes on afterwards. */
+  private waitsForLanding(sessionId: string): boolean {
+    if (!this.landing.has(sessionId)) return false;
+    this.landing.set(sessionId, true);
+    return true;
+  }
+
   private async sendNext(sessionId: string): Promise<void> {
     // SR-02: the hold is on the queue it was set for; once that is empty it holds nothing more.
     this.releaseEmptyHold(sessionId);
-    if (this.held.has(sessionId)) return;
+    if (this.waitsForLanding(sessionId) || this.held.has(sessionId)) return;
     const live = this.live.get(sessionId);
     if (live?.turn || this.sending.has(sessionId)) return;
     const session = this.repos.sessions.require(sessionId);
@@ -1639,7 +1650,7 @@ export class SessionService {
       this.append(sessionId, { type: 'notice', level: 'warning', text: `This session reached its limit of ${maxTurns} turns, so the message was not sent. It stays in the queue: raise the limit in Settings, Agent limits, then send again.` });
       return;
     }
-    if (!(await this.connectForQueue(sessionId))) return;
+    if (!(await this.connectForQueue(sessionId)) || this.waitsForLanding(sessionId)) return;
     const next = this.repos.queue.shift(sessionId);
     if (!next) return;
     this.sending.add(sessionId);
@@ -1790,6 +1801,7 @@ export class SessionService {
   async prompt(sessionId: string, content: PromptBlock[], origin: MessageOrigin = 'composer', noteFrom?: NoteFrom): Promise<{ id: string; queued: boolean }> {
     const session = this.repos.sessions.require(sessionId);
     if (isTerminal(session.state)) throw new RpcError('session_ended', 'This session has ended.');
+    if (this.landing.has(sessionId)) throw new RpcError('busy', 'This session is landing, so the message was not sent.');
     const id = this.repos.queue.push(sessionId, content);
     this.origins.set(id, origin);
     if (noteFrom) this.noteFroms.set(id, noteFrom);
@@ -1853,6 +1865,25 @@ export class SessionService {
     if (this.cancelQueued(sessionId)) return;
     if (!this.hasActiveTurn(sessionId)) for (const q of this.repos.queue.list(sessionId)) this.repos.queue.remove(sessionId, q.id);
     await this.cancelAndHold(sessionId);
+  }
+
+  /**
+   * RV-07: a landing reads the files, writes the checkout and ends the session. A turn that starts in between would leave
+   * it landed and working at once, and a second landing would write everything twice.
+   */
+  async whileLanding<T>(sessionId: string, work: () => Promise<T>): Promise<T> {
+    if (this.landing.has(sessionId)) throw new RpcError('busy', 'This session is landing already.');
+    // Asked before anything is written: `finish` would refuse a live session only after its files had landed.
+    if (this.hasActiveTurn(sessionId) || this.sending.has(sessionId) || isLive(this.repos.sessions.require(sessionId).state)) throw new RpcError('busy', 'Wait for the turn to finish before landing.');
+    this.landing.set(sessionId, false);
+    try {
+      return await work();
+    } finally {
+      const waited = this.landing.get(sessionId);
+      this.landing.delete(sessionId);
+      const s = this.repos.sessions.get(sessionId);
+      if (waited && s && !this.disposed && !isTerminal(s.state)) void this.sendNext(sessionId).catch((err: Error) => this.append(sessionId, { type: 'notice', level: 'error', text: err.message }));
+    }
   }
 
   /** SR-03: cancel the turn and send `content` as soon as it has ended. */
@@ -2338,6 +2369,18 @@ export class SessionService {
 
   /** Stops the agent process tree (used before landing or discarding, and on shutdown). */
   async stopAgent(sessionId: string): Promise<void> {
+    const making = this.making.get(sessionId);
+    if (making && !this.ending.has(sessionId)) {
+      // No agent yet, only a worktree being made for it: the start ends there instead of going on afterwards.
+      this.ending.add(sessionId);
+      try {
+        await making.catch(() => undefined);
+        const until = Date.now() + 5000;
+        while (this.booting.has(sessionId) && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+      } finally {
+        this.ending.delete(sessionId);
+      }
+    }
     const setup = this.settingUp.get(sessionId);
     if (setup) {
       // The setup works in the worktree, so on Windows nothing can remove that folder before it has ended.
@@ -2450,7 +2493,11 @@ export class SessionService {
     this.disposed = true;
     for (const abort of [...this.startingAgents.values(), ...this.settingUp.values()]) abort.abort();
     await this.untilStarted((m) => m.size === 0);
+    await Promise.allSettled([...this.making.values()]);
     await Promise.all([...this.live.keys()].map((id) => this.stopAgent(id)));
+    // Starts that were cut short write their last events before the database closes.
+    const until = Date.now() + 5000;
+    while (this.booting.size && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
     await Promise.all([...this.pending]);
   }
 }

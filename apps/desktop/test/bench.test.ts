@@ -233,4 +233,45 @@ describe('HI-16 bench', () => {
     expect(host.repos.sessions.get(s.id)).toBeNull();
     expect(host.repos.sessions.get(taskId)).not.toBeNull();
   }, 180_000);
+
+  const benchOf = async (script: string, configs: { modelId: string; repeats: number }[]) => {
+    const s = await host.sessions.create({ workspaceId, agentId: 'fake', prompt: [{ type: 'text', text: script }], permissionProfile: 'ask', title: 'Task' });
+    await waitFor(() => host.repos.sessions.require(s.id).state === 'ready' && host.repos.turns.list(s.id).some((t) => t.endedAt));
+    await host.handlers['sessions.land']({ sessionId: s.id, mode: 'apply', files: ['src/a.ts'] });
+    await git(['add', '-A'], { cwd: repo });
+    await git(['commit', '-qm', 'later'], { cwd: repo });
+    return (more: () => void = () => undefined) => {
+      more();
+      return host.handlers['bench.start']({
+        workspaceId,
+        taskIds: [s.id],
+        configs: configs.map((c, i) => ({ key: `c${i}`, agentId: 'fake' as const, modeId: null, lessons: false, ...c })),
+        options: { where: 'worktree', permissionProfile: 'ask', refuseUnanswered: true, followUps: false, minutes: 20, costLimitUsd: null, keepWorktrees: true, checkIds: [] },
+      });
+    };
+  };
+
+  it('scores an attempt stopped in the middle of a turn on the files it had then', async () => {
+    const begin = await benchOf('edit src/a.ts VALUE=1\nifmodel fake-large hang', [{ modelId: 'fake-large', repeats: 1 }]);
+    const run = await begin();
+    const sessionId = host.bench.get(run.id)!.attempts[0]!.sessionId!;
+    await waitFor(() => existsSync(join(host.repos.sessions.require(sessionId).worktreePath!, 'src', 'a.ts')));
+    await host.handlers['bench.stop']({ runId: run.id });
+    expect(host.bench.get(run.id)!.attempts[0]!.score?.size.files).toBe(1);
+  }, 60_000);
+
+  it('starts nothing by itself after ADE closed, and Run again leaves no session behind', async () => {
+    const begin = await benchOf('ifmodel fake-large sleep 60000\nedit src/a.ts VALUE=1', [{ modelId: 'fake-large', repeats: 1 }, { modelId: 'fake-small', repeats: 2 }]);
+    const run = await begin(() => host.repos.settings.set('concurrencyCap', 1));
+    const before = host.bench.get(run.id)!.attempts.map((a) => a.sessionId!);
+    const queued = before.filter((id) => host.repos.sessions.require(id).state === 'queued');
+    expect(queued).toHaveLength(2);
+    await host.dispose();
+    host = createHost({ userData: join(root, 'userData'), node: { command: process.execPath, args: [] }, nodeEnv: {}, fakeAgentEntry: FAKE_AGENT_ENTRY });
+    expect(host.bench.get(run.id)!.status).toBe('interrupted');
+    expect(queued.map((id) => host.repos.sessions.require(id).state)).toEqual(['discarded', 'discarded']);
+    await host.handlers['bench.runAgain']({ runId: run.id });
+    expect(before.map((id) => host.repos.sessions.require(id).state)).toEqual(['discarded', 'discarded', 'discarded']);
+    await host.handlers['bench.stop']({ runId: run.id });
+  }, 60_000);
 });

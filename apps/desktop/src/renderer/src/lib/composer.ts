@@ -30,6 +30,8 @@ interface ComposerStore {
   update(sessionId: string, change: (s: ComposerState) => ComposerState): void;
   loadBoard(workspaceId: string): Promise<void>;
   updateBoard(workspaceId: string, change: (boxes: PromptBox[]) => PromptBox[]): void;
+  /** Runs what changes the stored board outside this window's copy (an import): saves first, reads it again after. */
+  aroundBoard<T>(workspaceId: string, work: () => Promise<T>): Promise<T>;
 }
 
 /**
@@ -79,6 +81,22 @@ export const useComposer = create<ComposerStore>((set, get) => ({
       const boxes = get().boards[workspaceId];
       if (boxes) void host.call('promptBoard.save', { workspaceId, boxes }).catch(() => undefined);
     });
+  },
+  async aroundBoard(workspaceId, work) {
+    const waiting = timers.get(`board:${workspaceId}`);
+    if (waiting) {
+      clearTimeout(waiting.timer);
+      timers.delete(`board:${workspaceId}`);
+      await host.call('promptBoard.save', { workspaceId, boxes: get().boards[workspaceId] ?? [] });
+    }
+    try {
+      return await work();
+    } finally {
+      if (get().boards[workspaceId]) {
+        const stored = await host.call('promptBoard.get', { workspaceId }).catch(() => null);
+        if (stored) set((s) => ({ boards: { ...s.boards, [workspaceId]: stored } }));
+      }
+    }
   },
 }));
 

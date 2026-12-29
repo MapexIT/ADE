@@ -84,10 +84,18 @@ export function linkedReposOf(events: readonly SessionEvent[]): LinkedRepo[] {
   return [];
 }
 
+export interface LandedRepo {
+  mode: 'apply' | 'commit';
+  at: string;
+  commit: string | null;
+  /** The worktree as it was when it landed. */
+  snapshot?: string;
+}
+
 /** ST-12: the positions that landed (0 is the session's own repository), with how and when. */
-export function landedPositions(events: readonly SessionEvent[]): Map<number, { mode: 'apply' | 'commit'; at: string; commit: string | null }> {
-  const out = new Map<number, { mode: 'apply' | 'commit'; at: string; commit: string | null }>();
-  for (const e of events) if (e.type === 'link.landed' && !out.has(e.position)) out.set(e.position, { mode: e.mode, at: e.ts, commit: e.commit });
+export function landedPositions(events: readonly SessionEvent[]): Map<number, LandedRepo> {
+  const out = new Map<number, LandedRepo>();
+  for (const e of events) if (e.type === 'link.landed' && !out.has(e.position)) out.set(e.position, { mode: e.mode, at: e.ts, commit: e.commit, ...(e.snapshot ? { snapshot: e.snapshot } : {}) });
   return out;
 }
 

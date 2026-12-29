@@ -1,5 +1,6 @@
 import { givenTitle } from '@ade/session-core';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -56,6 +57,7 @@ interface ActiveRun {
 }
 
 const LIVE_STATUSES = ['running', 'waiting-gate', 'paused'];
+const ENDED_STATUSES = ['succeeded', 'failed', 'cancelled'];
 
 interface LaunchOptions {
   workItem: Record<string, string>;
@@ -404,6 +406,9 @@ export class WorkflowService {
     return active;
   }
 
+  /** Folders of ended runs being removed; closing waits for them. */
+  private readonly removing = new Set<Promise<unknown>>();
+
   private fail(runId: string, err: Error) {
     console.error(`[host] workflow run ${runId} failed`, err);
     const run = this.active.get(runId);
@@ -414,6 +419,7 @@ export class WorkflowService {
     const state: RunState = { ...ended, log: [...ended.log, `error: ${err.message}`] };
     this.repos.workflowRuns.save(runId, 'failed', state, run.ctx);
     this.active.delete(runId);
+    this.dropScratch(run.ctx);
     this.publishRow(runId);
   }
 
@@ -433,11 +439,26 @@ export class WorkflowService {
         console.error(`[host] workflow run ${row.id} could not be recovered`, err);
         continue;
       }
+      // A step whose session still waited for a slot would start by itself now, and once more on Resume.
+      for (const n of Object.values(state.nodes)) if (n.status === 'running' && n.sessionId && this.repos.sessions.get(n.sessionId)) this.deps.sessions.cancelQueued(n.sessionId);
       const { state: next } = reduce(wf, state, { type: 'interrupt', reason: 'ADE was closed while the run was running.', at: Date.now() });
       if (next.status !== state.status || next.blocked.length !== (state.blocked?.length ?? 0)) {
         this.repos.workflowRuns.save(row.id, next.status, next, row.context);
       }
     }
+    for (const row of this.repos.workflowRuns.inStatuses(ENDED_STATUSES)) {
+      const ctx = row.context as RunContext | null;
+      if (ctx?.scratchWorktree && existsSync(ctx.scratchWorktree)) this.dropScratch(ctx);
+    }
+  }
+
+  /** The folder commands ran in before the first agent step; nothing needs it once the run ended. */
+  private dropScratch(ctx: RunContext): void {
+    if (!ctx.scratchWorktree) return;
+    const removing: Promise<unknown> = git(['worktree', 'remove', '--force', ctx.scratchWorktree], { cwd: ctx.repoRoot })
+      .catch(() => undefined) // Still in use: the next start removes it.
+      .finally(() => this.removing.delete(removing));
+    this.removing.add(removing);
   }
 
   private load(runId: string): ActiveRun {
@@ -525,6 +546,7 @@ export class WorkflowService {
       detail: { runId },
     });
     this.active.delete(runId);
+    this.dropScratch(run.ctx);
     this.publishRow(runId);
     return { ok: true };
   }
@@ -570,7 +592,10 @@ export class WorkflowService {
     if (run) {
       this.bus.emit('workflow.run', this.view(run, runId));
       const status = run.runner.current.status;
-      if (status !== 'running' && status !== 'waiting-gate' && status !== 'paused') this.active.delete(runId);
+      if (status !== 'running' && status !== 'waiting-gate' && status !== 'paused') {
+        this.active.delete(runId);
+        this.dropScratch(run.ctx);
+      }
     }
     this.refreshInbox();
   }
@@ -598,21 +623,16 @@ export class WorkflowService {
     return buildView(row.id, row.context as RunContext, row.workflowId, wf, state, row.createdAt);
   }
 
-  /** Removes scratch worktrees of runs that ended. Session worktrees stay with their sessions. */
+  /** Session worktrees stay with their sessions; the folder of a paused run stays for Resume. */
   async dispose(): Promise<void> {
     this.disposed = true;
     clearInterval(this.ticker);
     for (const off of this.offs) off();
     // Nothing a step started may outlive ADE; the runs come back paused.
     await Promise.all([...this.active.values()].map((r) => r.runner.stop()));
-    for (const [runId, run] of this.active) {
-      if (run.ctx.scratchWorktree && !LIVE_STATUSES.includes(run.runner.current.status)) {
-        await git(['worktree', 'remove', '--force', run.ctx.scratchWorktree], {
-          cwd: run.ctx.repoRoot,
-        }).catch(() => undefined);
-      }
-      this.active.delete(runId);
-    }
+    for (const run of this.active.values()) if (!LIVE_STATUSES.includes(run.runner.current.status)) this.dropScratch(run.ctx);
+    this.active.clear();
+    await Promise.all([...this.removing]);
   }
 }
 

@@ -1742,6 +1742,8 @@ export const TerminalInfo = z.object({
   agentState: z.enum(['none', 'working', 'waiting', 'finished']),
   /** WA-12: the agent an agent terminal interface (TM-03) runs; null for shells. */
   agentId: AgentId.nullable().default(null),
+  /** SM-23: the command line of an agent terminal interface, which says the conversation it opened; absent for shells. */
+  command: z.string().nullish(),
   /** SM-19: the watch set on this terminal's running or next command. */
   watch: WatchRule.nullable().default(null),
   /** SM-22: Telegram alerts when an agent CLI finishes; null where they are not offered (not a smart PowerShell or bash). */

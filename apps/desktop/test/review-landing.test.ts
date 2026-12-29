@@ -140,4 +140,15 @@ describe('RV-07: a land that would conflict is refused', () => {
     expect(host.repos.sessions.require(s.id).state).toBe('ready');
     expect(host.repos.audit.forSession(s.id, 'session.land.apply')).toEqual([]);
   }, 40_000);
+
+  it('takes no message and no second landing while it lands (RV-07)', async () => {
+    const s = await readySession();
+    writeFileSync(join(s.worktreePath, 'one.txt'), '1\n');
+    const first = host.review.land(s.id, 'apply', ['one.txt']);
+    await expect(host.review.land(s.id, 'apply', ['one.txt'])).rejects.toThrow(/landing already/);
+    await expect(host.sessions.prompt(s.id, text('hang'))).rejects.toThrow(/is landing/);
+    await first;
+    expect(host.repos.sessions.require(s.id).state).toBe('landed');
+    expect(host.repos.events.list(s.id).filter((e) => e.type === 'session.landed')).toHaveLength(1);
+  }, 40_000);
 });

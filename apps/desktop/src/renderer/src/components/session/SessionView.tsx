@@ -67,7 +67,7 @@ import { FoldToggle, HeaderIndicators } from './SessionFold.tsx';
 import { useSessionFold } from '../../lib/session-fold.ts';
 import { PromptSuggestionHint } from './PromptSuggestion.tsx';
 import { offeredSuggestion } from '../../lib/prompt-suggestion.ts';
-import { useIsCurrentTab, usePanelSession, useTabSuffix } from '../../lib/panel-session.ts';
+import { useIsCurrentTab, usePanelKey, usePanelSession, useTabSuffix } from '../../lib/panel-session.ts';
 import { useSessionTabs } from '../../lib/session-tabs.ts';
 import { useSuggestionsEnabled } from '../../lib/suggestion-setting.ts';
 import { inputHintText, slashQuery, useAgentCommands, withCommand, useKnownCommands } from '../../lib/agent-commands.ts';
@@ -474,6 +474,9 @@ function Timeline({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** What is in the message box of each session panel. The box is gone while its panel has no session to show. */
+const typed = new Map<string, { text: string; startedIn: string | null }>();
+
 /** ST-03 chips, ST-04 slash commands, SR-01..SR-05 steering, GN-01 generation method, GN-02 prompt board. */
 export function Composer({ session }: { session: Session }) {
   const view = useStore((s) => s.views[session.id]);
@@ -487,8 +490,9 @@ export function Composer({ session }: { session: Session }) {
   const updateComposer = useComposer((c) => c.update);
   const currentTab = useIsCurrentTab();
   const suffix = useTabSuffix();
+  const panelKey = usePanelKey();
   const boxId = `composer-${session.id}${suffix}`;
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => typed.get(panelKey)?.text ?? '');
   const [picker, setPicker] = useState(false);
   const busy = isLive(session.state) || session.state === 'queued';
   const ended = session.state === 'landed' || session.state === 'discarded';
@@ -595,7 +599,11 @@ export function Composer({ session }: { session: Session }) {
   };
   // PL-11: the composer always names its target, and asks first right after a switch.
   const targetName = useSessionIdentity(session.id)?.name ?? session.title;
-  const guard = useSendGuard(session);
+  const guard = useSendGuard(session, typed.get(panelKey)?.startedIn);
+  useEffect(() => {
+    if (text.trim()) typed.set(panelKey, { text, startedIn: guard.startedIn() });
+    else typed.delete(panelKey);
+  });
   const noteDraft = guard.noteDraft;
   const boxes = useComposer((c) => c.boards[session.workspaceId]);
   const draft = board ? boardPrompt(boxes ?? []) : text;

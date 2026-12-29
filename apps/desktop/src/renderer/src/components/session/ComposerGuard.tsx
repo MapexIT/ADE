@@ -20,11 +20,12 @@ const JUST_CREATED_MS = 10_000;
 
 export type SendMode = 'send' | 'interrupt';
 
-export function useSendGuard(session: Pick<Session, 'id' | 'createdAt'>) {
+/** `startedIn`: the session a draft that was put back was started in. */
+export function useSendGuard(session: Pick<Session, 'id' | 'createdAt'>, startedIn: string | null = null) {
   const enabled = useSendGuardEnabled();
   const shown = useRef(session.id);
   const switchedAt = useRef<number | null>(null);
-  const draftFrom = useRef<string | null>(null);
+  const draftFrom = useRef<string | null>(startedIn);
   const [pending, setPending] = useState<{ mode: SendMode; reason: SendGuardReason } | null>(null);
 
   useEffect(() => {
@@ -49,6 +50,8 @@ export function useSendGuard(session: Pick<Session, 'id' | 'createdAt'>) {
   return {
     pending,
     noteDraft,
+    /** The session the draft in the box was started in. */
+    startedIn: () => draftFrom.current,
     /** True to send now; false when the confirmation step was opened instead. */
     check(mode: SendMode): boolean {
       const reason = sendGuard({ enabled, now: Date.now(), switchedAt: switchedAt.current, draftSessionId: draftFrom.current, sessionId: session.id });
