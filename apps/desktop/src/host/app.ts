@@ -117,6 +117,7 @@ import type { ShortcutReader } from './sentinel/shortcut-source.ts'; // CO-17
 import { Conversations } from './conversations.ts'; // WA-01
 import { seenAlready } from './seen-already.ts';
 import { NoticeStore } from './notices.ts'; // AP-15
+import { remoteAdapterFile, type AdapterFile } from './remote-agents.ts';
 import { placeIn, realPath, worktreePaths } from './cli-list.ts'; // SR-10
 import { remoteFor, type SshProgram, type TransportFactory } from '@ade/remote';
 import { REMOTE_UNSUPPORTED } from '@ade/contracts';
@@ -171,6 +172,10 @@ export interface HostConfig {
    * this machine stands in for the remote one).
    */
   remoteTransport?: (host: string) => TransportFactory;
+  /** Where the build put the adapters made into one file for remote machines (HI-17). */
+  remoteAdaptersDir?: string;
+  /** Tests only: the adapter files ADE puts on a remote machine (HI-17). */
+  remoteAdapter?: AdapterFile;
   /** Tests only: how long a host no workspace uses stays connected after Test or Browse (hunt 7). */
   remoteUnusedIdleMs?: number;
   /** HI-17 tests only: a stand-in for the system `ssh` (a script run with a local Node), sign-in prompts included. */
@@ -227,6 +232,7 @@ export function createHost(config: HostConfig) {
     ...(config.homeDir ? { homeDir: config.homeDir } : {}),
     ...(config.remoteUnusedIdleMs !== undefined ? { unusedIdleMs: config.remoteUnusedIdleMs } : {}),
     ...(config.remoteSsh ? { ssh: config.remoteSsh } : {}),
+    adapterFile: config.remoteAdapter ?? remoteAdapterFile(config.adapterEntry ?? defaultAdapterEntry, config.remoteAdaptersDir ?? null),
   });
   sessions.remote = remote;
   const isRemoteSession = (sessionId: string) => {
@@ -1114,7 +1120,10 @@ export function createHost(config: HostConfig) {
       if (key === ATTENTION_WINDOW_SETTING) attention.settingChanged(); // AP-17: off delivers what is held; a new period times from now
       return { ok: true };
     },
-    'agents.status': ({ refresh }) => agents.status(refresh),
+    'agents.status': ({ refresh, workspaceId }) => {
+      const workspace = workspaceId ? repos.workspaces.get(workspaceId) : null;
+      return workspace?.remote ? remote.agents(workspace, [...runtimes.values()], refresh) : agents.status(refresh);
+    },
     'agents.installPlans': () => installer.plans(),
     'agents.install': ({ agentId }) => installer.install(agentId),
     'agents.installStates': () => installer.list(),
@@ -1217,7 +1226,7 @@ export function createHost(config: HostConfig) {
       const known = new Set(repos.sessions.list(workspaceId).flatMap((s) => sessions.agentSessions(s.id)));
       const baseEnv = { ...process.env, ADE_FAKE_STATE_DIR: paths.fakeAgentState };
       // HI-17: in a remote workspace the agents are asked on that machine, through its connection.
-      const wrapper = workspace.remote ? (await remote.ready(workspace), remote.wrapper(workspace)) : undefined;
+      const wrapper = workspace.remote ? (await remote.ready(workspace), remote.paths(workspace)) : undefined;
       const real = wrapper ? (p: string) => p : realPath;
       // A conversation in a subfolder or another worktree of the repository belongs to it too (ADE's own are known).
       // Paths are compared as the workspace's machine compares them: a remote one is not Windows (HI-17).
@@ -1229,7 +1238,7 @@ export function createHost(config: HostConfig) {
         [...runtimes.values()].map(async (rt) => {
           try {
             if (wrapper && rt.id !== 'fake') await remote.checkAgent(workspace, rt);
-            const listed = await rt.listSessions(workspace.rootPath, baseEnv, wrapper);
+            const listed = await rt.listSessions(workspace.rootPath, baseEnv, wrapper && (await remote.wrapper(workspace, rt)));
             // Rule 6: an installed agent that does not advertise `session/list` (Gemini CLI) is named as not supported.
             if (listed === null && (await rt.launchable()).ok) return { sessions: [], problem: { agentId: rt.id, message: 'Not supported: it does not list its conversations over ACP.' } };
             const sessions = (listed ?? []).flatMap((x) => {

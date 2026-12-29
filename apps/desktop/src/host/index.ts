@@ -62,6 +62,7 @@ const host = startHost({
   // SR-11 end-to-end: the fake agent stands in for real agents named here (only when the fake agent is enabled).
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_STAND_INS ? { fakeStandIns: fakeStandIns(process.env.ADE_FAKE_STAND_INS) } : {}),
   runnerMcpEntry: join(__dirname, 'runner-mcp.js'),
+  remoteAdaptersDir: join(__dirname, '..', 'remote'),
   // AP-07: end-to-end runs must not reach the user's real GitHub account. They set ADE_ENABLE_FAKE_AGENT=1; an unpacked
   // build (`pnpm dev`) also offers the fake agent, but is the user's own app and checks pull requests from start-up.
   reviewRequests: process.env.ADE_ENABLE_FAKE_AGENT !== '1',
@@ -71,6 +72,8 @@ const host = startHost({
   ...(process.env.ADE_FAKE_AGENT_ENTRY && process.env.ADE_FAKE_PROBE ? { systemProbe: new FileProbe(process.env.ADE_FAKE_PROBE) } : {}),
   // ST-09: end-to-end runs never ask the real CLIs for their limits; the answers come from a file when the test gives one.
   ...(process.env.ADE_ENABLE_FAKE_AGENT === '1' ? { cliLimits: new FileCliLimitsReader(process.env.ADE_FAKE_CLI_LIMITS ?? null) } : {}),
+  // HI-17: they never start a real Claude Code or Codex through a remote workspace either.
+  ...(process.env.ADE_ENABLE_FAKE_AGENT === '1' ? { remoteAdapter: () => null } : {}),
   // HI-17: end-to-end runs reach "remote" hosts by running ADE's helper with this Node (no ssh, this machine stands in
   // for the remote one, ADE_REMOTE_TEST_HOME is its home folder). Only with the fake agent, like the other test hooks.
   ...(process.env.ADE_ENABLE_FAKE_AGENT === '1' && process.env.ADE_REMOTE_TEST_HOME

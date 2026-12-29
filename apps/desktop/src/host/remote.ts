@@ -6,7 +6,7 @@ import {
   AGENT_LABELS,
   readRemoteReconnect,
   RpcError,
-  type AgentId,
+  type AgentStatus,
   type RemoteCheck,
   type RemoteCheckResult,
   type RemoteFolder,
@@ -39,6 +39,7 @@ import {
   type TransportFactory,
 } from '@ade/remote';
 import type { EventBus } from './bus.ts';
+import { isRemoteAgent, RemoteAgents, type AdapterFile, type RemoteClis, type RemoteLaunch } from './remote-agents.ts';
 import type { Repositories } from './repositories.ts';
 
 /**
@@ -61,6 +62,7 @@ export class RemoteService {
   /** Sign-in prompts shown and not answered yet, by id (what was asked, never an answer). */
   private readonly prompts = new Map<string, { target: RemoteTarget; prompt: SignInPrompt }>();
   readonly runtimeDir: string;
+  private readonly clis: RemoteAgents;
 
   constructor(
     private readonly deps: {
@@ -77,8 +79,11 @@ export class RemoteService {
       ssh?: SshProgram;
       /** The executable the askpass program runs with (Electron as Node; Node in tests). */
       execPath?: string;
+      /** The adapters ADE puts on a remote machine. */
+      adapterFile?: AdapterFile;
     },
   ) {
+    this.clis = new RemoteAgents(deps.adapterFile ?? (() => null));
     this.base = join(deps.userData, REMOTE_HOSTS_FOLDER);
     this.runtimeDir = sshRuntimeDir(deps.userData);
     // Every remote workspace's host is known before any Git call on its paths; nothing connects until used.
@@ -323,19 +328,17 @@ export class RemoteService {
         checks.push({ id: 'folder', label: 'Folder', ok: true, detail: `${resolvedPath} is a Git repository.` });
       }
     } else checks.push({ id: 'folder', label: 'Folder', ok: null, detail: 'Choose a folder to check it.' });
-    const found = await t.which(Object.values(REMOTE_AGENT_COMMANDS).map((c) => c.command)).catch(() => ({}) as Record<string, string | null>);
-    const have = (Object.keys(REMOTE_AGENT_COMMANDS) as RemoteAgentId[]).filter((id) => found[REMOTE_AGENT_COMMANDS[id].command]);
-    const missing = (Object.keys(REMOTE_AGENT_COMMANDS) as RemoteAgentId[]).filter((id) => !found[REMOTE_AGENT_COMMANDS[id].command]);
+    const agents = Object.values(await this.clis.find(t, true).catch(() => ({}) as Partial<RemoteClis>));
+    const have = agents.filter((a) => !a.problem);
+    const missing = agents.filter((a) => a.problem);
     checks.push({
       id: 'agents',
       label: 'Agents',
       ok: have.length > 0,
       detail: [
-        have.length ? `Installed on ${t.destination}: ${have.map((id) => `${AGENT_LABELS[id]} (${REMOTE_AGENT_COMMANDS[id].command})`).join(', ')}.` : `No agent ADE can start was found on ${t.destination}.`,
-        missing.length ? `Not found: ${missing.map((id) => `${AGENT_LABELS[id]} (${REMOTE_AGENT_COMMANDS[id].install})`).join('; ')}.` : '',
-      ]
-        .filter(Boolean)
-        .join(' '),
+        have.length ? `Installed on ${t.destination}: ${have.map((a) => `${AGENT_LABELS[a.id]} (${a.path})`).join(', ')}.` : `No agent ADE can start was found on ${t.destination}.`,
+        ...missing.map((a) => a.problem),
+      ].join(' '),
     });
     const folderOk = checks.find((c) => c.id === 'folder')?.ok;
     return done(gitOk && folderOk === true, resolvedPath, null);
@@ -443,23 +446,36 @@ export class RemoteService {
     return (this.forWorkspace(ws)?.info?.platform as NodeJS.Platform | undefined) ?? 'linux';
   }
 
-  wrapper(ws: Workspace): LaunchWrapper {
+  /** Paths there and back, for a caller that starts nothing. */
+  paths(ws: Workspace): LaunchWrapper {
     return new SshWrapper(this.forWorkspace(ws)!);
+  }
+
+  async wrapper(ws: Workspace, runtime: AgentRuntime): Promise<LaunchWrapper> {
+    const t = this.forWorkspace(ws)!;
+    return new SshWrapper(t, isRemoteAgent(runtime.id) ? await this.clis.launch(t, runtime.id) : null);
+  }
+
+  /** The agents on the workspace's machine, for the pickers and the CLIs page. */
+  async agents(ws: Workspace, runtimes: readonly AgentRuntime[], refresh: boolean): Promise<AgentStatus[]> {
+    const t = this.forWorkspace(ws)!;
+    const wrapper = this.paths(ws);
+    return this.clis.status(t, runtimes.map((r) => ({ id: r.id, runsThere: !!foreignCommand(r, wrapper), fullAccessWithoutSandbox: r.fullAccessWithoutSandbox })), refresh);
   }
 
   /** Refuses, in words, an agent that cannot start on the workspace's machine. */
   async checkAgent(ws: Workspace, runtime: AgentRuntime): Promise<void> {
     const t = this.forWorkspace(ws)!;
-    const wrapper = this.wrapper(ws);
-    const foreign = (runtime as AgentRuntime & { foreignCommand?(w: LaunchWrapper): Command | null }).foreignCommand;
-    const cmd = foreign ? foreign.call(runtime, wrapper) : null;
+    const cmd = foreignCommand(runtime, this.paths(ws));
     if (!cmd) throw new RpcError('agent_unavailable', `${AGENT_LABELS[runtime.id]} cannot run on a remote machine.`);
-    const found = await t.which([cmd.command]).catch((err: Error) => {
+    const unreachable = (err: Error) => {
       throw new RpcError('remote_unreachable', err.message);
-    });
-    if (!found[cmd.command]) {
-      const hint = REMOTE_AGENT_COMMANDS[runtime.id as RemoteAgentId]?.install ?? `install ${cmd.command}`;
-      throw new RpcError('agent_unavailable', `${AGENT_LABELS[runtime.id]} is not installed on ${t.destination}: ${cmd.command} was not found there. To add it, ${hint}.`);
+    };
+    if (isRemoteAgent(runtime.id)) {
+      const found = (await this.clis.find(t).catch(unreachable))[runtime.id];
+      if (found.problem) throw new RpcError('agent_unavailable', found.problem);
+    } else if (!(await t.which([cmd.command]).catch(unreachable))[cmd.command]) {
+      throw new RpcError('agent_unavailable', `${AGENT_LABELS[runtime.id]} is not installed on ${t.destination}: ${cmd.command} was not found there.`);
     }
   }
 
@@ -487,25 +503,20 @@ export class RemoteService {
   }
 }
 
-type RemoteAgentId = Exclude<AgentId, 'fake'>;
-
-/** The ACP command each agent runs on a remote machine (as inside WSL, CN-07), and how to install it there. */
-export const REMOTE_AGENT_COMMANDS: Record<RemoteAgentId, { command: string; install: string }> = {
-  'claude-code': { command: 'claude-agent-acp', install: 'run npm install -g @agentclientprotocol/claude-agent-acp there' },
-  codex: { command: 'codex-acp', install: 'run npm install -g @agentclientprotocol/codex-acp there' },
-  opencode: { command: 'opencode', install: 'install OpenCode there' },
-  gemini: { command: 'gemini', install: 'install Gemini CLI 0.33 or newer there' },
-};
+const foreignCommand = (runtime: AgentRuntime, wrapper: LaunchWrapper): Command | null =>
+  (runtime as AgentRuntime & { foreignCommand?(w: LaunchWrapper): Command | null }).foreignCommand?.(wrapper) ?? null;
 
 /**
  * Variables that cross to the remote machine. The remote side keeps its own PATH, HOME and sign-ins; nothing that
  * looks like a credential is sent (rule 2: the agent signs in in its own flow on that machine).
  */
 const REMOTE_PASS = /^(ADE_|CLAUDE_CODE_|CODEX_|OPENCODE_|GEMINI_|INITIAL_AGENT_MODE$|CI$|FORCE_COLOR$|NO_COLOR$)/;
+/** They name files of this computer: one that crossed would send the agent to a path that is not there. */
+const LOCAL_PLACE = /^(?!ADE_).*_(PATH|HOME|DIR|EXECUTABLE)$/;
 const SECRET_NAME = /(KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)/i;
 
 export function remoteEnv(env: Record<string, string | undefined>): Record<string, string> {
-  return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === 'string' && REMOTE_PASS.test(e[0]) && !SECRET_NAME.test(e[0])));
+  return Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === 'string' && REMOTE_PASS.test(e[0]) && !SECRET_NAME.test(e[0]) && !LOCAL_PLACE.test(e[0])));
 }
 
 /**
@@ -515,7 +526,10 @@ export function remoteEnv(env: Record<string, string | undefined>): Record<strin
 export class SshWrapper implements LaunchWrapper {
   readonly kind = 'ssh' as const;
   readonly foreign = true;
-  constructor(private readonly target: RemoteTarget) {}
+  constructor(
+    private readonly target: RemoteTarget,
+    private readonly agent: RemoteLaunch | null = null,
+  ) {}
 
   toAgentPath(hostPath: string): string {
     return this.target.owns(hostPath) ? this.target.toRemote(hostPath) : hostPath;
@@ -530,7 +544,9 @@ export class SshWrapper implements LaunchWrapper {
   }
 
   spawn(cmd: { command: string; args: string[] }, opts: { cwd: string; env: Record<string, string>; stdin: boolean }): ChildLike {
-    return this.target.spawn(cmd.command, cmd.args, { cwd: opts.cwd, env: remoteEnv(opts.env), stdin: opts.stdin });
+    // The agent itself; the commands it asks ADE to run come through here too.
+    const own = this.agent?.replaces === cmd.command ? this.agent : null;
+    return this.target.spawn(own?.command ?? cmd.command, [...(own?.args ?? []), ...cmd.args], { cwd: opts.cwd, env: { ...remoteEnv(opts.env), ...own?.env }, stdin: opts.stdin });
   }
 
   killTree(child: ChildLike): Promise<void> {

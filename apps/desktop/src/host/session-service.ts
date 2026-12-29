@@ -81,7 +81,8 @@ export interface SandboxProvider {
 export interface RemoteSessionSupport {
   /** Where the session's worktree folder goes on the remote machine (a host stand-in path). */
   worktreesDir(workspace: Workspace, folder: string): Promise<string>;
-  wrapper(workspace: Workspace): LaunchWrapper;
+  /** For `runtime`: how it starts there too, with ADE's adapter put there when only its CLI is installed. */
+  wrapper(workspace: Workspace, runtime: AgentRuntime): Promise<LaunchWrapper>;
   /** Resolves once the workspace's host is connected; rejects, in words, when the user disconnected it or it failed. */
   ready(workspace: Workspace): Promise<void>;
   /** Throws, in words, when the agent is not installed on the remote machine. */
@@ -1193,7 +1194,7 @@ export class SessionService {
       if (!this.remote) throw new Error('Remote workspaces are not available in this build.');
       // HI-17: a host the user disconnected (or that needs them) refuses in words before anything starts.
       await this.remote.ready(workspace);
-      wrapper = this.remote.wrapper(workspace);
+      wrapper = await this.remote.wrapper(workspace, runtime);
     } else if (session.containment !== 'none') {
       if (!this.sandbox) throw new Error('The host sandbox is not available; the session will not start without it.');
       // ST-12: every linked worktree, and its repository's Git folder (worktree commits write there), is writable too.

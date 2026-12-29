@@ -32,6 +32,8 @@ function makeHost(extra: { remoteUnusedIdleMs?: number } = {}) {
     fakeAgentEntry: FAKE_AGENT_ENTRY,
     homeDir: join(root, 'local-home'),
     remoteTransport: () => localNodeTransport({ node: process.execPath, home: remoteHome }),
+    // No real CLI is started, wherever this machine has one.
+    remoteAdapter: () => null,
   });
 }
 
