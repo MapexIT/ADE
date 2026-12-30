@@ -181,7 +181,7 @@ function ReviewPullWindow({ url }: { url: string }) {
         <div className="grid gap-4 md:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4">
             <PullFacts pull={pull} />
-            <Field label="First message" htmlFor="rp-prompt" hint="What the agent is sent; you can change it. This repository's enabled lessons follow it." className="flex-1">
+            <Field label="First message" htmlFor="rp-prompt" hint="What the agent is sent; you can change it. The enabled lessons that apply here follow it." className="flex-1">
               <textarea
                 id="rp-prompt"
                 rows={7}

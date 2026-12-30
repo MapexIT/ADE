@@ -7,7 +7,7 @@ import { extractShellCommands } from './terminal-intel.ts';
 import type { ActiveRun } from './runs.ts';
 import { keepsLoad } from './load-guard.ts';
 import { AGENT_LABELS, TRANSIENT_EVENTS } from '@ade/contracts';
-import type { Lesson, LessonAdvice, LessonSuggestion } from '@ade/contracts';
+import type { Lesson, LessonAdvice, LessonScope, LessonSuggestion } from '@ade/contracts';
 import { feedOrb } from './orb-feed.ts';
 
 export type Tab = 'sessions' | 'work-items' | 'workflows' | 'skills' | 'terminals' | 'run' | 'review' | 'observe' | 'git' | 'integrate' | 'scorecard' | 'plan' | 'pull-requests' | 'worktrees' | 'landings' | 'bench' | 'territory' | 'sentinel' | 'clis' | 'loops';
@@ -165,7 +165,7 @@ interface State {
   /** ED-05: lesson suggestions per workspace, from `lessons.advice`. */
   lessonAdvice: Record<string, LessonAdvice>;
   /** ED-05: the lesson dialog: a suggestion to review, a lesson to edit, or a new lesson (neither). */
-  lessonDialog: { workspaceId: string; suggestion: LessonSuggestion | null; lesson: Lesson | null } | null;
+  lessonDialog: { workspaceId: string | null; suggestion: LessonSuggestion | null; lesson: Lesson | null; /** Where a new lesson starts. */ scope?: LessonScope } | null;
   /** ED-05: bumped when lessons change, so open lists reload. */
   lessonsVersion: number;
   /** A section of the Settings dialog to scroll to when it opens. */

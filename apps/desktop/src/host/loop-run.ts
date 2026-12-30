@@ -14,6 +14,8 @@ import {
   type AgentStatus,
   type ContainmentStatus,
   type LessonOccasion,
+  type LessonRoute,
+  type LessonScope,
   type LoopAgent,
   type LoopChoices,
   type LoopReason,
@@ -398,7 +400,7 @@ export class LoopRunService {
   }
 
   /** PL-23: only the user turns a note into a lesson, with the words and the route they chose. */
-  addLesson(input: { runId: string; noteId: string; text: string; route: 'first-prompt' | 'instruction-files' }): LoopRun {
+  addLesson(input: { runId: string; noteId: string; text: string; route: LessonRoute; scope?: LessonScope }): LoopRun {
     const run = this.require(input.runId);
     const note = run.notes.find((n) => n.id === input.noteId);
     if (!note) throw new RpcError('not_found', 'That note is no longer in the loop.');
@@ -407,7 +409,7 @@ export class LoopRunService {
     const occasions: LessonOccasion[] = session
       ? note.rounds.slice(0, 5).map((n) => ({ sessionId: session.id, sessionTitle: `${run.recipe.name}, round ${n}`, agentId: note.agentId ?? session.agentId, ts: run.rounds[n - 1]?.endedAt ?? run.createdAt, origin: 'loop', text: note.text }))
       : [];
-    const lesson = this.deps.lessons().adopt(run.workspaceId, 'manual', { text: input.text, route: input.route, pattern: null }, occasions);
+    const lesson = this.deps.lessons().adopt(run.workspaceId, 'manual', { text: input.text, scope: input.scope, route: input.route, pattern: null }, occasions);
     return this.update(input.runId, (r) => {
       const n = r.notes.find((x) => x.id === input.noteId);
       if (n) n.lessonId = lesson.id;

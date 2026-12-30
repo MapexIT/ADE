@@ -1,11 +1,12 @@
-import type { Lesson, LoopNote, LoopRun } from '@ade/contracts';
-import { lessonCandidates, ROUTE_HINTS, ROUTE_WORDS } from '@ade/session-core';
+import type { Lesson, LessonRoute, LessonScope, LoopNote, LoopRun } from '@ade/contracts';
+import { lessonCandidates } from '@ade/session-core';
 import { Badge, Button, cx, SectionLabel } from '@ade/ui';
 import { GraduationCap, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
 import { agentLabel } from '../../lib/format.ts';
 import { attempt, useStore } from '../../lib/store.ts';
+import { LessonDelivery } from '../Lessons.tsx';
 import { inputClass, Modal } from '../Modal.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 
@@ -50,7 +51,7 @@ export function LoopNotes({ run }: { run: LoopRun }) {
                     Lesson
                   </Badge>
                 ) : evidence.has(n.id) ? null : (
-                  <Tooltip label="Make it a lesson for this repository">
+                  <Tooltip label="Make it a lesson">
                     <Button size="icon" variant="ghost" aria-label={`Make a lesson of: ${n.text}`} icon={<GraduationCap className="size-4" aria-hidden="true" />} onClick={() => setOpen({ note: n, evidence: null })} />
                   </Tooltip>
                 )}
@@ -118,15 +119,16 @@ function NoteText({ note, locked, onChange }: { note: LoopNote; locked: boolean;
 
 function LessonFromNote({ run, note, evidence, onClose }: { run: LoopRun; note: LoopNote; evidence: string | null; onClose: () => void }) {
   const [text, setText] = useState(note.text);
-  const [route, setRoute] = useState<'first-prompt' | 'instruction-files'>('first-prompt');
+  const [route, setRoute] = useState<LessonRoute>('first-prompt');
+  const [scope, setScope] = useState<LessonScope>('workspace');
   const [busy, setBusy] = useState(false);
   const id = useId();
   const save = () =>
     void attempt(async () => {
       setBusy(true);
       try {
-        await host.call('loops.addLesson', { runId: run.id, noteId: note.id, text, route });
-        useStore.getState().toast('Added to this repository’s lessons.');
+        await host.call('loops.addLesson', { runId: run.id, noteId: note.id, text, route, scope });
+        useStore.getState().toast(scope === 'app' ? 'Added to the lessons for all workspaces.' : 'Added to this workspace’s lessons.');
         onClose();
       } finally {
         setBusy(false);
@@ -137,7 +139,7 @@ function LessonFromNote({ run, note, evidence, onClose }: { run: LoopRun; note: 
       open
       onOpenChange={(o) => !o && onClose()}
       title="Make it a lesson"
-      description="A lesson goes to every agent that starts in this repository, not only in this loop. Check that it is true, and write it in your own words."
+      description="A lesson goes to every agent that starts where it applies, not only in this loop. Check that it is true, and write it in your own words."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -157,18 +159,14 @@ function LessonFromNote({ run, note, evidence, onClose }: { run: LoopRun; note: 
           <textarea id={`${id}-t`} rows={3} maxLength={500} className={inputClass} value={text} onChange={(e) => setText(e.target.value)} />
           <p className="m-0 text-[12px] text-ink-muted">{evidence ?? (note.by === 'user' ? 'Your own note.' : `Said by ${from(note)}. Nothing shows yet that it is true.`)}</p>
         </div>
-        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-          <legend className="mb-1 text-[12px] font-semibold text-ink-muted">How agents get it</legend>
-          {(Object.keys(ROUTE_WORDS) as (keyof typeof ROUTE_WORDS)[]).map((r) => (
-            <label key={r} className="flex items-start gap-2 text-[13px]">
-              <input type="radio" name={`${id}-route`} className="mt-1 size-4 accent-[var(--accent)]" checked={route === r} onChange={() => setRoute(r)} />
-              <span>
-                {ROUTE_WORDS[r]}
-                <span className="block text-[12px] text-ink-muted">{ROUTE_HINTS[r]}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <LessonDelivery
+          scope={scope}
+          route={route}
+          onChange={(s, r) => {
+            setScope(s);
+            setRoute(r);
+          }}
+        />
       </div>
     </Modal>
   );

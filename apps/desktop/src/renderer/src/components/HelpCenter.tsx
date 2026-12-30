@@ -1,3 +1,4 @@
+import { APP_VERSION } from '@ade/contracts';
 import { Badge, Button, cx, Kbd, Logo } from '@ade/ui';
 import {
   ArrowRight,
@@ -151,7 +152,7 @@ export function HelpCenter() {
       onOpenChange={(o) => set({ helpOpen: o })}
       title="Help centre"
       icon={<Logo size={36} />}
-      description={`Everything ADE can do: ${total} features in ${areas.length} areas.`}
+      description={`ADE v${APP_VERSION}. Everything it can do: ${total} features in ${areas.length} areas.`}
       wide
     >
       <div className="flex flex-col gap-4">

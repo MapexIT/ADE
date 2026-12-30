@@ -835,10 +835,10 @@ export function SettingsDialog() {
     { id: 'settings-telegram', label: 'Telegram', icon: Send },
     { id: 'settings-workflows', label: 'Workflows', icon: Workflow },
     { id: 'settings-containment', label: 'Containment', icon: Shield },
+    { id: 'settings-lessons', label: 'Lessons', icon: GraduationCap }, // ED-05: also without a workspace, for all of them
     ...(workspaceId
       ? [
           { id: 'settings-rules', label: 'Workspace rules', icon: ScrollText },
-          { id: 'settings-lessons', label: 'Lessons', icon: GraduationCap },
           { id: 'settings-sensitive', label: 'Sensitive changes', icon: ShieldAlert },
           { id: 'settings-sync', label: 'Work item sync', icon: RefreshCw },
           { id: 'settings-instructions', label: 'Instruction files', icon: FileText },
@@ -1221,14 +1221,12 @@ export function SettingsDialog() {
           ) : null}
         </section>
         </SettingsPart>
+        <SettingsPart id="settings-lessons">
+          <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} />
+        </SettingsPart>
         {workspaceId ? (
           <SettingsPart id="settings-rules">
             <WorkspaceRules key={`rules-${imported}`} workspaceId={workspaceId} onPending={onRulesPending} />
-          </SettingsPart>
-        ) : null}
-        {workspaceId ? (
-          <SettingsPart id="settings-lessons">
-            <LessonsSettings key={`lessons-${imported}`} workspaceId={workspaceId} />
           </SettingsPart>
         ) : null}
         {workspaceId ? (

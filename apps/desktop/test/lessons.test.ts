@@ -190,4 +190,104 @@ describe('ED-05 lessons in the host', () => {
     expect(await host.handlers['lessons.list']({ workspaceId: ws.id })).toMatchObject([{ text: 'Use key [redacted]', enabled: false }]);
     expect(() => host.handlers['settings.set']({ key: `lessons.${ws.id}`, value: [] })).toThrow();
   }, 30_000);
+
+  describe('scopes', () => {
+    const adopt = (workspaceId: string | null, lessonText: string, scope?: 'workspace' | 'app', extra: { route?: 'first-prompt' | 'instruction-files'; pattern?: string } = {}) =>
+      host.handlers['lessons.adopt']({ workspaceId, key: 'manual', lesson: { text: lessonText, scope, route: extra.route ?? 'first-prompt', pattern: extra.pattern ?? null } });
+    const list = async (workspaceId: string | null) => (await host.handlers['lessons.list']({ workspaceId })).map((l) => [l.scope, l.text]);
+    const openOther = async () => {
+      const other = join(root, 'other');
+      mkdirSync(other);
+      await git(['init', '-q', '-b', 'main'], { cwd: other });
+      writeFileSync(join(other, 'README.md'), '# Other\n');
+      await git(['add', '-A'], { cwd: other });
+      await git(['commit', '-q', '-m', 'init'], { cwd: other, env: ID });
+      return host.handlers['workspace.open']({ path: other });
+    };
+    const notes = async (workspaceId: string, prompt = 'say hello') => {
+      const s = await start(workspaceId, prompt);
+      await waitFor(() => users(s.id).length === 1);
+      await idle(s.id);
+      const last = users(s.id)[0]!.content.at(-1);
+      return { id: s.id, text: last?.type === 'text' ? last.text : '' };
+    };
+
+    it('a lesson for all workspaces reaches every workspace, one for a workspace only its own', async () => {
+      const ws = await open();
+      const other = await openOther();
+      await adopt(ws.id, 'Use pnpm');
+      // Also without a workspace open.
+      await adopt(null, 'Write UK English', 'app');
+      expect(await list(ws.id)).toEqual([['app', 'Write UK English'], ['workspace', 'Use pnpm']]);
+      expect(await list(other.id)).toEqual([['app', 'Write UK English']]);
+      expect(await list(null)).toEqual([['app', 'Write UK English']]);
+
+      expect((await notes(ws.id)).text).toBe(`\n\n${STANDING_NOTES_HEADING}\n- Write UK English\n- Use pnpm`);
+      expect((await notes(other.id)).text).toBe(`\n\n${STANDING_NOTES_HEADING}\n- Write UK English`);
+      const [app, own] = await host.handlers['lessons.list']({ workspaceId: ws.id });
+      expect([app!.sent, own!.sent]).toEqual([2, 1]);
+    }, 60_000);
+
+    it('says a sentence once when both scopes have it', async () => {
+      const ws = await open();
+      await adopt(null, 'Use pnpm', 'app');
+      await adopt(ws.id, 'use  pnpm');
+      expect((await notes(ws.id)).text).toBe(`\n\n${STANDING_NOTES_HEADING}\n- use pnpm`);
+    }, 60_000);
+
+    it('moves a lesson and keeps its counters; the watch then counts from the move', async () => {
+      const ws = await open();
+      const other = await openOther();
+      const l = await adopt(ws.id, 'Use pnpm, not npm', 'workspace', { pattern: 'npm *' });
+      await notes(ws.id);
+      const before = await notes(other.id);
+      const [stored] = await host.handlers['lessons.list']({ workspaceId: ws.id });
+      await host.handlers['lessons.save']({ workspaceId: ws.id, lessons: [{ ...stored!, scope: 'app' }] });
+      const [moved] = await host.handlers['lessons.list']({ workspaceId: other.id });
+      expect(moved).toMatchObject({ id: l.id, scope: 'app', sent: 1 });
+      expect(host.repos.settings.get(`lessons.${ws.id}`, null)).toEqual([]);
+
+      const flagged = (id: string) => events(id).filter((e) => e.type === 'notice' && e.text.startsWith('Lesson not followed')).length;
+      // This session began before the lesson applied to it, so it was never told.
+      await host.handlers['sessions.prompt']({ sessionId: before.id, content: text('run npm --version\nsay done') });
+      await waitFor(() => users(before.id).length === 2);
+      await idle(before.id);
+      expect(flagged(before.id)).toBe(0);
+      const after = await notes(other.id, 'run npm --version\nsay done');
+      expect(flagged(after.id)).toBe(1);
+      expect((await host.handlers['lessons.list']({ workspaceId: ws.id }))[0]).toMatchObject({ notFollowed: 1 });
+    }, 60_000);
+
+    it('refuses what cannot be: a workspace lesson without a workspace, and AGENTS.md for all workspaces', async () => {
+      const ws = await open();
+      const attempt = async (f: () => unknown) => f();
+      await expect(attempt(() => adopt(null, 'Use pnpm'))).rejects.toThrow('Open a workspace first');
+      await expect(attempt(() => adopt(ws.id, 'Use pnpm', 'app', { route: 'instruction-files' }))).rejects.toThrow('AGENTS.md belongs to one repository');
+      const l = await adopt(ws.id, 'Shared one', 'workspace', { route: 'instruction-files' });
+      await expect(attempt(() => host.handlers['lessons.save']({ workspaceId: ws.id, lessons: [{ ...l, scope: 'app' }] }))).rejects.toThrow('AGENTS.md belongs to one repository');
+      expect(await list(ws.id)).toEqual([['workspace', 'Shared one']]);
+    }, 30_000);
+
+    it('never drops a lesson when the other list is full', async () => {
+      const ws = await open();
+      for (let i = 0; i < 50; i++) await adopt(null, `General rule number ${i}`, 'app');
+      const l = await adopt(ws.id, 'One more');
+      const attempt = async (f: () => unknown) => f();
+      await expect(attempt(() => adopt(null, 'Too many', 'app'))).rejects.toThrow('already 50 lessons for all workspaces');
+      const all = await host.handlers['lessons.list']({ workspaceId: ws.id });
+      await expect(attempt(() => host.handlers['lessons.save']({ workspaceId: ws.id, lessons: all.map((x) => (x.id === l.id ? { ...x, scope: 'app' as const } : x)) }))).rejects.toThrow('already 50');
+      expect(await host.handlers['lessons.list']({ workspaceId: ws.id })).toHaveLength(51);
+    }, 30_000);
+
+    it('keeps lessons stored before scopes in their workspace, and exports only those', async () => {
+      const ws = await open();
+      const l = await adopt(ws.id, 'Old one');
+      const { scope: _scope, ...old } = l;
+      host.repos.settings.set(`lessons.${ws.id}`, [old]);
+      await adopt(null, 'Only mine', 'app');
+      expect(await list(ws.id)).toEqual([['app', 'Only mine'], ['workspace', 'Old one']]);
+      const { content } = await host.handlers['sharing.export']({ workspaceId: ws.id, kinds: ['lesson'] });
+      expect((JSON.parse(content) as { items: { text: string }[] }).items.map((i) => i.text)).toEqual(['Old one']);
+    }, 30_000);
+  });
 });

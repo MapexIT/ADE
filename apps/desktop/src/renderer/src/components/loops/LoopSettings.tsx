@@ -70,7 +70,7 @@ export function LoopSettings({ recipe, choices, set }: { recipe: LoopRecipe; cho
         </label>
         <label className="flex min-h-6 items-center gap-2 text-[13px]">
           <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={recipe.lessons} onChange={(e) => set({ lessons: e.target.checked })} />
-          Tell the agents this repository’s lessons
+          Tell the agents the lessons that apply here
         </label>
       </Group>
     </>

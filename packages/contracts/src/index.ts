@@ -4,6 +4,7 @@ export * from './rpc.ts';
 export * from './ipc.ts';
 export * from './secrets.ts';
 export * from './updates.ts'; // PK-03
+export * from './version.ts'; // PK-05
 export * from './app-errors.ts'; // HI-20
 export * from './lessons.ts';
 export * from './integrate.ts';

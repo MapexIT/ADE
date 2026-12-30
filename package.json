@@ -1,7 +1,7 @@
 {
   "name": "ade",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ADE, the Agentic Development Environment",
   "license": "MIT",
   "type": "module",
@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
+    "bump": "node scripts/bump/run.mjs",
     "pr-report": "node scripts/pr-report/run.mjs",
     "test:watch": "vitest",
     "e2e": "pnpm --filter @ade/desktop e2e",

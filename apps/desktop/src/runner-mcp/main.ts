@@ -4,6 +4,7 @@
  * the agent runs in (the session's worktree and sandbox), and appends each result to a log ADE adds to the run
  * history after the turn.
  */
+import { APP_VERSION } from '@ade/contracts';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -76,7 +77,7 @@ function run(config: RunnerConfig, timeoutSeconds: number): Promise<{ exitCode: 
   });
 }
 
-const server = new McpServer({ name: 'ade-runner', version: '0.1.0' });
+const server = new McpServer({ name: 'ade-runner', version: APP_VERSION });
 
 server.registerTool(
   'list_configurations',

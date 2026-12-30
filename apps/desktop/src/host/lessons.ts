@@ -15,6 +15,7 @@ import {
   type LessonDraft,
   type LessonFiles,
   type LessonRehearsal,
+  type LessonScope,
   type NewSessionEvent,
   type Session,
   type SessionEvent,
@@ -28,6 +29,7 @@ import {
   importsAgents,
   lessonEvidence,
   lessonPatternMatches,
+  lessonsThatApply,
   notFollowedText,
   rehearseLesson,
   standingNotesBlock,
@@ -42,6 +44,8 @@ type EventInput = DistributiveOmit<NewSessionEvent, 'sessionId'>;
 export const LESSON_HISTORY_EVENTS = 6_000;
 export const LESSON_ADVICE_SETTING = 'lessonAdvice';
 export const lessonsKey = (workspaceId: string) => `lessons.${workspaceId}`;
+/** The lessons for all workspaces. Workspace ids are UUIDs, so no workspace has this key. */
+export const APP_LESSONS_KEY = 'lessons.app';
 export const lessonsDismissedKey = (workspaceId: string) => `lessons.dismissed.${workspaceId}`;
 
 const CORRECTION_EVENTS = ['user.message', 'permission.decided', 'turn.ended', 'notice'] as const;
@@ -56,7 +60,7 @@ export interface LessonDeps {
   /** `SessionService.record`. */
   record(sessionId: string, event: EventInput, turnId: string | null): unknown;
   instructionStatus(root: string): Promise<InstructionStatus>;
-  audit(entry: { workspaceId: string; sessionId: string | null; actor: string; action: string; detail: Record<string, unknown> }): void;
+  audit(entry: { workspaceId: string | null; sessionId: string | null; actor: string; action: string; detail: Record<string, unknown> }): void;
   now(): number;
 }
 
@@ -85,25 +89,67 @@ export class LessonService {
     this.off();
   }
 
-  list(workspaceId: string): Lesson[] {
-    return this.deps.settings.get<Lesson[]>(lessonsKey(workspaceId), []);
+  private scoped(workspaceId: string | null, scope: LessonScope): Lesson[] {
+    if (scope === 'workspace' && !workspaceId) return [];
+    const key = scope === 'app' ? APP_LESSONS_KEY : lessonsKey(workspaceId!);
+    // The scope is where a lesson is stored; those from before scopes have none of their own.
+    return this.deps.settings.get<Lesson[]>(key, []).map((l) => ({ ...l, scope }));
   }
 
-  /** Saves edits, switches and removals. Texts and patterns are redacted; bookkeeping comes from what is stored. */
-  save(workspaceId: string, lessons: Lesson[]): void {
+  private store(workspaceId: string | null, scope: LessonScope, lessons: Lesson[]): void {
+    if (scope === 'app') this.deps.settings.set(APP_LESSONS_KEY, lessons);
+    else if (workspaceId) this.deps.settings.set(lessonsKey(workspaceId), lessons);
+  }
+
+  /** The lessons for all workspaces, then the workspace's own (none without a workspace). */
+  list(workspaceId: string | null): Lesson[] {
+    return [...this.scoped(workspaceId, 'app'), ...this.scoped(workspaceId, 'workspace')];
+  }
+
+  private check(workspaceId: string | null, l: Pick<Lesson, 'scope' | 'route'>): void {
+    if (l.scope === 'workspace' && !workspaceId) throw new RpcError('invalid', 'Open a workspace first, or keep the lesson for all workspaces.');
+    if (l.scope === 'app' && l.route !== 'first-prompt') throw new RpcError('invalid', 'A lesson for all workspaces goes with the first prompt: AGENTS.md belongs to one repository.');
+  }
+
+  private room(scope: LessonScope, count: number): void {
+    if (count > LESSON_LIMITS.lessons)
+      throw new RpcError('invalid', `${scope === 'app' ? 'There are already' : 'This workspace already has'} ${LESSON_LIMITS.lessons} lessons${scope === 'app' ? ' for all workspaces' : ''}. Remove one first.`);
+  }
+
+  /** Changes the counters of the lessons in `ids`, wherever they are stored. */
+  private count(workspaceId: string, ids: ReadonlySet<string>, change: (l: Lesson) => Lesson): void {
+    for (const scope of ['app', 'workspace'] as const) {
+      const list = this.scoped(workspaceId, scope);
+      if (list.some((l) => ids.has(l.id))) this.store(workspaceId, scope, list.map((l) => (ids.has(l.id) ? change(l) : l)));
+    }
+  }
+
+  /**
+   * Saves edits, switches, moves to the other scope and removals; `lessons` is the whole `list`. Texts and patterns
+   * are redacted; bookkeeping comes from what is stored. A moved lesson counts from now, as the watch must not blame
+   * sessions that started before it applied to them.
+   */
+  save(workspaceId: string | null, lessons: Lesson[]): void {
     const stored = new Map(this.list(workspaceId).map((l) => [l.id, l]));
-    const next = lessons.slice(0, LESSON_LIMITS.lessons).map((l) => {
-      const was = stored.get(l.id);
-      return {
-        ...(was ?? l),
-        text: clean(l.text) || (was?.text ?? ''),
-        route: l.route,
-        pattern: cleanPattern(l.pattern),
-        enabled: l.enabled,
-      };
-    });
-    this.deps.settings.set(lessonsKey(workspaceId), next.filter((l) => l.text));
-    this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: 'lessons.saved', detail: { lessons: next.map((l) => ({ id: l.id, route: l.route, enabled: l.enabled, pattern: l.pattern })) } });
+    const next = lessons
+      .map((l) => {
+        const was = stored.get(l.id);
+        this.check(workspaceId, l);
+        return {
+          ...(was ?? l),
+          scope: l.scope,
+          text: clean(l.text) || (was?.text ?? ''),
+          route: l.route,
+          pattern: cleanPattern(l.pattern),
+          enabled: l.enabled,
+          ...(was && was.scope !== l.scope ? { createdAt: new Date(this.deps.now()).toISOString() } : {}),
+        };
+      })
+      .filter((l) => l.text);
+    const of = (scope: LessonScope) => next.filter((l) => l.scope === scope);
+    for (const scope of ['app', 'workspace'] as const) this.room(scope, of(scope).length);
+    for (const scope of ['app', 'workspace'] as const) this.store(workspaceId, scope, of(scope));
+    this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: 'lessons.saved', detail: { lessons: next.map((l) => ({ id: l.id, scope: l.scope, route: l.route, enabled: l.enabled, pattern: l.pattern })) } });
   }
 
   private enabled(): boolean {
@@ -127,16 +173,21 @@ export class LessonService {
     return { suggestions: suggestLessons(this.corrections(workspaceId), this.list(workspaceId), this.dismissed(workspaceId)) };
   }
 
-  /** Add lesson: from a suggestion (its occasions are recomputed here) or, with key "manual", without evidence. */
-  /** `occasions`: where a lesson that does not come from corrections was learned (PL-23: a loop's rounds). */
-  adopt(workspaceId: string, key: string, draft: LessonDraft, occasions: LessonOccasion[] = []): Lesson {
-    const lessons = this.list(workspaceId);
-    if (lessons.length >= LESSON_LIMITS.lessons) throw new RpcError('invalid', `This repository already has ${LESSON_LIMITS.lessons} lessons. Remove one first.`);
+  /**
+   * Add lesson: from a suggestion (its occasions are recomputed here) or, with key "manual", without evidence.
+   * `occasions`: where a lesson that does not come from corrections was learned (PL-23: a loop's rounds).
+   */
+  adopt(workspaceId: string | null, key: string, draft: LessonDraft, occasions: LessonOccasion[] = []): Lesson {
+    const scope = draft.scope ?? 'workspace';
+    this.check(workspaceId, { scope, route: draft.route });
+    const lessons = this.scoped(workspaceId, scope);
+    this.room(scope, lessons.length + 1);
     const text = clean(draft.text);
     if (!text) throw new RpcError('invalid', 'Write the lesson first.');
-    const evidence = key === 'manual' ? { count: occasions.length, occasions } : lessonEvidence(this.corrections(workspaceId), key);
+    const evidence = key === 'manual' || !workspaceId ? { count: occasions.length, occasions } : lessonEvidence(this.corrections(workspaceId), key);
     const lesson: Lesson = {
       id: randomUUID(),
+      scope,
       text,
       route: draft.route,
       pattern: cleanPattern(draft.pattern),
@@ -148,8 +199,8 @@ export class LessonService {
       notFollowed: 0,
       lastNotFollowedAt: null,
     };
-    this.deps.settings.set(lessonsKey(workspaceId), [...lessons, lesson]);
-    this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: 'lessons.adopted', detail: { id: lesson.id, key, route: lesson.route, pattern: lesson.pattern, occasions: evidence.count } });
+    this.store(workspaceId, scope, [...lessons, lesson]);
+    this.deps.audit({ workspaceId, sessionId: null, actor: 'user', action: 'lessons.adopted', detail: { id: lesson.id, key, scope, route: lesson.route, pattern: lesson.pattern, occasions: evidence.count } });
     return lesson;
   }
 
@@ -163,21 +214,22 @@ export class LessonService {
     return rehearseLesson(pattern, commandsOf(this.deps.events(workspaceId, COMMAND_EVENTS, LESSON_HISTORY_EVENTS)));
   }
 
+  /** The enabled lessons that go with first prompts in this workspace, in the order agents get them. */
+  forPrompts(workspaceId: string): Lesson[] {
+    return lessonsThatApply(this.list(workspaceId).filter((l) => l.route === 'first-prompt'));
+  }
+
   /**
    * The standing notes for a new session: the enabled first-prompt lessons, or only `ids` among them. Counts each
    * as sent. Null when there is nothing to send.
    */
   notesFor(workspaceId: string, ids: string[] | undefined): { text: string; ids: string[] } | null {
-    const lessons = this.list(workspaceId);
-    const chosen = lessons.filter((l) => l.enabled && l.route === 'first-prompt' && (!ids || ids.includes(l.id)));
+    const chosen = this.forPrompts(workspaceId).filter((l) => !ids || ids.includes(l.id));
     const text = standingNotesBlock(chosen.map((l) => l.text));
     if (!text) return null;
     const at = new Date(this.deps.now()).toISOString();
     const sent = new Set(chosen.map((l) => l.id));
-    this.deps.settings.set(
-      lessonsKey(workspaceId),
-      lessons.map((l) => (sent.has(l.id) ? { ...l, sent: l.sent + 1, lastSentAt: at } : l)),
-    );
+    this.count(workspaceId, sent, (l) => ({ ...l, sent: l.sent + 1, lastSentAt: at }));
     return { text, ids: [...sent] };
   }
 
@@ -187,7 +239,7 @@ export class LessonService {
    */
   async writeFiles(workspaceId: string, alsoClaude: boolean): Promise<LessonFiles> {
     const root = this.deps.workspaceRoot(workspaceId);
-    const texts = this.list(workspaceId)
+    const texts = this.scoped(workspaceId, 'workspace')
       .filter((l) => l.enabled && l.route === 'instruction-files')
       .map((l) => l.text);
     const read = (name: string) => {
@@ -240,19 +292,14 @@ export class LessonService {
     const session = this.deps.session(e.sessionId);
     if (!session) return;
     const turnId = this.turns.get(e.sessionId) ?? null;
-    const lessons = this.list(session.workspaceId);
-    const hits = lessons.filter((l) => l.enabled && l.pattern && session.createdAt >= l.createdAt && lessonPatternMatches(l.pattern, req) && !this.flagged.has(`${turnId}:${l.id}`));
+    const hits = lessonsThatApply(this.list(session.workspaceId)).filter((l) => l.pattern && session.createdAt >= l.createdAt && lessonPatternMatches(l.pattern, req) && !this.flagged.has(`${turnId}:${l.id}`));
     if (!hits.length) return;
     const at = new Date(this.deps.now()).toISOString();
     for (const l of hits) {
       this.flagged.add(`${turnId}:${l.id}`);
       this.deps.record(e.sessionId, { type: 'notice', level: 'warning', text: notFollowedText(l.text) }, turnId);
     }
-    const hit = new Set(hits.map((l) => l.id));
-    // Re-read: recording the notice may have run other listeners that changed the list.
-    this.deps.settings.set(
-      lessonsKey(session.workspaceId),
-      this.list(session.workspaceId).map((l) => (hit.has(l.id) ? { ...l, notFollowed: l.notFollowed + 1, lastNotFollowedAt: at } : l)),
-    );
+    // Reads the lists again: recording the notice may have run other listeners that changed them.
+    this.count(session.workspaceId, new Set(hits.map((l) => l.id)), (l) => ({ ...l, notFollowed: l.notFollowed + 1, lastNotFollowedAt: at }));
   }
 }

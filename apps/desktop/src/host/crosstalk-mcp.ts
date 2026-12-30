@@ -1,3 +1,4 @@
+import { APP_VERSION } from '@ade/contracts';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   CLAIM_NOTE,
@@ -194,7 +195,7 @@ export class CrosstalkMcp {
 
   /** The tools for one session. Exported through the class for tests that call them without HTTP. */
   build(sessionId: string): McpServer {
-    const server = new McpServer({ name: CROSSTALK_SERVER, version: '0.1.0' });
+    const server = new McpServer({ name: CROSSTALK_SERVER, version: APP_VERSION });
     const port = this.port;
     server.registerTool(
       'list_peers',

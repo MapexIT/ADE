@@ -921,7 +921,7 @@ export function createHost(config: HostConfig) {
       const now = await snapshot(s.worktreePath, null, 'ADE fresh start', s.inPlace);
       return (await changedFiles(s.worktreePath, s.baseCommit, now)).map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions, status: f.status }));
     },
-    lessons: (workspaceId) => lessons.list(workspaceId).filter((l) => l.enabled && l.route === 'first-prompt').map((l) => l.text),
+    lessons: (workspaceId) => lessons.forPrompts(workspaceId).map((l) => l.text),
   });
 
   // SR-11: usage limits the agents report become session events; armed resumes fire with the window closed too.
@@ -1167,11 +1167,11 @@ export function createHost(config: HostConfig) {
       return { ok: true };
     },
     'lessons.list': ({ workspaceId }) => {
-      workspaceRoot(workspaceId);
+      if (workspaceId) workspaceRoot(workspaceId);
       return lessons.list(workspaceId);
     },
     'lessons.save': ({ workspaceId, lessons: list }) => {
-      workspaceRoot(workspaceId);
+      if (workspaceId) workspaceRoot(workspaceId);
       lessons.save(workspaceId, list);
       return { ok: true };
     },
@@ -1180,7 +1180,7 @@ export function createHost(config: HostConfig) {
       return lessons.advice(workspaceId);
     },
     'lessons.adopt': ({ workspaceId, key, lesson }) => {
-      workspaceRoot(workspaceId);
+      if (workspaceId) workspaceRoot(workspaceId);
       return lessons.adopt(workspaceId, key, lesson);
     },
     'lessons.dismiss': ({ workspaceId, key, forever }) => {

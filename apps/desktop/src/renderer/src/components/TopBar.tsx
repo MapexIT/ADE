@@ -4,6 +4,7 @@ import { useHomeKey } from '../lib/home-page.ts';
 import { Radar, Repeat2, SquareChevronRight, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
+import { APP_VERSION } from '@ade/contracts';
 import { Badge, Button, cx, Kbd, Logo } from '@ade/ui';
 import { pickAndOpenWorkspace, removeWorkspace } from '../lib/commands.ts';
 import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
@@ -338,8 +339,12 @@ export function TopBar() {
         ) : null}
         <span aria-hidden="true" data-fit-hide="2" className="h-5 w-px shrink-0 bg-line" />
         <Tooltip label="Help centre" description="Every feature, with search and shortcuts" shortcut={shortcut('app.help').label}>
-          <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label="Help centre" aria-keyshortcuts={shortcut('app.help').aria} icon={<CircleHelp className="size-4" aria-hidden="true" />}>
+          <Button size="dense" variant="ghost" onClick={() => set({ helpOpen: true })} aria-label={`Help centre, version ${APP_VERSION}`} aria-keyshortcuts={shortcut('app.help').aria} icon={<CircleHelp className="size-4" aria-hidden="true" />}>
             <span className="hidden 2xl:inline" data-fit-hide="1">Help</span>
+            {/* PK-05: no data-fit-hide, so the version shows at every window width. */}
+            <span data-fit-version="" className="font-mono text-[12px] font-semibold tabular-nums text-accent-soft">
+              v{APP_VERSION}
+            </span>
           </Button>
         </Tooltip>
         <Tooltip label="Settings" description="Agents, connectors, notifications and more" shortcut={shortcut('app.settings').label}>
