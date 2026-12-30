@@ -2,6 +2,7 @@ import { AGENT_LABELS, BENCH_DEFAULT_MINUTES, type BenchAgentChoice, type BenchA
 import { closenessText, costTotal, durationText, heldOutText, NOT_REPORTED, tokenTotal } from '@ade/session-core';
 import { create } from 'zustand';
 import { host } from './bridge.ts';
+import { DEFAULT_AGENT } from './default-agent.ts';
 
 /**
  * HI-16 Bench: the runs of each workspace, kept fresh from `bench.changed`, and the page's wording. The helpers are
@@ -54,7 +55,7 @@ export function newConfig(agents: readonly BenchAgentChoice[], taken: readonly B
   const agent = agents.find((a) => !a.reason) ?? agents[0];
   let n = taken.length + 1;
   while (taken.some((c) => c.key === `c${n}`)) n++;
-  return { key: `c${n}`, agentId: agent?.agentId ?? 'fake', modelId: null, modeId: null, lessons: true, repeats: 1 };
+  return { key: `c${n}`, agentId: agent?.agentId ?? DEFAULT_AGENT, modelId: null, modeId: null, lessons: true, repeats: 1 };
 }
 
 // ------------------------------------------------------------------ wording

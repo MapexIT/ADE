@@ -26,7 +26,7 @@ pnpm dist         # installer for the current OS: NSIS on Windows, AppImage and 
 ```
 
 Development builds offer a scripted **Fake agent** next to the real ones, so you can try every flow without a
-network or an account. Packaged builds enable it only with `ADE_ENABLE_FAKE_AGENT=1`.
+network or an account. An installed ADE never has it.
 
 ## Layout
 

@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, powerSaveBlocker, screen, session, shell, Tray, type NativeImage } from 'electron';
+import { dropFakeAgent, fakeAgentAllowed } from './fake-agent.ts';
 import { backgroundMessage, hideOnClose, type BackgroundState } from './background.ts';
 import { safeToOpen } from './open-file.ts';
 import { isLocalPreviewUrl } from './preview.ts';
@@ -81,7 +82,8 @@ function trayIcon(): NativeImage | string {
   }
   return image;
 }
-const devFakeAgent = !app.isPackaged || process.env.ADE_ENABLE_FAKE_AGENT === '1';
+const devFakeAgent = fakeAgentAllowed(app.isPackaged, process.env);
+if (!devFakeAgent) dropFakeAgent(process.env);
 
 let window: BrowserWindow | null = null;
 /**

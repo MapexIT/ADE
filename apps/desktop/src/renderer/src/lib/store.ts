@@ -228,7 +228,8 @@ function suggestFrom(sessionId: string, text: string) {
   const commands = extractShellCommands(text);
   if (!commands.length) return;
   const s = useStore.getState();
-  const from = AGENT_LABELS[s.sessions[sessionId]?.agentId ?? 'fake'];
+  const agentId = s.sessions[sessionId]?.agentId;
+  const from = agentId ? AGENT_LABELS[agentId] : 'The agent';
   const fresh = commands
     .filter((c) => !s.suggestions.some((x) => x.sessionId === sessionId && x.command === c))
     .map((command) => ({ id: crypto.randomUUID(), terminalId: null, sessionId, command, from }));
