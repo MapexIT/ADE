@@ -7,6 +7,13 @@ dates what is under Unreleased.
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-30
+
+### Fixed
+
+- An installed ADE never offers the fake agent, also when it is started from a terminal of a development copy.
+- New bench no longer names the fake agent when no agent is installed.
+
 ## 0.2.0 - 2026-12-30
 
 ### Added
