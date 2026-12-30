@@ -191,6 +191,7 @@ const commands: ShareStrategy<'command'> = {
 
 const lessons: ShareStrategy<'lesson'> = {
   kind: 'lesson',
+  // Only the workspace's own: those for all workspaces are personal, and this file is one repository's setup.
   // The occasions (the user's own sentences) and the counters are personal bookkeeping and stay behind.
   async collect(ctx) {
     return ctx.deps.settings.get<Lesson[]>(lessonsKey(ctx.workspaceId), []).map((l) => ({ kind: 'lesson', text: l.text, route: l.route, pattern: l.pattern, enabled: l.enabled }));
@@ -207,7 +208,7 @@ const lessons: ShareStrategy<'lesson'> = {
       const at = replace ? list.findIndex((l) => l.id === replace) : -1;
       if (at >= 0) list[at] = { ...list[at]!, text, route: item.route, pattern: item.pattern || null, enabled: item.enabled };
       else
-        list.push({ id: randomUUID(), text, route: item.route, pattern: item.pattern || null, enabled: item.enabled, occasions: [], createdAt: now, lastSentAt: null, sent: 0, notFollowed: 0, lastNotFollowedAt: null });
+        list.push({ id: randomUUID(), scope: 'workspace', text, route: item.route, pattern: item.pattern || null, enabled: item.enabled, occasions: [], createdAt: now, lastSentAt: null, sent: 0, notFollowed: 0, lastNotFollowedAt: null });
     }
     ctx.deps.settings.set(lessonsKey(ctx.workspaceId), list);
   },

@@ -101,3 +101,55 @@ test('ED-05: a correction said in two sessions becomes a lesson every new sessio
   await settings.getByRole('button', { name: 'Close' }).first().click();
   await app.close();
 });
+
+test('ED-05: a lesson for all workspaces is made without a workspace, reaches one opened later, and can be moved to it', async () => {
+  const repo = makeRepo();
+  const { app, page } = await launch(userDataDir());
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.keyboard.press('Control+,');
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const lessons = settings.getByRole('region', { name: 'Lessons' });
+  const general = lessons.getByRole('group', { name: 'Lessons for all workspaces' });
+  const own = lessons.getByRole('group', { name: 'Lessons for this workspace' });
+  await expect(own).toHaveCount(0);
+  await general.getByRole('button', { name: 'Add lesson for all workspaces' }).click();
+  const add = page.getByRole('dialog', { name: 'Add lesson' });
+  await expect(add.getByRole('radio', { name: /All workspaces/ })).toBeChecked();
+  await expect(add.getByRole('radio', { name: /This workspace/ })).toBeDisabled();
+  await expect(add.getByRole('radio', { name: /In the instruction files/ })).toBeDisabled();
+  await add.getByLabel('Lesson', { exact: true }).fill('Write UK English');
+  await add.getByRole('button', { name: 'Add lesson' }).click();
+  await expect(general).toContainText('Write UK English');
+  await settings.getByRole('button', { name: 'Close' }).first().click();
+
+  await stubDirectoryPicker(app, repo);
+  await page.keyboard.press('Control+o');
+  await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
+  await page.keyboard.press('Control+,');
+  await own.getByRole('button', { name: 'Add lesson for this workspace' }).click();
+  await expect(add.getByRole('radio', { name: /This workspace/ })).toBeChecked();
+  await add.getByLabel('Lesson', { exact: true }).fill('Use pnpm');
+  await shot(page, 'lesson-scope-dialog');
+  await add.getByRole('button', { name: 'Add lesson' }).click();
+  await expect(own).toContainText('Use pnpm');
+  await expect(general).not.toContainText('Use pnpm');
+  await lessons.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await shot(page, 'lesson-scopes');
+  await settings.getByRole('button', { name: 'Close' }).first().click();
+
+  await page.keyboard.press('Control+n');
+  await page.getByRole('button', { name: '2 lessons will be sent' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Write UK English · All workspaces' })).toBeChecked();
+  await shot(page, 'lesson-scopes-new-session');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  // Moved to this workspace only.
+  await page.keyboard.press('Control+,');
+  await general.getByRole('button', { name: 'Edit lesson 1' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit lesson' });
+  await edit.getByRole('radio', { name: /This workspace/ }).check();
+  await edit.getByRole('button', { name: 'Save lesson' }).click();
+  await expect(own).toContainText('Write UK English');
+  await expect(general).toContainText('None yet');
+  await app.close();
+});

@@ -391,7 +391,7 @@ export const CreateSessionInput = z.object({
   /** SR-10: continue this conversation from the agent's own CLI (its ACP session id) instead of starting a new one. */
   continueFrom: z.string().min(1).max(300).optional(),
   /** ED-05: the first-prompt lessons to send; left out, every enabled one is sent. */
-  lessonIds: z.array(Id).max(50).optional(),
+  lessonIds: z.array(Id).max(100).optional(),
   /** CO-15: the branch a bulk start previewed; `-2`, `-3` is added when it is taken. Left out, it is named from the title. */
   branch: z.string().regex(/^agent\/[a-z0-9][a-z0-9-]{0,99}$/).optional(),
   /** PL-15: the session's fence (CN-10), set as soon as the session exists (Territory's "Start session here"). */
@@ -968,11 +968,12 @@ export const hostApi = defineApi({
   'rules.adopt': method(z.object({ workspaceId: Id, key: z.string().min(1).max(200), rule: PermissionRule }), Ok),
   'rules.dismissSuggestion': method(z.object({ workspaceId: Id, key: z.string().min(1).max(200), forever: z.boolean() }), Ok),
   /** ED-05: lessons in the user's own words, delivered to every agent; suggestions from repeated corrections. */
-  'lessons.list': method(z.object({ workspaceId: Id }), z.array(Lesson)),
-  'lessons.save': method(z.object({ workspaceId: Id, lessons: z.array(Lesson).max(50) }), Ok),
+  /** The lessons for all workspaces, then the workspace's own (`workspaceId` null: no workspace is open). `save` takes the same list. */
+  'lessons.list': method(z.object({ workspaceId: Id.nullable() }), z.array(Lesson)),
+  'lessons.save': method(z.object({ workspaceId: Id.nullable(), lessons: z.array(Lesson).max(100) }), Ok),
   'lessons.advice': method(z.object({ workspaceId: Id }), LessonAdvice),
   /** `key` is a suggestion's key, or "manual" for a lesson added without evidence. */
-  'lessons.adopt': method(z.object({ workspaceId: Id, key: z.string().min(1).max(200), lesson: LessonDraft }), Lesson),
+  'lessons.adopt': method(z.object({ workspaceId: Id.nullable(), key: z.string().min(1).max(200), lesson: LessonDraft }), Lesson),
   'lessons.dismiss': method(z.object({ workspaceId: Id, key: z.string().min(1).max(200), forever: z.boolean() }), Ok),
   'lessons.rehearse': method(z.object({ workspaceId: Id, pattern: z.string().trim().min(1).max(500) }), LessonRehearsal),
   /** Writes the marked block into AGENTS.md (and CLAUDE.md when asked) in the checkout, as an uncommitted change. */

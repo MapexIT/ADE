@@ -7,6 +7,7 @@ import type {
   LessonOccasion,
   LessonRehearsal,
   LessonRoute,
+  LessonScope,
   LessonSuggestion,
 } from '@ade/contracts';
 import {
@@ -14,10 +15,13 @@ import {
   lessonHintText,
   lessonRehearsalText,
   lessonsChipText,
+  lessonsThatApply,
   lessonUnused,
   ORIGIN_WORDS,
-  ROUTE_HINTS,
+  routeHint,
   ROUTE_WORDS,
+  SCOPE_HINTS,
+  SCOPE_WORDS,
   timesWord,
 } from '@ade/session-core';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -29,11 +33,12 @@ import { Field, inputClass, Modal } from './Modal.tsx';
 
 const label = (id: string) => agentLabel(id as AgentId) ?? id;
 const ROUTES: LessonRoute[] = ['first-prompt', 'instruction-files'];
+const SCOPES: LessonScope[] = ['workspace', 'app'];
 
-function lessonsChanged(workspaceId: string) {
+function lessonsChanged(workspaceId: string | null) {
   const s = useStore.getState();
   s.set({ lessonsVersion: s.lessonsVersion + 1 });
-  s.refreshLessonAdvice(workspaceId);
+  if (workspaceId) s.refreshLessonAdvice(workspaceId);
 }
 
 async function dismissLesson(workspaceId: string, key: string, forever: boolean) {
@@ -106,13 +111,13 @@ export function LessonHintFor({ sessionId, itemKey }: { sessionId: string; itemK
 }
 
 /** The watch pattern's rehearsal over past commands, 250 ms after the last change. */
-function useLessonRehearsal(workspaceId: string, pattern: string) {
+function useLessonRehearsal(workspaceId: string | null, pattern: string) {
   const [cache, setCache] = useState<Record<string, LessonRehearsal>>({});
   const cacheRef = useRef(cache);
   cacheRef.current = cache;
   const key = pattern.trim();
   useEffect(() => {
-    if (!key || key in cacheRef.current) return;
+    if (!workspaceId || !key || key in cacheRef.current) return;
     let live = true;
     const timer = setTimeout(() => {
       void host.call('lessons.rehearse', { workspaceId, pattern: key }).then(
@@ -169,6 +174,76 @@ function Occasions({
   );
 }
 
+/** ED-05: who gets a lesson and how. Lessons for all workspaces never go into one repository's AGENTS.md. */
+export function LessonDelivery({
+  scope,
+  route,
+  hasWorkspace = true,
+  onChange,
+}: {
+  scope: LessonScope;
+  route: LessonRoute;
+  /** False when no workspace is open: the lesson can then only be for all of them. */
+  hasWorkspace?: boolean;
+  onChange: (scope: LessonScope, route: LessonRoute) => void;
+}) {
+  const id = useId();
+  const option = (
+    name: string,
+    text: string,
+    hint: string,
+    checked: boolean,
+    disabled: boolean,
+    pick: () => void,
+  ) => (
+    <label key={text} className={cx('flex min-h-11 items-start gap-2', disabled && 'text-ink-muted')}>
+      <input
+        type="radio"
+        name={`${id}-${name}`}
+        checked={checked}
+        disabled={disabled}
+        onChange={pick}
+        className="mt-1 size-4 accent-[var(--accent)]"
+      />
+      <span>
+        {text}
+        <span className="block text-[12px] text-ink-muted">{hint}</span>
+      </span>
+    </label>
+  );
+  return (
+    <>
+      <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+        <legend className="mb-1 p-0 text-[12px] font-semibold text-ink-muted">Where it applies</legend>
+        {SCOPES.map((s) => {
+          const disabled = s === 'workspace' && !hasWorkspace;
+          return option(
+            'scope',
+            SCOPE_WORDS[s],
+            disabled ? 'Open a workspace to add a lesson for it.' : SCOPE_HINTS[s],
+            scope === s,
+            disabled,
+            () => onChange(s, s === 'app' ? 'first-prompt' : route),
+          );
+        })}
+      </fieldset>
+      <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+        <legend className="mb-1 p-0 text-[12px] font-semibold text-ink-muted">How agents get it</legend>
+        {ROUTES.map((r) =>
+          option(
+            'route',
+            ROUTE_WORDS[r],
+            routeHint(r, scope),
+            route === r,
+            r === 'instruction-files' && scope === 'app',
+            () => onChange(scope, r),
+          ),
+        )}
+      </fieldset>
+    </>
+  );
+}
+
 /** ED-05: Review lesson, Add lesson and Edit lesson. Nothing becomes a lesson without Add lesson here. */
 export function LessonDialog() {
   const open = useStore((s) => s.lessonDialog);
@@ -188,6 +263,7 @@ export function LessonDialog() {
           workspaceId={open.workspaceId}
           suggestion={open.suggestion}
           lesson={open.lesson}
+          initialScope={open.lesson?.scope ?? (open.workspaceId ? (open.scope ?? 'workspace') : 'app')}
           onClose={close}
         />
       ) : null}
@@ -199,15 +275,18 @@ function LessonBody({
   workspaceId,
   suggestion,
   lesson,
+  initialScope,
   onClose,
 }: {
-  workspaceId: string;
+  workspaceId: string | null;
   suggestion: LessonSuggestion | null;
   lesson: Lesson | null;
+  initialScope: LessonScope;
   onClose: () => void;
 }) {
   const [text, setText] = useState(lesson?.text ?? suggestion?.text ?? '');
   const [route, setRoute] = useState<LessonRoute>(lesson?.route ?? 'first-prompt');
+  const [scope, setScope] = useState<LessonScope>(initialScope);
   const [pattern, setPattern] = useState(lesson?.pattern ?? '');
   const [busy, setBusy] = useState<'add' | 'never' | 'later' | null>(null);
   const id = useId();
@@ -220,7 +299,7 @@ function LessonBody({
 
   const add = async () => {
     setBusy('add');
-    const draft = { text: text.trim(), route, pattern: pattern.trim() || null };
+    const draft = { text: text.trim(), scope, route, pattern: pattern.trim() || null };
     let ok = false;
     if (lesson) {
       const list = await attempt(() => host.call('lessons.list', { workspaceId }));
@@ -239,7 +318,7 @@ function LessonBody({
     setBusy(null);
     if (!ok) return;
     const toast = useStore.getState().toast;
-    if (route === 'instruction-files' || lesson?.route === 'instruction-files') {
+    if (workspaceId && (route === 'instruction-files' || lesson?.route === 'instruction-files')) {
       const res = await writeFiles(workspaceId);
       if (res)
         toast(
@@ -249,7 +328,7 @@ function LessonBody({
       toast(
         lesson
           ? 'Lesson saved.'
-          : 'Lesson added. New sessions in this repository get it with their first prompt.',
+          : `Lesson added. New sessions in ${scope === 'app' ? 'every workspace' : 'this workspace'} get it with their first prompt.`,
       );
     lessonsChanged(workspaceId);
     onClose();
@@ -277,24 +356,15 @@ function LessonBody({
         />
       </Field>
       {occasions.length ? <Occasions occasions={occasions} onOpen={openSession} /> : null}
-      <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-        <legend className="mb-1 p-0 text-[12px] font-semibold text-ink-muted">How agents get it</legend>
-        {ROUTES.map((r) => (
-          <label key={r} className="flex min-h-11 items-start gap-2">
-            <input
-              type="radio"
-              name={`${id}-route`}
-              checked={route === r}
-              onChange={() => setRoute(r)}
-              className="mt-1 size-4 accent-[var(--accent)]"
-            />
-            <span>
-              {ROUTE_WORDS[r]}
-              <span className="block text-[12px] text-ink-muted">{ROUTE_HINTS[r]}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <LessonDelivery
+        scope={scope}
+        route={route}
+        hasWorkspace={!!workspaceId}
+        onChange={(s, r) => {
+          setScope(s);
+          setRoute(r);
+        }}
+      />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-pattern`} className="text-[12px] font-semibold text-ink-muted">
           Watch for a command (optional)
@@ -312,7 +382,7 @@ function LessonBody({
           timeline says the lesson was not followed. Nothing is blocked.
         </span>
         <div aria-live="polite" className="text-[12px]">
-          {pattern.trim() ? (
+          {pattern.trim() && workspaceId ? (
             rehearsal ? (
               <div className="flex flex-col gap-0.5">
                 <span className="text-ink">{lessonRehearsalText(rehearsal)}</span>
@@ -343,7 +413,7 @@ function LessonBody({
               busy={busy === 'never'}
               onClick={async () => {
                 setBusy('never');
-                if (await dismissLesson(workspaceId, suggestion.key, true)) onClose();
+                if (workspaceId && (await dismissLesson(workspaceId, suggestion.key, true))) onClose();
                 setBusy(null);
               }}
             >
@@ -354,7 +424,7 @@ function LessonBody({
               busy={busy === 'later'}
               onClick={async () => {
                 setBusy('later');
-                if (await dismissLesson(workspaceId, suggestion.key, false)) onClose();
+                if (workspaceId && (await dismissLesson(workspaceId, suggestion.key, false))) onClose();
                 setBusy(null);
               }}
             >
@@ -389,10 +459,11 @@ function metaText(l: Lesson): string {
   return parts.join(' · ');
 }
 
-/** ED-05: lessons in Settings, beside the workspace rules. */
-export function LessonsSettings({ workspaceId }: { workspaceId: string }) {
+/** ED-05: lessons in Settings: those for all workspaces, then the open workspace's own. */
+export function LessonsSettings({ workspaceId }: { workspaceId: string | null }) {
   const version = useStore((s) => s.lessonsVersion);
-  const advice = useStore((s) => s.lessonAdvice[workspaceId]);
+  const advice = useStore((s) => (workspaceId ? s.lessonAdvice[workspaceId] : undefined));
+  const name = useStore((s) => s.workspaces.find((w) => w.id === workspaceId)?.name ?? null);
   const set = useStore((s) => s.set);
   const ask = useStore((s) => s.ask);
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
@@ -401,7 +472,7 @@ export function LessonsSettings({ workspaceId }: { workspaceId: string }) {
 
   useEffect(() => {
     void attempt(() => host.call('lessons.list', { workspaceId })).then((l) => setLessons(l ?? []));
-    useStore.getState().refreshLessonAdvice(workspaceId);
+    if (workspaceId) useStore.getState().refreshLessonAdvice(workspaceId);
   }, [workspaceId, version]);
 
   const save = async (next: Lesson[]) => {
@@ -414,12 +485,97 @@ export function LessonsSettings({ workspaceId }: { workspaceId: string }) {
   };
   const shared = (lessons ?? []).some((l) => l.route === 'instruction-files');
   const update = async (alsoClaude: boolean) => {
+    if (!workspaceId) return;
     setWriting(true);
     const res = await writeFiles(workspaceId, alsoClaude);
     setWriting(false);
     if (res) setFiles(res);
   };
   const now = Date.now();
+
+  const row = (l: Lesson, i: number) => (
+    <div
+      key={l.id}
+      role="group"
+      aria-label={`Lesson ${i + 1}`}
+      className={cx(
+        'flex flex-col gap-1.5 rounded-[var(--radius)] border border-line px-3 py-2',
+        !l.enabled && 'opacity-70',
+      )}
+    >
+      <div className="flex items-start gap-2">
+        <input
+          id={`lesson-on-${l.id}`}
+          type="checkbox"
+          checked={l.enabled}
+          onChange={(e) =>
+            void save(lessons!.map((x) => (x.id === l.id ? { ...x, enabled: e.target.checked } : x)))
+          }
+          className="mt-1 size-5 accent-[var(--accent)]"
+        />
+        <label htmlFor={`lesson-on-${l.id}`} className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="break-words text-ink">{l.text}</span>
+          <span className="text-[12px] text-ink-muted">
+            {metaText(l)}
+            {l.pattern ? (
+              <>
+                {' · watching '}
+                <code className="font-mono text-ink">{l.pattern}</code>
+              </>
+            ) : null}
+          </span>
+          {lessonUnused(l, now) ? (
+            <span className="text-[12px] font-semibold text-ink">Not sent in 30 days.</span>
+          ) : null}
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-1 pl-7">
+        {l.notFollowed ? (
+          <Badge tone="attention" className="mr-auto">
+            Not followed {timesWord(l.notFollowed)}
+          </Badge>
+        ) : (
+          <span className="mr-auto" />
+        )}
+        <Button
+          size="dense"
+          variant="ghost"
+          icon={<Pencil className="size-4" aria-hidden="true" />}
+          aria-label={`Edit lesson ${i + 1}`}
+          onClick={() => set({ lessonDialog: { workspaceId, suggestion: null, lesson: l } })}
+        >
+          Edit
+        </Button>
+        <Button
+          size="dense"
+          variant="ghost"
+          icon={<Trash2 className="size-4" aria-hidden="true" />}
+          aria-label={`Remove lesson ${i + 1}`}
+          onClick={() =>
+            ask({
+              title: 'Remove this lesson?',
+              body: `“${l.text}” will no longer be sent to agents.${l.route === 'instruction-files' ? ' Update AGENTS.md afterwards to take it out of the file.' : ''}`,
+              confirmLabel: 'Remove lesson',
+              danger: true,
+              onConfirm: async () => void (await save(lessons!.filter((x) => x.id !== l.id))),
+            })
+          }
+        >
+          Remove
+        </Button>
+      </div>
+    </div>
+  );
+  const filesResult = files ? (
+        <div aria-live="polite" className="flex flex-wrap items-center gap-2 text-[12px] text-ink-muted">
+          <span>{filesText(files)}</span>
+          {files.claudeSeparate ? (
+            <Button size="dense" onClick={() => void update(true)}>
+              Add the same block to CLAUDE.md
+            </Button>
+          ) : null}
+        </div>
+      ) : null;
 
   return (
     <section className="flex flex-col gap-2" aria-label="Lessons">
@@ -452,113 +608,55 @@ export function LessonsSettings({ workspaceId }: { workspaceId: string }) {
           ))}
         </div>
       ) : null}
-      {lessons === null ? (
-        <Waiting>Loading lessons</Waiting>
-      ) : lessons.length === 0 ? (
-        <span className="text-ink-muted">No lessons yet.</span>
-      ) : null}
-      {(lessons ?? []).map((l, i) => (
-        <div
-          key={l.id}
-          role="group"
-          aria-label={`Lesson ${i + 1}`}
-          className={cx(
-            'flex flex-col gap-1.5 rounded-[var(--radius)] border border-line px-3 py-2',
-            !l.enabled && 'opacity-70',
-          )}
-        >
-          <div className="flex items-start gap-2">
-            <input
-              id={`lesson-on-${l.id}`}
-              type="checkbox"
-              checked={l.enabled}
-              onChange={(e) =>
-                void save(lessons!.map((x) => (x.id === l.id ? { ...x, enabled: e.target.checked } : x)))
-              }
-              className="mt-1 size-5 accent-[var(--accent)]"
-            />
-            <label htmlFor={`lesson-on-${l.id}`} className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="break-words text-ink">{l.text}</span>
-              <span className="text-[12px] text-ink-muted">
-                {metaText(l)}
-                {l.pattern ? (
-                  <>
-                    {' · watching '}
-                    <code className="font-mono text-ink">{l.pattern}</code>
-                  </>
-                ) : null}
-              </span>
-              {lessonUnused(l, now) ? (
-                <span className="text-[12px] font-semibold text-ink">Not sent in 30 days.</span>
-              ) : null}
-            </label>
-          </div>
-          <div className="flex flex-wrap items-center gap-1 pl-7">
-            {l.notFollowed ? (
-              <Badge tone="attention" className="mr-auto">
-                Not followed {timesWord(l.notFollowed)}
-              </Badge>
-            ) : (
-              <span className="mr-auto" />
-            )}
-            <Button
-              size="dense"
-              variant="ghost"
-              icon={<Pencil className="size-4" aria-hidden="true" />}
-              aria-label={`Edit lesson ${i + 1}`}
-              onClick={() => set({ lessonDialog: { workspaceId, suggestion: null, lesson: l } })}
-            >
-              Edit
-            </Button>
-            <Button
-              size="dense"
-              variant="ghost"
-              icon={<Trash2 className="size-4" aria-hidden="true" />}
-              aria-label={`Remove lesson ${i + 1}`}
-              onClick={() =>
-                ask({
-                  title: 'Remove this lesson?',
-                  body: `“${l.text}” will no longer be sent to agents.${l.route === 'instruction-files' ? ' Update AGENTS.md afterwards to take it out of the file.' : ''}`,
-                  confirmLabel: 'Remove lesson',
-                  danger: true,
-                  onConfirm: async () => void (await save(lessons!.filter((x) => x.id !== l.id))),
-                })
-              }
-            >
-              Remove
-            </Button>
-          </div>
-        </div>
-      ))}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          size="dense"
-          icon={<Plus className="size-4" aria-hidden="true" />}
-          onClick={() => set({ lessonDialog: { workspaceId, suggestion: null, lesson: null } })}
-        >
-          Add lesson
-        </Button>
-        {shared || files ? (
-          <Button
-            size="dense"
-            icon={<FileText className="size-4" aria-hidden="true" />}
-            busy={writing}
-            onClick={() => void update(false)}
-          >
-            Update AGENTS.md
-          </Button>
-        ) : null}
-      </div>
-      {files ? (
-        <div aria-live="polite" className="flex flex-wrap items-center gap-2 text-[12px] text-ink-muted">
-          <span>{filesText(files)}</span>
-          {files.claudeSeparate ? (
-            <Button size="dense" onClick={() => void update(true)}>
-              Add the same block to CLAUDE.md
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      {lessons === null ? <Waiting>Loading lessons</Waiting> : null}
+      {lessons
+        ? (['app', 'workspace'] as const).map((scope) =>
+            scope === 'workspace' && !workspaceId ? null : (
+              <div
+                key={scope}
+                role="group"
+                aria-label={`Lessons for ${scope === 'app' ? 'all workspaces' : 'this workspace'}`}
+                className="mt-2 flex flex-col gap-2"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="m-0 min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
+                    {SCOPE_WORDS[scope]}
+                    {scope === 'workspace' && name ? (
+                      <span className="font-normal text-ink-muted"> · {name}</span>
+                    ) : null}
+                  </h4>
+                  {scope === 'workspace' && (shared || files) ? (
+                    <Button
+                      size="dense"
+                      icon={<FileText className="size-4" aria-hidden="true" />}
+                      busy={writing}
+                      onClick={() => void update(false)}
+                    >
+                      Update AGENTS.md
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="dense"
+                    icon={<Plus className="size-4" aria-hidden="true" />}
+                    aria-label={`Add lesson for ${scope === 'app' ? 'all workspaces' : 'this workspace'}`}
+                    onClick={() =>
+                      set({ lessonDialog: { workspaceId, suggestion: null, lesson: null, scope } })
+                    }
+                  >
+                    Add lesson
+                  </Button>
+                </div>
+                {lessons.some((l) => l.scope === scope) ? null : (
+                  <span className="text-[12px] text-ink-muted">
+                    {scope === 'app' ? 'None yet. A lesson here goes to every workspace.' : 'None yet.'}
+                  </span>
+                )}
+                {lessons.map((l, i) => (l.scope === scope ? row(l, i) : null))}
+                {scope === 'workspace' ? filesResult : null}
+              </div>
+            ),
+          )
+        : null}
     </section>
   );
 }
@@ -571,7 +669,7 @@ export function useSessionLessons(workspaceId: string | null, open: boolean) {
     if (!open || !workspaceId) return;
     setOff([]);
     void host.call('lessons.list', { workspaceId }).then(
-      (l) => setLessons(l.filter((x) => x.enabled && x.route === 'first-prompt')),
+      (l) => setLessons(lessonsThatApply(l.filter((x) => x.route === 'first-prompt'))),
       () => setLessons([]),
     );
   }, [open, workspaceId]);
@@ -614,7 +712,12 @@ export function SessionLessons({ state }: { state: ReturnType<typeof useSessionL
                 }
                 className="mt-0.5 size-4 accent-[var(--accent)]"
               />
-              <span className="break-words">{l.text}</span>
+              <span className="break-words">
+                {l.text}
+                {l.scope === 'app' ? (
+                  <span className="text-[12px] text-ink-muted"> · {SCOPE_WORDS.app}</span>
+                ) : null}
+              </span>
             </label>
           ))}
           <span className="text-[12px] text-ink-muted">Switching one off applies to this session only.</span>

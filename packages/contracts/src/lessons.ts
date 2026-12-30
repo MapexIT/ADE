@@ -3,13 +3,15 @@ import { MessageOrigin } from './events.ts';
 
 /**
  * ED-05: lessons. A lesson is a sentence in the user's own words that ADE hands to every agent, either with the
- * first prompt of each new session or in a marked block of AGENTS.md. Stored per workspace in settings.
+ * first prompt of each new session or in a marked block of AGENTS.md. Stored in settings, per workspace or once for
+ * all workspaces.
  */
 const Id = z.string().min(1).max(200);
 
 export const LESSON_LIMITS = {
   text: 500,
   pattern: 500,
+  /** Per scope: 50 for a workspace and 50 for all workspaces. */
   lessons: 50,
   occasions: 10,
 } as const;
@@ -17,6 +19,10 @@ export const LESSON_LIMITS = {
 /** `first-prompt`: personal, appended to the first prompt of new sessions. `instruction-files`: shared, in AGENTS.md. */
 export const LessonRoute = z.enum(['first-prompt', 'instruction-files']);
 export type LessonRoute = z.infer<typeof LessonRoute>;
+
+/** `workspace`: sessions of one workspace. `app`: sessions of every workspace; first prompt only, as AGENTS.md belongs to one repository. */
+export const LessonScope = z.enum(['workspace', 'app']);
+export type LessonScope = z.infer<typeof LessonScope>;
 
 /** One time the user said it: a correction ADE recognised. */
 export const LessonOccasion = z.object({
@@ -32,6 +38,8 @@ export type LessonOccasion = z.infer<typeof LessonOccasion>;
 
 export const Lesson = z.object({
   id: Id,
+  /** Lessons stored before scopes belong to their workspace. */
+  scope: LessonScope.default('workspace'),
   text: z.string().trim().min(1).max(LESSON_LIMITS.text),
   route: LessonRoute,
   /** Optional watch pattern in the workspace-rule syntax (AP-06), matched against commands agents run. */
@@ -48,6 +56,8 @@ export type Lesson = z.infer<typeof Lesson>;
 
 /** What the user can set when adding or adopting a lesson; the rest is ADE's bookkeeping. */
 export const LessonDraft = z.object({
+  /** Left out: this workspace. */
+  scope: LessonScope.optional(),
   text: z.string().trim().min(1).max(LESSON_LIMITS.text),
   route: LessonRoute,
   pattern: z.string().trim().max(LESSON_LIMITS.pattern).nullable(),

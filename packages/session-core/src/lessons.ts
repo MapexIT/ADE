@@ -4,6 +4,8 @@ import {
   type Lesson,
   type LessonOccasion,
   type LessonRehearsal,
+  type LessonRoute,
+  type LessonScope,
   type LessonSuggestion,
   type MessageOrigin,
   type PromptBlock,
@@ -54,6 +56,17 @@ export const LESSONS_END = '<!-- /ade:lessons -->';
 export const LESSONS_BLOCK_INTRO = 'Standing notes from the user, kept by ADE (Settings, Lessons):';
 
 const oneLine = (t: string) => t.replace(/\s+/g, ' ').trim();
+
+/**
+ * The lessons that apply in a workspace, those for all workspaces first so its own come last. One for all workspaces
+ * that an enabled lesson of the workspace repeats word for word is left out, so nothing is said or counted twice.
+ */
+export function lessonsThatApply<L extends Pick<Lesson, 'text' | 'scope' | 'enabled'>>(lessons: readonly L[]): L[] {
+  const key = (l: L) => oneLine(l.text).toLowerCase();
+  const own = lessons.filter((l) => l.scope !== 'app' && l.enabled);
+  const said = new Set(own.map(key));
+  return [...lessons.filter((l) => l.scope === 'app' && l.enabled && !said.has(key(l))), ...own];
+}
 
 /** The text block appended to a first prompt, after the user's own words; null when there is nothing to send. */
 export function standingNotesBlock(texts: readonly string[]): string | null {
@@ -401,10 +414,22 @@ export const ROUTE_WORDS = {
   'instruction-files': 'In the instruction files',
 } as const;
 
-export const ROUTE_HINTS = {
-  'first-prompt': 'Added after your words in the first prompt of each new session in this repository. Nothing in the repository changes.',
-  'instruction-files': 'Written into a marked block of AGENTS.md in your checkout as an uncommitted change. New sessions see it once you commit it.',
-} as const;
+export const SCOPE_WORDS: Record<LessonScope, string> = {
+  workspace: 'This workspace',
+  app: 'All workspaces',
+};
+
+export const SCOPE_HINTS: Record<LessonScope, string> = {
+  workspace: 'Only sessions in this workspace get it.',
+  app: 'Sessions in every workspace get it, also in ones you add later.',
+};
+
+/** What a way of delivery means for a lesson of this scope. */
+export function routeHint(route: LessonRoute, scope: LessonScope): string {
+  if (route === 'first-prompt') return `Added after your words in the first prompt of each new session in ${scope === 'app' ? 'every workspace' : 'this workspace'}. Nothing in the repository changes.`;
+  if (scope === 'app') return 'Only for a lesson of one workspace, because AGENTS.md belongs to one repository.';
+  return 'Written into a marked block of AGENTS.md in your checkout as an uncommitted change. New sessions see it once you commit it.';
+}
 
 export function lessonRehearsalText(r: Pick<LessonRehearsal, 'considered' | 'matched'>): string {
   const cmds = (n: number) => `${n} ${n === 1 ? 'command' : 'commands'}`;

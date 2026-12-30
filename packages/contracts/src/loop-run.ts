@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AgentId, PermissionProfile } from './entities.ts';
+import { LessonRoute, LessonScope } from './lessons.ts';
 
 /**
  * PL-22 Loops: rounds of agents and checks that repeat until the goal shows. A recipe says what one round does (steps
@@ -232,7 +233,7 @@ export const LoopInputs = {
   /** `keepRound` goes back to the end of a round (0: before the first). Only while paused. */
   goBack: z.object({ runId: Id, round: z.number().int().min(0) }),
   notes: z.object({ runId: Id, notes: z.array(z.object({ id: z.string().max(100).nullable(), text: z.string().trim().max(LOOP_LIMITS.noteText), carried: z.boolean() })).max(LOOP_LIMITS.notes * 2) }),
-  lesson: z.object({ runId: Id, noteId: Id, text: z.string().trim().min(1).max(500), route: z.enum(['first-prompt', 'instruction-files']) }),
+  lesson: z.object({ runId: Id, noteId: Id, text: z.string().trim().min(1).max(500), route: LessonRoute, scope: LessonScope.optional() }),
 };
 
 export const LoopChanged = z.object({ workspaceId: z.string(), runId: z.string(), run: LoopRun.nullable() });

@@ -251,7 +251,7 @@ export function SharingSettings({ workspaceId, onImported }: { workspaceId: stri
     <section aria-label="Export and import" className="flex flex-col gap-2">
       <SectionLabel>Export and import</SectionLabel>
       <span className="text-[12px] text-ink-muted">
-        Share this repository&apos;s setup as one JSON file. Secrets, connector tokens, sessions and local paths are never included.
+        Share this repository&apos;s setup as one JSON file. Secrets, connector tokens, sessions and local paths are never included. Lessons for all workspaces stay on this computer.
       </span>
       <fieldset className="m-0 flex flex-col border-0 p-0">
         <legend className="sr-only">What to export</legend>
