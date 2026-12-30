@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { findOnPath } from '@ade/acp-client';
-import type { ConnectorSecret, WorkItem, WorkItemRole } from '@ade/contracts';
+import { APP_VERSION, type ConnectorSecret, type WorkItem, type WorkItemRole } from '@ade/contracts';
 import { assertGitTrusted, safeGitEnv } from '@ade/git';
 import { nextCursor, shortcutMember } from './shortcut-actions.ts';
 import type { WorkItemProvider } from './work-items.ts';
@@ -146,7 +146,7 @@ type ToolResult = { content?: { type: string; text?: string }[]; isError?: boole
 export type McpConnect = (url: string, token: string) => Promise<Client>;
 
 const connectHttp: McpConnect = async (url, token) => {
-  const client = new Client({ name: 'ade', version: '0.1.0' });
+  const client = new Client({ name: 'ade', version: APP_VERSION });
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
   return client;
 };

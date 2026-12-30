@@ -1,3 +1,4 @@
+import { APP_VERSION } from '@ade/contracts';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -43,7 +44,7 @@ export class PreviewMcp {
   }
 
   private build(sessionId: string): McpServer {
-    const server = new McpServer({ name: 'ade-preview', version: '0.1.0' });
+    const server = new McpServer({ name: 'ade-preview', version: APP_VERSION });
     const drive = () => {
       const d = this.driver();
       if (!d) throw new Error('The preview is not available.');

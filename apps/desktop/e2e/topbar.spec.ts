@@ -1,4 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { APP_VERSION } from '../../../packages/contracts/src/version.ts';
 import { launch, makeRepo, openPage, stubDirectoryPicker, userDataDir } from './helpers.ts';
 
 /**
@@ -68,9 +69,13 @@ test('the top bar shows every page tab and control at every width, with the peek
   const nav = page.getByRole('navigation', { name: 'Main' });
   const widths = [960, 1024, 1280, 1440, 1920];
   // Sessions shows the most controls (Panels); Review has the peek pinnable beside it.
+  // PK-05: the version stands on the Help button at every width.
+  const version = page.getByRole('button', { name: 'Help centre' }).getByText(`v${APP_VERSION}`, { exact: true });
   for (const width of widths) {
     await resize(app, page, width);
     await expectWholeBar(page, `Sessions at ${width} px`);
+    await expect(version).toBeInViewport({ ratio: 1 });
+    if (process.env.ADE_SHOTS) await page.screenshot({ path: `${process.env.ADE_SHOTS}/bar-${width}.png`, clip: { x: 0, y: 0, width: width - 20, height: 90 } });
   }
 
   await openPage(page, 'Review');

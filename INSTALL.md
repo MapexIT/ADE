@@ -37,8 +37,8 @@ pnpm dist
 `pnpm dist` builds the app and packages it for the operating system you run it on. Linux packages cannot be built
 on Windows, and the reverse. The first run downloads the Electron binary for packaging, so it takes a few minutes.
 
-When it finishes, the files are in `apps/desktop/release/<version>/`. The version comes from
-`apps/desktop/package.json` (currently `0.1.0`).
+When it finishes, the files are in `apps/desktop/release/<version>/`. The version is the one in
+`apps/desktop/package.json`; `CHANGELOG.md` says what each version changed.
 
 Optional: check the build before you install it with `pnpm typecheck && pnpm lint && pnpm test`.
 

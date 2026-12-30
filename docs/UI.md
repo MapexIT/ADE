@@ -216,7 +216,8 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   other tools a wrench), so a long trace can be scanned by shape (Grunde-McLaughlin et al. 2026). No icon on every line
   of prose, on every chip or on headings; soft violet icons mark a page or feature, not decoration. The top bar's right
   side is three groups (status; Peek, Needs you and Telegram; Help, Settings, Search and the CLIs) split by a `--line`
-  hairline that the fit removes first.
+  hairline that the fit removes first. The Help button carries the version (`v0.2.0`, mono, `--accent-soft`), which the
+  fit never hides (PK-05).
 - **Settings.** One column with a section list on the left that follows the scroll.
 - **Settings, CLIs** (after General, ST-09): one bordered block per CLI. A checkbox per model the CLI reported (name, then the
   id in mono when it differs), scrolling after about six; below it a row per added model (id, optional name, Remove) and

@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { RpcError, McpServerConfig, type McpCheck, type McpServerEntry, type McpSource } from '@ade/contracts';
+import { APP_VERSION, RpcError, McpServerConfig, type McpCheck, type McpServerEntry, type McpSource } from '@ade/contracts';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import type { Repositories } from './repositories.ts';
 import { readWorkspaceConfig, resolveMcpServers, toArgv, WORKSPACE_FILE, type ResolvedMcpServer } from './workspace-config.ts';
@@ -241,7 +241,7 @@ export class McpManager {
 
 /** The real probe: an MCP client over stdio or streamable HTTP, closed afterwards (which ends a stdio process). */
 export const probeServer: Probe = async (server, { cwd, timeoutMs }) => {
-  const client = new Client({ name: 'ade-check', version: '0.1.0' });
+  const client = new Client({ name: 'ade-check', version: APP_VERSION });
   let stderr = '';
   const transport =
     'url' in server

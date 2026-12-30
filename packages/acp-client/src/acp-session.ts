@@ -24,12 +24,12 @@ import {
 import type { AgentCapabilities as UnstableAgentCapabilities, ClientCapabilities as UnstableClientCapabilities, ForkSessionRequest, ForkSessionResponse } from '@agentclientprotocol/sdk/unstable';
 import { redactSecrets } from './env.ts';
 import { insideRoot } from './inside.ts';
-import { redactSecrets as redactText } from '@ade/contracts';
+import { APP_VERSION, redactSecrets as redactText } from '@ade/contracts';
 import { formQuestions, mapSessionUpdate, permissionDetail, readModeOption, readOptions, readTurnTokens, readUsage, reportsSubagents, toAcpContent, toToolKind, type UsageSnapshot } from './mapping.ts';
 import { killTree, spawnCommand, type Command } from './process.ts';
 import type { AgentEvent, AgentSession, ChildLike, LaunchWrapper, McpServerSpec, PermissionHandler, QuestionHandler, StartOptions, StopReason } from './types.ts';
 
-export const ADE_CLIENT_INFO = { name: 'ade', title: 'ADE', version: '0.1.0' };
+export const ADE_CLIENT_INFO = { name: 'ade', title: 'ADE', version: APP_VERSION };
 
 /** Thrown when the agent refuses to start a session because the user is not signed in. */
 export class AgentAuthRequiredError extends Error {
