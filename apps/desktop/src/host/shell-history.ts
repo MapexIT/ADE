@@ -1,7 +1,8 @@
 import { open } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { HistoryEntry } from '@ade/contracts';
+import type { CommandFound } from '@ade/contracts';
+import { hasWords, searchWords } from '@ade/shell-integration';
 import type { Runner } from './connectors.ts';
 
 /** The shells whose own saved history SM-11 searches. */
@@ -35,16 +36,16 @@ export function parseBashHistory(text: string): string[] {
   return text.split(/\r?\n/).filter((l) => l.trim() && !/^#\d+$/.test(l));
 }
 
-/** Newest first, each command once, matching the query (case ignored), at most `limit`. Pure. */
+/** Newest first, each command once, with every word of the query (case ignored), at most `limit`. Pure. */
 export function newestMatching(commands: readonly string[], query: string, limit: number): string[] {
-  const q = query.toLowerCase();
+  const words = searchWords(query);
   const seen = new Set<string>();
   const out: string[] = [];
   for (let i = commands.length - 1; i >= 0 && out.length < limit; i--) {
     const c = commands[i]!;
     if (seen.has(c)) continue;
     seen.add(c);
-    if (c.toLowerCase().includes(q)) out.push(c);
+    if (hasWords(c, words)) out.push(c);
   }
   return out;
 }
@@ -117,13 +118,16 @@ export class ShellHistory {
    * Matching commands from every shell's history, newest first per file. The files keep no times, so `at` is the
    * file's last change for all of its commands.
    */
-  async search(query: string, limit = 200): Promise<HistoryEntry[]> {
+  async search(query: string, limit = 200): Promise<CommandFound[]> {
     const files: { path: string; shell: HistoryShell }[] = [...(await this.powershellPaths()).map((path) => ({ path, shell: 'powershell' as const })), { path: this.bashPath(), shell: 'bash' }];
-    const out: HistoryEntry[] = [];
+    const out: CommandFound[] = [];
     for (const { path, shell } of files) {
       const { commands, mtimeMs } = await this.commands(path, shell);
       const at = new Date(mtimeMs || Date.now()).toISOString();
-      for (const command of newestMatching(commands, query, limit)) out.push({ command, cwd: null, source: shell, sessionId: null, exitCode: null, at });
+      for (const command of newestMatching(commands, query, limit)) {
+        const run = { id: null, at, exitCode: null, durationMs: null, cwd: null, sessionId: null, terminalId: null, blockId: null, hasOutput: false };
+        out.push({ source: shell, command, runs: [run], runCount: 1, lines: [], lineCount: 0 });
+      }
     }
     return out;
   }

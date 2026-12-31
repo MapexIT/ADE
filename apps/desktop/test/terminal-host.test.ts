@@ -57,12 +57,12 @@ describe('SM-11 command history', () => {
     const session = await host.sessions.create({ workspaceId: ws.id, agentId: 'fake', prompt: [{ type: 'text', text: 'ask pnpm test:unit' }], permissionProfile: 'ask' });
     await waitFor(() => host.repos.sessions.require(session.id).state === 'waiting-on-user');
     const found = await host.handlers['history.search']({ workspaceId: ws.id, query: 'pnpm test' });
-    expect(found.map((e) => [e.source, e.command]).sort()).toEqual([
+    expect(found.commands.map((e) => [e.source, e.command]).sort()).toEqual([
       ['agent', 'pnpm test:unit'],
       ['run', 'pnpm test'],
       ['terminal', 'pnpm test --run'],
     ]);
-    expect(await host.handlers['history.search']({ workspaceId: ws.id, query: '100%' })).toEqual([]);
+    expect(await host.handlers['history.search']({ workspaceId: ws.id, query: '100%' })).toEqual({ commands: [], commandsMore: false, outputs: [], outputsMore: false, saved: [] });
   }, 30_000);
 });
 

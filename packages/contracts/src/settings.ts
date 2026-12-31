@@ -1,3 +1,4 @@
+import { KEEP_COMMAND_OUTPUT_SETTING } from './command-search.ts';
 import { MODEL_LISTS_SETTING, ModelLists } from './model-lists.ts';
 import { z } from 'zod';
 import { ALWAYS_ON_SETTING, SENTINEL_SETTING, SentinelSettings } from './sentinel.ts';
@@ -172,6 +173,7 @@ export const SETTING_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   [GITHUB_CHECK_SETTING]: GitHubCheckMinutes, // AP-16
   [ATTENTION_WINDOW_SETTING]: AttentionWindowMinutes, // AP-17
   [HOME_PAGE_SETTING]: HomePage, // PL-20
+  [KEEP_COMMAND_OUTPUT_SETTING]: z.boolean(), // SM-11
   [CLI_STATUS_REFRESH_SETTING]: CliStatusRefreshSeconds, // ST-09
   [REVIEW_BUDGET_SETTING]: ReviewBudgetSettings, // PL-21
   [MODEL_LISTS_SETTING]: ModelLists, // ST-09

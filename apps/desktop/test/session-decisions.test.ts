@@ -255,13 +255,13 @@ describe('rule 7: a secret in a command is not kept', () => {
     const before = host.repos.events.list(s.id).length;
     host.sessions.record(s.id, { type: 'command.started', terminalId: 't', command, cwd: repo });
     host.sessions.record(s.id, { type: 'permission.requested', requestId: 'r', toolCallId: 'c', title: command, kind: 'execute', detail: command, options: [{ optionId: 'yes', name: `Always allow ${command}`, kind: 'allow_always' }] });
-    await host.handlers['history.record']({ workspaceId, sessionId: s.id, command, cwd: repo, exitCode: 0 });
+    await host.handlers['history.record']({ workspaceId, sessionId: s.id, command, cwd: repo, exitCode: 0, output: `using --token ${value}\nAPI_TOKEN=${value}` });
     host.repos.audit.append({ workspaceId, sessionId: s.id, actor: 'user', action: 'x', detail: { command } });
     host.repos.runs.record({ runConfigId: null, sessionId: s.id, worktreePath: repo, command: ['deploy', '--token', value], startedAt: '2026-01-01T00:00:00.000Z', endedAt: null, exitCode: 0, output: '' }, workspaceId);
 
     const kept = 'deploy --token [redacted]';
     expect(host.repos.events.list(s.id).slice(before)).toMatchObject([{ command: kept }, { title: kept, detail: kept, options: [{ optionId: 'yes', name: `Always allow ${kept}` }] }]);
-    expect((await host.handlers['history.search']({ workspaceId, query: 'deploy' })).map((h) => h.command)).toContain(kept);
+    expect((await host.handlers['history.search']({ workspaceId, query: 'deploy' })).commands.map((h) => h.command)).toContain(kept);
     const folder = join(root, 'userData');
     await host.dispose();
     const leaks = readdirSync(folder).filter((n) => n.startsWith('ade.db') && readFileSync(join(folder, n), 'latin1').includes(value));
