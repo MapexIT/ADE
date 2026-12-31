@@ -1,7 +1,7 @@
 import { releaseCli } from '../../lib/handover.ts';
 import { ClearHistoryButton } from '../ClearHistoryButton.tsx';
 import { copyText } from '../../lib/clipboard.ts';
-import { CircleStop, Copy, GitCompareArrows, ListFilter, Play, RotateCcw, SendHorizontal, Wrench } from 'lucide-react';
+import { CircleStop, Copy, GitCompareArrows, ListFilter, Play, RotateCcw, Search, SendHorizontal, Wrench } from 'lucide-react';
 import { Button, cx } from '@ade/ui';
 import type { CommandBlock } from '@ade/contracts';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +20,7 @@ import { ComparisonTable, useFanOutTargets } from './Comparison.tsx';
 import { comparisonKey, openFanOut, useComparisons } from '../../lib/comparisons.ts';
 import { filterKey, followFilters, useBlockFilters } from '../../lib/block-filters.ts';
 import { Tooltip } from '../Tooltip.tsx';
+import { openCommandSearch, useCommandSearch } from '../../lib/command-search.ts';
 
 export function blockAsText(b: CommandBlock) {
   return `$ ${b.command}\n${b.output.trimEnd()}\n[exit ${b.exitCode ?? 'unknown'}]`;
@@ -53,6 +54,27 @@ export function SmartBlocks({ terminalId }: { terminalId: string }) {
     if (next !== cur) useBlockFilters.setState({ byCommand: next });
   }, [blocks, terminalId]);
 
+  // SM-11: "Show in terminal" from the search: the block is opened, brought into view and, when it was found by its
+  // output, filtered to the lines that matched.
+  const jump = useCommandSearch((s) => s.jump);
+  const jumped = useRef<typeof jump>(null);
+  useEffect(() => {
+    if (!jump || jumped.current === jump || jump.terminalId !== terminalId) return;
+    const index = blocks.findIndex((b) => b.id === jump.blockId);
+    const block = blocks[index];
+    if (!block) return;
+    jumped.current = jump;
+    setCollapsed((c) => new Set([...c].filter((id) => id !== block.id)));
+    setFocus(index);
+    if (jump.find && block.endedAt !== null) {
+      openFilter(terminalId, block);
+      useBlockFilters.getState().update(filterKey(terminalId, block.command), { query: jump.find, regex: false, matchCase: false, invert: false, preset: null, context: 2 });
+    }
+    // Once the filter has given the block its height.
+    const t = setTimeout(() => listRef.current?.querySelector(`[data-block="${index}"]`)?.scrollIntoView({ block: 'start' }), 80);
+    return () => clearTimeout(t);
+  }, [jump, blocks, terminalId, openFilter]);
+
   const fixWithAgent = async (b: CommandBlock) => {
     if (!sessionId) return toast('Open this terminal in a session worktree to send it to an agent.', 'danger');
     sendChecked(blockAsText(b), async () => {
@@ -82,6 +104,20 @@ export function SmartBlocks({ terminalId }: { terminalId: string }) {
           </div>
         </div>
       ) : null}
+      <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-1.5 font-sans">
+        <Tooltip label="Finds commands by their text and by what they printed" shortcut={shortcut('terminal.history').label}>
+          <button
+            type="button"
+            aria-keyshortcuts={shortcut('terminal.history').aria}
+            onClick={() => openCommandSearch(terminalId)}
+            className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-small)] border border-line-control bg-bg px-2 text-left text-[13px] text-ink-muted transition-colors duration-150 ease-out hover:border-accent hover:text-ink"
+          >
+            <Search className="size-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">Search commands and output</span>
+          </button>
+        </Tooltip>
+        {blocks.some((b) => b.endedAt !== null) ? <ClearHistoryButton label="Clear blocks" confirmLabel="Clear finished blocks" onConfirm={() => clearBlocks(terminalId)} /> : null}
+      </div>
       <div
         ref={listRef}
         className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3"
@@ -99,11 +135,6 @@ export function SmartBlocks({ terminalId }: { terminalId: string }) {
         }}
       >
         {blocks.length === 0 ? <p className="m-0 font-sans text-ink-muted">Commands you run appear here as blocks with their exit code and duration.</p> : null}
-        {blocks.some((b) => b.endedAt !== null) ? (
-          <div className="flex justify-end font-sans">
-            <ClearHistoryButton label="Clear blocks" confirmLabel="Clear finished blocks" onConfirm={() => clearBlocks(terminalId)} />
-          </div>
-        ) : null}
         {blocks.map((b, i) => {
           const failed = b.exitCode !== null && b.exitCode !== 0;
           const done = b.endedAt !== null;

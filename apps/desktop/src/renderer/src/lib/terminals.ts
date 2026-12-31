@@ -2,7 +2,7 @@ import type { AgentId, CommandBlock, Session, ShellKind, TerminalInfo, TerminalK
 import { isSameOrInside } from '@ade/shell-integration/paths';
 import { watchReasonText } from '@ade/shell-integration/watch';
 import { create } from 'zustand';
-import { platform, pty } from './bridge.ts';
+import { host, platform, pty } from './bridge.ts';
 import { useStore } from './store.ts';
 
 /** SM-19: a fired watch, shown as the attention ring and a reason in words until the terminal is selected. */
@@ -96,9 +96,10 @@ export function forgetEndedSessionTerminals(session: Pick<Session, 'id' | 'state
   forget(ids);
 }
 
-/** HI-13: forgets a terminal's finished command blocks; a running one stays. */
+/** HI-13: forgets a terminal's finished command blocks, also what the search kept of their output; a running one stays. */
 export async function clearBlocks(id: string): Promise<void> {
   await pty.call('pty.clearBlocks', { id });
+  await host.call('history.forgetOutput', { terminalId: id }).catch(() => undefined);
   useTerminals.setState((s) => ({ blocks: { ...s.blocks, [id]: (s.blocks[id] ?? []).filter((b) => b.endedAt === null) } }));
 }
 

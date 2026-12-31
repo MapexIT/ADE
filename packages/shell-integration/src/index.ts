@@ -5,3 +5,4 @@ export * from './problems.ts';
 export * from './watch.ts';
 export * from './paths.ts';
 export * from './agent-alert.ts';
+export * from './command-search.ts';

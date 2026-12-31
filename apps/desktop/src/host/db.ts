@@ -411,6 +411,33 @@ export const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS loop_runs_workspace ON loop_runs(workspace_id, created_at);
   `,
+  // SM-11: what commands in smart terminals printed, with an index of every three letters, so any part of a word is
+  // found at once. The triggers keep the index, and the output, in step with the history.
+  `
+  ALTER TABLE command_history ADD COLUMN terminal_id TEXT;
+  ALTER TABLE command_history ADD COLUMN block_id TEXT;
+  ALTER TABLE command_history ADD COLUMN duration_ms INTEGER;
+  CREATE INDEX command_history_terminal ON command_history(terminal_id);
+  CREATE TABLE command_output (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    history_id TEXT NOT NULL UNIQUE,
+    chars INTEGER NOT NULL,
+    truncated INTEGER NOT NULL DEFAULT 0,
+    command TEXT NOT NULL,
+    output TEXT NOT NULL
+  );
+  CREATE INDEX command_output_chars ON command_output(chars);
+  CREATE VIRTUAL TABLE command_output_fts USING fts5(command, output, content='command_output', content_rowid='id', tokenize='trigram', detail='none');
+  CREATE TRIGGER command_output_added AFTER INSERT ON command_output BEGIN
+    INSERT INTO command_output_fts(rowid, command, output) VALUES (new.id, new.command, new.output);
+  END;
+  CREATE TRIGGER command_output_deleted AFTER DELETE ON command_output BEGIN
+    INSERT INTO command_output_fts(command_output_fts, rowid, command, output) VALUES ('delete', old.id, old.command, old.output);
+  END;
+  CREATE TRIGGER command_history_deleted AFTER DELETE ON command_history BEGIN
+    DELETE FROM command_output WHERE history_id = old.id;
+  END;
+  `,
 ];
 
 export function migrate(db: Database): number {

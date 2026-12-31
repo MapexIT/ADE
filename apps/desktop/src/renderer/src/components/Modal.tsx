@@ -21,7 +21,8 @@ export function Modal({
   description?: string;
   children: ReactNode;
   footer?: ReactNode;
-  wide?: boolean;
+  /** `full`: as wide as a list beside its preview needs. */
+  wide?: boolean | 'full';
   /** Shown before the title, e.g. the logo on the welcome screen. */
   icon?: ReactNode;
   /** Called before Escape closes the dialog; `preventDefault()` keeps it open (e.g. to close a menu inside instead). */
@@ -51,7 +52,7 @@ export function Modal({
           className={cx(
             'ade-dialog ade-corners fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col',
             'rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-pop)]',
-            wide ? 'max-w-4xl' : 'max-w-xl',
+            wide === 'full' ? 'max-w-7xl' : wide ? 'max-w-4xl' : 'max-w-xl',
           )}
         >
           <div className="flex items-center gap-4 border-b border-line p-5">

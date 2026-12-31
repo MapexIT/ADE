@@ -5,6 +5,7 @@ import { unreadSettings, type SettingLoad } from '../lib/settings-loads.ts';
 import { setNotificationsMuted, useNotificationsMuted } from '../lib/notifications-mute.ts';
 import { useSuggestionSetting } from '../lib/suggestion-setting.ts';
 import { useCommandHelpSetting } from '../lib/command-help.ts'; // SM-24
+import { KEEP_COMMAND_OUTPUT_SETTING } from '@ade/contracts'; // SM-11
 import { ATTACH_GIT_ONLY_SETTING } from '@ade/contracts';
 import { useAttachSetting } from '../lib/attach-setting.ts';
 import { COMMAND_HELP_SETTING, maybeTitle, PROMPT_SUGGESTIONS_SETTING, SEND_GUARD_SETTING } from '@ade/session-core';
@@ -608,6 +609,7 @@ export function SettingsDialog() {
   // ST-11: ask agents for a suggested next prompt.
   const [suggestionsOn, setSuggestionsOn] = useState(true);
   const [commandHelpOn, setCommandHelpOn] = useState(true);
+  const [keepOutputOn, setKeepOutputOn] = useState(true);
   // Save waits for the values to load, so it never writes the defaults over what is stored.
   const [loaded, setLoaded] = useState(false);
   // Settings whose stored value could not be read: Save leaves them as they are.
@@ -712,6 +714,7 @@ export function SettingsDialog() {
     void host.call('settings.get', { key: SEND_GUARD_SETTING }).then((v) => keep(SEND_GUARD_SETTING, setSendGuardOn)(v.value !== false));
     void host.call('settings.get', { key: PROMPT_SUGGESTIONS_SETTING }).then((v) => keep(PROMPT_SUGGESTIONS_SETTING, setSuggestionsOn)(v.value !== false));
     void host.call('settings.get', { key: COMMAND_HELP_SETTING }).then((v) => keep(COMMAND_HELP_SETTING, setCommandHelpOn)(v.value !== false));
+    void host.call('settings.get', { key: KEEP_COMMAND_OUTPUT_SETTING }).then((v) => keep(KEEP_COMMAND_OUTPUT_SETTING, setKeepOutputOn)(v.value !== false));
     void main('main.credentials.status', {}).then(setCreds);
     void host.call('settings.get', { key: 'connectors.shareWithAgents' }).then((v) => keep('connectors.shareWithAgents', setShare)(v.value === true));
     void host.call('settings.get', { key: 'workflows.autoTriggers' }).then((v) => keep('workflows.autoTriggers', setAutoTriggers)(v.value === true));
@@ -816,6 +819,7 @@ export function SettingsDialog() {
     if (await store(AUTO_WATCH_SETTING, autoWatch)) setAutoWatch(autoWatch);
     if (await store(SEND_GUARD_SETTING, sendGuardOn)) useSendGuardSetting.getState().put(sendGuardOn);
     if (await store(PROMPT_SUGGESTIONS_SETTING, suggestionsOn)) useSuggestionSetting.getState().put(suggestionsOn);
+    await store(KEEP_COMMAND_OUTPUT_SETTING, keepOutputOn);
     if (await store(COMMAND_HELP_SETTING, commandHelpOn)) useCommandHelpSetting.getState().put(commandHelpOn);
     if (workspaceId) useStore.getState().refreshRuleAdvice(workspaceId);
     if (workspaceId) useStore.getState().refreshLessonAdvice(workspaceId);
@@ -999,6 +1003,13 @@ export function SettingsDialog() {
             <span>
               Help with commands in smart terminals
               <span className="block text-[12px] text-ink-muted">Suggests commands and options while you type, and explains the command over the command history once its name is complete.</span>
+            </span>
+          </label>
+          <label className="flex min-h-11 items-start gap-2">
+            <input type="checkbox" checked={keepOutputOn} onChange={(e) => mine(KEEP_COMMAND_OUTPUT_SETTING, setKeepOutputOn)(e.target.checked)} data-testid="set-keep-output" className="mt-1 size-5 accent-[var(--accent)]" />
+            <span>
+              Keep what commands print, so search finds it
+              <span className="block text-[12px] text-ink-muted">For smart terminals, on this computer only, with known secrets masked. The oldest goes first when there is too much. Switching it off deletes what is kept.</span>
             </span>
           </label>
           <label className="flex min-h-11 items-start gap-2">

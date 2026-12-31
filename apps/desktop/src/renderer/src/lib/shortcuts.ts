@@ -41,6 +41,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'app.help', keys: ['F1'], action: 'Open the help centre', scope: 'Anywhere', control: 'Help button in the top bar', file: 'components/TopBar.tsx' },
   { id: 'app.settings', keys: ['Ctrl ,'], action: 'Settings', scope: 'Anywhere', control: 'Settings button in the top bar', file: 'components/TopBar.tsx' },
   ...page,
+  { id: 'terminal.history', keys: ['Ctrl Shift F'], action: 'Search commands and their output', scope: 'Terminal', control: 'Search commands and output button above the command blocks', file: 'components/terminal/SmartBlocks.tsx' },
   { id: 'terminal.watch', keys: ['Ctrl Shift M'], action: 'Watch the command in the active terminal', scope: 'Terminal', control: 'Watch button on the terminal', file: 'components/terminal/WatchControl.tsx' },
   { id: 'terminal.filter', keys: ['Ctrl Shift L'], action: "Filter a block's output", scope: 'Terminal', control: 'Filter button on a command block', file: 'components/terminal/SmartBlocks.tsx' },
   { id: 'terminal.compare', keys: ['Ctrl Shift E'], action: 'Run a block in other worktrees', scope: 'Terminal', control: 'Run in other worktrees button on a command block', file: 'components/terminal/SmartBlocks.tsx' },

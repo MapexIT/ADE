@@ -815,6 +815,13 @@ Not a feature: the shared groundwork for WA-14, WA-15 and WA-16, which build on 
 - [x] **SM-23-T02** `ade continue`, the host's side and both buttons. Done when
   `apps/desktop/test/terminal-handover.test.ts` and `e2e/terminal-handover.spec.ts` pass.
 
+## Search in commands and their output (SM-11)
+
+- [x] **SM-11-T01** Output kept, indexed and found. Done when `packages/shell-integration/test/command-search.test.ts`
+  and `apps/desktop/test/command-search.test.ts` pass.
+- [x] **SM-11-T02** The dialog, running commands, Show in terminal and the setting. Done when
+  `e2e/command-search.spec.ts` passes.
+
 ## Help with commands (SM-24)
 
 - [x] **SM-24-T01** The catalogue and reading the line. Done when

@@ -70,19 +70,20 @@ test('M7-T05: suggested and drafted commands run from pending blocks; guard rail
 
   // SM-11: the commands are in the history.
   await page.getByRole('button', { name: 'Command history' }).click();
-  await page.getByLabel('Search commands').fill('git status');
   const dialog = page.getByRole('dialog', { name: 'Command history' });
-  await expect(dialog.getByText('git status --short', { exact: true })).toBeVisible();
+  const field = dialog.getByLabel('Search commands and output');
+  await field.fill('git status');
+  await expect(dialog.getByTestId('command-results').getByText('git status --short', { exact: true })).toBeVisible();
   // The shell's saved history, newest first; Up and Down choose, Enter pastes into the terminal.
-  await page.getByLabel('Search commands').fill('ade-saved-probe');
+  await field.fill('ade-saved-probe');
   const rows = dialog.locator('li[data-row]');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('echo ade-saved-probe-two');
   await expect(rows.first()).toContainText('Bash history');
   await expect(rows.first()).toHaveAttribute('aria-current', 'true');
-  await page.getByLabel('Search commands').press('ArrowDown');
+  await field.press('ArrowDown');
   await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
-  await page.getByLabel('Search commands').press('Enter');
+  await field.press('Enter');
   await expect(dialog).toBeHidden();
   await app.close();
 });

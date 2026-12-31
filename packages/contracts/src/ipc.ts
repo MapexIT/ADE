@@ -60,6 +60,7 @@ import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
 // PL-15
 import { TerritoryChanged, TerritoryInputs, TerritoryView } from './territory.ts';
 import { FolderLook, folderRequests, NewFolderCheck } from './folders.ts'; // ST-13
+import { CommandOutput, CommandRecord, CommandSearchInput, CommandSearchResult } from './command-search.ts'; // SM-11
 import { remoteRequests, RemoteCheckResult, RemoteFolder, RemoteSignInPrompt, RemoteStatus, RemoteTestResult } from './remote.ts'; // HI-17
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
@@ -537,18 +538,6 @@ export const ConnectionStatus = z.object({
   git: z.object({ installed: z.boolean(), name: z.string().nullable(), email: z.string().nullable() }),
 });
 export type ConnectionStatus = z.infer<typeof ConnectionStatus>;
-
-/** SM-11: one command from a terminal, a run or an agent. */
-export const HistoryEntry = z.object({
-  command: z.string(),
-  cwd: z.string().nullable(),
-  /** `powershell` and `bash`: the shell's own saved history file (PSReadLine's HistorySavePath, `$HISTFILE`). */
-  source: z.enum(['terminal', 'run', 'agent', 'powershell', 'bash']),
-  sessionId: z.string().nullable(),
-  exitCode: z.number().int().nullable(),
-  at: z.string(),
-});
-export type HistoryEntry = z.infer<typeof HistoryEntry>;
 
 /** SM-18: one problem ADE recognised in a finished command block (an error, a warning or a failed test). */
 export const ProblemTool = z.enum(['tsc', 'eslint', 'cc', 'msbuild', 'rustc', 'python', 'pytest', 'jstest', 'gotest']);
@@ -1191,10 +1180,8 @@ export const hostApi = defineApi({
   'mcp.setEnabled': method(z.object({ workspaceId: Id.nullable(), source: McpSource, name: z.string().min(1).max(64), enabled: z.boolean() }), Ok),
   /** Connects to the server, lists its tools and disconnects. A command runs on this machine for the check. */
   'mcp.check': method(z.object({ workspaceId: Id.nullable(), source: McpSource, name: z.string().min(1).max(64) }), McpCheck),
-  'history.record': method(
-    z.object({ workspaceId: Id.nullable(), sessionId: Id.nullable(), command: z.string().min(1).max(10_000), cwd: z.string().max(4096).nullable(), exitCode: z.number().int().nullable() }),
-    Ok,
-  ),
+  /** SM-11: a finished command of a smart terminal, with what it printed. */
+  'history.record': method(CommandRecord, Ok),
   /**
    * SM-18: stores the problems of a finished block and returns the previous snapshot of the same command in the same
    * scope, read before this one is stored, and (for a session) the checkout's latest. Stores nothing for a command
@@ -1212,7 +1199,12 @@ export const hostApi = defineApi({
     }),
     z.object({ previous: ProblemSnapshot.nullable(), checkout: ProblemSnapshot.nullable() }),
   ),
-  'history.search': method(z.object({ workspaceId: Id.optional(), query: z.string().max(500) }), z.array(HistoryEntry)),
+  /** SM-11: finds commands by their text and by their output. */
+  'history.search': method(CommandSearchInput, CommandSearchResult),
+  /** What one run printed; null when it is not kept (any more). */
+  'history.output': method(z.object({ id: Id }), CommandOutput.nullable()),
+  /** HI-13: forgets what the commands of one terminal printed; the commands stay in the history. */
+  'history.forgetOutput': method(z.object({ terminalId: Id }), Ok),
   /** HI-13: forgets commands typed in terminals (the given ones, or all). Runs and agent commands go with their run or session. */
   'history.clear': method(z.object({ workspaceId: Id.optional(), commands: z.array(z.string().max(10_000)).min(1).max(500).optional() }), z.object({ deleted: z.number().int() })),
   /** SM-10: an agent drafts one command for a question, read-only; it is never run without the user. */

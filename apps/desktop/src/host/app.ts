@@ -4,7 +4,7 @@ import { dirname, join, sep } from 'node:path';
 import { ADE_CLIENT_INFO, createRuntimes, type AdapterLocator, type Command } from '@ade/acp-client';
 import { ATTENTION_WINDOW_SETTING, readAttentionWindow } from '@ade/contracts'; // AP-17
 import { AttentionWindows } from './attention-service.ts'; // AP-17
-import { GITHUB_CHECK_SETTING, gitHubOpenUrl, NOTIFICATIONS_MUTED_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
+import { GITHUB_CHECK_SETTING, gitHubOpenUrl, KEEP_COMMAND_OUTPUT_SETTING, NOTIFICATIONS_MUTED_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
 import { FolderService } from './folders.ts';
 import { EventBus } from './bus.ts';
@@ -1130,6 +1130,7 @@ export function createHost(config: HostConfig) {
       const checked = parseSetting(key, value);
       if (!checked.ok) throw new RpcError('invalid_payload', `The setting ${key} was not saved: ${checked.message}`);
       repos.settings.set(key, checked.value);
+      if (key === KEEP_COMMAND_OUTPUT_SETTING && checked.value === false) repos.history.forgetOutput(); // SM-11: off means none is kept
       bus.emit('settings.changed', { key });
       if (key.startsWith('sandbox.')) void containment.status(true);
       if (key.startsWith('remote.')) remote.settingsChanged(); // HI-17: a shorter maximum wait applies now
@@ -1560,16 +1561,22 @@ export function createHost(config: HostConfig) {
       repos.settings.set(`envsets.${workspaceId}`, sets.map((s) => ({ ...s, vars: s.vars.map((v) => (v.secret ? { ...v, value: '' } : v)) })));
       return { ok: true };
     },
-    'history.record': ({ workspaceId, sessionId, command, cwd, exitCode }) => {
-      repos.history.record({ workspaceId, sessionId, command, cwd, exitCode });
+    'history.record': (command) => {
+      repos.history.record(command, readSetting(KEEP_COMMAND_OUTPUT_SETTING, repos.settings.raw(KEEP_COMMAND_OUTPUT_SETTING), true));
       return { ok: true };
     },
-    'history.search': async ({ workspaceId, query }) => {
-      // SM-11: ADE's own records first, then the shells' saved history (what was typed before ADE or outside it).
-      const own = repos.history.search(query, workspaceId);
-      const known = new Set(own.map((e) => e.command));
-      const saved = (await shellHistory.search(query).catch(() => [])).filter((e) => !known.has(e.command) && (known.add(e.command), true));
-      return [...own, ...saved];
+    'history.search': async (input) => {
+      const { found: commands, more: commandsMore } = repos.history.byCommand(input);
+      const { found: outputs, more: outputsMore } = repos.history.byOutput(input);
+      // SM-11: then the shells' saved history (what was typed before ADE or outside it), which knows no terminal or exit code.
+      const known = new Set(commands.map((e) => e.command));
+      const saved = input.terminalId || input.failed ? [] : (await shellHistory.search(input.query).catch(() => [])).filter((e) => !known.has(e.command) && (known.add(e.command), true));
+      return { commands, commandsMore, outputs, outputsMore, saved };
+    },
+    'history.output': ({ id }) => repos.history.output(id),
+    'history.forgetOutput': ({ terminalId }) => {
+      repos.history.forgetOutput(terminalId);
+      return { ok: true };
     },
     'history.clear': ({ workspaceId, commands }) => ({ deleted: repos.history.clear(workspaceId, commands) }),
     'problems.record': ({ workspaceId, sessionId, commandKey, exitCode, turnCount, cut, problems }) => {

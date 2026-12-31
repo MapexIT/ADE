@@ -3,6 +3,8 @@
  * run in a worker through `filterInWorker`, so a runaway pattern cannot freeze the window.
  */
 
+export { splitLines } from '@ade/shell-integration/command-search';
+
 export interface FilterOptions {
   query: string;
   regex: boolean;
@@ -39,21 +41,6 @@ export const MAX_CONTEXT = 9;
 /** Regular expressions get this long in the worker before they are stopped. */
 export const REGEX_BUDGET_MS = 250;
 const MAX_RANGES = 50;
-
-/**
- * Splits output into lines on `\r?\n`. A line with a lone `\r` (a progress bar redrawn in place) keeps only its last
- * non-empty segment, the state the user saw. A trailing newline does not make an empty last line.
- */
-export function splitLines(output: string): string[] {
-  if (!output) return [];
-  const lines = output.split(/\r?\n/);
-  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
-  return lines.map((line) => {
-    if (!line.includes('\r')) return line;
-    const parts = line.split('\r').filter((p) => p !== '');
-    return parts[parts.length - 1] ?? '';
-  });
-}
 
 /** One fixed, linear pattern: error, warning, failed, exception, traceback and panic, as whole words. */
 export const ERRORS_PRESET = /\b(?:errors?|warn(?:ing)?s?|fail(?:ed|ure|ures|s)?|exceptions?|traceback|panic(?:ked)?|fatal)\b/i;

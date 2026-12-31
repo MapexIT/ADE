@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import {
   SessionEvent,
   type AuditEntry,
-  type HistoryEntry,
   type LandedOrigin,
   type LandingRecord,
   type NewSessionEvent,
@@ -26,6 +25,7 @@ import {
   type Workspace,
 } from '@ade/contracts';
 import { maskedEvent } from './masked-events.ts';
+import { CommandHistoryRepo } from './command-history.ts';
 import type { Database } from './db.ts';
 
 const now = () => new Date().toISOString();
@@ -179,6 +179,8 @@ export class SessionRepo {
     const marks = ids.map(() => '?').join(', ');
     this.db.transaction(() => {
       for (const table of ['review_marks', 'queued_messages', 'permission_requests', 'events', 'turns']) this.db.run(`DELETE FROM ${table} WHERE session_id IN (${marks})`, ...ids);
+      // SM-11: the commands stay in Command history, without what they printed.
+      this.db.run(`DELETE FROM command_output WHERE history_id IN (SELECT id FROM command_history WHERE session_id IN (${marks}))`, ...ids);
       this.db.run(`DELETE FROM settings WHERE key IN (${marks})`, ...ids.map((id) => `composer.${id}`));
       // RV-28: their landings stay for blame, without the prompts and approvals that go with the history.
       for (const r of this.db.all<R>(`SELECT landing_id, origins_json FROM landing_blame WHERE session_id IN (${marks})`, ...ids)) {
@@ -770,66 +772,6 @@ export class ProblemSnapshotRepo {
 
   deleteForSession(sessionId: string): void {
     this.db.run('DELETE FROM problem_snapshots WHERE session_id = ?', sessionId);
-  }
-}
-
-export class CommandHistoryRepo {
-  constructor(private readonly db: Database) {}
-
-  record(e: { workspaceId: string | null; sessionId: string | null; command: string; cwd: string | null; exitCode: number | null }): void {
-    this.db.run(
-      'INSERT INTO command_history (id, workspace_id, session_id, command, cwd, exit_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      randomUUID(), e.workspaceId, e.sessionId, redactCommand(e.command), e.cwd, e.exitCode, now(),
-    );
-  }
-
-  /** HI-13: forgets commands typed in terminals: the given ones (by text), or all of them. Per workspace when given. */
-  clear(workspaceId?: string, commands?: string[]): number {
-    const ws = workspaceId ? ' AND workspace_id = ?' : '';
-    const only = commands ? ` AND command IN (${commands.map(() => '?').join(', ')})` : '';
-    return Number(this.db.run(`DELETE FROM command_history WHERE 1 = 1${ws}${only}`, ...(workspaceId ? [workspaceId] : []), ...(commands ?? [])).changes);
-  }
-
-  search(query: string, workspaceId?: string): HistoryEntry[] {
-    const like = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const ws = workspaceId ? ' AND workspace_id = ?' : '';
-    const args = workspaceId ? [like, workspaceId] : [like];
-    const typed = this.db
-      .all<R>(`SELECT * FROM command_history WHERE command LIKE ? ESCAPE '\\'${ws} ORDER BY created_at DESC LIMIT 200`, ...args)
-      .map((r): HistoryEntry => ({ command: String(r.command), cwd: str(r.cwd), source: 'terminal', sessionId: str(r.session_id), exitCode: r.exit_code === null ? null : Number(r.exit_code), at: String(r.created_at) }));
-    // Runs store an argument array and tool calls JSON, so those two are filtered after reading the latest rows.
-    const runs = this.db
-      .all<R>(`SELECT * FROM runs${workspaceId ? ' WHERE workspace_id = ?' : ''} ORDER BY started_at DESC LIMIT 500`, ...(workspaceId ? [workspaceId] : []))
-      .map((r): HistoryEntry => ({
-        command: (JSON.parse(String(r.command_json)) as string[]).join(' '),
-        cwd: str(r.worktree_path),
-        source: 'run',
-        sessionId: str(r.session_id),
-        exitCode: r.exit_code === null ? null : Number(r.exit_code),
-        at: String(r.started_at),
-      }));
-    // Commands agents ran show up as execute tool calls in the session events.
-    const agentRows = this.db.all<R>(
-      `SELECT e.session_id, e.ts, e.payload_json FROM events e JOIN sessions s ON s.id = e.session_id
-       WHERE e.type = 'tool.call' AND e.payload_json LIKE '%"kind":"execute"%'${workspaceId ? ' AND s.workspace_id = ?' : ''}
-       ORDER BY e.ts DESC LIMIT 500`,
-      ...(workspaceId ? [workspaceId] : []),
-    );
-    const agent = agentRows.map((r): HistoryEntry => {
-      const p = JSON.parse(String(r.payload_json)) as { title?: string };
-      return { command: String(p.title ?? '').replace(/^Run /, ''), cwd: null, source: 'agent', sessionId: str(r.session_id), exitCode: null, at: String(r.ts) };
-    });
-    const seen = new Set<string>();
-    return [...typed, ...runs, ...agent]
-      .filter((e) => e.command.toLowerCase().includes(query.toLowerCase()))
-      .sort((a, b) => b.at.localeCompare(a.at))
-      .filter((e) => {
-        const key = `${e.source}:${e.command}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .slice(0, 200);
   }
 }
 

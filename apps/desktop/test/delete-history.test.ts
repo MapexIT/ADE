@@ -66,9 +66,9 @@ describe('HI-13 deleting history', () => {
     const { repos } = setup();
     for (const [ws, command] of [['w1', 'npm test'], ['w1', 'git status'], ['w2', 'ls']]) repos.history.record({ workspaceId: ws!, sessionId: null, command: command!, cwd: null, exitCode: 0 });
     expect(repos.history.clear('w1', ['npm test'])).toBe(1);
-    expect(repos.history.search('', 'w1').map((e) => e.command)).toEqual(['git status']);
+    expect(repos.history.byCommand({ query: '', workspaceId: 'w1' }).found.map((e) => e.command)).toEqual(['git status']);
     expect(repos.history.clear('w1')).toBe(1);
-    expect(repos.history.search('', 'w2').map((e) => e.command)).toEqual(['ls']);
+    expect(repos.history.byCommand({ query: '', workspaceId: 'w2' }).found.map((e) => e.command)).toEqual(['ls']);
   });
 
   it('clears finished command blocks', () => {

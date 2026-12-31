@@ -9,6 +9,7 @@
     "./watch": "./src/watch.ts",
     "./agent-alert": "./src/agent-alert.ts",
     "./paths": "./src/paths.ts",
+    "./command-search": "./src/command-search.ts",
     "./command-help": "./src/command-help/index.ts"
   },
   "files": [

@@ -1,7 +1,7 @@
 {
   "name": "ade",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "ADE, the Agentic Development Environment",
   "license": "MIT",
   "type": "module",

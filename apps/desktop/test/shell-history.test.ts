@@ -32,7 +32,7 @@ describe("SM-11: the shells' own saved history", () => {
       ['powershell', 'git status'],
       ['bash', 'git log'],
     ]);
-    expect(found[0]).toMatchObject({ cwd: null, sessionId: null, exitCode: null });
+    expect(found[0]!.runs[0]).toMatchObject({ cwd: null, sessionId: null, exitCode: null });
     await h.search('npm');
     expect(run).toHaveBeenCalledTimes(1);
     expect(run.mock.calls[0]![1]).toEqual(expect.arrayContaining(['-NoProfile', '-NonInteractive']));
