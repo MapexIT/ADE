@@ -317,6 +317,10 @@ Rules that came out of the UI refresh (UI-R1 to UI-R10). They hold for every new
   actions in the header. Continue in Sessions (`components/terminal/ContinueInSessions.tsx`): a speech bubbles icon
   button, first among the actions of the terminal header and the terminal strip. Both stay focusable and say why while
   they cannot be used (`aria-disabled`); the second shows a spinner while the CLI closes and the session opens.
+- Search commands and output (SM-11, `components/terminal/CommandSearch.tsx`): a field-like button above the command
+  blocks opens the Command history dialog (`wide="full"`). Results are on the left in up to three labelled lists, the
+  chosen command, its runs and its output on the right. The focus stays in the field: Up, Down, Page Up and Page Down
+  choose, Enter pastes without running. Matches are marked with weight, tint and an underline.
 - Command suggestions (SM-24, `components/terminal/CommandSuggestions.tsx`): a 420 px list on the raised surface under
   the cursor, or above it near the bottom; 32 px rows with the name in mono (the typed part in soft violet) and its
   meaning in muted text, at most seven in sight, and the keys in words below. The terminal keeps the focus. The help
@@ -707,6 +711,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl Shift Y | Go to CLIs | Anywhere | CLIs in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift N | Go to Loops | Anywhere | Loops in the More menu of the top bar | `components/TopBar.tsx` |
 | Ctrl Shift W | Go to Sentinel | Anywhere | Sentinel tab in the top bar | `components/TopBar.tsx` |
+| Ctrl Shift F | Search commands and their output | Terminal | Search commands and output button above the command blocks | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift M | Watch the command in the active terminal | Terminal | Watch button on the terminal | `components/terminal/WatchControl.tsx` |
 | Ctrl Shift L | Filter a block's output | Terminal | Filter button on a command block | `components/terminal/SmartBlocks.tsx` |
 | Ctrl Shift E | Run a block in other worktrees | Terminal | Run in other worktrees button on a command block | `components/terminal/SmartBlocks.tsx` |

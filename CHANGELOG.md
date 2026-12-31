@@ -7,6 +7,17 @@ dates what is under Unreleased.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-31
+
+### Added
+
+- Search in smart terminals finds commands by their text and by what they printed (Ctrl Shift F, or Search commands and output above the command blocks), with a preview of the matching lines. It also covers commands that still run, and output from before a restart.
+- Settings: Keep what commands print, so search finds it. On by default, on this computer only, with known secrets masked.
+
+### Changed
+
+- Command history matches words in any order, and lists a command once with its earlier runs.
+
 ## 0.3.0 - 2026-12-31
 
 ### Added
