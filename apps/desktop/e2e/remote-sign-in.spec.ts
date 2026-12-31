@@ -25,7 +25,7 @@ test('HI-17: add a remote workspace that needs a password: host key, a wrong the
   await page.getByRole('menuitem', { name: 'Add remote workspace…' }).click();
   const add = page.getByRole('dialog', { name: 'Add remote workspace' });
   await add.getByLabel('Host').fill('me@devbox');
-  await add.getByLabel('Repository folder on the remote computer').fill(repo);
+  await add.getByLabel('Folder on the remote computer').fill(repo);
   await add.getByRole('button', { name: 'Test connection' }).click();
 
   // The host key question, with the fingerprint as ssh gave it.

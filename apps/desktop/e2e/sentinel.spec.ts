@@ -76,7 +76,7 @@ test('CO-17: watch an issue, a comment starts a session that answers, and it all
   try {
     await page.getByRole('button', { name: 'Done' }).click();
     await stubDirectoryPicker(app, f.repo);
-    await page.getByRole('button', { name: 'Open a repository' }).first().click();
+    await page.getByRole('button', { name: 'Open a folder' }).first().click();
     await page.keyboard.press('Control+Shift+W');
     await expect(page.getByRole('heading', { name: 'Sentinel', level: 1 })).toBeVisible();
     await shot(page, 'start');
@@ -161,7 +161,7 @@ test('CO-17: put the Sentinel on a pull request from Needs you, and push its wor
   try {
     await page.getByRole('button', { name: 'Done' }).click();
     await stubDirectoryPicker(app, f.repo);
-    await page.getByRole('button', { name: 'Open a repository' }).first().click();
+    await page.getByRole('button', { name: 'Open a folder' }).first().click();
     await openPage(page, 'Sentinel');
     await chooseFakeAgent(page);
     await page.getByRole('button', { name: /Coding CLIs/ }).click();

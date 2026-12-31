@@ -53,7 +53,7 @@ test('HI-17: remote connection controls: check, disconnect, connect, reconnect n
   await stubDirectoryPicker(app, localRepo);
   const switcher = page.getByRole('button', { name: 'Switch workspace' });
   await switcher.click();
-  await page.getByRole('menuitem', { name: /Open repository/ }).click();
+  await page.getByRole('menuitem', { name: /Open folder/ }).click();
   await expect(switcher).toContainText('demo-repo');
   await expectNoControls(page);
 
@@ -62,7 +62,7 @@ test('HI-17: remote connection controls: check, disconnect, connect, reconnect n
   await page.getByRole('menuitem', { name: 'Add remote workspace…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add remote workspace' });
   await dialog.getByLabel('Host').fill('devbox');
-  await dialog.getByLabel('Repository folder on the remote computer').fill(remoteRepo);
+  await dialog.getByLabel('Folder on the remote computer').fill(remoteRepo);
   await dialog.getByRole('button', { name: 'Test connection' }).click();
   await expect(dialog.getByRole('region', { name: 'Connection test' })).toContainText('Ready to add.');
   await dialog.getByRole('button', { name: 'Add workspace' }).click();

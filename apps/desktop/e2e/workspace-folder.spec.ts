@@ -8,7 +8,7 @@ test('HI-19: a moved folder is located again, and a workspace can leave the list
   const repo = makeRepo();
   const first = await launch(data);
   await stubDirectoryPicker(first.app, repo);
-  await first.page.getByRole('button', { name: 'Open a repository' }).click();
+  await first.page.getByRole('button', { name: 'Open a folder' }).click();
   await expect(first.page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
   await first.app.close();
   const moved = join(dirname(repo), 'moved-repo');
@@ -34,7 +34,7 @@ test('CN-13: a Git setting added behind ADE waits in a bar until it is turned of
   const repo = makeRepo();
   const { app, page } = await launch(userDataDir());
   await stubDirectoryPicker(app, repo);
-  await page.getByRole('button', { name: 'Open a repository' }).click();
+  await page.getByRole('button', { name: 'Open a folder' }).click();
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
   await expect(page.getByTestId('git-trust-bar')).toBeHidden();
   appendFileSync(join(repo, '.git', 'config'), '[filter "x"]\n\tclean = evil-program\n');

@@ -34,7 +34,7 @@ test('ADE asks for a new version only when told to, and downloads it only on a c
   writeFileSync(join(data, 'update-feed.yml'), `provider: generic\nurl: ${feed}\nupdaterCacheDirName: ${basename(data)}\n`);
   const { app, page } = await launch(data, { ADE_UPDATE_FEED: feed, LOCALAPPDATA: data, XDG_CACHE_HOME: data });
   await stubDirectoryPicker(app, makeRepo());
-  await page.getByRole('button', { name: 'Open a repository' }).click();
+  await page.getByRole('button', { name: 'Open a folder' }).click();
   await page.getByRole('button', { name: 'Settings' }).click();
   const section = page.getByRole('region', { name: 'Updates' });
   await expect(section).toContainText('has not looked for a new version');
@@ -57,7 +57,7 @@ test('ADE asks for a new version only when told to, and downloads it only on a c
 test('A development build says that it does not update', async () => {
   const { app, page } = await launch(userDataDir());
   await stubDirectoryPicker(app, makeRepo());
-  await page.getByRole('button', { name: 'Open a repository' }).click();
+  await page.getByRole('button', { name: 'Open a folder' }).click();
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByRole('region', { name: 'Updates' })).toContainText('This is a development build.');
   await app.close();

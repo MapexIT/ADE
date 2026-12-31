@@ -1028,7 +1028,7 @@ export function SessionView() {
     return (
       <EmptyState icon={<MessagesSquare className="size-5" />}
         title={hasWorkspace ? (severalTabs ? 'No session in this tab' : 'No session selected') : 'Open a repository to begin'}
-        body={hasWorkspace && severalTabs ? (currentTab ? 'Choose one in the Sessions list, or start a new one.' : 'Make this tab current, then choose one in the Sessions list.') : hasWorkspace ? 'A session is one conversation with one agent in its own Git worktree.' : 'ADE works on Git repositories. Each session gets its own worktree, so your checkout is never touched.'}
+        body={hasWorkspace && severalTabs ? (currentTab ? 'Choose one in the Sessions list, or start a new one.' : 'Make this tab current, then choose one in the Sessions list.') : hasWorkspace ? 'A session is one conversation with one agent in its own Git worktree.' : 'Open any folder, or make a new one. Each session gets its own Git worktree, so your checkout is never touched.'}
         action={hasWorkspace ? <Button icon={<Plus className="size-4" aria-hidden="true" />} variant="primary" onClick={() => set({ newSession: {} })}>New session</Button> : <OpenRepositoryButton />}
       />
     );

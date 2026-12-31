@@ -87,7 +87,7 @@ test('AP-04: an approval in the Needs-you inbox has Allow once and Reject button
   await page.getByRole('button', { name: 'Done' }).click();
   await stubDirectoryPicker(app, repo);
   await page.getByRole('button', { name: 'Switch workspace' }).click();
-  await page.getByRole('menuitem', { name: /Open repository/ }).click();
+  await page.getByRole('menuitem', { name: /Open folder/ }).click();
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
   await page.getByRole('button', { name: 'New session' }).first().click();
