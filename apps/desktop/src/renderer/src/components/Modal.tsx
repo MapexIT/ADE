@@ -55,7 +55,7 @@ export function Modal({
           )}
         >
           <div className="flex items-center gap-4 border-b border-line p-5">
-            {icon}
+            {icon ? <span className="flex shrink-0">{icon}</span> : null}
             <div className="flex min-w-0 flex-col gap-1">
             <Dialog.Title className="m-0 text-[16px] font-semibold tracking-[-0.01em]">{title}</Dialog.Title>
             {description ? <Dialog.Description className="m-0 text-ink-muted">{description}</Dialog.Description> : <Dialog.Description className="sr-only">{title}</Dialog.Description>}

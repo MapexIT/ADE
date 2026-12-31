@@ -12,7 +12,8 @@ export function RemoteMarker({ workspace, className }: { workspace: Pick<Workspa
   return (
     <span className={cx('inline-flex items-center gap-1 text-[11px] text-accent-soft', className)}>
       <Server className="size-3.5 shrink-0" aria-hidden="true" />
-      <span>on {workspace.remote.host}</span>
+      {/* In a narrow top bar the icon stays; the connection button beside it names the host. */}
+      <span data-fit-hide="4">on {workspace.remote.host}</span>
     </span>
   );
 }
