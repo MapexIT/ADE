@@ -18,6 +18,10 @@ dates what is under Unreleased.
 
 - Command history matches words in any order, and lists a command once with its earlier runs.
 
+### Fixed
+
+- Review next no longer names a session for a moment after it was landed or discarded.
+
 ## 0.3.0 - 2026-12-31
 
 ### Added

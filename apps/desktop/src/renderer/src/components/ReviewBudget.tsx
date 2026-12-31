@@ -31,7 +31,8 @@ export function ReviewBudgetCard({ onOpen }: { onOpen: () => void }) {
   const name = (id: string) => names.get(id)?.name ?? sessions[id]?.title ?? 'A session';
   const words = budgetWords(view.state, view.settings, view.minutesWaiting);
   const over = view.state === 'over';
-  const next = view.next && sessions[view.next.sessionId] ? view.next : null;
+  // One landed or discarded a moment ago is still in the last count.
+  const next = view.next && sessions[view.next.sessionId]?.state === 'ready' ? view.next : null;
   return (
     <section aria-label="Review budget" data-testid="review-budget" className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface-raised/40 px-3 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
