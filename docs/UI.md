@@ -684,7 +684,7 @@ the file tree (the WAI-ARIA tree pattern); and Monaco's own editor keys. The mai
 | Ctrl I | Open the Needs-you inbox | Anywhere | Needs you button in the top bar | `components/TopBar.tsx` |
 | Ctrl Shift J | Catch up on sessions | Anywhere | Catch up button in the Sessions list | `components/CatchUp.tsx` |
 | Ctrl Shift Space | Peek at a session | Anywhere | Peek button in the top bar | `components/peek/PeekButton.tsx` |
-| Ctrl O | Open repository | Anywhere | Open repository in the workspace switcher | `components/TopBar.tsx` |
+| Ctrl O | Open folder | Anywhere | Open folder in the workspace switcher | `components/TopBar.tsx` |
 | F1 | Open the help centre | Anywhere | Help button in the top bar | `components/TopBar.tsx` |
 | Ctrl , | Settings | Anywhere | Settings button in the top bar | `components/TopBar.tsx` |
 | Ctrl 1 | Go to Sessions | Anywhere | Sessions tab in the top bar | `components/TopBar.tsx` |
@@ -980,6 +980,17 @@ agent of the workspace did, oldest at the top, newest at the bottom.
 - **Delivered note** in the target's timeline: above the message bubble, "Note from [mark] A, delivered by you" in
   violet, 12 px, with a share icon. The message itself says which session wrote it.
 - Only black, white and violet; every state is said in words. No motion beyond the existing list motion.
+
+## Folders (ST-13)
+
+- **New folder** (standard modal): Name of the new folder (focused), Create it in (with Browse, offered next to the
+  current workspace), and a `role="status"` line under them: the full path that will be made, or the problem in a
+  violet-outlined box with "Use app-2" when a free name exists. Create and open (Enter) is off while there is a problem.
+- **Add remote workspace** has a radio pair, Existing folder and New folder, over the same fields; Browse lists the
+  remote folders and its button reads "Create it here". Names are checked while typing once the computer has answered.
+- **Make <name> a Git repository?** Two radio cards, "Commit the 12 files in it" and "Start with an empty commit"; the
+  first is chosen up to 5,000 files. Under them what is left out. A repository without commits asks for its first commit
+  with the same cards, and offers Open without a commit.
 
 ## Remote connection (HI-17)
 

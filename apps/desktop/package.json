@@ -1,7 +1,7 @@
 {
   "name": "@ade/desktop",
   "productName": "ADE",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "ADE, the Agentic Development Environment",
   "author": "MapexIT",
