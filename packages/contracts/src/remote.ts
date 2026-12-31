@@ -99,7 +99,8 @@ export type RemoteSignInPrompt = z.infer<typeof RemoteSignInPrompt>;
 
 export const remoteRequests = {
   hosts: z.object({}),
-  test: z.object({ host: RemoteHost, path: RemotePath.nullable() }),
+  /** `forNew`: `path` is where a new folder will be made (ST-13), not the workspace itself. */
+  test: z.object({ host: RemoteHost, path: RemotePath.nullable(), forNew: z.boolean().optional() }),
   browse: z.object({ host: RemoteHost, path: RemotePath.nullable() }),
   open: z.object({ host: RemoteHost, path: RemotePath }),
   status: z.object({}),

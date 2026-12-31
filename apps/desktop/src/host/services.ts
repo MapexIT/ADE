@@ -11,7 +11,7 @@ import { attachableFiles } from './attachable-files.ts';
 import type { Repositories } from './repositories.ts';
 import type { SessionService } from './session-service.ts';
 
-/** Opening repositories (M1-T05). Only Git repositories can become workspaces. */
+/** Opening repositories (M1-T05). A folder that is none becomes one first, when the user says so (ST-13, folders.ts). */
 export class WorkspaceService {
   constructor(
     private readonly repos: Repositories,
@@ -108,7 +108,7 @@ export const workspaceName = (root: string): string => basename(root) || root;
  * (a second drive, a network share, a folder an administrator made) with "dubious ownership"; telling the user to
  * choose a Git repository then sends them away from the one they chose. ADE never changes Git's settings itself.
  */
-async function notARepository(path: string): Promise<RpcError> {
+export async function notARepository(path: string): Promise<RpcError> {
   const stderr = await git(['rev-parse', '--is-inside-work-tree'], { cwd: path }).then(
     () => '',
     (err: { stderr?: unknown }) => (typeof err.stderr === 'string' ? err.stderr : ''),

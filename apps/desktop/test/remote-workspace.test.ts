@@ -91,8 +91,10 @@ describe('remote workspaces (HI-17)', () => {
     expect(test.checks.find((c) => c.id === 'connection')?.detail).toMatch(/^Connected to devbox/);
     expect(realpathSync.native(test.resolvedPath!)).toBe(realpathSync.native(repo));
     const notRepo = await host.handlers['remote.test']({ host: 'devbox', path: remoteHome });
-    expect(notRepo.ok).toBe(false);
-    expect(notRepo.checks.find((c) => c.id === 'folder')?.detail).toMatch(/is not a Git repository/);
+    expect(notRepo.ok).toBe(true); // ST-13: ADE asks, then makes it one
+    expect(notRepo.checks.find((c) => c.id === 'folder')?.detail).toMatch(/is not a Git repository yet/);
+    const forNew = await host.handlers['remote.test']({ host: 'devbox', path: root, forNew: true });
+    expect(forNew.checks.find((c) => c.id === 'folder')?.detail).toMatch(/The new folder goes into it/);
     const browse = await host.handlers['remote.browse']({ host: 'devbox', path: root });
     expect(browse.folders.map((f) => f.name)).toContain('repo');
     expect(browse.isRepo).toBe(false);

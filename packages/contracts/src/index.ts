@@ -46,6 +46,7 @@ export * from './territory.ts';
 export * from './crosstalk.ts';
 // HI-17
 export * from './remote.ts';
+export * from './folders.ts'; // ST-13
 // HI-04, HI-05: known settings and their schemas
 export * from './settings.ts';
 // PL-16
