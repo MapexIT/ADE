@@ -181,7 +181,6 @@ interface Actions {
   init(): Promise<void>;
   /** HI-19: reads the list again, and leaves a workspace that is no longer on it. */
   reloadWorkspaces(): Promise<void>;
-  openWorkspace(path: string): Promise<void>;
   selectWorkspace(id: string): Promise<void>;
   refreshAgents(refresh?: boolean): Promise<void>;
   selectSession(id: string | null): void;
@@ -479,16 +478,6 @@ export const useStore = create<State & Actions>()(withLeaveGuard((set, get) => (
     if (!current || workspaces.some((w) => w.id === current)) return;
     if (workspaces[0]) await get().selectWorkspace(workspaces[0].id);
     else set({ ...(get().editorDirty ? {} : { editor: null }), workspaceId: null, sessions: {}, selectedSessionId: null, views: {}, activity: {}, steps: {}, liveUsage: {}, turns: {}, queued: {}, queueHeld: {}, connecting: {} });
-  },
-
-  async openWorkspace(path) {
-    try {
-      const ws = await host.call('workspace.open', { path });
-      set({ workspaces: await host.call('workspace.list', {}) });
-      await get().selectWorkspace(ws.id);
-    } catch (err) {
-      get().toast((err as Error).message, 'danger');
-    }
   },
 
   async selectWorkspace(id) {

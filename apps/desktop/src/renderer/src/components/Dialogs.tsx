@@ -12,7 +12,7 @@ import { SessionLabel, SessionMarkOf } from './SessionMark.tsx';
 import { NoteActions } from './CrosstalkNote.tsx';
 import { isPlanItem, planWaitingText, usePlanDrafts } from '../lib/plan-review.ts'; // AP-13
 import { permissionItemKey } from '@ade/session-core';
-import { Radar, Repeat2, Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, DatabaseBackup, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { Radar, Repeat2, Activity, ArrowLeftRight, Bell, BellOff, Bot, Check, CheckCheck, CircleAlert, CircleHelp, CirclePause, CircleStop, Coffee, Copy, DatabaseBackup, Download, ExternalLink, Eye, FileClock, FilePen, FileCode2, FileText, FlaskConical, FolderGit2, FolderOpen, FolderPlus, Gauge, GraduationCap, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, Hand, HardDrive, History, Hourglass, Info, LandPlot, LayoutDashboard, ListChecks, ListTodo, MessageSquareShare, MessageSquareText, MessagesSquare, Navigation, Play, Plug, Plus, ReceiptText, Repeat, RefreshCw, RotateCcw, Save, ScanSearch, ScrollText, Search, Send, Server, Settings, Shield, ShieldAlert, ShieldQuestion, Sparkles, SquareTerminal, Trash2, Unplug, Wand2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Badge, Button, cx, EmptyState, Kbd, Logo, SectionLabel, Spinner } from '@ade/ui';
 import { AnimatePresence, motion } from 'motion/react';
@@ -27,7 +27,8 @@ import { useQuota } from '../lib/quota.ts';
 import { Command } from 'cmdk';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { WaitingTime } from './session/WaitingTime.tsx';
-import { buildCommands, pickAndOpenWorkspace } from '../lib/commands.ts';
+import { buildCommands } from '../lib/commands.ts';
+import { pickAndOpenWorkspace, useFolders } from '../lib/folders.ts';
 import { host, main, platform, pty } from '../lib/bridge.ts';
 import { shortcut } from '../lib/shortcuts.ts';
 import { attempt, attempt as attemptOnce, useStore } from '../lib/store.ts';
@@ -1328,9 +1329,14 @@ export function FirstRunDialog() {
         <>
           <Button icon={<RefreshCw className="size-4" aria-hidden="true" />} onClick={() => void refreshAgents(true)}>Check again</Button>
           {workspaces.length === 0 ? (
-            <Button icon={<FolderOpen className="size-4" aria-hidden="true" />} variant="primary" onClick={() => void pickAndOpenWorkspace().then(finish)}>
-              Open a repository
-            </Button>
+            <>
+              <Button icon={<FolderPlus className="size-4" aria-hidden="true" />} onClick={() => { finish(); useFolders.getState().setNewOpen(true); }}>
+                New folder
+              </Button>
+              <Button icon={<FolderOpen className="size-4" aria-hidden="true" />} variant="primary" onClick={() => void pickAndOpenWorkspace().then(finish)}>
+                Open a folder
+              </Button>
+            </>
           ) : null}
           <Button icon={<Check className="size-4" aria-hidden="true" />} variant={workspaces.length ? 'primary' : 'secondary'} onClick={finish}>
             Done

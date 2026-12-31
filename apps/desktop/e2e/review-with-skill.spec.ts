@@ -58,7 +58,7 @@ test('AP-14: a review request starts a session with a chosen review skill, and s
     await expect(dialog.getByRole('button', { name: 'Start review' })).toBeDisabled();
     await shot('not-open');
     await stubDirectoryPicker(app, repo);
-    await dialog.getByRole('button', { name: 'Open a repository' }).click();
+    await dialog.getByRole('button', { name: 'Open a folder' }).click();
 
     // No review skill: it says so, and nothing is chosen for the user.
     await dialog.getByLabel('Agent').selectOption({ label: 'Fake agent' });

@@ -14,7 +14,7 @@ test('A database that cannot be opened is named in the banner, not an endless "R
   await alert.getByRole('button', { name: 'Start fresh…' }).click();
   await page.getByRole('button', { name: 'Start fresh', exact: true }).click();
   await expect(alert).toBeHidden({ timeout: 30_000 });
-  await expect(page.getByRole('button', { name: 'Open a repository' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Open a folder' })).toBeVisible({ timeout: 30_000 });
   const kept = readdirSync(data).find((f) => /^ade-damaged-.*\.db$/.test(f));
   expect(readFileSync(join(data, kept!), 'utf8')).toContain('this is not SQLite');
   await app.close();

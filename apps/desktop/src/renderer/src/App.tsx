@@ -268,6 +268,8 @@ function useShortcuts() {
   }, []);
 }
 
+import { MakeRepositoryDialog, NewFolderDialog } from './components/NewFolder.tsx';
+import { useFolders } from './lib/folders.ts';
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
 import { SignInDialog } from './components/remote/SignInDialog.tsx';
 import { UpdateBar } from './components/Updates.tsx';
@@ -296,6 +298,9 @@ const OVERLAYS: [where: string, Overlay: () => ReactNode, close?: () => void][] 
   ['Start several sessions', BulkStartDialog, shut({ bulkStart: null })],
   ['Continue a CLI session', ContinueCliDialog, shut({ cliSessionsOpen: false })],
   ['Add remote workspace', AddRemoteWorkspaceDialog, () => useRemote.getState().setDialogOpen(false)],
+  // ST-13: after the Add dialog too: a remote folder may need a repository.
+  ['New folder', NewFolderDialog, () => useFolders.getState().setNewOpen(false)],
+  ['Make a repository', MakeRepositoryDialog, () => useFolders.getState().ask(null)],
   // HI-17: after the Add dialog, so a sign-in prompt opens over it.
   ['Sign in to a remote computer', SignInDialog, cancelSignIns],
   ['Compare', CompareDialog, shut({ compareGroup: null })],

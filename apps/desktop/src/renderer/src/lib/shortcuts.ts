@@ -37,7 +37,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { id: 'inbox.open', keys: ['Ctrl I'], action: 'Open the Needs-you inbox', scope: 'Anywhere', control: 'Needs you button in the top bar', file: 'components/TopBar.tsx' },
   { id: 'peek.toggle', keys: ['Ctrl Shift Space'], action: 'Peek at a session', scope: 'Anywhere', control: 'Peek button in the top bar', file: 'components/peek/PeekButton.tsx' },
   { id: 'catch-up.open', keys: ['Ctrl Shift J'], action: 'Catch up on sessions', scope: 'Anywhere', control: 'Catch up button in the Sessions list', file: 'components/CatchUp.tsx' },
-  { id: 'workspace.open', keys: ['Ctrl O'], action: 'Open repository', scope: 'Anywhere', control: 'Open repository in the workspace switcher', file: 'components/TopBar.tsx' },
+  { id: 'workspace.open', keys: ['Ctrl O'], action: 'Open folder', scope: 'Anywhere', control: 'Open folder in the workspace switcher', file: 'components/TopBar.tsx' },
   { id: 'app.help', keys: ['F1'], action: 'Open the help centre', scope: 'Anywhere', control: 'Help button in the top bar', file: 'components/TopBar.tsx' },
   { id: 'app.settings', keys: ['Ctrl ,'], action: 'Settings', scope: 'Anywhere', control: 'Settings button in the top bar', file: 'components/TopBar.tsx' },
   ...page,

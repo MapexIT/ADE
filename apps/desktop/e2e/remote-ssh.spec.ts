@@ -24,7 +24,7 @@ test('HI-17: add a remote workspace, run a session there, land a file into the r
   await page.getByRole('menuitem', { name: 'Add remote workspace…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add remote workspace' });
   await dialog.getByLabel('Host').fill('devbox');
-  await dialog.getByLabel('Repository folder on the remote computer').fill(repo);
+  await dialog.getByLabel('Folder on the remote computer').fill(repo);
   await dialog.getByRole('button', { name: 'Test connection' }).click();
   const checks = dialog.getByRole('region', { name: 'Connection test' });
   await expect(checks).toContainText('Connected to devbox');

@@ -7,6 +7,17 @@ dates what is under Unreleased.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-31
+
+### Added
+
+- Any folder can be a workspace. When it is not a Git repository yet, ADE asks first, says which files the first commit would hold, and leaves out files that may hold secrets.
+- New folder: start a workspace in a folder that does not exist yet, on this computer or a remote one. A name that is taken is never overwritten; ADE offers a free one.
+
+### Fixed
+
+- In the narrowest window with a remote workspace open, every page tab fits the top bar again.
+
 ## 0.2.1 - 2026-12-30
 
 ### Fixed

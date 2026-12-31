@@ -1,5 +1,6 @@
 import type { Workspace } from '@ade/contracts';
 import { useRemote } from './remote.ts';
+import { pickAndOpenWorkspace, useFolders } from './folders.ts';
 import { checkForUpdates } from './updates.ts';
 import { identitiesOf } from './session-identity.ts';
 import { useRename } from './rename-session.ts';
@@ -36,11 +37,6 @@ export interface Command {
 }
 
 
-export async function pickAndOpenWorkspace() {
-  const res = await attempt(() => main('main.pickDirectory', { title: 'Open a Git repository' }));
-  if (res?.path) await useStore.getState().openWorkspace(res.path);
-}
-
 /** HI-19: points a workspace whose folder was moved at its new place. */
 export async function locateWorkspace(ws: Workspace) {
   const res = await attempt(() => main('main.pickDirectory', { title: `Where is ${ws.name} now?` }));
@@ -70,7 +66,8 @@ export function buildCommands(): Command[] {
   const peekState = usePeek.getState();
   const cmds: Command[] = [
     { id: 'app.updates', title: 'Check for updates', group: 'App', run: () => { s.set({ settingsOpen: true }); void checkForUpdates(); } },
-    { id: 'workspace.open', title: 'Open repository', group: 'Workspace', shortcut: keysOf('workspace.open').label, run: pickAndOpenWorkspace },
+    { id: 'workspace.open', title: 'Open folder', group: 'Workspace', shortcut: keysOf('workspace.open').label, run: pickAndOpenWorkspace },
+    { id: 'workspace.new', title: 'New folder as a workspace', group: 'Workspace', run: () => useFolders.getState().setNewOpen(true) },
     ...s.workspaces.filter((w) => w.id === s.workspaceId).map((w) => ({ id: 'workspace.remove', title: `Remove ${w.name} from the list`, group: 'Workspace' as const, run: () => removeWorkspace(w) })),
     // HI-17: the same as the workspace menu's "Add remote workspace".
     { id: 'workspace.remote', title: 'Add remote workspace (SSH)', group: 'Workspace', run: () => useRemote.getState().setDialogOpen(true) },

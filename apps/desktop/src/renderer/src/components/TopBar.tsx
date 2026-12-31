@@ -1,12 +1,13 @@
 import './needs-you.css'; // AP-15
 import { HomeMark } from './HomeMark.tsx'; // PL-20
 import { useHomeKey } from '../lib/home-page.ts';
-import { Radar, Repeat2, SquareChevronRight, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
+import { Radar, Repeat2, SquareChevronRight, Activity, Inbox, Bell, BellOff, Check, LayoutGrid, FlaskConical, LandPlot, ListX, History, ChevronDown, CircleHelp, FolderGit2, FolderOpen, FolderPlus, Gauge, HardDrive, GitFork, GitMerge, GitPullRequest, GitPullRequestArrow, ListChecks, ListTodo, MessagesSquare, Play, Search, Send, Server, Settings, Sparkles, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react';
 import { useNotificationsMuted } from '../lib/notifications-mute.ts';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { APP_VERSION } from '@ade/contracts';
 import { Badge, Button, cx, Kbd, Logo } from '@ade/ui';
-import { pickAndOpenWorkspace, removeWorkspace } from '../lib/commands.ts';
+import { removeWorkspace } from '../lib/commands.ts';
+import { pickAndOpenWorkspace, useFolders } from '../lib/folders.ts';
 import { currentWorkspace, useStore, type Tab } from '../lib/store.ts';
 import { PanelsMenu } from './PanelsMenu.tsx';
 import { RemoteMarker } from './remote/RemoteMarker.tsx';
@@ -162,8 +163,18 @@ export function TopBar() {
               aria-keyshortcuts={shortcut('workspace.open').aria}
               className="flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-small)] px-3 outline-none data-[highlighted]:bg-accent-tint"
             >
-              Open repository…
+              <span className="flex items-center gap-2">
+                <FolderOpen className="size-4 text-ink-muted" aria-hidden="true" />
+                Open folder…
+              </span>
               <Kbd>{shortcut('workspace.open').label}</Kbd>
+            </Menu.Item>
+            <Menu.Item
+              onSelect={() => useFolders.getState().setNewOpen(true)}
+              className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-3 outline-none data-[highlighted]:bg-accent-tint"
+            >
+              <FolderPlus className="size-4 text-ink-muted" aria-hidden="true" />
+              New folder…
             </Menu.Item>
             <Menu.Item
               onSelect={() => useRemote.getState().setDialogOpen(true)}

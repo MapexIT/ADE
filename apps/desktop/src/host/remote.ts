@@ -262,9 +262,9 @@ export class RemoteService {
   }
 
   /** "Test connection": every check in words, stopping where the next one cannot run. */
-  async test(host: string, path: string | null): Promise<RemoteTestResult> {
+  async test(host: string, path: string | null, forNew = false): Promise<RemoteTestResult> {
     try {
-      return await this.testNow(host, path);
+      return await this.testNow(host, path, forNew);
     } finally {
       if (parseDestination(host)) {
         const t = this.targets.get(this.canonical(host));
@@ -273,7 +273,7 @@ export class RemoteService {
     }
   }
 
-  private async testNow(host: string, path: string | null): Promise<RemoteTestResult> {
+  private async testNow(host: string, path: string | null, forNew: boolean): Promise<RemoteTestResult> {
     const checks: RemoteCheck[] = [];
     const done = (ok: boolean, resolvedPath: string | null = null, action: RemoteTestResult['action'] = null): RemoteTestResult => ({ checks, ok, resolvedPath, action });
     if (!parseDestination(host)) {
@@ -322,7 +322,14 @@ export class RemoteService {
       const v = t.toHost(remotePath);
       const st = await t.fs.stat(v).catch(() => null);
       if (!st?.isDirectory()) checks.push({ id: 'folder', label: 'Folder', ok: false, detail: `${remotePath} does not exist on ${t.destination}, or is not a folder.` });
-      else if (!gitOk || !(await isGitRepo(v))) checks.push({ id: 'folder', label: 'Folder', ok: false, detail: `${remotePath} is not a Git repository. ADE works on Git repositories.` });
+      else if (forNew) {
+        resolvedPath = remotePath;
+        checks.push({ id: 'folder', label: 'Folder', ok: true, detail: `${remotePath} is there. The new folder goes into it.` });
+      } else if (!gitOk) checks.push({ id: 'folder', label: 'Folder', ok: null, detail: `${remotePath} is there. Git is needed to look further.` });
+      else if (!(await isGitRepo(v))) {
+        resolvedPath = remotePath;
+        checks.push({ id: 'folder', label: 'Folder', ok: true, detail: `${remotePath} is not a Git repository yet. ADE asks you before it makes it one.` });
+      }
       else {
         resolvedPath = t.toRemote(await repoRoot(v));
         checks.push({ id: 'folder', label: 'Folder', ok: true, detail: `${resolvedPath} is a Git repository.` });
@@ -384,6 +391,20 @@ export class RemoteService {
   private leaveAlone(t: RemoteTarget): void {
     const used = this.deps.repos.workspaces.list().some((w) => w.remote && this.canonical(w.remote.host) === t.destination);
     if (!used && t.state.kind === 'waiting') t.disconnect();
+  }
+
+  /** ST-13: connects, runs `work` on a folder there (its stand-in path), and lets an unused host go again. */
+  async at<T>(host: string, path: string, work: (t: RemoteTarget, at: string) => Promise<T>): Promise<T> {
+    const t = this.target(host);
+    try {
+      await t.retry().catch((err: Error) => {
+        this.leaveAlone(t);
+        throw new RpcError('remote_unreachable', err.message);
+      });
+      return await work(t, t.toHost(this.expand(t, path)));
+    } finally {
+      this.releaseLater(t);
+    }
   }
 
   /** The remote folder browser: sub-folders of `path` (the home folder when null), hidden ones left out. */

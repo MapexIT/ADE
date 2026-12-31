@@ -6,6 +6,7 @@ import { ATTENTION_WINDOW_SETTING, readAttentionWindow } from '@ade/contracts'; 
 import { AttentionWindows } from './attention-service.ts'; // AP-17
 import { GITHUB_CHECK_SETTING, gitHubOpenUrl, NOTIFICATIONS_MUTED_SETTING, parseSetting, readSetting, REASONING_AGENTS_SETTING, RpcError, type Handlers, type HostApi, type Session } from '@ade/contracts';
 import { STAY_AWAKE_SETTING, StayAwakeSettings } from '@ade/contracts'; // PL-16
+import { FolderService } from './folders.ts';
 import { EventBus } from './bus.ts';
 import { openStore } from './db.ts';
 import { Repositories } from './repositories.ts';
@@ -1078,11 +1079,12 @@ export function createHost(config: HostConfig) {
     return kept;
   };
 
+  const folders = new FolderService({ repos, workspaces, remote, trust: gitTrust, homeDir: config.homeDir }); // ST-13
   const handlers: Handlers<HostApi> = {
     'app.ping': () => ({ pid: process.pid, startedAt }),
     // HI-17: remote workspaces over SSH.
     'remote.hosts': () => remote.hosts(),
-    'remote.test': ({ host, path }) => remote.test(host, path),
+    'remote.test': ({ host, path, forNew }) => remote.test(host, path, forNew),
     'remote.browse': ({ host, path }) => remote.browse(host, path),
     'remote.open': ({ host, path }) => remote.open(host, path),
     'remote.status': () => remote.status(),
@@ -1097,6 +1099,10 @@ export function createHost(config: HostConfig) {
     'remote.prompts': () => remote.signInPrompts(),
     'remote.answer': ({ id, answer }) => remote.answer(id, answer),
     'workspace.list': () => workspaces.list(),
+    'folder.look': ({ host, path }) => folders.look(host, path),
+    'folder.check': ({ host, parent, name }) => folders.check(host, parent, name),
+    'folder.create': ({ host, parent, name }) => folders.create(host, parent, name),
+    'folder.makeRepository': ({ host, path, commitFiles }) => folders.makeRepository(host, path, commitFiles),
     'workspace.open': ({ path }) => workspaces.open(path),
     'workspace.relocate': ({ workspaceId, path }) => workspaces.relocate(workspaceId, path),
     'workspace.remove': ({ workspaceId }) => {

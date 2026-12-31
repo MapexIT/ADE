@@ -1,17 +1,19 @@
-import { ArrowUp, Check, Folder, FolderGit2, KeyRound, Minus, PlugZap, Server, X } from 'lucide-react';
+import { ArrowUp, Check, Folder, FolderGit2, FolderPlus, KeyRound, Minus, PlugZap, Server, X } from 'lucide-react';
 import { Button, cx, Spinner } from '@ade/ui';
 import type { RemoteFolder, RemoteTestResult } from '@ade/contracts';
 import { useEffect, useState } from 'react';
 import { host } from '../../lib/bridge.ts';
+import { openFolder, parentToOffer, showWorkspace, useNewFolderCheck } from '../../lib/folders.ts';
 import { useRemote } from '../../lib/remote.ts';
 import { useStore } from '../../lib/store.ts';
 import { Field, inputClass, Modal } from '../Modal.tsx';
+import { NewFolderFields } from '../NewFolder.tsx';
 import { Tooltip } from '../Tooltip.tsx';
 
 const CHECK_WORDS = { true: 'Passed', false: 'Failed', null: 'Not checked' } as const;
 
 /**
- * HI-17: add a workspace whose repository lives on another machine. ADE reaches it with the system `ssh` and the
+ * HI-17: add a workspace whose folder lives on another machine, or is made there (ST-13). ADE reaches it with the system `ssh` and the
  * user's own config, keys and agent; when ssh needs a password, passphrase, code or a host key decision, ADE's
  * sign-in dialog asks over this one, with ssh's own words.
  */
@@ -22,6 +24,12 @@ export function AddRemoteWorkspaceDialog() {
   const [sshFound, setSshFound] = useState(true);
   const [hostName, setHostName] = useState('');
   const [path, setPath] = useState('');
+  /** ST-13: `new` makes a folder there; `existing` takes one as it is. */
+  const [mode, setMode] = useState<'existing' | 'new'>('existing');
+  const [name, setName] = useState('');
+  const [parent, setParent] = useState('~');
+  /** The host answered in this dialog: names can be checked while typing without a sign-in question. */
+  const [answered, setAnswered] = useState(false);
   const [test, setTest] = useState<RemoteTestResult | null>(null);
   const [testing, setTesting] = useState(false);
   const [browse, setBrowse] = useState<RemoteFolder | null>(null);
@@ -34,6 +42,8 @@ export function AddRemoteWorkspaceDialog() {
     setTest(null);
     setBrowse(null);
     setError(null);
+    setName('');
+    setAnswered(false);
     host.call('remote.hosts', {}).then(
       (r) => {
         setHosts(r.hosts);
@@ -44,15 +54,20 @@ export function AddRemoteWorkspaceDialog() {
   }, [open]);
 
   const h = hostName.trim();
-  const p = path.trim();
+  const isNew = mode === 'new';
+  const p = (isNew ? parent : path).trim();
+  const setP = isNew ? setParent : setPath;
+  const connected = useRemote((s) => s.statuses[h]?.kind === 'connected');
+  const check = useNewFolderCheck(h || null, parent, name, open && isNew && !!h && (answered || connected) && !adding);
 
   const runTest = async () => {
     setTesting(true);
     setError(null);
     try {
-      const result = await host.call('remote.test', { host: h, path: p || null });
+      const result = await host.call('remote.test', { host: h, path: p || null, forNew: isNew });
       setTest(result);
-      if (result.resolvedPath && result.ok) setPath(result.resolvedPath);
+      if (result.checks.some((c) => c.id === 'connection' && c.ok) && !result.action) setAnswered(true);
+      if (result.resolvedPath && result.ok) setP(result.resolvedPath);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -65,6 +80,7 @@ export function AddRemoteWorkspaceDialog() {
     setError(null);
     try {
       setBrowse(await host.call('remote.browse', { host: h, path: folder }));
+      setAnswered(true);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -76,10 +92,10 @@ export function AddRemoteWorkspaceDialog() {
     setAdding(true);
     setError(null);
     try {
-      const ws = await host.call('remote.open', { host: h, path: p });
-      useStore.setState({ workspaces: await host.call('workspace.list', {}) });
-      await useStore.getState().selectWorkspace(ws.id);
-      setOpen(false);
+      if (isNew) {
+        await showWorkspace(await host.call('folder.create', { host: h, parent: p, name }));
+        setOpen(false);
+      } else await openFolder(h, p, () => setOpen(false));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -95,7 +111,7 @@ export function AddRemoteWorkspaceDialog() {
       onOpenChange={setOpen}
       wide
       title="Add remote workspace"
-      description="Work on a repository on another computer over SSH. Its worktrees, Git, agents and terminals run there; this window stays here."
+      description="Work in a folder on another computer over SSH. Its worktrees, Git, agents and terminals run there; this window stays here."
       icon={<Server className="size-5 text-accent-soft" aria-hidden="true" />}
       footer={
         <>
@@ -103,8 +119,8 @@ export function AddRemoteWorkspaceDialog() {
           <Button onClick={() => void runTest()} disabled={!h} busy={testing} icon={<PlugZap className="size-4" aria-hidden="true" />}>
             Test connection
           </Button>
-          <Button variant="primary" onClick={() => void add()} disabled={!h || !p || adding} busy={adding}>
-            Add workspace
+          <Button variant="primary" onClick={() => void add()} disabled={!h || !p || (isNew && (!name.trim() || !!check?.problem)) || adding} busy={adding}>
+            {isNew ? 'Create and add' : 'Add workspace'}
           </Button>
         </>
       }
@@ -122,6 +138,8 @@ export function AddRemoteWorkspaceDialog() {
             value={hostName}
             onChange={(e) => {
               setHostName(e.target.value);
+              setAnswered(false);
+              setParent(parentToOffer(useStore.getState().workspaces, useStore.getState().workspaceId, e.target.value.trim()));
               setTest(null);
               setBrowse(null);
             }}
@@ -137,7 +155,49 @@ export function AddRemoteWorkspaceDialog() {
             ))}
           </datalist>
         </Field>
-        <Field label="Repository folder on the remote computer" htmlFor="remote-path" hint="An absolute path, or ~/ for the home folder.">
+        <div role="radiogroup" aria-label="Folder" className="flex gap-0.5 self-start rounded-[var(--radius)] border border-line bg-surface-sunken p-0.5">
+          {(
+            [
+              ['existing', 'Existing folder', Folder],
+              ['new', 'New folder', FolderPlus],
+            ] as const
+          ).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              onClick={() => {
+                setMode(value);
+                setTest(null);
+                setBrowse(null);
+                setError(null);
+              }}
+              className={cx('flex min-h-9 items-center gap-1.5 rounded-[var(--radius-small)] px-3 outline-none focus-visible:ring-2 focus-visible:ring-accent', mode === value ? 'bg-accent-tint font-semibold text-ink' : 'text-ink-muted hover:text-ink')}
+            >
+              <Icon className="size-4" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+        {isNew ? (
+          <NewFolderFields
+            id="remote-new"
+            name={name}
+            onName={setName}
+            parent={parent}
+            onParent={(v) => {
+              setParent(v);
+              setTest(null);
+            }}
+            parentLabel="Create it in, on the remote computer"
+            onBrowse={() => void goTo(p || null)}
+            browsing={browsing}
+            browseOff={!h}
+            check={check}
+          />
+        ) : (
+        <Field label="Folder on the remote computer" htmlFor="remote-path" hint="An absolute path, or ~/ for the home folder.">
           <div className="flex gap-2">
             <input
               id="remote-path"
@@ -156,6 +216,7 @@ export function AddRemoteWorkspaceDialog() {
             </Button>
           </div>
         </Field>
+        )}
 
         {browse ? (
           <section aria-label="Folders on the remote computer" className="flex flex-col gap-2 rounded-[var(--radius)] border border-line bg-surface-sunken p-2">
@@ -166,8 +227,8 @@ export function AddRemoteWorkspaceDialog() {
               <Tooltip label={browse.path}><span className="min-w-0 flex-1 truncate font-mono text-[12px]">
                 {browse.path}
               </span></Tooltip>
-              <Button size="dense" variant={browse.isRepo ? 'primary' : 'secondary'} onClick={() => { setPath(browse.path); setTest(null); setBrowse(null); }}>
-                Use this folder{browse.isRepo ? ' (Git repository)' : ''}
+              <Button size="dense" variant={browse.isRepo || isNew ? 'primary' : 'secondary'} onClick={() => { setP(browse.path); setTest(null); setBrowse(null); }}>
+                {isNew ? 'Create it here' : `Use this folder${browse.isRepo ? ' (Git repository)' : ''}`}
               </Button>
             </div>
             <ul className="m-0 flex max-h-56 list-none flex-col overflow-auto p-0">
@@ -212,7 +273,7 @@ export function AddRemoteWorkspaceDialog() {
             </ul>
             <p role="status" className="m-0 flex items-center gap-2 font-semibold">
               <FolderGit2 className="size-4 text-accent-soft" aria-hidden="true" />
-              {test.ok ? 'Ready to add.' : 'Not ready yet: see the failed checks above.'}
+              {test.ok ? (isNew ? 'Ready: give the folder a name and create it.' : 'Ready to add.') : 'Not ready yet: see the failed checks above.'}
             </p>
             {needsSignIn ? (
               <div className="flex flex-wrap items-center gap-2">

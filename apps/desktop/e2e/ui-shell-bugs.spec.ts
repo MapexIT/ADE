@@ -19,13 +19,13 @@ test('empty states offer Open a repository, and an empty Needs you has no bare l
 
   // UI-R7: every "no repository open" state offers Open a repository, the session pane included.
   await expect(page.getByRole('heading', { name: 'Open a repository to begin' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Open a repository' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open a folder' })).toBeVisible();
   for (const name of ['Observe', 'Workflows']) {
     await openPage(page, name);
-    await expect(page.getByRole('button', { name: 'Open a repository' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open a folder' })).toBeVisible();
   }
   await stubDirectoryPicker(app, repo);
-  await page.getByRole('button', { name: 'Open a repository' }).click();
+  await page.getByRole('button', { name: 'Open a folder' }).click();
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('demo-repo');
 
   // UI-R6: the empty inbox shows its empty state, without an empty listbox drawn as a bare focus ring above it.

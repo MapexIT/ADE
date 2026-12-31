@@ -59,6 +59,7 @@ import { DriftChanged, DriftInputs, DriftPieces, DriftPrompt, DriftView } from '
 import { AsideAsked, AsideChunk, AsideInputs } from './aside.ts';
 // PL-15
 import { TerritoryChanged, TerritoryInputs, TerritoryView } from './territory.ts';
+import { FolderLook, folderRequests, NewFolderCheck } from './folders.ts'; // ST-13
 import { remoteRequests, RemoteCheckResult, RemoteFolder, RemoteSignInPrompt, RemoteStatus, RemoteTestResult } from './remote.ts'; // HI-17
 // RV-24
 import { AcceptanceInputs, AcceptanceRunResult, AcceptanceView } from './acceptance.ts';
@@ -941,6 +942,11 @@ export const hostApi = defineApi({
   'app.ping': method(z.object({}), z.object({ pid: z.number(), startedAt: z.string() })),
 
   'workspace.list': method(z.object({}), z.array(Workspace)),
+  // ST-13: any folder as a workspace, and new folders, here or on a remote computer.
+  'folder.look': method(folderRequests.look, FolderLook),
+  'folder.check': method(folderRequests.check, NewFolderCheck),
+  'folder.create': method(folderRequests.create, Workspace),
+  'folder.makeRepository': method(folderRequests.makeRepository, Workspace),
   'workspace.open': method(z.object({ path: AbsPath }), Workspace),
   /** HI-19: points a workspace whose folder was moved at its new place. Its sessions keep working. */
   'workspace.relocate': method(z.object({ workspaceId: Id, path: AbsPath }), Workspace),

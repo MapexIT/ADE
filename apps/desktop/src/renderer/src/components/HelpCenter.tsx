@@ -70,8 +70,8 @@ const TAB_LABELS: Record<Tab, string> = {
 
 const START_STEPS = [
   {
-    title: 'Open a repository',
-    body: 'Ctrl O, or the workspace switcher in the top bar. ADE never writes to your checkout.',
+    title: 'Open a folder',
+    body: 'Ctrl O, or the workspace switcher in the top bar, which also makes a new folder or adds a remote one. ADE never writes to your checkout.',
   },
   {
     title: 'Start a session',
