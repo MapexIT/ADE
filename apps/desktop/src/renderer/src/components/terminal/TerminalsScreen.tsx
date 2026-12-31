@@ -11,8 +11,9 @@ import { attempt, currentWorkspace, selectedSession, useStore, EMPTY } from '../
 import { useTerminals } from '../../lib/terminals.ts';
 import { latestProblems, useProblems } from '../../lib/problems.ts';
 import { SavedCommands } from './SavedCommands.tsx';
-import { AskBar, HistoryDialog, SuggestionsBar, useTerminalLayout } from './TerminalExtras.tsx';
+import { AskBar, SuggestionsBar, useTerminalLayout } from './TerminalExtras.tsx';
 import { SmartBlocks } from './SmartBlocks.tsx';
+import { openCommandSearch } from '../../lib/command-search.ts';
 import { CommandHelpPanel } from './CommandHelpPanel.tsx';
 import { SplitPane } from '../SplitPane.tsx';
 import { TerminalView } from './TerminalView.tsx';
@@ -159,7 +160,6 @@ export function TerminalsScreen() {
   const workspaces = useStore((s) => s.workspaces);
   const workspaceId = workspace?.id ?? null;
   const cwd = liveWorktree(session) ?? workspace?.rootPath ?? null;
-  const [history, setHistory] = useState(false);
   // TM-01: the terminal whose name is being typed in the header.
   const [renaming, setRenaming] = useState<string | null>(null);
   const layout = useTerminalLayout();
@@ -234,7 +234,7 @@ export function TerminalsScreen() {
                 </div>
               </div>
             ) : null}
-            <Button icon={<History className="size-4" aria-hidden="true" />} size="dense" variant="ghost" onClick={() => setHistory(true)}>
+            <Button icon={<History className="size-4" aria-hidden="true" />} size="dense" variant="ghost" onClick={() => openCommandSearch(active)}>
               Command history
             </Button>
             <NewTerminalMenu cwd={cwd} sessionId={liveWorktree(session) ? session!.id : null} />
@@ -281,7 +281,6 @@ export function TerminalsScreen() {
           <EmptyState icon={<SquareTerminal className="size-5" />} title="No terminal open" body="Smart terminals turn every command into a block with its exit code. Plain terminals are just a shell." action={<NewTerminalMenu cwd={cwd} sessionId={liveWorktree(session) ? session!.id : null} />} />
         )}
       </main>
-      <HistoryDialog open={history} onClose={() => setHistory(false)} terminalId={current && !current.exited ? current.id : null} />
     </div>
   );
 }

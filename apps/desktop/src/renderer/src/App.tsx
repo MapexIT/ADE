@@ -93,6 +93,11 @@ onBlockFinished((terminal, block) => {
       command: block.command.slice(0, 10_000),
       cwd: block.cwd ?? terminal.cwd,
       exitCode: block.exitCode,
+      terminalId: terminal.id,
+      blockId: block.id,
+      durationMs: Math.max(0, (block.endedAt ?? block.startedAt) - block.startedAt),
+      output: block.output,
+      truncated: block.truncated,
     })
     .catch(() => undefined);
   void recordBlock(terminal, block);
@@ -271,6 +276,8 @@ function useShortcuts() {
 import { MakeRepositoryDialog, NewFolderDialog } from './components/NewFolder.tsx';
 import { useFolders } from './lib/folders.ts';
 import { AddRemoteWorkspaceDialog } from './components/remote/AddRemoteWorkspace.tsx';
+import { CommandSearchDialog } from './components/terminal/CommandSearch.tsx'; // SM-11
+import { closeCommandSearch } from './lib/command-search.ts';
 import { SignInDialog } from './components/remote/SignInDialog.tsx';
 import { UpdateBar } from './components/Updates.tsx';
 import { useUpdateWatch } from './lib/updates.ts';
@@ -304,6 +311,7 @@ const OVERLAYS: [where: string, Overlay: () => ReactNode, close?: () => void][] 
   // HI-17: after the Add dialog, so a sign-in prompt opens over it.
   ['Sign in to a remote computer', SignInDialog, cancelSignIns],
   ['Compare', CompareDialog, shut({ compareGroup: null })],
+  ['Command history', CommandSearchDialog, closeCommandSearch],
   ['Search sessions', SessionSearchDialog, shut({ sessionSearchOpen: false })],
   ['Hand off', HandOffDialog, shut({ handOffSessionId: null })],
   ['Fresh start', FreshStartDialog, shut({ freshStartSessionId: null })],
